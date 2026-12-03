@@ -2,6 +2,12 @@
   "maxGridCols": 3,
   "maxGridRows": 3,
   "foundationCapacity": 100,
+  "tierUnlockArenas": {
+    "wood": 1,
+    "stone": 2,
+    "reinforced": 4,
+    "roof": 1
+  },
   "tierStats": {
     "wood": { "hp": 52, "weight": 10, "color": "#b45309" },
     "stone": { "hp": 90, "weight": 16, "color": "#cbd5e1" },
@@ -47,7 +53,7 @@
       "name": "Iron Citadel",
       "type": "wall",
       "tier": "reinforced",
-      "cost": { "wood": 80, "coins": 220 },
+      "cost": { "wood": 80, "coins": 350 },
       "buildTimeSec": 6,
       "hp": 150,
       "weight": 26,

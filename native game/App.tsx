@@ -326,6 +326,9 @@ export default function App() {
     (col: number, row: number, defId: string) => {
       const def = (castleConfig.blocks as Record<string, any>)[defId];
       if (!def) return;
+      const arenaId = getArenaForTrophies(trophies).id;
+      const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>)[def.tier] ?? 1;
+      if (arenaId < reqArena) return;
       const stats = computeCastleStats(playerCastle);
       const check = canBuildSlot(playerCastle, col, row, stats.maxBlocks);
       if (!check.ok) return;
@@ -453,12 +456,16 @@ export default function App() {
           return [...prev, { col, row, material: row === 2 ? 'roof' : 'wood' }];
         }
         if (existing.material === 'wood' && coins >= 100) {
+          const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>).stone ?? 2;
+          if (getArenaForTrophies(trophies).id < reqArena) return prev;
           setCoins((c) => c - 100);
           return prev.map((c) =>
             c.col === col && c.row === row ? { ...c, material: 'stone', hasWindow: true } : c
           );
         }
         if (existing.material === 'stone' && coins >= 250) {
+          const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>).reinforced ?? 4;
+          if (getArenaForTrophies(trophies).id < reqArena) return prev;
           setCoins((c) => c - 250);
           return prev.map((c) =>
             c.col === col && c.row === row ? { ...c, material: 'reinforced', hasWindow: false } : c
@@ -467,7 +474,7 @@ export default function App() {
         return prev;
       });
     },
-    [coins, wood]
+    [coins, trophies, wood]
   );
 
   const handleQuitToMenu = useCallback(() => {
@@ -548,6 +555,7 @@ export default function App() {
           wood={wood}
           gems={gems}
           arenaTheme={selectedArena.theme}
+          arenaIndex={getArenaForTrophies(trophies).id}
           castle={playerCastle}
           onBuildBlock={handleBuildBlock}
           onFinishWithGems={handleFinishBuildWithGems}

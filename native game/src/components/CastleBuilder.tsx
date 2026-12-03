@@ -6,21 +6,21 @@ import castleConfig from '../features/castle/castleConfig.json';
 import { canBuildSlot, canRemoveBlock, computeCastleStats } from '../features/castle/castleRules';
 import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 
-const HULL_AND_TRACKS_SPRITE = require('../../assets/sprites/hull_and_tracks.png');
-const TOP_ROOF_SPRITE = require('../../assets/sprites/castle_layers/top_roof.png');
+const HULL_AND_TRACKS_SPRITE = require('../../assets/sprites/hull_and_tracks.webp');
+const TOP_ROOF_SPRITE = require('../../assets/sprites/castle_layers/top_roof.webp');
 
 const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
-  jungle: require('../../assets/backgrounds/bg_jungle.jpg'),
-  snow: require('../../assets/backgrounds/bg_snow.jpg'),
-  crystal: require('../../assets/backgrounds/bg_crystal.jpg'),
-  lava: require('../../assets/backgrounds/bg_lava.jpg'),
+  jungle: require('../../assets/backgrounds/bg_jungle.webp'),
+  snow: require('../../assets/backgrounds/bg_snow.webp'),
+  crystal: require('../../assets/backgrounds/bg_crystal.webp'),
+  lava: require('../../assets/backgrounds/bg_lava.webp'),
 };
 
 const FLOOR_SPRITES: Record<BlockMaterial, any> = {
-  wood: require('../../assets/sprites/castle_layers/floor_wood.png'),
-  stone: require('../../assets/sprites/castle_layers/floor_stone.png'),
-  reinforced: require('../../assets/sprites/castle_layers/floor_iron.png'),
-  roof: require('../../assets/sprites/castle_layers/floor_stone.png'),
+  wood: require('../../assets/sprites/castle_layers/floor_wood.webp'),
+  stone: require('../../assets/sprites/castle_layers/floor_stone.webp'),
+  reinforced: require('../../assets/sprites/castle_layers/floor_iron.webp'),
+  roof: require('../../assets/sprites/castle_layers/floor_stone.webp'),
 };
 
 interface CastleBuilderProps {
@@ -28,6 +28,7 @@ interface CastleBuilderProps {
   wood: number;
   gems: number;
   arenaTheme?: ArenaPreset['theme'];
+  arenaIndex?: number;
   castle: CastleCell[];
   onBuildBlock: (col: number, row: number, defId: string) => void;
   onFinishWithGems: (col: number, row: number, gemCost: number) => void;
@@ -58,6 +59,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   wood,
   gems,
   arenaTheme = 'jungle',
+  arenaIndex = 1,
   castle,
   onBuildBlock,
   onFinishWithGems,
@@ -268,13 +270,22 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                     style={styles.floorImg}
                     resizeMode="stretch"
                   />
-                  {tab === 'upgrading' && (
-                    <View style={styles.floorUpgradeBadge}>
-                      <Text style={styles.tierBadgeText}>
-                        {upgrade ? `↑ ${upgrade.next} 🪙${upgrade.cost}` : '✨ MAX IRON'}
-                      </Text>
-                    </View>
-                  )}
+                  {tab === 'upgrading' && (() => {
+                    const nextTier = cell.material === 'wood' ? 'stone' : cell.material === 'stone' ? 'reinforced' : null;
+                    const reqArena = nextTier ? ((castleConfig.tierUnlockArenas as Record<string, number>)[nextTier] ?? 1) : 1;
+                    const tierLocked = upgrade && arenaIndex < reqArena;
+                    return (
+                      <View style={styles.floorUpgradeBadge}>
+                        <Text style={styles.tierBadgeText}>
+                          {!upgrade
+                            ? '✨ MAX IRON'
+                            : tierLocked
+                            ? `🔒 Reach Arena ${reqArena}`
+                            : `↑ ${upgrade.next} 🪙${upgrade.cost}`}
+                        </Text>
+                      </View>
+                    );
+                  })()}
                 </TouchableOpacity>
               );
             })}
@@ -374,7 +385,9 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 const cCost = def.cost?.coins ?? 0;
                 const ok = wood >= wCost && coins >= cCost;
                 const allowed = def.type !== 'roof';
-                const canClick = ok && allowed;
+                const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>)[def.tier] ?? 1;
+                const tierLocked = arenaIndex < reqArena;
+                const canClick = ok && allowed && !tierLocked;
 
                 return (
                   <TouchableOpacity
@@ -403,7 +416,11 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                         <Text style={[styles.defCost, coins < cCost && { color: '#f87171' }]}>🪙{cCost}</Text>
                       )}
                     </View>
-                    {!allowed && <Text style={styles.reasonText}>Wrong row</Text>}
+                    {tierLocked ? (
+                      <Text style={styles.reasonText}>Reach Arena {reqArena}</Text>
+                    ) : !allowed ? (
+                      <Text style={styles.reasonText}>Wrong row</Text>
+                    ) : null}
                   </TouchableOpacity>
                 );
               })}
@@ -426,20 +443,25 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
 
               {(() => {
                 const upg = NEXT_MATERIAL[inspectTarget.material];
+                const nextTier = inspectTarget.material === 'wood' ? 'stone' : inspectTarget.material === 'stone' ? 'reinforced' : null;
+                const reqArena = nextTier ? ((castleConfig.tierUnlockArenas as Record<string, number>)[nextTier] ?? 1) : 1;
+                const tierLocked = !!upg && arenaIndex < reqArena;
                 const remCheck = canRemoveBlock(castle, inspectTarget.col, inspectTarget.row);
                 return (
                   <View style={styles.inspectActions}>
                     {upg ? (
                       <TouchableOpacity
-                        style={[styles.upgBtn, coins < upg.cost && { opacity: 0.45 }]}
-                        disabled={coins < upg.cost}
+                        style={[styles.upgBtn, (coins < upg.cost || tierLocked) && { opacity: 0.45 }]}
+                        disabled={coins < upg.cost || tierLocked}
                         onPress={() => {
                           onUpgradeCell(inspectTarget.col, inspectTarget.row);
                           setInspectTarget(null);
                         }}
                       >
                         <Text style={styles.upgBtnText}>
-                          ⬆️ Upgrade to {upg.next} (🪙 {upg.cost})
+                          {tierLocked
+                            ? `🔒 Reach Arena ${reqArena} for ${upg.next}`
+                            : `⬆️ Upgrade to ${upg.next} (🪙 ${upg.cost})`}
                         </Text>
                       </TouchableOpacity>
                     ) : (
