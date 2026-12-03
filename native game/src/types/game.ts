@@ -1,0 +1,117 @@
+export type AmmoType = 'iron_ball' | 'goblin_bomber' | 'archer' | 'wizard';
+
+export type GadgetType = 'shield' | 'hull_cannon';
+
+export type BlockMaterial = 'wood' | 'stone' | 'reinforced' | 'roof';
+
+export type TurnOwner = 'player' | 'enemy';
+
+export type GamePhase = 'menu' | 'builder' | 'playing' | 'gameover';
+
+export interface AmmoConfig {
+  id: AmmoType;
+  name: string;
+  badge: string;
+  color: string;
+  trailColor: string;
+  radius: number;
+  mass: number;
+  damage: number;
+  blastRadius: number;
+  blastForce: number;
+  count: number;
+  speedMultiplier: number;
+  level: number;
+}
+
+export interface CastleCell {
+  col: number; // 0, 1, 2
+  row: number; // 0 (bottom), 1 (mid), 2 (top/roof)
+  material: BlockMaterial;
+  hasWindow?: boolean;
+}
+
+export interface CrewMemberSpec {
+  id: string;
+  ammo: AmmoType;
+  col: number;
+  row: number;
+  hp: number;
+}
+
+export interface ArenaPreset {
+  id: string;
+  name: string;
+  subtitle: string;
+  trophyReward: number;
+  coinReward: number;
+  woodReward: number;
+  theme: 'jungle' | 'snow' | 'lava' | 'crystal';
+  skyTop: string;
+  skyBottom: string;
+  groundColor: string;
+  groundTrim: string;
+  aiAccuracy: number;
+  enemyName: string;
+  enemyTrophies: number;
+  enemyCastle: CastleCell[];
+  enemyCrew: CrewMemberSpec[];
+}
+
+export interface BattleState {
+  turn: TurnOwner;
+  round: number;
+  maxRounds: number;
+  turnSecondsLeft: number;
+  isResolvingShot: boolean;
+  playerHpPercent: number;
+  enemyHpPercent: number;
+  playerShieldActive: boolean;
+  enemyShieldActive: boolean;
+  shieldCharges: number;
+  hullCannonCharges: number;
+  blocksDestroyed: number;
+  selectedAmmo: AmmoType;
+  ammoCounts: Record<AmmoType, number>;
+  aimAngleDeg: number;
+  aimPowerPct: number;
+  isAiming: boolean;
+  fps: number;
+  winner: TurnOwner | null;
+}
+
+export type RNToWebMessage =
+  | {
+      type: 'INIT_MATCH';
+      arena: ArenaPreset;
+      playerCastle: CastleCell[];
+      playerCrew: CrewMemberSpec[];
+      ammoConfigs: Record<AmmoType, AmmoConfig>;
+    }
+  | { type: 'SELECT_AMMO'; ammo: AmmoType }
+  | { type: 'ACTIVATE_GADGET'; gadget: GadgetType }
+  | { type: 'MOVE_BOAT'; dir: -1 | 0 | 1 }
+  | { type: 'TOGGLE_ZOOM' }
+  | { type: 'DISPOSE_MATCH' };
+
+export type WebToRNMessage =
+  | { type: 'ENGINE_READY' }
+  | { type: 'AIM_UPDATE'; angleDeg: number; powerPct: number; isAiming: boolean }
+  | { type: 'CREW_SELECTED'; ammo: AmmoType }
+  | { type: 'SHOT_FIRED'; owner: TurnOwner; ammo: AmmoType }
+  | { type: 'GADGET_USED'; owner: TurnOwner; gadget: GadgetType }
+  | { type: 'IMPACT'; intensity: number; destroyedCount: number }
+  | {
+      type: 'STATE_SYNC';
+      playerHpPercent: number;
+      enemyHpPercent: number;
+      playerShieldActive: boolean;
+      enemyShieldActive: boolean;
+      blocksDestroyed: number;
+      turn: TurnOwner;
+      round: number;
+      turnSecondsLeft: number;
+      isResolvingShot: boolean;
+      winner: TurnOwner | null;
+    }
+  | { type: 'FPS_UPDATE'; fps: number };
