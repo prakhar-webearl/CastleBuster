@@ -166,6 +166,7 @@ export default function App() {
           playerCrew: activeCrew,
           ammoConfigs: AMMO_CONFIGS,
           blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
+          collapseDamagePct: castleConfig.collapseDamagePct,
           speedMultiplier: computeCastleStats(playerCastle).speedMultiplier,
         });
       }
@@ -183,6 +184,7 @@ export default function App() {
         playerCrew: buildCrewFromEquipped(ownedUnits, equippedIds),
         ammoConfigs: AMMO_CONFIGS,
         blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
+        collapseDamagePct: castleConfig.collapseDamagePct,
         speedMultiplier: computeCastleStats(playerCastle).speedMultiplier,
       });
     }
@@ -601,6 +603,7 @@ export default function App() {
               playerCrew: buildCrewFromEquipped(ownedUnits, equippedIds),
               ammoConfigs: AMMO_CONFIGS,
               blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
+              collapseDamagePct: castleConfig.collapseDamagePct,
               speedMultiplier: computeCastleStats(playerCastle).speedMultiplier,
             });
           }}

@@ -41,8 +41,36 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const ATLAS_FRAMES = ${JSON.stringify(GAME_ATLAS_FRAMES)};
       const atlasImg = new Image();
       let atlasReady = false;
+      const enemyTopRoofCanvas = document.createElement('canvas');
+      let enemyTopRoofReady = false;
+
+      function buildEnemyTopRoof() {
+        const f = ATLAS_FRAMES.top_roof;
+        if (!f) return;
+        enemyTopRoofCanvas.width = f.w;
+        enemyTopRoofCanvas.height = f.h;
+        const ectx = enemyTopRoofCanvas.getContext('2d');
+        ectx.clearRect(0, 0, f.w, f.h);
+        ectx.drawImage(atlasImg, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h);
+        const imgData = ectx.getImageData(0, 0, f.w, f.h);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] === 0) continue;
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          // Shift blue turret roof tiles to crimson red for enemy castle
+          if (b > r + 18 && b > g + 12) {
+            d[i] = Math.min(255, Math.round(b * 1.08));
+            d[i + 1] = Math.round(g * 0.72);
+            d[i + 2] = Math.round(r * 0.78);
+          }
+        }
+        ectx.putImageData(imgData, 0, 0);
+        enemyTopRoofReady = true;
+      }
+
       atlasImg.onload = () => {
         atlasReady = true;
+        buildEnemyTopRoof();
         playerCacheKey = '';
         enemyCacheKey = '';
       };
@@ -357,6 +385,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let currentArena = null;
       let ammoConfigs = null;
       let enemyAmmoCounts = { iron_ball: 99, goblin_bomber: 4, archer: 4, wizard: 3 };
+      let collapseDamagePct = 0.5;
       let selectedAmmo = 'iron_ball';
       let turn = 'player';
       let round = 1;
@@ -421,11 +450,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const drawW = 330;
         const floors = getCastleFloors(team);
         const hullF = ATLAS_FRAMES.hull_and_tracks;
-        const floorF = ATLAS_FRAMES.floor_stone;
-        const topF = ATLAS_FRAMES.top_roof;
         const hullH = hullF ? (hullF.h / hullF.w) * drawW : 181;
-        const floorH = floorF ? (floorF.h / floorF.w) * drawW : 50;
-        const topH = topF ? (topF.h / topF.w) * drawW : 100;
+        const floorH = drawW * (63 / 417);
+        const topH = drawW * (126 / 417);
         const upperH = floors.length * floorH + topH;
         const drawH = hullH + upperH - 12;
         return { drawW, drawH, upperH, hullH, floorH, topH, cellW: drawW / 3, cellH: upperH / 3 };
@@ -507,9 +534,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
       }
 
-      function initMatch(arena, playerCastle, playerCrew, ammos, speedMult = 1.0, arenaBgUri = '', blockStats = null) {
+      function initMatch(arena, playerCastle, playerCrew, ammos, speedMult = 1.0, arenaBgUri = '', blockStats = null, collapsePct = 0.5) {
         disposeMatch();
         if (blockStats) BLOCK_STATS = blockStats;
+        if (typeof collapsePct === 'number') collapseDamagePct = collapsePct;
         currentArena = arena;
         if (arenaBgUri) {
           activeBgTheme = arena.theme;
@@ -778,9 +806,34 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               blocksDestroyed++;
               destroyedNow++;
               spawnCastleDebris(b.x, b.y, targetOwner, 9, dirX, dirY);
-              // Collapse ALL unsupported blocks above in the same column (including roof so nothing floats!)
-              for (const above of blocks) {
-                if (above.alive && above.owner === targetOwner && above.col === b.col && above.row > b.row) {
+              // Unsupported blocks above in the same column drop 1 row and take collapseDamagePct of maxHp
+              const aboveList = blocks
+                .filter((ab) => ab.alive && ab.owner === targetOwner && ab.col === b.col && ab.row > b.row)
+                .sort((x, y) => x.row - y.row);
+              for (const above of aboveList) {
+                const oldRow = above.row;
+                above.row = oldRow - 1;
+                const ox = targetOwner === 'player' ? playerX : enemyX;
+                const np = cellToWorld(ox, above.col, above.row, targetOwner);
+                above.x = np.x;
+                above.y = np.y;
+                const fallDmg = Math.round(above.maxHp * collapseDamagePct);
+                above.hp -= fallDmg;
+                for (const cu of crewUnits) {
+                  if (cu.alive && cu.owner === targetOwner && cu.col === above.col && cu.row === oldRow) {
+                    cu.row = above.row;
+                    const cp = crewCellToWorld(ox, cu.col, cu.row, targetOwner);
+                    cu.x = cp.x;
+                    cu.y = cp.y;
+                    cu.hp -= Math.round(cu.maxHp * collapseDamagePct);
+                    if (cu.hp <= 0) {
+                      cu.hp = 0;
+                      cu.alive = false;
+                      spawnDebris(cu.x, cu.y, '#ef4444', 8, 0, 1);
+                    }
+                  }
+                }
+                if (above.hp <= 0) {
                   above.hp = 0;
                   above.alive = false;
                   blocksDestroyed++;
@@ -1067,7 +1120,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function handleRNMessage(raw) {
         try {
           const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
-          if (msg.type === 'INIT_MATCH') initMatch(msg.arena, msg.playerCastle, msg.playerCrew, msg.ammoConfigs, msg.speedMultiplier, msg.arenaBgUri, msg.blockStats);
+          if (msg.type === 'INIT_MATCH') initMatch(msg.arena, msg.playerCastle, msg.playerCrew, msg.ammoConfigs, msg.speedMultiplier, msg.arenaBgUri, msg.blockStats, msg.collapseDamagePct);
           else if (msg.type === 'SELECT_AMMO') selectedAmmo = msg.ammo;
           else if (msg.type === 'ACTIVATE_GADGET') {
             if (turn !== 'player' || isResolvingShot || winner) return;
@@ -1651,14 +1704,22 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               }
               const hullY = comp.height - hullH;
               drawAtlas(cctx, 'hull_and_tracks', ox, hullY, drawW, hullH);
+              const fDrawW = drawW * (339 / 417);
+              const fOx = ox + (drawW - fDrawW) * 0.5;
               for (let fi = 0; fi < floors.length; fi++) {
                 const fSpec = floors[fi];
                 const fKey = fSpec.material === 'wood' ? 'floor_wood' : fSpec.material === 'reinforced' ? 'floor_iron' : 'floor_stone';
                 const fy = hullY - (fi + 1) * floorH + 6;
-                drawAtlas(cctx, fKey, ox, fy, drawW, floorH + 2);
+                drawAtlas(cctx, fKey, fOx, fy, fDrawW, floorH + 2);
               }
+              const rDrawW = drawW * (304 / 417);
+              const rOx = ox + (drawW - rDrawW) * 0.5;
               const roofY = hullY - floors.length * floorH - topH + 12;
-              drawAtlas(cctx, 'top_roof', ox, roofY, drawW, topH);
+              if (team === 'enemy' && enemyTopRoofReady) {
+                cctx.drawImage(enemyTopRoofCanvas, rOx, roofY, rDrawW, topH);
+              } else {
+                drawAtlas(cctx, 'top_roof', rOx, roofY, rDrawW, topH);
+              }
               cctx.restore();
 
               // Apply damage & jagged destruction ONLY onto castle pixels (source-atop!)
@@ -1781,8 +1842,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 ? (introTimer > 0 ? -introTimer * 8 : wheelSpin)
                 : (introTimer * 8);
 
-              // 1. Spin meshing PNG bronze gears: bottom large gears clockwise, top gears anticlockwise (inverse to radius)
-              if (team === 'player') {
+              // 1. Spin meshing bronze gears from atlas: bottom large gears clockwise, top gears anticlockwise (inverse to radius)
+              if (team === 'player' && ATLAS_FRAMES.player_castle) {
+                const pFrame = ATLAS_FRAMES.player_castle;
                 const REF_R = 14;
                 const gearSpots = [
                   { cx: -144, cy: -14, r: 12, dir: 1 },
@@ -1793,9 +1855,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   { cx: 144,  cy: -14, r: 12, dir: 1 },
                 ];
                 for (const g of gearSpots) {
-                  const srcX = ((g.cx + drawW / 2) / drawW) * img.naturalWidth;
-                  const srcY = ((drawH + g.cy - 6) / drawH) * img.naturalHeight;
-                  const srcR = (g.r / drawW) * img.naturalWidth;
+                  const srcX = pFrame.x + ((g.cx + drawW / 2) / drawW) * pFrame.w;
+                  const srcY = pFrame.y + ((drawH + g.cy - 6) / drawH) * pFrame.h;
+                  const srcR = (g.r / drawW) * pFrame.w;
                   ctx.save();
                   ctx.translate(g.cx, g.cy - moveBob);
                   ctx.beginPath();
@@ -1803,7 +1865,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   ctx.clip();
                   ctx.rotate(roll * 1.45 * g.dir * (REF_R / g.r));
                   ctx.drawImage(
-                    img,
+                    atlasImg,
                     srcX - srcR, srcY - srcR, srcR * 2, srcR * 2,
                     -g.r, -g.r, g.r * 2, g.r * 2
                   );

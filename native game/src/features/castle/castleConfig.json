@@ -2,6 +2,7 @@
   "maxGridCols": 3,
   "maxGridRows": 3,
   "foundationCapacity": 100,
+  "collapseDamagePct": 0.5,
   "tierUnlockArenas": {
     "wood": 1,
     "stone": 2,

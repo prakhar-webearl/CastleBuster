@@ -97,6 +97,7 @@ export type RNToWebMessage =
       playerCrew: CrewMemberSpec[];
       ammoConfigs: Record<AmmoType, AmmoConfig>;
       blockStats?: Record<BlockMaterial, { hp: number; weight: number; color: string }>;
+      collapseDamagePct?: number;
       speedMultiplier?: number;
     }
   | { type: 'SELECT_AMMO'; ammo: AmmoType }
