@@ -281,11 +281,16 @@ export default function App() {
             setTrophies((t) => t + Math.round(activeMatchArena.trophyReward * mult));
             setCoins((c) => c + Math.round(activeMatchArena.coinReward * mult));
             setWood((w) => w + Math.round(activeMatchArena.woodReward * mult));
-            // Award random unit card on victory
+            // Award config-driven unit cards on victory (scaled by bucket multiplier)
             const unitKeys: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard'];
-            const rewardId = unitKeys[Math.floor(Math.random() * unitKeys.length)];
+            const cardsWon = Math.max(1, Math.round((activeMatchArena.cardReward ?? 2) * mult));
+            const cardAdds: Partial<Record<AmmoType, number>> = {};
+            for (let i = 0; i < cardsWon; i++) {
+              const pick = unitKeys[Math.floor(Math.random() * unitKeys.length)];
+              cardAdds[pick] = (cardAdds[pick] ?? 0) + 1;
+            }
             setOwnedUnits((prev) =>
-              prev.map((u) => (u.defId === rewardId ? { ...u, cards: u.cards + 1 } : u))
+              prev.map((u) => (cardAdds[u.defId] ? { ...u, cards: u.cards + (cardAdds[u.defId] ?? 0) } : u))
             );
           } else {
             setTrophies((t) => Math.max(0, t - Math.round(10 * lossMult)));

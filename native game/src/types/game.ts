@@ -51,6 +51,7 @@ export interface ArenaPreset {
   trophyReward: number;
   coinReward: number;
   woodReward: number;
+  cardReward?: number;
   theme: 'jungle' | 'snow' | 'lava' | 'crystal';
   skyTop: string;
   skyBottom: string;
