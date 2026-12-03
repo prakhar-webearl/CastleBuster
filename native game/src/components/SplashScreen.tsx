@@ -5,7 +5,7 @@ interface SplashScreenProps {
   onFinish: () => void;
 }
 
-const SPLASH_ART = require('../../assets/splash-screen.jpg');
+const SPLASH_ART = require('../../assets/splash-screen.webp');
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
   const progress = useRef(new Animated.Value(0)).current;

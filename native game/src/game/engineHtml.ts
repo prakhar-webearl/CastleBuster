@@ -1703,22 +1703,24 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 cctx.scale(-1, 1);
               }
               const hullY = comp.height - hullH;
-              drawAtlas(cctx, 'hull_and_tracks', ox, hullY, drawW, hullH);
-              const fDrawW = drawW * (339 / 417);
-              const fOx = ox + (drawW - fDrawW) * 0.5;
+              const deckShift = drawW * (3.0 / 360);
+              const fDrawW = drawW * (336 / 360);
+              const fOx = ox + (drawW - fDrawW) * 0.5 + deckShift + fDrawW * (18.5 / 339);
               for (let fi = 0; fi < floors.length; fi++) {
                 const fSpec = floors[fi];
                 const fKey = fSpec.material === 'wood' ? 'floor_wood' : fSpec.material === 'reinforced' ? 'floor_iron' : 'floor_stone';
-                const fy = hullY - (fi + 1) * floorH + 6;
+                const fy = hullY - (fi + 1) * floorH + 5;
                 drawAtlas(cctx, fKey, fOx, fy, fDrawW, floorH + 2);
               }
-              const rDrawW = drawW * (304 / 417);
-              const rOx = ox + (drawW - rDrawW) * 0.5;
-              const roofY = hullY - floors.length * floorH - topH + 12;
+              drawAtlas(cctx, 'hull_and_tracks', ox, hullY, drawW, hullH);
+              const rDrawW = fDrawW * (296 / 336);
+              const rDrawH = rDrawW * (126 / 304);
+              const rOx = ox + (drawW - rDrawW) * 0.5 + deckShift;
+              const roofY = hullY - floors.length * floorH - rDrawH + 9;
               if (team === 'enemy' && enemyTopRoofReady) {
-                cctx.drawImage(enemyTopRoofCanvas, rOx, roofY, rDrawW, topH);
+                cctx.drawImage(enemyTopRoofCanvas, rOx, roofY, rDrawW, rDrawH);
               } else {
-                drawAtlas(cctx, 'top_roof', rOx, roofY, rDrawW, topH);
+                drawAtlas(cctx, 'top_roof', rOx, roofY, rDrawW, rDrawH);
               }
               cctx.restore();
 

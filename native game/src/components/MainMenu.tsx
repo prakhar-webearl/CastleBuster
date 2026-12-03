@@ -13,19 +13,19 @@ import { AMMO_CONFIGS, ARENA_PRESETS } from '../game/castleLayouts';
 import { AmmoType, ArenaPreset } from '../types/game';
 
 const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
-  jungle: require('../../assets/backgrounds/bg_jungle.jpg'),
-  snow: require('../../assets/backgrounds/bg_snow.jpg'),
-  crystal: require('../../assets/backgrounds/bg_crystal.jpg'),
-  lava: require('../../assets/backgrounds/bg_lava.jpg'),
+  jungle: require('../../assets/backgrounds/bg_jungle.webp'),
+  snow: require('../../assets/backgrounds/bg_snow.webp'),
+  crystal: require('../../assets/backgrounds/bg_crystal.webp'),
+  lava: require('../../assets/backgrounds/bg_lava.webp'),
 };
 
-const PLAYER_CASTLE_SPRITE = require('../../assets/sprites/player_castle.png');
+const PLAYER_CASTLE_SPRITE = require('../../assets/sprites/player_castle.webp');
 
 const CREW_SPRITES: Record<AmmoType, any> = {
-  iron_ball: require('../../assets/sprites/crew_iron_ball.png'),
-  goblin_bomber: require('../../assets/sprites/crew_goblin_bomber.png'),
-  archer: require('../../assets/sprites/crew_archer.png'),
-  wizard: require('../../assets/sprites/crew_wizard.png'),
+  iron_ball: require('../../assets/sprites/crew_iron_ball.webp'),
+  goblin_bomber: require('../../assets/sprites/crew_goblin_bomber.webp'),
+  archer: require('../../assets/sprites/crew_archer.webp'),
+  wizard: require('../../assets/sprites/crew_wizard.webp'),
 };
 
 const CREW_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard'];
