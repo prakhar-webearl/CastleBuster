@@ -57,6 +57,7 @@ export interface ArenaPreset {
   groundColor: string;
   groundTrim: string;
   aiAccuracy: number;
+  difficultyBucket?: 'weaker' | 'equal' | 'stronger' | 'boss';
   enemyName: string;
   enemyTrophies: number;
   enemyCastle: CastleCell[];

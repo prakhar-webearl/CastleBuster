@@ -356,6 +356,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let shakeTime = 0;
       let currentArena = null;
       let ammoConfigs = null;
+      let enemyAmmoCounts = { iron_ball: 99, goblin_bomber: 4, archer: 4, wizard: 3 };
       let selectedAmmo = 'iron_ball';
       let turn = 'player';
       let round = 1;
@@ -521,6 +522,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           activeBgImg.src = arenaBgUri;
         }
         ammoConfigs = ammos;
+        enemyAmmoCounts = {
+          iron_ball: ammos.iron_ball ? ammos.iron_ball.count : 99,
+          goblin_bomber: ammos.goblin_bomber ? ammos.goblin_bomber.count : 4,
+          archer: ammos.archer ? ammos.archer.count : 4,
+          wizard: ammos.wizard ? ammos.wizard.count : 3,
+        };
         playerCastleSpec = Array.isArray(playerCastle) ? JSON.parse(JSON.stringify(playerCastle)) : [];
         enemyCastleSpec = Array.isArray(arena && arena.enemyCastle) ? JSON.parse(JSON.stringify(arena.enemyCastle)) : [];
         castleSpeedMult = Math.max(0.45, Math.min(1.0, Number(speedMult) || 1.0));
@@ -875,8 +882,55 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (turn !== 'enemy' || isResolvingShot || winner || !currentArena) return;
         const targets = blocks.filter((b) => b.alive && b.owner === 'player');
         if (targets.length === 0) return;
-        const t = targets[Math.floor(Math.random() * targets.length)];
-        const origin = getShooterPos('enemy', 'iron_ball');
+
+        const bucket = currentArena.difficultyBucket || 'equal';
+        // Stronger / Boss bots do small tactical repositioning before firing
+        if (bucket === 'stronger' || bucket === 'boss') {
+          const step = (Math.random() < 0.5 ? -1 : 1) * (12 + Math.random() * 18);
+          enemyX = Math.max(ENEMY_CX - 110, Math.min(ENEMY_CX + 70, enemyX + step));
+          syncCastlePositions();
+        }
+
+        // Pick ammo from ALIVE enemy crew units with remaining finite counts
+        const aliveEnemyAmmos = Array.from(
+          new Set(
+            crewUnits
+              .filter((u) => u.alive && u.owner === 'enemy' && (enemyAmmoCounts[u.ammo] ?? 0) > 0)
+              .map((u) => u.ammo)
+          )
+        );
+        const specials = aliveEnemyAmmos.filter((a) => a !== 'iron_ball');
+        let aiAmmo = 'iron_ball';
+        if (specials.length > 0 && (Math.random() < 0.65 || !aliveEnemyAmmos.includes('iron_ball'))) {
+          aiAmmo = specials[Math.floor(Math.random() * specials.length)];
+        } else if (aliveEnemyAmmos.length > 0) {
+          aiAmmo = aliveEnemyAmmos[Math.floor(Math.random() * aliveEnemyAmmos.length)];
+        }
+        if (aiAmmo !== 'iron_ball' && (enemyAmmoCounts[aiAmmo] ?? 0) > 0) {
+          enemyAmmoCounts[aiAmmo] -= 1;
+        }
+
+        // Target selection: Weaker = random; Stronger/Boss = bottom row or weakest column
+        let t = targets[Math.floor(Math.random() * targets.length)];
+        if (bucket === 'stronger' || bucket === 'boss') {
+          const bottomRow = targets.filter((b) => b.row === 0);
+          if (bottomRow.length > 0) {
+            bottomRow.sort((a, b) => a.hp - b.hp);
+            t = bottomRow[0];
+          } else {
+            // Weakest column by total remaining HP
+            const colHp = [0, 0, 0];
+            for (const b of targets) colHp[b.col] = (colHp[b.col] || 0) + b.hp;
+            let bestCol = targets[0].col;
+            for (const b of targets) {
+              if (colHp[b.col] < colHp[bestCol]) bestCol = b.col;
+            }
+            const colTargets = targets.filter((b) => b.col === bestCol).sort((a, b) => a.row - b.row);
+            if (colTargets.length > 0) t = colTargets[0];
+          }
+        }
+
+        const origin = getShooterPos('enemy', aiAmmo);
         const dx = Math.abs(origin.x - t.x);
         const dy = origin.y - t.y; // + is up
         const angle = 0.42 + Math.random() * 0.26;
@@ -886,7 +940,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const variance = (1 - currentArena.aiAccuracy) * 0.24;
         idealSpeed *= 1 + (Math.random() * 2 - 1) * variance;
         const power = Math.max(0.25, Math.min(1.0, (idealSpeed - 680) / 520));
-        const aiAmmo = Math.random() < 0.35 ? 'goblin_bomber' : 'iron_ball';
         fireProjectile('enemy', aiAmmo, angle, power);
       }
 

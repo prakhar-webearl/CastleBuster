@@ -141,6 +141,7 @@ export default function App() {
         enemyCastle: opp.castle,
         enemyCrew: opp.crew,
         aiAccuracy: opp.aiAccuracy,
+        difficultyBucket: opp.bucket.id,
       };
 
       setMatchedOpponent(opp);
