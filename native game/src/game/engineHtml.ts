@@ -1,14 +1,4 @@
-import {
-  ENEMY_CASTLE_URI,
-  FLOOR_IRON_URI,
-  FLOOR_STONE_URI,
-  FLOOR_WOOD_URI,
-  HULL_AND_TRACKS_URI,
-  PLAYER_CASTLE_URI,
-  TOP_ROOF_URI,
-} from './castleSprites';
-import { ARENA_BACKGROUND_URIS } from './arenaBackgrounds';
-import { CREW_SPRITE_URIS } from './crewSprites';
+import { GAME_ATLAS_FRAMES, GAME_ATLAS_URI } from './gameAtlas';
 
 export const ENGINE_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -47,59 +37,33 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       enemyComp.width = 360; enemyComp.height = 460;
       const enemyCompCtx = enemyComp.getContext('2d');
 
-      // Load high-detail PNG castle sprites
-      const playerCastleImg = new Image();
-      playerCastleImg.src = '${PLAYER_CASTLE_URI}';
-      const enemyCastleImg = new Image();
-      enemyCastleImg.src = '${ENEMY_CASTLE_URI}';
-
-      // Modular Castle Layers (shared by both CastleBuilder & Battle!)
-      const hullTracksImg = new Image();
-      hullTracksImg.src = '${HULL_AND_TRACKS_URI}';
-      const topRoofImg = new Image();
-      topRoofImg.src = '${TOP_ROOF_URI}';
-      const floorLayerImgs = {
-        wood: (() => { const i = new Image(); i.src = '${FLOOR_WOOD_URI}'; return i; })(),
-        stone: (() => { const i = new Image(); i.src = '${FLOOR_STONE_URI}'; return i; })(),
-        reinforced: (() => { const i = new Image(); i.src = '${FLOOR_IRON_URI}'; return i; })(),
-        roof: (() => { const i = new Image(); i.src = '${FLOOR_STONE_URI}'; return i; })(),
+      // Single cached WebP Sprite Atlas (2048x2048 max) for all castle & crew sprites
+      const ATLAS_FRAMES = ${JSON.stringify(GAME_ATLAS_FRAMES)};
+      const atlasImg = new Image();
+      let atlasReady = false;
+      atlasImg.onload = () => {
+        atlasReady = true;
+        playerCacheKey = '';
+        enemyCacheKey = '';
       };
-      let playerCastleSpec = [];
-      let enemyCastleSpec = [];
+      atlasImg.src = '${GAME_ATLAS_URI}';
 
-      // Preload high-detail 2D arena backgrounds
-      const bgImages = {
-        jungle: new Image(),
-        snow: new Image(),
-        crystal: new Image(),
-        lava: new Image(),
-      };
-      for (const [themeKey, uri] of Object.entries({
-        jungle: '${ARENA_BACKGROUND_URIS.jungle}',
-        snow: '${ARENA_BACKGROUND_URIS.snow}',
-        crystal: '${ARENA_BACKGROUND_URIS.crystal}',
-        lava: '${ARENA_BACKGROUND_URIS.lava}',
-      })) {
-        const img = bgImages[themeKey];
-        img.onload = () => {
-          if (currentArena && currentArena.theme === themeKey) {
-            paintBackground(currentArena);
-          }
-        };
-        img.src = uri;
+      function drawAtlas(c, key, dx, dy, dw, dh) {
+        if (!atlasReady) return false;
+        const f = ATLAS_FRAMES[key];
+        if (!f) return false;
+        c.drawImage(atlasImg, f.x, f.y, f.w, f.h, dx, dy, dw, dh);
+        return true;
       }
 
-      // Preload chibi crew character sprites
-      const crewImages = {
-        iron_ball: new Image(),
-        goblin_bomber: new Image(),
-        archer: new Image(),
-        wizard: new Image(),
-      };
-      crewImages.iron_ball.src = '${CREW_SPRITE_URIS.iron_ball}';
-      crewImages.goblin_bomber.src = '${CREW_SPRITE_URIS.goblin_bomber}';
-      crewImages.archer.src = '${CREW_SPRITE_URIS.archer}';
-      crewImages.wizard.src = '${CREW_SPRITE_URIS.wizard}';
+      let playerCastleSpec = [];
+      let enemyCastleSpec = [];
+      let playerCacheKey = '';
+      let enemyCacheKey = '';
+
+      // Lazy-loaded single active arena background (unloaded on match exit)
+      let activeBgImg = null;
+      let activeBgTheme = null;
 
       // Virtual 2D world coordinate space (1280 x 720 scaled cleanly to any screen)
       const WORLD_W = 1280;
@@ -132,10 +96,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         return Math.atan2(getGroundY(x + 10) - getGroundY(x - 10), 20);
       }
 
-      const BLOCK_STATS = {
+      let BLOCK_STATS = {
         wood:       { hp: 52,  color: '#b45309' },
-        stone:      { hp: 82,  color: '#cbd5e1' },
-        reinforced: { hp: 125, color: '#475569' },
+        stone:      { hp: 90,  color: '#cbd5e1' },
+        reinforced: { hp: 150, color: '#475569' },
         roof:       { hp: 48,  color: '#dc2626' },
       };
 
@@ -357,10 +321,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       function paintBackground(arena) {
         const w = WORLD_W, h = WORLD_H;
-        const bgImg = bgImages[arena.theme];
-        if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+        if (activeBgImg && activeBgTheme === arena.theme && activeBgImg.complete && activeBgImg.naturalWidth > 0) {
           bgCtx.clearRect(0, 0, w, h);
-          bgCtx.drawImage(bgImg, 0, 0, w, h);
+          bgCtx.drawImage(activeBgImg, 0, 0, w, h);
           paintUnevenTerrain(arena);
           return;
         }
@@ -456,15 +419,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function getCastleDrawSize(team) {
         const drawW = 330;
         const floors = getCastleFloors(team);
-        const hullH = (hullTracksImg.complete && hullTracksImg.naturalWidth > 0)
-          ? (hullTracksImg.naturalHeight / hullTracksImg.naturalWidth) * drawW
-          : 181;
-        const floorH = (floorLayerImgs.stone.complete && floorLayerImgs.stone.naturalWidth > 0)
-          ? (floorLayerImgs.stone.naturalHeight / floorLayerImgs.stone.naturalWidth) * drawW
-          : 50;
-        const topH = (topRoofImg.complete && topRoofImg.naturalWidth > 0)
-          ? (topRoofImg.naturalHeight / topRoofImg.naturalWidth) * drawW
-          : 100;
+        const hullF = ATLAS_FRAMES.hull_and_tracks;
+        const floorF = ATLAS_FRAMES.floor_stone;
+        const topF = ATLAS_FRAMES.top_roof;
+        const hullH = hullF ? (hullF.h / hullF.w) * drawW : 181;
+        const floorH = floorF ? (floorF.h / floorF.w) * drawW : 50;
+        const topH = topF ? (topF.h / topF.w) * drawW : 100;
         const upperH = floors.length * floorH + topH;
         const drawH = hullH + upperH - 12;
         return { drawW, drawH, upperH, hullH, floorH, topH, cellW: drawW / 3, cellH: upperH / 3 };
@@ -536,11 +496,30 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         playerRecoilX = 0;
         enemyRecoilX = 0;
         hitStopTimer = 0;
+        playerCacheKey = '';
+        enemyCacheKey = '';
+        if (activeBgImg) {
+          activeBgImg.onload = null;
+          activeBgImg.src = '';
+          activeBgImg = null;
+          activeBgTheme = null;
+        }
       }
 
-      function initMatch(arena, playerCastle, playerCrew, ammos, speedMult = 1.0) {
+      function initMatch(arena, playerCastle, playerCrew, ammos, speedMult = 1.0, arenaBgUri = '', blockStats = null) {
         disposeMatch();
+        if (blockStats) BLOCK_STATS = blockStats;
         currentArena = arena;
+        if (arenaBgUri) {
+          activeBgTheme = arena.theme;
+          activeBgImg = new Image();
+          activeBgImg.onload = () => {
+            if (currentArena && currentArena.theme === arena.theme) {
+              paintBackground(currentArena);
+            }
+          };
+          activeBgImg.src = arenaBgUri;
+        }
         ammoConfigs = ammos;
         playerCastleSpec = Array.isArray(playerCastle) ? JSON.parse(JSON.stringify(playerCastle)) : [];
         enemyCastleSpec = Array.isArray(arena && arena.enemyCastle) ? JSON.parse(JSON.stringify(arena.enemyCastle)) : [];
@@ -645,9 +624,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
       }
 
-      // Slice real textured chunks from the castle PNG at the exact hit location!
+      // Slice real textured chunks from the castle sprite in the atlas at the exact hit location!
       function spawnCastleDebris(hitX, hitY, targetOwner, count, dirX, dirY) {
-        const img = targetOwner === 'player' ? playerCastleImg : enemyCastleImg;
+        const frame = ATLAS_FRAMES[targetOwner === 'player' ? 'player_castle' : 'enemy_castle'];
         const cx = targetOwner === 'player' ? playerX : enemyX;
         const gy = getGroundY(cx);
         const { drawW, drawH } = getCastleDrawSize(targetOwner);
@@ -673,11 +652,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             rot: Math.random() * 6.28,
             vrot: (Math.random() - 0.5) * 11,
             size,
-            img: (img.complete && img.naturalWidth > 0) ? img : null,
-            sx: img.naturalWidth * su,
-            sy: img.naturalHeight * sv,
-            sw: img.naturalWidth * (isBig ? 0.11 : 0.07),
-            sh: img.naturalHeight * (isBig ? 0.11 : 0.07),
+            img: (atlasReady && frame) ? atlasImg : null,
+            sx: frame ? frame.x + frame.w * su : 0,
+            sy: frame ? frame.y + frame.h * sv : 0,
+            sw: frame ? frame.w * (isBig ? 0.11 : 0.07) : 16,
+            sh: frame ? frame.h * (isBig ? 0.11 : 0.07) : 16,
             color: '#92400e',
             life: 1.5 + Math.random() * 0.9,
             maxLife: 2.4,
@@ -1031,7 +1010,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function handleRNMessage(raw) {
         try {
           const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
-          if (msg.type === 'INIT_MATCH') initMatch(msg.arena, msg.playerCastle, msg.playerCrew, msg.ammoConfigs, msg.speedMultiplier);
+          if (msg.type === 'INIT_MATCH') initMatch(msg.arena, msg.playerCastle, msg.playerCrew, msg.ammoConfigs, msg.speedMultiplier, msg.arenaBgUri, msg.blockStats);
           else if (msg.type === 'SELECT_AMMO') selectedAmmo = msg.ammo;
           else if (msg.type === 'ACTIVATE_GADGET') {
             if (turn !== 'player' || isResolvingShot || winner) return;
@@ -1573,7 +1552,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
 
         function drawCastleSprite(cx, rock, team, shieldActive) {
-          const img = team === 'player' ? playerCastleImg : enemyCastleImg;
           const comp = team === 'player' ? playerComp : enemyComp;
           const cctx = team === 'player' ? playerCompCtx : enemyCompCtx;
 
@@ -1587,47 +1565,55 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.ellipse(0, 5, 152, 16, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          if (hullTracksImg.complete && hullTracksImg.naturalWidth > 0 && topRoofImg.complete && topRoofImg.naturalWidth > 0) {
+          if (atlasReady) {
             const { drawW, drawH, upperH, hullH, floorH, topH, cellW, cellH } = getCastleDrawSize(team);
             const floors = getCastleFloors(team);
             const ox = (comp.width - drawW) / 2;
             const oy = comp.height - drawH;
-
-            cctx.clearRect(0, 0, comp.width, comp.height);
-            cctx.globalCompositeOperation = 'source-over';
-
-            // Compose modular castle: Hull + Stacked Floors + Top Roof (mirrored for enemy!)
-            cctx.save();
-            if (team === 'enemy') {
-              cctx.translate(comp.width, 0);
-              cctx.scale(-1, 1);
-            }
-            const hullY = comp.height - hullH;
-            cctx.drawImage(hullTracksImg, ox, hullY, drawW, hullH);
-            for (let fi = 0; fi < floors.length; fi++) {
-              const fSpec = floors[fi];
-              const fImg = floorLayerImgs[fSpec.material] || floorLayerImgs.stone;
-              const fy = hullY - (fi + 1) * floorH + 6;
-              if (fImg && fImg.complete && fImg.naturalWidth > 0) {
-                cctx.drawImage(fImg, ox, fy, drawW, floorH + 2);
-              }
-            }
-            const roofY = hullY - floors.length * floorH - topH + 12;
-            cctx.drawImage(topRoofImg, ox, roofY, drawW, topH);
-            cctx.restore();
-
-            // Apply damage & jagged destruction ONLY onto castle pixels (source-atop!)
             const showCutaway = team === 'player' && turn === 'player' && (!isResolvingShot || shootAnimTimer > 0) && !winner && introTimer <= 0;
 
-            cctx.globalCompositeOperation = 'source-atop';
-            if (showCutaway) {
-              // Player's Turn ONLY: Pure black castle silhouette with recessed dark brick interior (reference style)
-              cctx.fillStyle = '#050507';
-              cctx.fillRect(ox, oy, drawW, upperH);
+            // Cache static castle composition unless block HP, alive state, decals, hitFlash, or cutaway mode changed
+            const teamBlocks = blocks.filter((b) => b.owner === team);
+            const teamDecals = team === 'player' ? playerDecals : enemyDecals;
+            const hitFlash = team === 'player' ? playerHitFlash : enemyHitFlash;
+            const cacheSig = showCutaway + '|' + (hitFlash > 0 ? 1 : 0) + '|' + teamDecals.length + '|' + floors.map((f) => f.material).join(',') + '|' + teamBlocks.map((b) => (b.alive ? Math.round(b.hp) : 0)).join(',');
+            const prevSig = team === 'player' ? playerCacheKey : enemyCacheKey;
 
-              const ix = ox + 36;
-              const iy = oy + upperH * 0.24;
-              const iw = drawW - 72;
+            if (cacheSig !== prevSig) {
+              if (team === 'player') playerCacheKey = cacheSig;
+              else enemyCacheKey = cacheSig;
+
+              cctx.clearRect(0, 0, comp.width, comp.height);
+              cctx.globalCompositeOperation = 'source-over';
+
+              // Compose modular castle from single Atlas: Hull + Stacked Floors + Top Roof (mirrored for enemy!)
+              cctx.save();
+              if (team === 'enemy') {
+                cctx.translate(comp.width, 0);
+                cctx.scale(-1, 1);
+              }
+              const hullY = comp.height - hullH;
+              drawAtlas(cctx, 'hull_and_tracks', ox, hullY, drawW, hullH);
+              for (let fi = 0; fi < floors.length; fi++) {
+                const fSpec = floors[fi];
+                const fKey = fSpec.material === 'wood' ? 'floor_wood' : fSpec.material === 'reinforced' ? 'floor_iron' : 'floor_stone';
+                const fy = hullY - (fi + 1) * floorH + 6;
+                drawAtlas(cctx, fKey, ox, fy, drawW, floorH + 2);
+              }
+              const roofY = hullY - floors.length * floorH - topH + 12;
+              drawAtlas(cctx, 'top_roof', ox, roofY, drawW, topH);
+              cctx.restore();
+
+              // Apply damage & jagged destruction ONLY onto castle pixels (source-atop!)
+              cctx.globalCompositeOperation = 'source-atop';
+              if (showCutaway) {
+                // Player's Turn ONLY: Pure black castle silhouette with recessed dark brick interior
+                cctx.fillStyle = '#050507';
+                cctx.fillRect(ox, oy, drawW, upperH);
+
+                const ix = ox + 36;
+                const iy = oy + upperH * 0.24;
+                const iw = drawW - 72;
               const ih = upperH * 0.74;
 
               cctx.save();
@@ -1718,13 +1704,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             }
 
             // 60ms white hit flash on struck castle
-            const hitFlash = team === 'player' ? playerHitFlash : enemyHitFlash;
             if (hitFlash > 0) {
               cctx.globalCompositeOperation = 'source-atop';
               cctx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(0.75, (hitFlash / 0.065) * 0.75).toFixed(2) + ')';
               cctx.fillRect(ox, oy, drawW, drawH);
             }
             cctx.globalCompositeOperation = 'source-over';
+            } // end static castle composition cache
 
             // Blit full composited castle (keeps 100% original PNG tyre artwork!)
             const moveBob = (team === 'player' && Math.abs(smoothVelocity) > 0.02)
@@ -1964,18 +1950,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               ctx.fillRect(ux - 9, uy + 14, 1.5, 7);
               ctx.fillRect(ux + 9, uy + 14, 1.5, 7);
 
-              // Draw stylized chibi crew character sprite standing on the shelf (with throw lunge!)
+              // Draw stylized chibi crew character sprite from atlas standing on the shelf (with throw lunge!)
               const bob = Math.sin(nowSec * 4 + u.col * 2) * 2;
               const lunge = isShootingNow ? Math.sin((shootAnimTimer / 0.42) * Math.PI) * 14 : 0;
               const tilt = isShootingNow ? Math.sin((shootAnimTimer / 0.42) * Math.PI) * 0.28 : 0;
-              const cImg = crewImages[u.ammo];
-              if (cImg && cImg.complete && cImg.naturalWidth > 0) {
+              const crewKey = 'crew_' + u.ammo;
+              if (atlasReady && ATLAS_FRAMES[crewKey]) {
                 const spriteSize = 46;
                 ctx.save();
                 ctx.translate(ux + lunge, uy + 15 + bob);
                 ctx.rotate(tilt);
                 if (team === 'enemy') ctx.scale(-1, 1);
-                ctx.drawImage(cImg, -spriteSize / 2, -spriteSize, spriteSize, spriteSize);
+                drawAtlas(ctx, crewKey, -spriteSize / 2, -spriteSize, spriteSize, spriteSize);
 
                 // Live Rotating Weapon in Hand while Selected / Aiming!
                 if (isSelected) {

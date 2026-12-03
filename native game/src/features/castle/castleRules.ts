@@ -11,19 +11,7 @@ export interface CastleStats {
   maxTierLabel: string;
 }
 
-const MAT_HP: Record<BlockMaterial, number> = {
-  wood: 120,
-  stone: 220,
-  reinforced: 360,
-  roof: 140,
-};
-
-const MAT_WEIGHT: Record<BlockMaterial, number> = {
-  wood: 10,
-  stone: 16,
-  reinforced: 26,
-  roof: 11,
-};
+const TIER_STATS = castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>;
 
 /**
  * Pure function: checks whether an empty (col, row) slot can be built.
@@ -78,8 +66,8 @@ export function canRemoveBlock(
  */
 export function computeCastleStats(castle: CastleCell[]): CastleStats {
   const readyOrBuilding = castle;
-  const totalHp = readyOrBuilding.reduce((s, c) => s + (MAT_HP[c.material] ?? 120), 0);
-  const totalWeight = readyOrBuilding.reduce((s, c) => s + (MAT_WEIGHT[c.material] ?? 10), 0);
+  const totalHp = readyOrBuilding.reduce((s, c) => s + (TIER_STATS[c.material]?.hp ?? 52), 0);
+  const totalWeight = readyOrBuilding.reduce((s, c) => s + (TIER_STATS[c.material]?.weight ?? 10), 0);
 
   const upgradedCount = readyOrBuilding.filter(
     (c) => c.material === 'stone' || c.material === 'reinforced'

@@ -60,7 +60,7 @@ export const MATCHMAKING_BUCKETS: Record<DifficultyBucket, BucketConfig> = {
 };
 
 export const POWER_WEIGHTS = {
-  hp: 0.5,
+  hp: 0.9,
   tier: 45,
   blockCount: 40,
   speedBonus: 80,

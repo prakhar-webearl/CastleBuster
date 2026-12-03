@@ -30,10 +30,12 @@ import {
   DEFAULT_PLAYER_CREW,
 } from './src/game/castleLayouts';
 import { ENGINE_HTML } from './src/game/engineHtml';
+import { ARENA_BACKGROUND_URIS } from './src/game/arenaBackgrounds';
 import {
   AmmoType,
   ArenaPreset,
   BattleState,
+  BlockMaterial,
   CastleCell,
   GamePhase,
   GadgetType,
@@ -160,9 +162,11 @@ export default function App() {
         sendToEngine({
           type: 'INIT_MATCH',
           arena: matchArena,
+          arenaBgUri: ARENA_BACKGROUND_URIS[matchArena.theme],
           playerCastle,
           playerCrew: activeCrew,
           ammoConfigs: AMMO_CONFIGS,
+          blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
           speedMultiplier: computeCastleStats(playerCastle).speedMultiplier,
         });
       }
@@ -175,9 +179,11 @@ export default function App() {
       sendToEngine({
         type: 'INIT_MATCH',
         arena: activeMatchArena,
+        arenaBgUri: ARENA_BACKGROUND_URIS[activeMatchArena.theme],
         playerCastle,
         playerCrew: buildCrewFromEquipped(ownedUnits, equippedIds),
         ammoConfigs: AMMO_CONFIGS,
+        blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
         speedMultiplier: computeCastleStats(playerCastle).speedMultiplier,
       });
     }
@@ -583,9 +589,11 @@ export default function App() {
             sendToEngine({
               type: 'INIT_MATCH',
               arena: activeMatchArena,
+              arenaBgUri: ARENA_BACKGROUND_URIS[activeMatchArena.theme],
               playerCastle,
               playerCrew: buildCrewFromEquipped(ownedUnits, equippedIds),
               ammoConfigs: AMMO_CONFIGS,
+              blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
               speedMultiplier: computeCastleStats(playerCastle).speedMultiplier,
             });
           }}

@@ -1,0 +1,355 @@
+[
+  {
+    "id": "jungle_waterfall",
+    "name": "Jungle Falls",
+    "subtitle": "2D Siege • Wood & Stone",
+    "trophyReward": 30,
+    "coinReward": 250,
+    "woodReward": 150,
+    "theme": "jungle",
+    "skyTop": "#0284c7",
+    "skyBottom": "#bae6fd",
+    "groundColor": "#3f6212",
+    "groundTrim": "#65a30d",
+    "aiAccuracy": 0.65,
+    "enemyName": "SemVloed",
+    "enemyTrophies": 1224,
+    "enemyCastle": [
+      {
+        "col": 0,
+        "row": 0,
+        "material": "wood"
+      },
+      {
+        "col": 1,
+        "row": 0,
+        "material": "stone",
+        "hasWindow": true
+      },
+      {
+        "col": 2,
+        "row": 0,
+        "material": "wood"
+      },
+      {
+        "col": 0,
+        "row": 1,
+        "material": "wood"
+      },
+      {
+        "col": 1,
+        "row": 1,
+        "material": "stone",
+        "hasWindow": true
+      },
+      {
+        "col": 2,
+        "row": 1,
+        "material": "wood"
+      },
+      {
+        "col": 0,
+        "row": 2,
+        "material": "roof"
+      },
+      {
+        "col": 2,
+        "row": 2,
+        "material": "roof"
+      }
+    ],
+    "enemyCrew": [
+      {
+        "id": "e1",
+        "ammo": "iron_ball",
+        "col": 0,
+        "row": 0,
+        "hp": 100
+      },
+      {
+        "id": "e2",
+        "ammo": "goblin_bomber",
+        "col": 1,
+        "row": 1,
+        "hp": 100
+      },
+      {
+        "id": "e3",
+        "ammo": "archer",
+        "col": 2,
+        "row": 0,
+        "hp": 90
+      }
+    ]
+  },
+  {
+    "id": "frost_peaks",
+    "name": "Frost Peaks",
+    "subtitle": "Snowy Ridge • Shielded Keep",
+    "trophyReward": 45,
+    "coinReward": 400,
+    "woodReward": 220,
+    "theme": "snow",
+    "skyTop": "#0369a1",
+    "skyBottom": "#e0f2fe",
+    "groundColor": "#cbd5e1",
+    "groundTrim": "#f8fafc",
+    "aiAccuracy": 0.76,
+    "enemyName": "EvilCommodore",
+    "enemyTrophies": 2580,
+    "enemyCastle": [
+      {
+        "col": 0,
+        "row": 0,
+        "material": "stone",
+        "hasWindow": true
+      },
+      {
+        "col": 1,
+        "row": 0,
+        "material": "wood"
+      },
+      {
+        "col": 2,
+        "row": 0,
+        "material": "stone",
+        "hasWindow": true
+      },
+      {
+        "col": 0,
+        "row": 1,
+        "material": "stone",
+        "hasWindow": true
+      },
+      {
+        "col": 1,
+        "row": 1,
+        "material": "stone"
+      },
+      {
+        "col": 2,
+        "row": 1,
+        "material": "wood"
+      },
+      {
+        "col": 0,
+        "row": 2,
+        "material": "roof"
+      },
+      {
+        "col": 2,
+        "row": 2,
+        "material": "roof"
+      }
+    ],
+    "enemyCrew": [
+      {
+        "id": "e1",
+        "ammo": "iron_ball",
+        "col": 0,
+        "row": 0,
+        "hp": 110
+      },
+      {
+        "id": "e2",
+        "ammo": "goblin_bomber",
+        "col": 1,
+        "row": 0,
+        "hp": 110
+      },
+      {
+        "id": "e3",
+        "ammo": "wizard",
+        "col": 2,
+        "row": 1,
+        "hp": 100
+      }
+    ]
+  },
+  {
+    "id": "crystal_cavern",
+    "name": "Crystal Cavern",
+    "subtitle": "Glowing Geodes • Heavy Armor",
+    "trophyReward": 60,
+    "coinReward": 550,
+    "woodReward": 320,
+    "theme": "crystal",
+    "skyTop": "#090d2c",
+    "skyBottom": "#1d4ed8",
+    "groundColor": "#1e293b",
+    "groundTrim": "#3b82f6",
+    "aiAccuracy": 0.84,
+    "enemyName": "reyatila90",
+    "enemyTrophies": 3932,
+    "enemyCastle": [
+      {
+        "col": 0,
+        "row": 0,
+        "material": "reinforced"
+      },
+      {
+        "col": 1,
+        "row": 0,
+        "material": "stone",
+        "hasWindow": true
+      },
+      {
+        "col": 2,
+        "row": 0,
+        "material": "stone",
+        "hasWindow": true
+      },
+      {
+        "col": 0,
+        "row": 1,
+        "material": "stone",
+        "hasWindow": true
+      },
+      {
+        "col": 1,
+        "row": 1,
+        "material": "wood"
+      },
+      {
+        "col": 2,
+        "row": 1,
+        "material": "stone",
+        "hasWindow": true
+      },
+      {
+        "col": 0,
+        "row": 2,
+        "material": "roof"
+      },
+      {
+        "col": 1,
+        "row": 2,
+        "material": "roof"
+      },
+      {
+        "col": 2,
+        "row": 2,
+        "material": "roof"
+      }
+    ],
+    "enemyCrew": [
+      {
+        "id": "e1",
+        "ammo": "iron_ball",
+        "col": 0,
+        "row": 0,
+        "hp": 120
+      },
+      {
+        "id": "e2",
+        "ammo": "goblin_bomber",
+        "col": 1,
+        "row": 1,
+        "hp": 115
+      },
+      {
+        "id": "e3",
+        "ammo": "wizard",
+        "col": 2,
+        "row": 1,
+        "hp": 110
+      }
+    ]
+  },
+  {
+    "id": "magma_crater",
+    "name": "Magma Crater",
+    "subtitle": "Volcanic Arena • Pro Rank",
+    "trophyReward": 85,
+    "coinReward": 800,
+    "woodReward": 450,
+    "theme": "lava",
+    "skyTop": "#7f1d1d",
+    "skyBottom": "#f97316",
+    "groundColor": "#292524",
+    "groundTrim": "#ea580c",
+    "aiAccuracy": 0.91,
+    "enemyName": "wael_7520",
+    "enemyTrophies": 7520,
+    "enemyCastle": [
+      {
+        "col": 0,
+        "row": 0,
+        "material": "reinforced"
+      },
+      {
+        "col": 1,
+        "row": 0,
+        "material": "reinforced"
+      },
+      {
+        "col": 2,
+        "row": 0,
+        "material": "stone",
+        "hasWindow": true
+      },
+      {
+        "col": 0,
+        "row": 1,
+        "material": "reinforced"
+      },
+      {
+        "col": 1,
+        "row": 1,
+        "material": "stone",
+        "hasWindow": true
+      },
+      {
+        "col": 2,
+        "row": 1,
+        "material": "stone",
+        "hasWindow": true
+      },
+      {
+        "col": 0,
+        "row": 2,
+        "material": "roof"
+      },
+      {
+        "col": 1,
+        "row": 2,
+        "material": "roof"
+      },
+      {
+        "col": 2,
+        "row": 2,
+        "material": "roof"
+      }
+    ],
+    "enemyCrew": [
+      {
+        "id": "e1",
+        "ammo": "iron_ball",
+        "col": 0,
+        "row": 0,
+        "hp": 130
+      },
+      {
+        "id": "e2",
+        "ammo": "goblin_bomber",
+        "col": 1,
+        "row": 0,
+        "hp": 125
+      },
+      {
+        "id": "e3",
+        "ammo": "archer",
+        "col": 1,
+        "row": 1,
+        "hp": 110
+      },
+      {
+        "id": "e4",
+        "ammo": "wizard",
+        "col": 2,
+        "row": 1,
+        "hp": 120
+      }
+    ]
+  }
+]

@@ -2,6 +2,12 @@
   "maxGridCols": 3,
   "maxGridRows": 3,
   "foundationCapacity": 100,
+  "tierStats": {
+    "wood": { "hp": 52, "weight": 10, "color": "#b45309" },
+    "stone": { "hp": 90, "weight": 16, "color": "#cbd5e1" },
+    "reinforced": { "hp": 150, "weight": 26, "color": "#475569" },
+    "roof": { "hp": 48, "weight": 11, "color": "#dc2626" }
+  },
   "blocks": {
     "wood_wall": {
       "id": "wood_wall",
@@ -10,7 +16,7 @@
       "tier": "wood",
       "cost": { "wood": 50 },
       "buildTimeSec": 3,
-      "hp": 120,
+      "hp": 52,
       "weight": 10,
       "icon": "🪵"
     },
@@ -21,7 +27,7 @@
       "tier": "stone",
       "cost": { "wood": 50, "coins": 80 },
       "buildTimeSec": 4,
-      "hp": 220,
+      "hp": 90,
       "weight": 16,
       "icon": "🧱"
     },
@@ -32,7 +38,7 @@
       "tier": "stone",
       "cost": { "wood": 60, "coins": 120 },
       "buildTimeSec": 5,
-      "hp": 190,
+      "hp": 90,
       "weight": 18,
       "icon": "💣"
     },
@@ -43,7 +49,7 @@
       "tier": "reinforced",
       "cost": { "wood": 80, "coins": 220 },
       "buildTimeSec": 6,
-      "hp": 360,
+      "hp": 150,
       "weight": 26,
       "icon": "🛡️"
     },
@@ -54,7 +60,7 @@
       "tier": "roof",
       "cost": { "wood": 50 },
       "buildTimeSec": 4,
-      "hp": 140,
+      "hp": 48,
       "weight": 11,
       "icon": "🏰"
     }

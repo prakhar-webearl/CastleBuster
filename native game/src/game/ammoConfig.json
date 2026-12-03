@@ -1,0 +1,62 @@
+{
+  "iron_ball": {
+    "id": "iron_ball",
+    "name": "Iron Ball",
+    "badge": "💣",
+    "color": "#94a3b8",
+    "trailColor": "#e2e8f0",
+    "radius": 0.4,
+    "mass": 6.5,
+    "damage": 55,
+    "blastRadius": 1.9,
+    "blastForce": 18,
+    "count": 99,
+    "speedMultiplier": 1.0,
+    "level": 20
+  },
+  "goblin_bomber": {
+    "id": "goblin_bomber",
+    "name": "Bomber",
+    "badge": "🚀",
+    "color": "#ef4444",
+    "trailColor": "#fb923c",
+    "radius": 0.46,
+    "mass": 4.8,
+    "damage": 85,
+    "blastRadius": 3.8,
+    "blastForce": 34,
+    "count": 4,
+    "speedMultiplier": 0.96,
+    "level": 21
+  },
+  "archer": {
+    "id": "archer",
+    "name": "Volley",
+    "badge": "🏹",
+    "color": "#f59e0b",
+    "trailColor": "#fde047",
+    "radius": 0.28,
+    "mass": 2.5,
+    "damage": 34,
+    "blastRadius": 1.6,
+    "blastForce": 12,
+    "count": 4,
+    "speedMultiplier": 1.06,
+    "level": 20
+  },
+  "wizard": {
+    "id": "wizard",
+    "name": "Wizard",
+    "badge": "🔮",
+    "color": "#a855f7",
+    "trailColor": "#e879f9",
+    "radius": 0.42,
+    "mass": 3.8,
+    "damage": 72,
+    "blastRadius": 2.8,
+    "blastForce": 24,
+    "count": 3,
+    "speedMultiplier": 1.03,
+    "level": 22
+  }
+}
