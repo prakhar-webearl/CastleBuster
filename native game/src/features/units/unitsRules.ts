@@ -19,6 +19,8 @@ export function getUpgradeCost(level: number): { cards: number; coins: number } 
 }
 
 export function canUpgradeUnit(unit: OwnedUnit, coins: number): boolean {
+  const maxLvl = unitsConfig.maxLevel ?? 5;
+  if (unit.level >= maxLvl) return false;
   const cost = getUpgradeCost(unit.level);
   return unit.cards >= cost.cards && coins >= cost.coins;
 }
@@ -94,7 +96,8 @@ export function buildCrewFromEquipped(
   equippedIds.forEach((id, idx) => {
     if (!id) return;
     const u = owned.find((o) => o.defId === id);
-    const st = getUnitStatsForLevel(id, u ? u.level : 1);
+    const lvl = Math.min(unitsConfig.maxLevel ?? 5, u ? u.level : 1);
+    const st = getUnitStatsForLevel(id, lvl);
     const pos = SLOT_COORDS[idx % SLOT_COORDS.length];
     result.push({
       id: `p_${id}_${idx}`,
@@ -102,9 +105,11 @@ export function buildCrewFromEquipped(
       col: pos.col,
       row: pos.row,
       hp: st.hp,
+      level: lvl,
+      damage: st.damage,
     });
   });
   return result.length > 0
     ? result
-    : [{ id: 'p_iron_ball_0', ammo: 'iron_ball', col: 0, row: 0, hp: 120 }];
+    : [{ id: 'p_iron_ball_0', ammo: 'iron_ball', col: 0, row: 0, hp: 120, level: 1, damage: 55 }];
 }

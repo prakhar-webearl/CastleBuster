@@ -832,7 +832,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       function fireProjectile(owner, ammoId, angleRad, power) {
         if (!ammoConfigs) return;
-        const cfg = ammoConfigs[ammoId];
+        const baseCfg = ammoConfigs[ammoId];
+        const shooter = crewUnits.find((c) => c.alive && c.owner === owner && c.ammo === ammoId)
+          || crewUnits.find((c) => c.owner === owner && c.ammo === ammoId);
+        const scaledDmg = (shooter && typeof shooter.damage === 'number') ? shooter.damage : baseCfg.damage;
+        const cfg = { ...baseCfg, damage: scaledDmg };
         const origin = getShooterPos(owner, ammoId);
         const dirX = owner === 'player' ? 1 : -1;
         const speed = getShotSpeed(owner, power, cfg);

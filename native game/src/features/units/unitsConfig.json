@@ -1,5 +1,6 @@
 {
   "maxSlots": 8,
+  "maxLevel": 5,
   "slotUnlockArenas": [0, 0, 1, 2, 3, 4, 6, 8],
   "units": {
     "iron_ball": {

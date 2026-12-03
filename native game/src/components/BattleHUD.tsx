@@ -4,10 +4,10 @@ import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
 
 const CREW_PORTRAITS: Record<AmmoType, any> = {
-  iron_ball: require('../../assets/sprites/crew_iron_ball.png'),
-  goblin_bomber: require('../../assets/sprites/crew_goblin_bomber.png'),
-  archer: require('../../assets/sprites/crew_archer.png'),
-  wizard: require('../../assets/sprites/crew_wizard.png'),
+  iron_ball: require('../../assets/sprites/crew_iron_ball.webp'),
+  goblin_bomber: require('../../assets/sprites/crew_goblin_bomber.webp'),
+  archer: require('../../assets/sprites/crew_archer.webp'),
+  wizard: require('../../assets/sprites/crew_wizard.webp'),
 };
 
 interface BattleHUDProps {
@@ -15,6 +15,7 @@ interface BattleHUDProps {
   playerTrophies: number;
   enemyName: string;
   enemyTrophies: number;
+  unitLevels?: Partial<Record<AmmoType, number>>;
   onSelectAmmo: (ammo: AmmoType) => void;
   onActivateGadget: (gadget: GadgetType) => void;
   onMoveBoat: (dir: -1 | 0 | 1) => void;
@@ -29,6 +30,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
   playerTrophies,
   enemyName,
   enemyTrophies,
+  unitLevels,
   onSelectAmmo,
   onActivateGadget,
   onMoveBoat,
@@ -259,7 +261,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
 
                   <Image source={CREW_PORTRAITS[id]} style={styles.crewPortrait} resizeMode="contain" />
 
-                  <Text style={styles.crewLvl}>Lvl {cfg.level}</Text>
+                  <Text style={styles.crewLvl}>Lvl {unitLevels?.[id] ?? 1}</Text>
                   <View style={styles.ammoPill}>
                     <Text style={styles.crewCount}>{id === 'iron_ball' ? '∞' : `x${count}`}</Text>
                   </View>

@@ -619,6 +619,7 @@ export default function App() {
         playerTrophies={trophies}
         enemyName={activeMatchArena.enemyName}
         enemyTrophies={activeMatchArena.enemyTrophies}
+        unitLevels={Object.fromEntries(ownedUnits.map((u) => [u.defId, u.level]))}
         onSelectAmmo={handleSelectAmmo}
         onActivateGadget={handleActivateGadget}
         onMoveBoat={(dir) => sendToEngine({ type: 'MOVE_BOAT', dir })}

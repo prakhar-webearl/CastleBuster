@@ -40,6 +40,8 @@ export interface CrewMemberSpec {
   col: number;
   row: number;
   hp: number;
+  level?: number;
+  damage?: number;
 }
 
 export interface ArenaPreset {

@@ -4,10 +4,10 @@ import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, CrewMemberSpec } from '../types/game';
 
 const CREW_PORTRAITS: Record<AmmoType, any> = {
-  iron_ball: require('../../assets/sprites/crew_iron_ball.png'),
-  goblin_bomber: require('../../assets/sprites/crew_goblin_bomber.png'),
-  archer: require('../../assets/sprites/crew_archer.png'),
-  wizard: require('../../assets/sprites/crew_wizard.png'),
+  iron_ball: require('../../assets/sprites/crew_iron_ball.webp'),
+  goblin_bomber: require('../../assets/sprites/crew_goblin_bomber.webp'),
+  archer: require('../../assets/sprites/crew_archer.webp'),
+  wizard: require('../../assets/sprites/crew_wizard.webp'),
 };
 
 interface VsMatchupBannerProps {
@@ -98,7 +98,7 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
             {playerCrew.map((c) => (
               <View key={c.id} style={styles.miniCard}>
                 <Image source={CREW_PORTRAITS[c.ammo]} style={styles.miniImg} resizeMode="contain" />
-                <Text style={styles.miniLvl}>Lv.{AMMO_CONFIGS[c.ammo].level}</Text>
+                <Text style={styles.miniLvl}>Lv.{c.level ?? 1}</Text>
               </View>
             ))}
           </View>
@@ -124,7 +124,7 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
             {enemyCrew.map((c) => (
               <View key={c.id} style={styles.miniCard}>
                 <Image source={CREW_PORTRAITS[c.ammo]} style={styles.miniImg} resizeMode="contain" />
-                <Text style={styles.miniLvl}>Lv.{AMMO_CONFIGS[c.ammo].level}</Text>
+                <Text style={styles.miniLvl}>Lv.{c.level ?? 1}</Text>
               </View>
             ))}
           </View>

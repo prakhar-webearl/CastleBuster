@@ -1,3 +1,6 @@
+import { getArenaForTrophies } from '../features/arenas/arenaRules';
+import { getUnitStatsForLevel } from '../features/units/unitsRules';
+import unitsConfig from '../features/units/unitsConfig.json';
 import { BlockMaterial, CastleCell, CrewMemberSpec } from '../types/game';
 import { computePower } from './computePower';
 import {
@@ -97,6 +100,18 @@ export function generateOpponentMatch(params: {
   const targetRatio = bucket.minRatio + Math.random() * (bucket.maxRatio - bucket.minRatio);
   const targetPower = playerPower * targetRatio;
 
+  // Scale enemy crew level/HP/damage from arena & difficulty bucket (capped at maxLevel)
+  const arenaId = getArenaForTrophies(playerTrophies).id;
+  const arenaBaseLvl = Math.ceil(arenaId / 2);
+  const bucketOffset =
+    bucket.id === 'weaker' ? -1 : bucket.id === 'stronger' ? 1 : bucket.id === 'boss' ? 2 : 0;
+  const maxLvl = unitsConfig.maxLevel ?? 5;
+  const enemyLevel = Math.max(1, Math.min(maxLvl, arenaBaseLvl + bucketOffset));
+  const scaledEnemyCrew: CrewMemberSpec[] = baseEnemyCrew.map((u) => {
+    const st = getUnitStatsForLevel(u.ammo, enemyLevel);
+    return { ...u, level: enemyLevel, hp: st.hp, damage: st.damage };
+  });
+
   // Candidate modular castles (1 to 3 floors, combinations of wood/stone/reinforced)
   const mats: BlockMaterial[] = ['wood', 'stone', 'reinforced'];
   let bestCastle: CastleCell[] = [{ col: 1, row: 0, material: 'wood' }];
@@ -113,7 +128,7 @@ export function generateOpponentMatch(params: {
             : Math.floor(Math.random() * mats.length);
         candidate.push({ col: 1, row: r, material: mats[mIdx], hasWindow: mats[mIdx] === 'stone' });
       }
-      const p = computePower(candidate, baseEnemyCrew);
+      const p = computePower(candidate, scaledEnemyCrew);
       const diff = Math.abs(p - targetPower);
       if (diff < bestDiff) {
         bestDiff = diff;
@@ -122,7 +137,7 @@ export function generateOpponentMatch(params: {
     }
   }
 
-  const finalPower = computePower(bestCastle, baseEnemyCrew);
+  const finalPower = computePower(bestCastle, scaledEnemyCrew);
   const ratio = finalPower / Math.max(1, playerPower);
   const trophyOffset = Math.round((ratio - 1) * 140 + (Math.random() - 0.5) * 40);
   const name = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
@@ -131,7 +146,7 @@ export function generateOpponentMatch(params: {
     name,
     trophies: Math.max(100, playerTrophies + trophyOffset),
     castle: bestCastle,
-    crew: baseEnemyCrew,
+    crew: scaledEnemyCrew,
     power: finalPower,
     playerPower,
     bucket,
