@@ -933,7 +933,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       function fireAIShot() {
         if (turn !== 'enemy' || isResolvingShot || winner || !currentArena) return;
-        const targets = blocks.filter((b) => b.alive && b.owner === 'player');
+        const blockTargets = blocks.filter((b) => b.alive && b.owner === 'player');
+        const crewTargets = crewUnits.filter((u) => u.alive && u.owner === 'player');
+        const targets = blockTargets.length > 0 ? blockTargets : crewTargets;
         if (targets.length === 0) return;
 
         const bucket = currentArena.difficultyBucket || 'equal';
@@ -1017,10 +1019,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           else { eHp += hp; eMax += u.maxHp; if (u.alive) eCrewAlive++; }
         }
 
-        // End the match when either all crew units are eliminated OR all castle blocks are destroyed!
+        // End the match ONLY when all crew units of one side are eliminated (fallback to blocks if no crew exist)
+        const hasPlayerCrew = crewUnits.some((u) => u.owner === 'player');
+        const hasEnemyCrew = crewUnits.some((u) => u.owner === 'enemy');
         if (!winner && (blocks.length > 0 || crewUnits.length > 0)) {
-          const enemyDefeated = (crewUnits.length > 0 && eCrewAlive === 0) || (blocks.length > 0 && eBlocksAlive === 0);
-          const playerDefeated = (crewUnits.length > 0 && pCrewAlive === 0) || (blocks.length > 0 && pBlocksAlive === 0);
+          const enemyDefeated = hasEnemyCrew ? eCrewAlive === 0 : (blocks.length > 0 && eBlocksAlive === 0);
+          const playerDefeated = hasPlayerCrew ? pCrewAlive === 0 : (blocks.length > 0 && pBlocksAlive === 0);
           if (enemyDefeated && !playerDefeated) winner = 'player';
           else if (playerDefeated) winner = 'enemy';
         }
@@ -1703,20 +1707,20 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 cctx.scale(-1, 1);
               }
               const hullY = comp.height - hullH;
+              drawAtlas(cctx, 'hull_and_tracks', ox, hullY, drawW, hullH);
               const deckShift = drawW * (3.0 / 360);
-              const fDrawW = drawW * (336 / 360);
+              const fDrawW = drawW * (344 / 360);
               const fOx = ox + (drawW - fDrawW) * 0.5 + deckShift + fDrawW * (18.5 / 339);
               for (let fi = 0; fi < floors.length; fi++) {
                 const fSpec = floors[fi];
                 const fKey = fSpec.material === 'wood' ? 'floor_wood' : fSpec.material === 'reinforced' ? 'floor_iron' : 'floor_stone';
-                const fy = hullY - (fi + 1) * floorH + 5;
+                const fy = hullY - (fi + 1) * floorH + 3;
                 drawAtlas(cctx, fKey, fOx, fy, fDrawW, floorH + 2);
               }
-              drawAtlas(cctx, 'hull_and_tracks', ox, hullY, drawW, hullH);
-              const rDrawW = fDrawW * (296 / 336);
+              const rDrawW = fDrawW * (306 / 344);
               const rDrawH = rDrawW * (126 / 304);
               const rOx = ox + (drawW - rDrawW) * 0.5 + deckShift;
-              const roofY = hullY - floors.length * floorH - rDrawH + 9;
+              const roofY = hullY - floors.length * floorH - rDrawH + 10;
               if (team === 'enemy' && enemyTopRoofReady) {
                 cctx.drawImage(enemyTopRoofCanvas, rOx, roofY, rDrawW, rDrawH);
               } else {
@@ -2026,8 +2030,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             for (const u of crewUnits) {
               if (!u.alive || u.owner !== team) continue;
               const coverWall = blocks.find((b) => b.owner === team && b.col === u.col && b.row === u.row);
-              // Player crew is visible ONLY during player's turn cutaway; Enemy crew ONLY after its covering wall breaks!
-              if (team === 'player' && !showCutaway) continue;
+              const wallDestroyed = !coverWall || !coverWall.alive;
+              // Player crew is visible during player's turn cutaway OR after its covering wall breaks;
+              // Enemy crew ONLY after its covering wall breaks!
+              if (team === 'player' && !showCutaway && !wallDestroyed) continue;
               if (team === 'enemy' && (!coverWall || coverWall.alive)) continue;
 
               const roomXs = [-56, 0, 56];
