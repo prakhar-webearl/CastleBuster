@@ -95,8 +95,6 @@ export default function App() {
     null,
     null,
     null,
-    null,
-    null,
   ]);
   const [selectedArena, setSelectedArena] = useState<ArenaPreset>(ARENA_PRESETS[0]);
   const [activeMatchArena, setActiveMatchArena] = useState<ArenaPreset>(ARENA_PRESETS[0]);

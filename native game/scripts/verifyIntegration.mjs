@@ -32,6 +32,8 @@ for (const [id, b] of Object.entries(castleCfg.blocks)) {
 for (const [id, u] of Object.entries(unitsCfg.units)) {
   assert.ok(u.baseHp > 0 && u.baseDamage > 0, `Unit ${id} invalid base stats`);
 }
+assert.equal(unitsCfg.maxSlots, 6, 'maxSlots must be 6 to match 6 crew positions');
+assert.equal(unitsCfg.slotUnlockArenas.length, 6, 'slotUnlockArenas must have 6 entries');
 
 // 3. Matchmaking 1000-Match Distribution Simulation (25% / 45% / 25% / 5%)
 const weights = { weaker: 25, equal: 45, stronger: 25, boss: 5 };

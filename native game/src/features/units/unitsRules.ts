@@ -36,12 +36,13 @@ export function getUnitStatsForLevel(defId: AmmoType, level: number): { hp: numb
 }
 
 /**
- * Castle level -> max unit slots:
- * Level 1: 2, Level 2-3: 3, Level 4-5: 4, +1 per 2 levels (max 8)
+ * Castle level -> max unit slots (capped at 6 to match 6 castle crew positions):
+ * Level 1: 2, Level 2-3: 4, Level 4+: 6
  */
 export function slotsFromCastleLevel(castleLevel: number): number {
   if (castleLevel <= 1) return 2;
-  return Math.min(8, 2 + Math.floor(castleLevel / 2) + (castleLevel >= 2 ? 1 : 0));
+  if (castleLevel <= 3) return 4;
+  return Math.min(unitsConfig.maxSlots ?? 6, 6);
 }
 
 export function getSlotUnlockState(

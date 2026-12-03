@@ -11,15 +11,15 @@ import {
 import { AmmoType } from '../types/game';
 
 const CREW_PORTRAITS: Record<AmmoType, any> = {
-  iron_ball: require('../../assets/sprites/crew_iron_ball.png'),
-  goblin_bomber: require('../../assets/sprites/crew_goblin_bomber.png'),
-  archer: require('../../assets/sprites/crew_archer.png'),
-  wizard: require('../../assets/sprites/crew_wizard.png'),
+  iron_ball: require('../../assets/sprites/crew_iron_ball.webp'),
+  goblin_bomber: require('../../assets/sprites/crew_goblin_bomber.webp'),
+  archer: require('../../assets/sprites/crew_archer.webp'),
+  wizard: require('../../assets/sprites/crew_wizard.webp'),
 };
 
-const BG_JUNGLE = require('../../assets/backgrounds/bg_jungle.jpg');
-const HULL_AND_TRACKS_SPRITE = require('../../assets/sprites/hull_and_tracks.png');
-const TOP_ROOF_SPRITE = require('../../assets/sprites/castle_layers/top_roof.png');
+const BG_JUNGLE = require('../../assets/backgrounds/bg_jungle.webp');
+const HULL_AND_TRACKS_SPRITE = require('../../assets/sprites/hull_and_tracks.webp');
+const TOP_ROOF_SPRITE = require('../../assets/sprites/castle_layers/top_roof.webp');
 
 interface UnitsScreenProps {
   coins: number;
@@ -106,9 +106,9 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         </View>
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollBody}>
-          {/* 8 Equipped Slots (4 per row) */}
+          {/* 6 Equipped Slots (3 per row) */}
           <View style={styles.grid8}>
-            {Array.from({ length: 8 }).map((_, idx) => {
+            {Array.from({ length: 6 }).map((_, idx) => {
               const unlock = getSlotUnlockState(idx, castleLevel, arenaIndex);
               const unitId = equippedIds[idx];
               const owned = unitId ? ownedUnits.find((u) => u.defId === unitId) : null;
@@ -117,7 +117,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                 return (
                   <TouchableOpacity
                     key={idx}
-                    style={styles.lockedSlot}
+                    style={[styles.lockedSlot, styles.slot3]}
                     onPress={() => {
                       if (unlock.status === 'lockedByCastle') onOpenCastle();
                     }}
@@ -133,7 +133,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                 return (
                   <TouchableOpacity
                     key={idx}
-                    style={styles.emptySlot}
+                    style={[styles.emptySlot, styles.slot3]}
                     onPress={() => setPickingSlotIdx(idx)}
                     activeOpacity={0.8}
                   >
@@ -150,7 +150,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
               return (
                 <TouchableOpacity
                   key={idx}
-                  style={styles.unitCard}
+                  style={[styles.unitCard, styles.slot3]}
                   onPress={() => setSelectedUnitId(owned.defId)}
                   activeOpacity={0.85}
                 >
@@ -404,6 +404,7 @@ const styles = StyleSheet.create({
   homeIcon: { fontSize: 14 },
   scrollBody: { paddingBottom: 8 },
   grid8: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  slot3: { width: '31.5%' },
   unitCard: {
     width: '23%', height: 66, backgroundColor: '#22c55e', borderRadius: 9,
     borderWidth: 2, borderColor: '#ffffff', alignItems: 'center', justifyContent: 'center',
