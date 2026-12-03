@@ -1,17 +1,21 @@
 {
   "expo": {
-    "name": "Castle Busters",
-    "slug": "castle-busters",
+    "name": "IRONFORT",
+    "slug": "ironfort",
     "version": "1.0.0",
     "orientation": "landscape",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#0f172a"
+    },
     "ios": {
       "supportsTablet": true
     },
     "android": {
-      "package": "com.webearl.castlebusters",
-      "package": "com.wearearl.castlebusters",
+      "package": "com.webearl.ironfort",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",

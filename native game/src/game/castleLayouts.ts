@@ -64,14 +64,7 @@ export const AMMO_CONFIGS: Record<AmmoType, AmmoConfig> = {
 };
 
 export const DEFAULT_PLAYER_CASTLE: CastleCell[] = [
-  { col: 0, row: 0, material: 'stone', hasWindow: true },
   { col: 1, row: 0, material: 'wood' },
-  { col: 2, row: 0, material: 'stone', hasWindow: true },
-  { col: 0, row: 1, material: 'stone', hasWindow: true },
-  { col: 1, row: 1, material: 'wood' },
-  { col: 2, row: 1, material: 'stone', hasWindow: true },
-  { col: 0, row: 2, material: 'roof' },
-  { col: 2, row: 2, material: 'roof' },
 ];
 
 export const DEFAULT_PLAYER_CREW: CrewMemberSpec[] = [

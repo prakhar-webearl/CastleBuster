@@ -1,4 +1,12 @@
-import { ENEMY_CASTLE_URI, PLAYER_CASTLE_URI } from './castleSprites';
+import {
+  ENEMY_CASTLE_URI,
+  FLOOR_IRON_URI,
+  FLOOR_STONE_URI,
+  FLOOR_WOOD_URI,
+  HULL_AND_TRACKS_URI,
+  PLAYER_CASTLE_URI,
+  TOP_ROOF_URI,
+} from './castleSprites';
 import { ARENA_BACKGROUND_URIS } from './arenaBackgrounds';
 import { CREW_SPRITE_URIS } from './crewSprites';
 
@@ -7,7 +15,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Castle Busters 2D</title>
+  <title>IRONFORT</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; touch-action: none; }
@@ -44,6 +52,20 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       playerCastleImg.src = '${PLAYER_CASTLE_URI}';
       const enemyCastleImg = new Image();
       enemyCastleImg.src = '${ENEMY_CASTLE_URI}';
+
+      // Modular Castle Layers (shared by both CastleBuilder & Battle!)
+      const hullTracksImg = new Image();
+      hullTracksImg.src = '${HULL_AND_TRACKS_URI}';
+      const topRoofImg = new Image();
+      topRoofImg.src = '${TOP_ROOF_URI}';
+      const floorLayerImgs = {
+        wood: (() => { const i = new Image(); i.src = '${FLOOR_WOOD_URI}'; return i; })(),
+        stone: (() => { const i = new Image(); i.src = '${FLOOR_STONE_URI}'; return i; })(),
+        reinforced: (() => { const i = new Image(); i.src = '${FLOOR_IRON_URI}'; return i; })(),
+        roof: (() => { const i = new Image(); i.src = '${FLOOR_STONE_URI}'; return i; })(),
+      };
+      let playerCastleSpec = [];
+      let enemyCastleSpec = [];
 
       // Preload high-detail 2D arena backgrounds
       const bgImages = {
@@ -357,22 +379,35 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let crewUnits = [];
       let projectiles = [];
       let debris = [];
+      let sparks = [];
       let trails = [];
       let explosions = [];
       let floatingTexts = [];
+      let playerDecals = [];
+      let enemyDecals = [];
+      let playerHitFlash = 0;
+      let enemyHitFlash = 0;
+      let playerRecoilX = 0;
+      let enemyRecoilX = 0;
+      let hitStopTimer = 0;
+      let shakeTime = 0;
       let currentArena = null;
       let ammoConfigs = null;
       let selectedAmmo = 'iron_ball';
       let turn = 'player';
       let round = 1;
-      const maxRounds = 24;
+      const maxRounds = 12;
       let turnTimer = 28;
+      let moveFuel = 1.0;
+      let lastFuelSent = 100;
       let lastSentSec = 28;
       let introTimer = 1.0;
       let forceOverview = false;
       let camX = WORLD_W * 0.5;
       let camZoom = 1.0;
       let portal = null; // { x, y, r, used }
+      let shootAnimTimer = 0;
+      let lastShooterAmmo = null;
       let isResolvingShot = false;
       let resolveTimer = 0;
       let postImpactTimer = 0;
@@ -381,8 +416,17 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let playerShieldActive = false;
       let enemyShieldActive = false;
       let screenShake = 0;
+      let impactFlash = 0;
       let playerRock = 0;
       let enemyRock = 0;
+      const ambientMotes = Array.from({ length: 24 }, () => ({
+        x: Math.random() * WORLD_W,
+        y: 80 + Math.random() * (GROUND_Y - 100),
+        r: 2 + Math.random() * 3,
+        vx: (Math.random() - 0.5) * 28,
+        vy: -10 - Math.random() * 20,
+        alpha: 0.25 + Math.random() * 0.5,
+      }));
 
       // Aiming
       let isAiming = false;
@@ -396,18 +440,34 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       let playerX = PLAYER_CX;
       let moveDir = 0;
+      let smoothVelocity = 0;
+      let bodyTilt = 0;
       let wheelSpin = 0;
+      let castleSpeedMult = 1.0;
       let dustTimer = 0;
       let enemyX = ENEMY_CX;
 
+      function getCastleFloors(team) {
+        const spec = team === 'player' ? playerCastleSpec : enemyCastleSpec;
+        const rows = [0, 1, 2].map((r) => spec.find((s) => s.row === r)).filter(Boolean);
+        return rows.length > 0 ? rows : [{ col: 1, row: 0, material: 'wood' }];
+      }
+
       function getCastleDrawSize(team) {
-        const img = team === 'player' ? playerCastleImg : enemyCastleImg;
         const drawW = 330;
-        const drawH = (img.complete && img.naturalWidth > 0)
-          ? (img.naturalHeight / img.naturalWidth) * drawW
-          : 360;
-        const upperH = drawH * 0.56;
-        return { drawW, drawH, upperH, cellW: drawW / 3, cellH: upperH / 3 };
+        const floors = getCastleFloors(team);
+        const hullH = (hullTracksImg.complete && hullTracksImg.naturalWidth > 0)
+          ? (hullTracksImg.naturalHeight / hullTracksImg.naturalWidth) * drawW
+          : 181;
+        const floorH = (floorLayerImgs.stone.complete && floorLayerImgs.stone.naturalWidth > 0)
+          ? (floorLayerImgs.stone.naturalHeight / floorLayerImgs.stone.naturalWidth) * drawW
+          : 50;
+        const topH = (topRoofImg.complete && topRoofImg.naturalWidth > 0)
+          ? (topRoofImg.naturalHeight / topRoofImg.naturalWidth) * drawW
+          : 100;
+        const upperH = floors.length * floorH + topH;
+        const drawH = hullH + upperH - 12;
+        return { drawW, drawH, upperH, hullH, floorH, topH, cellW: drawW / 3, cellH: upperH / 3 };
       }
 
       function cellToWorld(originX, col, row, team = 'player') {
@@ -416,6 +476,21 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const slope = getGroundSlope(originX);
         const lx = -drawW / 2 + (col + 0.5) * cellW;
         const ly = -drawH + 6 + (2 - row + 0.55) * cellH;
+        const cos = Math.cos(slope);
+        const sin = Math.sin(slope);
+        return {
+          x: originX + lx * cos - ly * sin,
+          y: gy + lx * sin + ly * cos,
+        };
+      }
+
+      function crewCellToWorld(originX, col, row, team = 'player') {
+        const { hullH, floorH } = getCastleDrawSize(team);
+        const gy = getGroundY(originX);
+        const slope = getGroundSlope(originX);
+        const roomXs = team === 'player' ? [-56, 0, 56] : [-56, 0, 56];
+        const lx = roomXs[col] !== undefined ? roomXs[col] : 0;
+        const ly = -hullH - row * floorH - floorH * 0.12;
         const cos = Math.cos(slope);
         const sin = Math.sin(slope);
         return {
@@ -433,7 +508,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         for (const u of crewUnits) {
           const ox = u.owner === 'player' ? playerX : enemyX;
-          const p = cellToWorld(ox, u.col, u.row, u.owner);
+          const p = crewCellToWorld(ox, u.col, u.row, u.owner);
           u.x = p.x;
           u.y = p.y;
         }
@@ -450,19 +525,32 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         crewUnits = [];
         projectiles = [];
         debris = [];
+        sparks = [];
         trails = [];
         explosions = [];
         floatingTexts = [];
+        playerDecals = [];
+        enemyDecals = [];
+        playerHitFlash = 0;
+        enemyHitFlash = 0;
+        playerRecoilX = 0;
+        enemyRecoilX = 0;
+        hitStopTimer = 0;
       }
 
-      function initMatch(arena, playerCastle, playerCrew, ammos) {
+      function initMatch(arena, playerCastle, playerCrew, ammos, speedMult = 1.0) {
         disposeMatch();
         currentArena = arena;
         ammoConfigs = ammos;
+        playerCastleSpec = Array.isArray(playerCastle) ? JSON.parse(JSON.stringify(playerCastle)) : [];
+        enemyCastleSpec = Array.isArray(arena && arena.enemyCastle) ? JSON.parse(JSON.stringify(arena.enemyCastle)) : [];
+        castleSpeedMult = Math.max(0.45, Math.min(1.0, Number(speedMult) || 1.0));
         selectedAmmo = 'iron_ball';
         turn = 'player';
         round = 1;
         turnTimer = 28;
+        moveFuel = 1.0;
+        lastFuelSent = 100;
         lastSentSec = 28;
         introTimer = 1.1;
         forceOverview = false;
@@ -477,15 +565,19 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         enemyShieldActive = false;
         playerX = PLAYER_CX;
         moveDir = 0;
+        smoothVelocity = 0;
+        bodyTilt = 0;
         wheelSpin = 0;
         enemyX = ENEMY_CX;
         paintBackground(arena);
 
         function populateCastleBlocks(specList, originX, owner) {
           for (let row = 0; row < 3; row++) {
+            const floorSpec = specList.find((s) => s.row === row);
             for (let col = 0; col < 3; col++) {
-              const found = specList.find((s) => s.col === col && s.row === row);
-              const mat = found ? found.material : (row === 2 ? 'roof' : 'stone');
+              const found = specList.find((s) => s.col === col && s.row === row) || floorSpec;
+              if (!found && !(row === 2 && specList.length > 0)) continue;
+              const mat = found ? found.material : 'roof';
               const p = cellToWorld(originX, col, row, owner);
               blocks.push({
                 owner,
@@ -506,12 +598,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         populateCastleBlocks(arena.enemyCastle, enemyX, 'enemy');
 
         for (const u of playerCrew) {
-          const p = cellToWorld(playerX, u.col, u.row, 'player');
+          const p = crewCellToWorld(playerX, u.col, u.row, 'player');
           crewUnits.push({ ...u, owner: 'player', x: p.x, y: p.y, maxHp: u.hp, alive: true });
         }
+        const enemyMaxRow = Math.max(0, getCastleFloors('enemy').length - 1);
         for (const u of arena.enemyCrew) {
-          const p = cellToWorld(enemyX, u.col, u.row, 'enemy');
-          crewUnits.push({ ...u, owner: 'enemy', x: p.x, y: p.y, maxHp: u.hp, alive: true });
+          const clampedRow = Math.min(u.row, enemyMaxRow);
+          const p = crewCellToWorld(enemyX, u.col, clampedRow, 'enemy');
+          crewUnits.push({ ...u, row: clampedRow, owner: 'enemy', x: p.x, y: p.y, maxHp: u.hp, alive: true });
         }
 
         syncStateToRN();
@@ -530,34 +624,151 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         return (680 + power * 520) * cfg.speedMultiplier * bonus;
       }
 
-      function spawnDebris(x, y, color, count) {
+      function spawnDebris(x, y, color, count, dirX = 0, dirY = -1) {
         for (let i = 0; i < count; i++) {
+          if (debris.length > 60) debris.shift();
+          const spread = (Math.random() - 0.5) * 2.2;
+          const speed = 150 + Math.random() * 290;
+          const ang = Math.atan2(dirY, dirX) + spread;
           debris.push({
-            x: x + (Math.random() - 0.5) * 36,
-            y: y + (Math.random() - 0.5) * 36,
-            vx: (Math.random() - 0.5) * 420,
-            vy: -Math.random() * 340 - 80,
-            rot: Math.random() * 6,
-            vrot: (Math.random() - 0.5) * 10,
-            size: 10 + Math.random() * 14,
+            x: x + (Math.random() - 0.5) * 24,
+            y: y + (Math.random() - 0.5) * 24,
+            vx: Math.cos(ang) * speed,
+            vy: Math.sin(ang) * speed - 120 - Math.random() * 140,
+            rot: Math.random() * 6.28,
+            vrot: (Math.random() - 0.5) * 12,
+            size: 7 + Math.random() * 9,
             color,
-            life: 1.0 + Math.random() * 0.5,
+            life: 1.4 + Math.random() * 0.8,
+            maxLife: 2.2,
           });
         }
       }
 
-      function applyExplosion(hitX, hitY, targetOwner, cfg) {
+      // Slice real textured chunks from the castle PNG at the exact hit location!
+      function spawnCastleDebris(hitX, hitY, targetOwner, count, dirX, dirY) {
+        const img = targetOwner === 'player' ? playerCastleImg : enemyCastleImg;
+        const cx = targetOwner === 'player' ? playerX : enemyX;
+        const gy = getGroundY(cx);
+        const { drawW, drawH } = getCastleDrawSize(targetOwner);
+        const lx = hitX - cx;
+        const ly = hitY - gy;
+        const uNorm = Math.max(0.08, Math.min(0.92, (lx + drawW / 2) / drawW));
+        const vNorm = Math.max(0.08, Math.min(0.92, (drawH + ly - 6) / drawH));
+
+        for (let i = 0; i < count; i++) {
+          if (debris.length > 60) debris.shift();
+          const isBig = i < Math.ceil(count * 0.35);
+          const size = isBig ? (16 + Math.random() * 10) : (8 + Math.random() * 7);
+          const spread = (Math.random() - 0.5) * 1.9;
+          const speed = (isBig ? 140 : 210) + Math.random() * 250;
+          const ang = Math.atan2(-dirY, -dirX) + spread;
+          const su = Math.max(0.22, Math.min(0.76, uNorm + (Math.random() - 0.5) * 0.14));
+          const sv = Math.max(0.32, Math.min(0.78, vNorm + (Math.random() - 0.5) * 0.14));
+          debris.push({
+            x: hitX + (Math.random() - 0.5) * 20,
+            y: hitY + (Math.random() - 0.5) * 20,
+            vx: Math.cos(ang) * speed + dirX * 90,
+            vy: Math.sin(ang) * speed - 130 - Math.random() * 160,
+            rot: Math.random() * 6.28,
+            vrot: (Math.random() - 0.5) * 11,
+            size,
+            img: (img.complete && img.naturalWidth > 0) ? img : null,
+            sx: img.naturalWidth * su,
+            sy: img.naturalHeight * sv,
+            sw: img.naturalWidth * (isBig ? 0.11 : 0.07),
+            sh: img.naturalHeight * (isBig ? 0.11 : 0.07),
+            color: '#92400e',
+            life: 1.5 + Math.random() * 0.9,
+            maxLife: 2.4,
+          });
+        }
+      }
+
+      function triggerImpact({ x, y, dirX, dirY, damage, targetOwner, castleHit }) {
+        const dmgScale = Math.max(0.65, Math.min(1.65, damage / 60));
+
+        // 1. Store scorch + crack decal in castle local coordinates
+        if (castleHit) {
+          const cx = targetOwner === 'player' ? playerX : enemyX;
+          const gy = getGroundY(cx);
+          const { drawW, drawH } = getCastleDrawSize(targetOwner);
+          const arr = targetOwner === 'player' ? playerDecals : enemyDecals;
+          if (arr.length >= 24) arr.shift();
+          arr.push({
+            lx: x - cx,
+            ly: y - gy,
+            r: 14 * dmgScale + Math.random() * 6,
+            seed: Math.floor(Math.random() * 1000),
+            drawW,
+            drawH,
+          });
+        }
+
+        // 2. Multi-stage explosion (80ms flash + 250ms shockwave + additive fire burst + 900ms smoke)
+        explosions.push({
+          x,
+          y,
+          life: 1.0,
+          age: 0,
+          maxR: 62 * dmgScale,
+          scale: dmgScale,
+        });
+
+        // 3. Directional velocity-stretched sparks (12-18)
+        const sparkCount = Math.round(12 + dmgScale * 5);
+        for (let i = 0; i < sparkCount; i++) {
+          if (sparks.length > 150) sparks.shift();
+          const spread = (Math.random() - 0.5) * 1.6;
+          const baseAng = Math.atan2(-dirY, -dirX) + spread;
+          const spd = (240 + Math.random() * 340) * dmgScale;
+          sparks.push({
+            x,
+            y,
+            vx: Math.cos(baseAng) * spd,
+            vy: Math.sin(baseAng) * spd - 60,
+            life: 0.28 + Math.random() * 0.25,
+            maxLife: 0.53,
+            color: Math.random() < 0.5 ? '#fef08a' : '#fb923c',
+          });
+        }
+
+        // 4. Wood splinters & real castle texture fragments
+        spawnCastleDebris(x, y, targetOwner, Math.round(7 + dmgScale * 4), dirX, dirY);
+        spawnDebris(x, y, '#78350f', Math.round(4 + dmgScale * 2), -dirX, -dirY);
+
+        // 5. Hit stop + white castle flash + recoil + damped-sine shake
+        if (castleHit) {
+          if (damage >= 45) hitStopTimer = Math.min(0.075, 0.035 + dmgScale * 0.025);
+          if (targetOwner === 'enemy') {
+            enemyHitFlash = 0.065;
+            enemyRecoilX = Math.max(enemyRecoilX, 11 * dmgScale);
+            enemyRock = 0.09 * dmgScale;
+          } else {
+            playerHitFlash = 0.065;
+            playerRecoilX = Math.min(playerRecoilX, -11 * dmgScale);
+            playerRock = -0.09 * dmgScale;
+          }
+        }
+        screenShake = Math.min(14, Math.max(screenShake, 4 + dmgScale * 6));
+        shakeTime = 0;
+      }
+
+      function applyExplosion(hitX, hitY, targetOwner, cfg, velX = 0, velY = 0) {
+        const vLen = Math.hypot(velX, velY) || 1;
+        const dirX = velX / vLen;
+        const dirY = velY / vLen;
         if (targetOwner === 'player' && playerShieldActive) {
           playerShieldActive = false;
           floatingTexts.push({ x: hitX, y: hitY - 30, text: 'SHIELDED!', color: '#38bdf8', life: 1.1 });
-          explosions.push({ x: hitX, y: hitY, life: 1.0, maxR: 95 });
+          triggerImpact({ x: hitX, y: hitY, dirX, dirY, damage: 40, targetOwner, castleHit: false });
           syncStateToRN();
           return;
         }
         if (targetOwner === 'enemy' && enemyShieldActive) {
           enemyShieldActive = false;
           floatingTexts.push({ x: hitX, y: hitY - 30, text: 'SHIELDED!', color: '#38bdf8', life: 1.1 });
-          explosions.push({ x: hitX, y: hitY, life: 1.0, maxR: 95 });
+          triggerImpact({ x: hitX, y: hitY, dirX, dirY, damage: 40, targetOwner, castleHit: false });
           syncStateToRN();
           return;
         }
@@ -566,30 +777,29 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const dmgMult = targetOwner === 'enemy' ? getMoveBonus() : 1.0;
         let totalDmg = 0;
         let destroyedNow = 0;
+        let castleHit = false;
 
         for (const b of blocks) {
           if (!b.alive || b.owner !== targetOwner) continue;
           const dist = Math.hypot(b.x - hitX, b.y - hitY);
           if (dist <= blastPx) {
+            castleHit = true;
             const dmg = Math.round(cfg.damage * dmgMult * (1 - 0.4 * (dist / blastPx)));
             b.hp -= dmg;
             totalDmg += dmg;
-            // Always spawn immediate hit splinters on the struck block so impact feels real!
-            spawnDebris(b.x, b.y, BLOCK_STATS[b.material].color, b.hp <= 0 ? 16 : 6);
             if (b.hp <= 0) {
               b.alive = false;
               blocksDestroyed++;
               destroyedNow++;
-              // Collapse unsupported blocks above in the same column
+              spawnCastleDebris(b.x, b.y, targetOwner, 9, dirX, dirY);
+              // Collapse ALL unsupported blocks above in the same column (including roof so nothing floats!)
               for (const above of blocks) {
                 if (above.alive && above.owner === targetOwner && above.col === b.col && above.row > b.row) {
-                  above.hp -= 55;
-                  if (above.hp <= 0) {
-                    above.alive = false;
-                    blocksDestroyed++;
-                    destroyedNow++;
-                    spawnDebris(above.x, above.y, BLOCK_STATS[above.material].color, 12);
-                  }
+                  above.hp = 0;
+                  above.alive = false;
+                  blocksDestroyed++;
+                  destroyedNow++;
+                  spawnCastleDebris(above.x, above.y, targetOwner, 8, 0, 1);
                 }
               }
             }
@@ -604,26 +814,39 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
           const dist = Math.hypot(u.x - hitX, u.y - hitY);
           if (dist <= blastPx * 0.95) {
+            castleHit = true;
             const crewDmg = Math.round(cfg.damage * 0.72);
             u.hp -= crewDmg;
             totalDmg += crewDmg;
             if (u.hp <= 0) {
               u.hp = 0;
               u.alive = false;
-              spawnDebris(u.x, u.y, '#ef4444', 10);
+              spawnDebris(u.x, u.y, '#ef4444', 8, dirX, dirY);
             }
           }
         }
 
-        if (targetOwner === 'enemy') enemyRock = 0.08;
-        else playerRock = -0.08;
+        triggerImpact({
+          x: hitX,
+          y: hitY,
+          dirX,
+          dirY,
+          damage: totalDmg > 0 ? totalDmg : cfg.damage * 0.5,
+          targetOwner,
+          castleHit,
+        });
 
-        screenShake = Math.min(20, screenShake + blastPx * 0.1);
-        explosions.push({ x: hitX, y: hitY, life: 1.0, maxR: blastPx * 0.9 });
+        impactFlash = 0.22;
         if (totalDmg > 0) {
-          floatingTexts.push({ x: hitX, y: hitY - 24, text: '-' + Math.min(totalDmg, 195), color: '#fef08a', life: 1.1 });
+          const isCrit = totalDmg >= 85;
+          floatingTexts.push({
+            x: hitX + (Math.random() - 0.5) * 18,
+            y: hitY - 26,
+            text: (isCrit ? '💥 ' : '') + '-' + Math.min(totalDmg, 195),
+            color: isCrit ? '#facc15' : '#fef08a',
+            life: 1.15,
+          });
         }
-        spawnDebris(hitX, hitY, '#fb923c', 8);
         postToRN({ type: 'IMPACT', intensity: Math.min(1, cfg.blastRadius / 4), destroyedCount: destroyedNow });
         syncStateToRN();
       }
@@ -652,6 +875,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           });
         }
 
+        if (owner === 'player') {
+          shootAnimTimer = 0.42;
+          lastShooterAmmo = ammoId;
+        }
+        // Launch muzzle flash right at character's hand
+        trails.push({ x: origin.x + dirX * 16, y: origin.y - 6, r: 16, color: '#fef08a', life: 0.25 });
+
         isResolvingShot = true;
         resolveTimer = 0;
         postToRN({ type: 'SHOT_FIRED', owner, ammo: ammoId });
@@ -679,12 +909,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       function syncStateToRN() {
         let pHp = 0, pMax = 0, eHp = 0, eMax = 0;
+        let pBlocksAlive = 0, eBlocksAlive = 0;
         let pCrewAlive = 0, eCrewAlive = 0;
 
         for (const b of blocks) {
           const hp = b.alive ? Math.max(0, b.hp) : 0;
-          if (b.owner === 'player') { pHp += hp; pMax += b.maxHp; }
-          else { eHp += hp; eMax += b.maxHp; }
+          if (b.owner === 'player') {
+            pHp += hp; pMax += b.maxHp;
+            if (b.alive) pBlocksAlive++;
+          } else {
+            eHp += hp; eMax += b.maxHp;
+            if (b.alive) eBlocksAlive++;
+          }
         }
         for (const u of crewUnits) {
           const hp = u.alive ? Math.max(0, u.hp) : 0;
@@ -692,13 +928,22 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           else { eHp += hp; eMax += u.maxHp; if (u.alive) eCrewAlive++; }
         }
 
-        const playerHpPercent = pMax > 0 ? Math.round((pHp / pMax) * 100) : 0;
-        const enemyHpPercent = eMax > 0 ? Math.round((eHp / eMax) * 100) : 0;
+        // End the match when either all crew units are eliminated OR all castle blocks are destroyed!
+        if (!winner && (blocks.length > 0 || crewUnits.length > 0)) {
+          const enemyDefeated = (crewUnits.length > 0 && eCrewAlive === 0) || (blocks.length > 0 && eBlocksAlive === 0);
+          const playerDefeated = (crewUnits.length > 0 && pCrewAlive === 0) || (blocks.length > 0 && pBlocksAlive === 0);
+          if (enemyDefeated && !playerDefeated) winner = 'player';
+          else if (playerDefeated) winner = 'enemy';
+        }
 
-        // Game only ends when all crew units inside the castle are eliminated!
-        if (!winner && crewUnits.length > 0) {
-          if (eCrewAlive === 0) winner = 'player';
-          else if (pCrewAlive === 0) winner = 'enemy';
+        const playerHpPercent = winner === 'enemy' ? 0 : (pMax > 0 ? Math.round((pHp / pMax) * 100) : 0);
+        const enemyHpPercent = winner === 'player' ? 0 : (eMax > 0 ? Math.round((eHp / eMax) * 100) : 0);
+
+        const aliveCrewAmmos = crewUnits
+          .filter((u) => u.alive && u.owner === 'player')
+          .map((u) => u.ammo);
+        if (aliveCrewAmmos.length > 0 && !aliveCrewAmmos.includes(selectedAmmo)) {
+          selectedAmmo = aliveCrewAmmos[0];
         }
 
         postToRN({
@@ -712,6 +957,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           round,
           turnSecondsLeft: Math.max(0, Math.ceil(turnTimer)),
           isResolvingShot,
+          selectedAmmo,
+          aliveCrewAmmos,
+          moveFuelPct: Math.round(moveFuel * 100),
           winner,
         });
       }
@@ -725,10 +973,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // Check if player tapped a living crew character inside their castle cutaway
         for (const u of crewUnits) {
           if (!u.alive || u.owner !== 'player') continue;
-          if (Math.abs(wPos.x - u.x) < 42 && Math.abs(wPos.y - u.y) < 46) {
+          if (Math.abs(wPos.x - u.x) < 38 && wPos.y >= u.y - 54 && wPos.y <= u.y + 24) {
             selectedAmmo = u.ammo;
             postToRN({ type: 'CREW_SELECTED', ammo: u.ammo });
-            break;
+            return; // Select hero cleanly first; player will drag next to aim & fire!
           }
         }
 
@@ -783,7 +1031,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function handleRNMessage(raw) {
         try {
           const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
-          if (msg.type === 'INIT_MATCH') initMatch(msg.arena, msg.playerCastle, msg.playerCrew, msg.ammoConfigs);
+          if (msg.type === 'INIT_MATCH') initMatch(msg.arena, msg.playerCastle, msg.playerCrew, msg.ammoConfigs, msg.speedMultiplier);
           else if (msg.type === 'SELECT_AMMO') selectedAmmo = msg.ammo;
           else if (msg.type === 'ACTIVATE_GADGET') {
             if (turn !== 'player' || isResolvingShot || winner) return;
@@ -1005,7 +1253,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           lastFpsTime = now;
         }
 
-        if (introTimer > 0) introTimer = Math.max(0, introTimer - dt);
+        if (hitStopTimer > 0) {
+          hitStopTimer = Math.max(0, hitStopTimer - dt);
+        }
+        const simDt = hitStopTimer > 0 ? dt * 0.08 : dt;
+
+        if (introTimer > 0) introTimer = Math.max(0, introTimer - simDt);
+        if (shootAnimTimer > 0) shootAnimTimer = Math.max(0, shootAnimTimer - simDt);
+        if (playerHitFlash > 0) playerHitFlash = Math.max(0, playerHitFlash - dt);
+        if (enemyHitFlash > 0) enemyHitFlash = Math.max(0, enemyHitFlash - dt);
+        playerRecoilX *= Math.pow(0.002, dt);
+        enemyRecoilX *= Math.pow(0.002, dt);
+        shakeTime += dt;
 
         // 28s Turn Countdown during Player's turn
         if (turn === 'player' && !isResolvingShot && !winner && introTimer <= 0) {
@@ -1023,21 +1282,52 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
         }
 
-        if (moveDir !== 0 && turn === 'player' && !isResolvingShot && !winner) {
+        const canMove = turn === 'player' && !isResolvingShot && !winner && moveFuel > 0.01;
+        const targetVel = canMove ? moveDir : 0;
+        if (!canMove) moveDir = 0;
+
+        // Smooth acceleration/deceleration (~250ms spring feel)
+        smoothVelocity += (targetVel - smoothVelocity) * Math.min(1, dt * 11);
+        if (Math.abs(smoothVelocity) < 0.004 && targetVel === 0) smoothVelocity = 0;
+
+        // Subtle ±1.5 deg body tilt when accelerating forward/backward
+        const targetTilt = Math.abs(smoothVelocity) > 0.05
+          ? (smoothVelocity > 0 ? 1 : -1) * (1.5 * Math.PI / 180)
+          : 0;
+        bodyTilt += (targetTilt - bodyTilt) * Math.min(1, dt * 10);
+
+        if (Math.abs(smoothVelocity) > 0.004) {
           const prevX = playerX;
-          playerX = Math.max(MIN_PLAYER_X, Math.min(MAX_PLAYER_X, playerX + moveDir * 145 * dt));
-          if (Math.abs(playerX - prevX) > 0.01) {
-            wheelSpin += moveDir * dt * 8;
+          playerX = Math.max(MIN_PLAYER_X, Math.min(MAX_PLAYER_X, playerX + smoothVelocity * 155 * castleSpeedMult * dt));
+          if (Math.abs(playerX - prevX) > 0.005) {
+            wheelSpin += smoothVelocity * castleSpeedMult * dt * 8;
+            moveFuel = Math.max(0, moveFuel - Math.abs(smoothVelocity) * dt * 0.45);
+            const fuelPct = Math.round(moveFuel * 100);
+            if (Math.abs(fuelPct - lastFuelSent) >= 3 || fuelPct === 0) {
+              lastFuelSent = fuelPct;
+              syncStateToRN();
+            }
             syncCastlePositions();
+          }
+          if (Math.abs(smoothVelocity) > 0.1) {
             dustTimer += dt;
-            if (dustTimer > 0.09) {
+            if (dustTimer > 0.095) {
               dustTimer = 0;
-              trails.push({ x: playerX - 80, y: getGroundY(playerX) - 4, r: 9, color: 'rgba(203,213,225,0.65)', life: 0.35 });
-              trails.push({ x: playerX + 80, y: getGroundY(playerX) - 4, r: 9, color: 'rgba(203,213,225,0.65)', life: 0.35 });
+              const rearSign = smoothVelocity > 0 ? -1 : 1;
+              trails.push({
+                x: playerX + rearSign * 118,
+                y: getGroundY(playerX + rearSign * 118) - 4,
+                vx: rearSign * 42,
+                vy: -24,
+                r: 6,
+                maxR: 16,
+                color: 'rgba(226,232,240,0.6)',
+                life: 0.5,
+                maxLife: 0.5,
+                isDust: true,
+              });
             }
           }
-        } else {
-          moveDir = 0;
         }
 
         playerRock *= Math.pow(0.04, dt);
@@ -1101,7 +1391,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
 
           if (hit || p.age > 4.0 || p.x < -100 || p.x > WORLD_W + 100) {
-            if (hit) applyExplosion(p.x, Math.min(groundAtP - 12, p.y), p.targetOwner, p.cfg);
+            if (hit) applyExplosion(p.x, Math.min(groundAtP - 12, p.y), p.targetOwner, p.cfg, p.vx, p.vy);
             postImpactTimer = 0;
             projectiles.splice(i, 1);
           }
@@ -1119,9 +1409,28 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             if (!winner) {
               turn = turn === 'player' ? 'enemy' : 'player';
               if (turn === 'player') {
+                if (round >= maxRounds) {
+                  // Final round completed: decide winner by remaining HP%
+                  let pHp = 0, pMax = 0, eHp = 0, eMax = 0;
+                  for (const b of blocks) {
+                    if (b.owner === 'player') { pHp += b.alive ? b.hp : 0; pMax += b.maxHp; }
+                    else { eHp += b.alive ? b.hp : 0; eMax += b.maxHp; }
+                  }
+                  for (const u of crewUnits) {
+                    if (u.owner === 'player') { pHp += u.alive ? u.hp : 0; pMax += u.maxHp; }
+                    else { eHp += u.alive ? u.hp : 0; eMax += u.maxHp; }
+                  }
+                  const pPct = pMax > 0 ? pHp / pMax : 0;
+                  const ePct = eMax > 0 ? eHp / eMax : 0;
+                  winner = pPct >= ePct ? 'player' : 'enemy';
+                  syncStateToRN();
+                  return;
+                }
                 round++;
                 turnTimer = 28;
                 lastSentSec = 28;
+                moveFuel = 1.0;
+                lastFuelSent = 100;
                 // Spawn green +1 portal ring on even rounds
                 portal = round % 2 === 0 ? { x: WORLD_W * 0.5, y: 310 + Math.random() * 70, r: 44, used: false } : null;
               }
@@ -1139,29 +1448,65 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         let targetCamX = WORLD_W * 0.5;
         let targetCamZoom = 1.0;
         if (!forceOverview && introTimer <= 0) {
-          if (projectiles.length > 0) {
+          if (winner) {
+            // Position player's castle on the left half for the split-screen result view
+            targetCamX = playerX + 210;
+            targetCamZoom = 1.25;
+            if (Math.random() < dt * 14) {
+              if (winner === 'enemy') {
+                // Fire & smoke on defeated castle
+                trails.push({
+                  x: playerX + (Math.random() - 0.5) * 140,
+                  y: getGroundY(playerX) - 110 - Math.random() * 110,
+                  vx: (Math.random() - 0.5) * 18,
+                  vy: -45 - Math.random() * 35,
+                  r: 8,
+                  maxR: 22,
+                  color: Math.random() < 0.45 ? 'rgba(249,115,22,0.85)' : 'rgba(71,85,105,0.75)',
+                  life: 0.75,
+                  maxLife: 0.75,
+                  isDust: true,
+                });
+              } else {
+                // Celebration sparks on victorious castle
+                const cols = ['#facc15', '#4ade80', '#38bdf8', '#f472b6', '#ffffff'];
+                trails.push({
+                  x: playerX + (Math.random() - 0.5) * 130,
+                  y: getGroundY(playerX) - 120 - Math.random() * 60,
+                  vx: (Math.random() - 0.5) * 160,
+                  vy: -90 - Math.random() * 110,
+                  r: 5,
+                  maxR: 2,
+                  color: cols[Math.floor(Math.random() * cols.length)],
+                  life: 0.85,
+                  maxLife: 0.85,
+                  isDust: false,
+                });
+              }
+            }
+          } else if (projectiles.length > 0) {
             targetCamX = projectiles[0].x;
             targetCamZoom = 1.1;
           } else if (isResolvingShot) {
             targetCamX = turn === 'player' ? ENEMY_CX - 220 : PLAYER_CX + 220;
             targetCamZoom = 1.06;
           } else if (turn === 'player' && !isAiming) {
-            targetCamX = playerX + 220;
-            targetCamZoom = 1.15;
+            targetCamX = playerX + 160;
+            targetCamZoom = 1.32;
           }
         }
-        camZoom += (targetCamZoom - camZoom) * Math.min(1, dt * 4.0);
+        camZoom += (targetCamZoom - camZoom) * Math.min(1, dt * 5.5);
         const halfVisW = (WORLD_W * 0.5) / camZoom;
         const clampedTargetX = Math.max(halfVisW, Math.min(WORLD_W - halfVisW, targetCamX));
-        camX += (clampedTargetX - camX) * Math.min(1, dt * 4.5);
+        camX += (clampedTargetX - camX) * Math.min(1, dt * 6.0);
         camX = Math.max(halfVisW, Math.min(WORLD_W - halfVisW, camX));
 
         // --- Render Frame ---
         ctx.fillStyle = currentArena ? currentArena.groundColor : '#0f172a';
         ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
         ctx.save();
-        const sx = screenShake > 0.5 ? (Math.random() - 0.5) * screenShake : 0;
-        const sy = screenShake > 0.5 ? (Math.random() - 0.5) * screenShake : 0;
+        const sx = screenShake > 0.3 ? Math.sin(shakeTime * 58) * screenShake : 0;
+        const sy = screenShake > 0.3 ? Math.cos(shakeTime * 47) * screenShake * 0.75 : 0;
         ctx.translate(viewOffsetX + sx, viewOffsetY + sy);
         ctx.scale(viewScale, viewScale);
 
@@ -1236,78 +1581,337 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.translate(cx, getGroundY(cx));
           ctx.rotate(getGroundSlope(cx) + rock);
 
-          if (img.complete && img.naturalWidth > 0) {
-            const drawW = 330;
-            const drawH = (img.naturalHeight / img.naturalWidth) * drawW;
+          // Ground contact shadow under tank treads
+          ctx.fillStyle = 'rgba(2, 6, 23, 0.42)';
+          ctx.beginPath();
+          ctx.ellipse(0, 5, 152, 16, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (hullTracksImg.complete && hullTracksImg.naturalWidth > 0 && topRoofImg.complete && topRoofImg.naturalWidth > 0) {
+            const { drawW, drawH, upperH, hullH, floorH, topH, cellW, cellH } = getCastleDrawSize(team);
+            const floors = getCastleFloors(team);
             const ox = (comp.width - drawW) / 2;
             const oy = comp.height - drawH;
 
             cctx.clearRect(0, 0, comp.width, comp.height);
             cctx.globalCompositeOperation = 'source-over';
-            cctx.drawImage(img, ox, oy, drawW, drawH);
 
-            // Apply damage & jagged black destruction ONLY onto castle pixels (source-atop!)
-            const upperH = drawH * 0.56;
-            const cellW = drawW / 3;
-            const cellH = upperH / 3;
+            // Compose modular castle: Hull + Stacked Floors + Top Roof (mirrored for enemy!)
+            cctx.save();
+            if (team === 'enemy') {
+              cctx.translate(comp.width, 0);
+              cctx.scale(-1, 1);
+            }
+            const hullY = comp.height - hullH;
+            cctx.drawImage(hullTracksImg, ox, hullY, drawW, hullH);
+            for (let fi = 0; fi < floors.length; fi++) {
+              const fSpec = floors[fi];
+              const fImg = floorLayerImgs[fSpec.material] || floorLayerImgs.stone;
+              const fy = hullY - (fi + 1) * floorH + 6;
+              if (fImg && fImg.complete && fImg.naturalWidth > 0) {
+                cctx.drawImage(fImg, ox, fy, drawW, floorH + 2);
+              }
+            }
+            const roofY = hullY - floors.length * floorH - topH + 12;
+            cctx.drawImage(topRoofImg, ox, roofY, drawW, topH);
+            cctx.restore();
 
-            const showCutaway = team === 'player' && turn === 'player' && !isResolvingShot && !winner && introTimer <= 0;
+            // Apply damage & jagged destruction ONLY onto castle pixels (source-atop!)
+            const showCutaway = team === 'player' && turn === 'player' && (!isResolvingShot || shootAnimTimer > 0) && !winner && introTimer <= 0;
 
             cctx.globalCompositeOperation = 'source-atop';
             if (showCutaway) {
-              // Player's Turn ONLY: Show Cutaway Dark Interior above the wooden hull
-              cctx.fillStyle = '#09090b';
+              // Player's Turn ONLY: Pure black castle silhouette with recessed dark brick interior (reference style)
+              cctx.fillStyle = '#050507';
               cctx.fillRect(ox, oy, drawW, upperH);
-              cctx.fillStyle = '#18181b';
-              cctx.fillRect(ox + 26, oy + upperH * 0.28, drawW - 52, upperH * 0.72);
+
+              const ix = ox + 36;
+              const iy = oy + upperH * 0.24;
+              const iw = drawW - 72;
+              const ih = upperH * 0.74;
+
+              cctx.save();
+              cctx.beginPath();
+              cctx.rect(ix, iy, iw, ih);
+              cctx.clip();
+
+              // Mortar base
+              cctx.fillStyle = '#121215';
+              cctx.fillRect(ix, iy, iw, ih);
+
+              // Staggered dark brick pattern
+              const bw = 20;
+              const bh = 9;
+              const rows = Math.ceil(ih / bh) + 1;
+              const cols = Math.ceil(iw / bw) + 2;
+              for (let r = 0; r < rows; r++) {
+                const offsetX = (r % 2) * (bw * 0.5);
+                for (let c = -1; c < cols; c++) {
+                  const bx = ix + c * bw + offsetX;
+                  const by = iy + r * bh;
+                  const shade = ((r * 7 + c * 13) & 3);
+                  cctx.fillStyle = shade === 0 ? '#2a2a30' : shade === 1 ? '#232328' : '#1e1e23';
+                  cctx.fillRect(bx + 1, by + 1, bw - 2, bh - 2);
+                  cctx.fillStyle = 'rgba(255,255,255,0.04)';
+                  cctx.fillRect(bx + 1, by + 1, bw - 2, 1.5);
+                }
+              }
+
+              // Recessed inner shadow border
+              cctx.strokeStyle = 'rgba(0,0,0,0.75)';
+              cctx.lineWidth = 6;
+              cctx.strokeRect(ix + 1, iy + 1, iw - 2, ih - 2);
+              cctx.restore();
             } else {
-              // Firing / Enemy Turn (and Enemy Castle): Show normal exterior + jagged holes for broken walls!
+              // Firing / Enemy Turn (and Enemy Castle): Show progressive damage, scorch decals & REAL transparent holes!
               for (const b of blocks) {
                 if (b.owner !== team) continue;
                 const dx = ox + b.col * cellW;
                 const dy = oy + (2 - b.row) * cellH;
-                if (!b.alive) {
-                  cctx.fillStyle = '#09090b';
-                  drawJaggedBlastMask(cctx, dx, dy, cellW, cellH, b.col * 7 + b.row * 13 + 3);
-                } else if (b.hp < b.maxHp) {
+                if (b.alive && b.hp < b.maxHp) {
                   const dmgRatio = 1 - b.hp / b.maxHp;
-                  cctx.fillStyle = 'rgba(15, 23, 42, ' + (0.42 * dmgRatio).toFixed(2) + ')';
+                  cctx.fillStyle = 'rgba(15, 23, 42, ' + (0.38 * dmgRatio).toFixed(2) + ')';
                   cctx.fillRect(dx, dy, cellW, cellH);
+                  // Draw cracks on damaged blocks (70% -> 10% HP)
+                  if (dmgRatio > 0.25) {
+                    cctx.strokeStyle = 'rgba(15, 23, 42, 0.78)';
+                    cctx.lineWidth = 2;
+                    cctx.beginPath();
+                    cctx.moveTo(dx + cellW * 0.2, dy + cellH * 0.2);
+                    cctx.lineTo(dx + cellW * 0.5, dy + cellH * 0.48);
+                    cctx.lineTo(dx + cellW * 0.78, dy + cellH * 0.76);
+                    cctx.moveTo(dx + cellW * 0.5, dy + cellH * 0.48);
+                    cctx.lineTo(dx + cellW * 0.28, dy + cellH * 0.8);
+                    cctx.stroke();
+                  }
                 }
               }
+
+              // Draw scorch & crack decals at exact past hit points (local coordinates)
+              const decals = team === 'player' ? playerDecals : enemyDecals;
+              for (const dc of decals) {
+                const dcx = ox + drawW * 0.5 + dc.lx;
+                const dcy = oy + drawH - 6 + dc.ly;
+                const sg = cctx.createRadialGradient(dcx, dcy, 2, dcx, dcy, dc.r);
+                sg.addColorStop(0, 'rgba(9, 9, 11, 0.82)');
+                sg.addColorStop(0.55, 'rgba(28, 25, 23, 0.45)');
+                sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                cctx.fillStyle = sg;
+                cctx.beginPath(); cctx.arc(dcx, dcy, dc.r, 0, Math.PI * 2); cctx.fill();
+              }
+
+              // Punch REAL transparent holes ONLY for destroyed blocks above the hull (never float roof, never cut hull!)
+              cctx.save();
+              cctx.beginPath();
+              cctx.rect(ox - 10, 0, drawW + 20, hullY + 4);
+              cctx.clip();
+              cctx.globalCompositeOperation = 'destination-out';
+              cctx.fillStyle = '#000000';
+              for (const b of blocks) {
+                if (b.owner !== team || b.alive) continue;
+                const dx = ox + b.col * cellW;
+                const dy = b.row >= 2 ? roofY : (hullY - (b.row + 1) * floorH + 6);
+                const dh = b.row >= 2 ? topH : floorH;
+                drawJaggedBlastMask(cctx, dx, dy, cellW, dh, b.col * 7 + b.row * 13 + 3);
+              }
+              cctx.restore();
+            }
+
+            // 60ms white hit flash on struck castle
+            const hitFlash = team === 'player' ? playerHitFlash : enemyHitFlash;
+            if (hitFlash > 0) {
+              cctx.globalCompositeOperation = 'source-atop';
+              cctx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(0.75, (hitFlash / 0.065) * 0.75).toFixed(2) + ')';
+              cctx.fillRect(ox, oy, drawW, drawH);
             }
             cctx.globalCompositeOperation = 'source-over';
 
             // Blit full composited castle (keeps 100% original PNG tyre artwork!)
-            const moveBob = (team === 'player' && moveDir !== 0) ? Math.abs(Math.sin(wheelSpin * 1.8)) * 2.2 : 0;
+            const moveBob = (team === 'player' && Math.abs(smoothVelocity) > 0.02)
+              ? Math.abs(Math.sin(nowSec * 12)) * 2.0 * Math.abs(smoothVelocity)
+              : 0;
             ctx.drawImage(comp, -comp.width / 2, -comp.height + 6 - moveBob);
 
-            // Spin the actual PNG bronze gears in-place while rolling (zero fake UI!)
-            if (team === 'player') {
-              const roll = introTimer > 0 ? -introTimer * 8 : wheelSpin;
-              const img = playerCastleImg;
-              const gearSpots = [
-                { cx: -104, cy: -22, r: 12 },
-                { cx: -64,  cy: -24, r: 13 },
-                { cx: 64,   cy: -24, r: 13 },
-                { cx: 104,  cy: -22, r: 12 },
-              ];
-              for (const g of gearSpots) {
-                const srcX = ((g.cx + drawW / 2) / drawW) * img.naturalWidth;
-                const srcY = ((drawH + g.cy - 6) / drawH) * img.naturalHeight;
-                const srcR = (g.r / drawW) * img.naturalWidth;
+            // Animate BOTH the outer tank tread chain links AND meshing gears in sync while rolling
+            if (team === 'player' || introTimer > 0) {
+              const roll = team === 'player'
+                ? (introTimer > 0 ? -introTimer * 8 : wheelSpin)
+                : (introTimer * 8);
+
+              // 1. Spin meshing PNG bronze gears: bottom large gears clockwise, top gears anticlockwise (inverse to radius)
+              if (team === 'player') {
+                const REF_R = 14;
+                const gearSpots = [
+                  { cx: -144, cy: -14, r: 12, dir: 1 },
+                  { cx: -84,  cy: -44, r: 15, dir: -1 },
+                  { cx: -26,  cy: -14, r: 12, dir: 1 },
+                  { cx: 26,   cy: -14, r: 12, dir: 1 },
+                  { cx: 84,   cy: -44, r: 15, dir: -1 },
+                  { cx: 144,  cy: -14, r: 12, dir: 1 },
+                ];
+                for (const g of gearSpots) {
+                  const srcX = ((g.cx + drawW / 2) / drawW) * img.naturalWidth;
+                  const srcY = ((drawH + g.cy - 6) / drawH) * img.naturalHeight;
+                  const srcR = (g.r / drawW) * img.naturalWidth;
+                  ctx.save();
+                  ctx.translate(g.cx, g.cy - moveBob);
+                  ctx.beginPath();
+                  ctx.arc(0, 0, g.r, 0, Math.PI * 2);
+                  ctx.clip();
+                  ctx.rotate(roll * 1.45 * g.dir * (REF_R / g.r));
+                  ctx.drawImage(
+                    img,
+                    srcX - srcR, srcY - srcR, srcR * 2, srcR * 2,
+                    -g.r, -g.r, g.r * 2, g.r * 2
+                  );
+                  ctx.restore();
+                }
+              }
+
+              // 2. Animate the outer tank chain / tread belt around both trapezoid tracks
+              const drawTreadChain = (corners) => {
+                // Build smooth closed polyline around the 4 rounded corners (clockwise)
+                const pts = [];
+                const arcSteps = 10;
+                const edgeSteps = 12;
+                const n = corners.length;
+                // Compute tangent points for each corner arc
+                for (let i = 0; i < n; i++) {
+                  const prev = corners[(i - 1 + n) % n];
+                  const curr = corners[i];
+                  const next = corners[(i + 1) % n];
+                  const aIn = Math.atan2(curr.y - prev.y, curr.x - prev.x) - Math.PI / 2;
+                  const aOut = Math.atan2(next.y - curr.y, next.x - curr.x) - Math.PI / 2;
+                  let dA = aOut - aIn;
+                  while (dA < 0) dA += Math.PI * 2;
+                  while (dA > Math.PI * 2) dA -= Math.PI * 2;
+                  for (let s = 0; s <= arcSteps; s++) {
+                    const a = aIn + (dA * s) / arcSteps;
+                    pts.push({ x: curr.x + Math.cos(a) * curr.r, y: curr.y + Math.sin(a) * curr.r });
+                  }
+                  // Straight segment to next corner's entry point
+                  const nextNext = corners[(i + 2) % n];
+                  const nIn = Math.atan2(next.y - curr.y, next.x - curr.x) - Math.PI / 2;
+                  const sx = curr.x + Math.cos(aOut) * curr.r;
+                  const sy = curr.y + Math.sin(aOut) * curr.r;
+                  const ex = next.x + Math.cos(nIn) * next.r;
+                  const ey = next.y + Math.sin(nIn) * next.r;
+                  for (let s = 1; s < edgeSteps; s++) {
+                    const t = s / edgeSteps;
+                    pts.push({ x: sx + (ex - sx) * t, y: sy + (ey - sy) * t });
+                  }
+                }
+
+                // Cumulative arc lengths
+                const cum = [0];
+                let totalLen = 0;
+                for (let i = 1; i < pts.length; i++) {
+                  totalLen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+                  cum.push(totalLen);
+                }
+                const closeLen = Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y);
+                totalLen += closeLen;
+
+                // Dark track bed under the moving links
                 ctx.save();
-                ctx.translate(g.cx, g.cy - moveBob);
+                ctx.translate(0, -moveBob);
                 ctx.beginPath();
-                ctx.arc(0, 0, g.r, 0, Math.PI * 2);
-                ctx.clip();
-                ctx.rotate(roll * 1.6);
-                ctx.drawImage(
-                  img,
-                  srcX - srcR, srcY - srcR, srcR * 2, srcR * 2,
-                  -g.r, -g.r, g.r * 2, g.r * 2
-                );
+                ctx.moveTo(pts[0].x, pts[0].y);
+                for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+                ctx.closePath();
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 9;
+                ctx.lineJoin = 'round';
+                ctx.stroke();
+                ctx.strokeStyle = '#1e293b';
+                ctx.lineWidth = 5.5;
+                ctx.stroke();
+
+                // Moving rounded-rect tread dots (#d9d9d9) along the perimeter (N = 28 per track)
+                const linkCount = 28;
+                const spacing = totalLen / linkCount;
+                const phase = ((roll * 18) % spacing + spacing) % spacing;
+
+                for (let i = 0; i < linkCount; i++) {
+                  const targetD = (i * spacing + phase) % totalLen;
+                  let idx = 0;
+                  while (idx < cum.length - 1 && cum[idx + 1] < targetD) idx++;
+                  const p0 = pts[idx];
+                  const p1 = pts[(idx + 1) % pts.length];
+                  const segLen = Math.hypot(p1.x - p0.x, p1.y - p0.y) || 1;
+                  const t = (targetD - cum[idx]) / segLen;
+                  const lx = p0.x + (p1.x - p0.x) * t;
+                  const ly = p0.y + (p1.y - p0.y) * t;
+                  const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+
+                  ctx.save();
+                  ctx.translate(lx, ly);
+                  ctx.rotate(ang);
+                  ctx.fillStyle = '#d9d9d9';
+                  ctx.strokeStyle = '#0f172a';
+                  ctx.lineWidth = 1.4;
+                  roundRectPath(ctx, -3.6, -2.4, 7.2, 4.8, 2);
+                  ctx.fill();
+                  ctx.stroke();
+                  ctx.restore();
+                }
                 ctx.restore();
+              };
+
+              // Left tread & Right tread rounded-trapezoid corners (aligned to PNG treads)
+              drawTreadChain([
+                { x: -113, y: -61, r: 9 },
+                { x: -49,  y: -61, r: 9 },
+                { x: -26,  y: -14, r: 14 },
+                { x: -144, y: -14, r: 14 },
+              ]);
+              drawTreadChain([
+                { x: 49,   y: -61, r: 9 },
+                { x: 113,  y: -61, r: 9 },
+                { x: 144,  y: -14, r: 14 },
+                { x: 26,   y: -14, r: 14 },
+              ]);
+            }
+
+            // Draw empty wooden shelves + gears ONLY for built floors (2 shelves per floor, matching UnitsScreen!)
+            if (showCutaway) {
+              const roomXs = [-56, 0, 56];
+              for (let r = 0; r < floors.length; r++) {
+                for (const c of [0, 2]) {
+                  const hasCrew = crewUnits.some((u) => u.alive && u.owner === 'player' && u.col === c && u.row === r);
+                  if (hasCrew) continue;
+                  const sx = roomXs[c];
+                  const sy = -hullH - r * floorH - floorH * 0.12 - moveBob;
+                  ctx.save();
+                  ctx.translate(sx, sy + 20);
+                  ctx.fillStyle = '#3f3f46';
+                  ctx.strokeStyle = '#09090b';
+                  ctx.lineWidth = 2;
+                  for (let t = 0; t < 6; t++) {
+                    ctx.save();
+                    ctx.rotate((t * Math.PI) / 3);
+                    ctx.fillRect(-3, -11, 6, 4);
+                    ctx.strokeRect(-3, -11, 6, 4);
+                    ctx.restore();
+                  }
+                  ctx.beginPath();
+                  ctx.arc(0, 0, 8, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.stroke();
+                  ctx.fillStyle = '#18181b';
+                  ctx.beginPath();
+                  ctx.arc(0, 0, 3, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.restore();
+
+                  ctx.fillStyle = '#92400e';
+                  ctx.strokeStyle = '#09090b';
+                  ctx.lineWidth = 2;
+                  roundRectPath(ctx, sx - 25, sy + 13, 50, 9, 2.5);
+                  ctx.fill(); ctx.stroke();
+                  ctx.fillStyle = '#78350f';
+                  ctx.fillRect(sx - 23, sy + 18.5, 46, 2.5);
+                }
               }
             }
 
@@ -1315,30 +1919,99 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             for (const u of crewUnits) {
               if (!u.alive || u.owner !== team) continue;
               const coverWall = blocks.find((b) => b.owner === team && b.col === u.col && b.row === u.row);
-              // Player crew is visible ONLY during player's turn cutaway; Enemy crew ONLY after its wall breaks!
+              // Player crew is visible ONLY during player's turn cutaway; Enemy crew ONLY after its covering wall breaks!
               if (team === 'player' && !showCutaway) continue;
-              if (team === 'enemy' && coverWall && coverWall.alive) continue;
+              if (team === 'enemy' && (!coverWall || coverWall.alive)) continue;
 
-              const ux = -drawW / 2 + (u.col + 0.5) * cellW;
-              const uy = -drawH + 6 + (2 - u.row + 0.62) * cellH;
+              const roomXs = [-56, 0, 56];
+              const ux = roomXs[u.col] !== undefined ? roomXs[u.col] : 0;
+              const uy = -hullH - u.row * floorH - floorH * 0.12 - moveBob;
               const isSelected = team === 'player' && u.ammo === selectedAmmo;
+              const isShootingNow = team === 'player' && shootAnimTimer > 0 && u.ammo === lastShooterAmmo;
 
-              // Small wooden platform shelf inside the room
-              ctx.fillStyle = isSelected ? '#ca8a04' : '#854d0e';
-              ctx.strokeStyle = isSelected ? '#fef08a' : '#0f172a';
-              ctx.lineWidth = 2.5;
-              roundRectPath(ctx, ux - 28, uy + 14, 56, 9, 3);
+              // Small dark gear mechanism under each wooden shelf (reference style)
+              ctx.save();
+              ctx.translate(ux, uy + 20);
+              ctx.fillStyle = '#3f3f46';
+              ctx.strokeStyle = '#09090b';
+              ctx.lineWidth = 2;
+              for (let t = 0; t < 6; t++) {
+                ctx.save();
+                ctx.rotate((t * Math.PI) / 3);
+                ctx.fillRect(-3, -11, 6, 4);
+                ctx.strokeRect(-3, -11, 6, 4);
+                ctx.restore();
+              }
+              ctx.beginPath();
+              ctx.arc(0, 0, 8, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#18181b';
+              ctx.beginPath();
+              ctx.arc(0, 0, 3, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+
+              // Two-tone wooden plank shelf inside the room
+              ctx.fillStyle = isSelected ? '#d97706' : '#b45309';
+              ctx.strokeStyle = isSelected ? '#fef08a' : '#09090b';
+              ctx.lineWidth = 2.2;
+              roundRectPath(ctx, ux - 25, uy + 13, 50, 9, 2.5);
               ctx.fill(); ctx.stroke();
+              ctx.fillStyle = '#78350f';
+              ctx.fillRect(ux - 23, uy + 18.5, 46, 2.5);
+              ctx.fillStyle = 'rgba(0,0,0,0.35)';
+              ctx.fillRect(ux - 9, uy + 14, 1.5, 7);
+              ctx.fillRect(ux + 9, uy + 14, 1.5, 7);
 
-              // Draw stylized chibi crew character sprite standing on the shelf
+              // Draw stylized chibi crew character sprite standing on the shelf (with throw lunge!)
               const bob = Math.sin(nowSec * 4 + u.col * 2) * 2;
+              const lunge = isShootingNow ? Math.sin((shootAnimTimer / 0.42) * Math.PI) * 14 : 0;
+              const tilt = isShootingNow ? Math.sin((shootAnimTimer / 0.42) * Math.PI) * 0.28 : 0;
               const cImg = crewImages[u.ammo];
               if (cImg && cImg.complete && cImg.naturalWidth > 0) {
-                const spriteSize = 48;
+                const spriteSize = 46;
                 ctx.save();
-                ctx.translate(ux, uy + 15 + bob);
+                ctx.translate(ux + lunge, uy + 15 + bob);
+                ctx.rotate(tilt);
                 if (team === 'enemy') ctx.scale(-1, 1);
                 ctx.drawImage(cImg, -spriteSize / 2, -spriteSize, spriteSize, spriteSize);
+
+                // Live Rotating Weapon in Hand while Selected / Aiming!
+                if (isSelected) {
+                  const weapAngle = isAiming ? -aimAngleRad : -0.35;
+                  ctx.save();
+                  ctx.translate(6, -18);
+                  ctx.rotate(weapAngle);
+                  if (u.ammo === 'goblin_bomber') {
+                    // Lit bomb held in hand
+                    ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.arc(10, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#f97316';
+                    ctx.beginPath(); ctx.arc(16, -6, 3.5, 0, Math.PI * 2); ctx.fill();
+                  } else if (u.ammo === 'archer') {
+                    // Bow + notched arrow
+                    ctx.strokeStyle = '#92400e'; ctx.lineWidth = 3;
+                    ctx.beginPath(); ctx.arc(4, 0, 12, -1.1, 1.1); ctx.stroke();
+                    ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.5;
+                    ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(20, 0); ctx.stroke();
+                    ctx.fillStyle = '#f59e0b';
+                    ctx.beginPath(); ctx.moveTo(18, -4); ctx.lineTo(24, 0); ctx.lineTo(18, 4); ctx.closePath(); ctx.fill();
+                  } else if (u.ammo === 'wizard') {
+                    // Arcane staff with glowing purple orb
+                    ctx.strokeStyle = '#78350f'; ctx.lineWidth = 3;
+                    ctx.beginPath(); ctx.moveTo(-4, 6); ctx.lineTo(18, -2); ctx.stroke();
+                    ctx.fillStyle = '#d946ef';
+                    ctx.beginPath(); ctx.arc(19, -3, 5.5, 0, Math.PI * 2); ctx.fill();
+                  } else {
+                    // Hand cannon barrel
+                    ctx.fillStyle = '#334155'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+                    roundRectPath(ctx, 2, -5, 18, 10, 3); ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(16, -5, 4, 10);
+                  }
+                  ctx.restore();
+                }
                 ctx.restore();
               } else {
                 const charCol =
@@ -1364,18 +2037,24 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 ctx.fillText('⚔' + pwrLabel, ux, uy + 33);
               }
 
-              // White downward arrow over active player shooter
+              // Chunky white downward arrow over active player shooter (reference style)
               if (isSelected) {
-                const arrowY = uy - 44 + Math.sin(nowSec * 6) * 4;
+                const arrowY = uy - 34 + Math.sin(nowSec * 6) * 3;
                 ctx.fillStyle = '#ffffff';
-                ctx.strokeStyle = '#0f172a';
-                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = '#09090b';
+                ctx.lineWidth = 2.8;
+                ctx.lineJoin = 'round';
                 ctx.beginPath();
-                ctx.moveTo(ux - 6, arrowY - 6);
-                ctx.lineTo(ux + 6, arrowY - 6);
-                ctx.lineTo(ux, arrowY + 4);
+                ctx.moveTo(ux - 4.5, arrowY - 12);
+                ctx.lineTo(ux + 4.5, arrowY - 12);
+                ctx.lineTo(ux + 4.5, arrowY - 3);
+                ctx.lineTo(ux + 10, arrowY - 3);
+                ctx.lineTo(ux, arrowY + 7);
+                ctx.lineTo(ux - 10, arrowY - 3);
+                ctx.lineTo(ux - 4.5, arrowY - 3);
                 ctx.closePath();
-                ctx.fill(); ctx.stroke();
+                ctx.fill();
+                ctx.stroke();
               }
 
               // Mini HP bar for exposed/damaged crew
@@ -1419,8 +2098,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.restore();
         }
         const introOffset = introTimer > 0 ? (introTimer / 1.1) * 180 : 0;
-        drawCastleSprite(playerX - introOffset, playerRock, 'player', playerShieldActive);
-        drawCastleSprite(enemyX + introOffset, enemyRock, 'enemy', enemyShieldActive);
+        drawCastleSprite(playerX - introOffset + playerRecoilX, playerRock + bodyTilt, 'player', playerShieldActive);
+        drawCastleSprite(enemyX + introOffset + enemyRecoilX, enemyRock, 'enemy', enemyShieldActive);
 
         // 5. Tapered Aiming Cone + Trajectory Dots (exact match with fired projectile!)
         if (isAiming && turn === 'player' && !isResolvingShot && ammoConfigs) {
@@ -1468,94 +2147,210 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           tr.life -= dt;
           if (tr.life <= 0) { trails.splice(i, 1); continue; }
           ctx.save();
-          ctx.globalAlpha = tr.life * 1.6;
-          ctx.fillStyle = tr.color;
-          ctx.beginPath(); ctx.arc(tr.x, tr.y, tr.r * (tr.life * 2), 0, Math.PI * 2); ctx.fill();
+          if (tr.isDust) {
+            tr.x += tr.vx * dt;
+            tr.y += tr.vy * dt;
+            const prog = 1 - tr.life / tr.maxLife;
+            const rad = tr.r + (tr.maxR - tr.r) * prog;
+            ctx.globalAlpha = 0.65 * (1 - prog);
+            ctx.fillStyle = tr.color || '#e2e8f0';
+            ctx.beginPath(); ctx.arc(tr.x, tr.y, rad, 0, Math.PI * 2); ctx.fill();
+          } else {
+            if (tr.vx) tr.x += tr.vx * dt;
+            if (tr.vy) tr.y += tr.vy * dt;
+            ctx.globalAlpha = tr.life * 1.6;
+            ctx.fillStyle = tr.color;
+            ctx.beginPath(); ctx.arc(tr.x, tr.y, tr.r * (tr.life * 2), 0, Math.PI * 2); ctx.fill();
+          }
           ctx.restore();
         }
 
-        // 7. Styled Projectiles (Rockets, Arrows, Cannonballs, Magic Orbs)
+        // 7. Styled Projectiles (Lit Bomb, Feathered Arrow, Iron Ball, Arcane Orb)
         for (const p of projectiles) {
           ctx.save();
           ctx.translate(p.x, p.y);
-          ctx.rotate(Math.atan2(p.vy, p.vx));
           if (p.cfg.id === 'goblin_bomber') {
-            // Red-tipped rocket with fins
-            ctx.fillStyle = '#94a3b8';
+            // Spinning round lit bomb with burning fuse spark!
+            ctx.rotate(p.age * 10);
+            ctx.fillStyle = '#1e293b';
             ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
-            roundRectPath(ctx, -18, -8, 24, 16, 4); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
             ctx.fillStyle = '#ef4444';
-            ctx.beginPath(); ctx.moveTo(6, -9); ctx.lineTo(22, 0); ctx.lineTo(6, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
+            // Fuse + spark
+            ctx.strokeStyle = '#fde047'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(8, -10); ctx.lineTo(15, -17); ctx.stroke();
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath(); ctx.arc(16, -18, 5, 0, Math.PI * 2); ctx.fill();
           } else if (p.cfg.id === 'archer') {
-            // Arrow
-            ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 4;
-            ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(14, 0); ctx.stroke();
+            // Sleek feathered arrow
+            ctx.rotate(Math.atan2(p.vy, p.vx));
+            ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 4.5;
+            ctx.beginPath(); ctx.moveTo(-22, 0); ctx.lineTo(15, 0); ctx.stroke();
             ctx.fillStyle = '#f59e0b';
-            ctx.beginPath(); ctx.moveTo(10, -6); ctx.lineTo(20, 0); ctx.lineTo(10, 6); ctx.closePath(); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(11, -7); ctx.lineTo(23, 0); ctx.lineTo(11, 7); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath(); ctx.moveTo(-22, -5); ctx.lineTo(-14, 0); ctx.lineTo(-22, 5); ctx.closePath(); ctx.fill();
+          } else if (p.cfg.id === 'wizard') {
+            // Glowing purple arcane magic orb
+            ctx.rotate(p.age * 8);
+            ctx.shadowColor = '#d946ef'; ctx.shadowBlur = 14;
+            ctx.fillStyle = '#a855f7';
+            ctx.strokeStyle = '#fae8ff'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.shadowBlur = 0;
           } else {
-            ctx.fillStyle = p.cfg.color;
-            ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 3;
+            // Heavy Iron Cannonball
+            ctx.fillStyle = '#64748b';
+            ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
             ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#cbd5e1';
+            ctx.beginPath(); ctx.arc(-4, -4, 4, 0, Math.PI * 2); ctx.fill();
           }
           ctx.restore();
         }
 
-        // 8. Debris
+        // 8. Real Castle Texture Debris & Splinters
         for (let i = debris.length - 1; i >= 0; i--) {
           const d = debris[i];
-          d.life -= dt;
+          d.life -= simDt;
           if (d.life <= 0) { debris.splice(i, 1); continue; }
-          d.vy += GRAVITY * dt;
-          d.x += d.vx * dt;
-          d.y += d.vy * dt;
+          d.vy += GRAVITY * simDt;
+          d.x += d.vx * simDt;
+          d.y += d.vy * simDt;
           const debrisGround = getGroundY(d.x);
-          if (d.y > debrisGround - d.size / 2) { d.y = debrisGround - d.size / 2; d.vy *= -0.35; d.vx *= 0.7; }
-          d.rot += d.vrot * dt;
+          if (d.y > debrisGround - d.size / 2) { d.y = debrisGround - d.size / 2; d.vy *= -0.32; d.vx *= 0.72; d.vrot *= 0.75; }
+          d.rot += d.vrot * simDt;
           ctx.save();
+          ctx.globalAlpha = Math.min(1, d.life * 1.6);
           ctx.translate(d.x, d.y);
           ctx.rotate(d.rot);
+          const hs = d.size / 2;
+          ctx.beginPath();
+          ctx.moveTo(-hs, -hs * 0.75);
+          ctx.lineTo(hs * 0.8, -hs);
+          ctx.lineTo(hs, hs * 0.65);
+          ctx.lineTo(-hs * 0.65, hs);
+          ctx.closePath();
           ctx.fillStyle = d.color;
+          ctx.fill();
+          if (d.img) {
+            ctx.save();
+            ctx.clip();
+            ctx.drawImage(d.img, d.sx, d.sy, d.sw, d.sh, -hs, -hs, d.size, d.size);
+            ctx.restore();
+          }
           ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 2;
-          ctx.fillRect(-d.size / 2, -d.size / 2, d.size, d.size);
-          ctx.strokeRect(-d.size / 2, -d.size / 2, d.size, d.size);
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
           ctx.restore();
         }
 
-        // 9. Spiky Starburst + Smoke Explosions (Image 4 style)
+        // 8b. Directional Velocity-Stretched Sparks
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const s = sparks[i];
+          s.life -= simDt;
+          if (s.life <= 0) { sparks.splice(i, 1); continue; }
+          s.vy += GRAVITY * 0.65 * simDt;
+          s.x += s.vx * simDt;
+          s.y += s.vy * simDt;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = Math.min(1, s.life / s.maxLife * 1.5);
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 2.6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(s.x, s.y);
+          ctx.lineTo(s.x - s.vx * 0.032, s.y - s.vy * 0.032);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 9. Multi-Stage Realistic Impact Blast (80ms Flash + 250ms Shockwave + Additive Fire + 900ms Smoke)
         for (let i = explosions.length - 1; i >= 0; i--) {
           const ex = explosions[i];
-          ex.life -= dt * 2.2;
+          ex.age = (ex.age || 0) + dt;
+          ex.life = Math.max(0, 1 - ex.age / 0.9);
           if (ex.life <= 0) { explosions.splice(i, 1); continue; }
-          const r = (1 - ex.life * 0.45) * ex.maxR;
+          const prog = ex.age / 0.9;
+          const r = (0.4 + prog * 0.8) * ex.maxR;
+
           ctx.save();
-          ctx.globalAlpha = Math.min(1, ex.life * 1.15);
-          // Dark smoke cloud
-          ctx.fillStyle = 'rgba(30, 27, 45, 0.72)';
-          ctx.beginPath(); ctx.arc(ex.x, ex.y, r * 0.85, 0, Math.PI * 2); ctx.fill();
-          // Spiky starburst rays
-          ctx.fillStyle = '#fb923c';
-          ctx.strokeStyle = '#fef08a';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          const spikes = 12;
-          for (let s = 0; s < spikes * 2; s++) {
-            const ang = (s * Math.PI) / spikes;
-            const rad = s % 2 === 0 ? r * 1.15 : r * 0.42;
-            const px = ex.x + Math.cos(ang) * rad;
-            const py = ex.y + Math.sin(ang) * rad;
-            if (s === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
+          // Stage 5: Slow rising grey smoke puffs (10px -> 40px over 900ms)
+          ctx.globalAlpha = Math.max(0, (1 - prog) * 0.58);
+          ctx.fillStyle = '#334155';
+          for (let p = 0; p < 5; p++) {
+            const ang = (p * Math.PI * 2) / 5 + prog * 1.2;
+            const sr = (10 + prog * 30) * (ex.scale || 1);
+            ctx.beginPath();
+            ctx.arc(ex.x + Math.cos(ang) * r * 0.42, ex.y + Math.sin(ang) * r * 0.32 - prog * 38, sr, 0, Math.PI * 2);
+            ctx.fill();
           }
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          // Expanding white shockwave ring (matching video!)
-          ctx.strokeStyle = 'rgba(255, 255, 255, ' + (ex.life * 0.9).toFixed(2) + ')';
-          ctx.lineWidth = 5;
-          ctx.beginPath(); ctx.arc(ex.x, ex.y, r * 1.25, 0, Math.PI * 2); ctx.stroke();
+
+          // Stage 3: Additive glowing fire burst (first 380ms)
+          if (ex.age < 0.38) {
+            const fProg = ex.age / 0.38;
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = (1 - fProg) * 0.95;
+            const fb = ctx.createRadialGradient(ex.x, ex.y, r * 0.05, ex.x, ex.y, r * 0.9);
+            fb.addColorStop(0, '#ffffff');
+            fb.addColorStop(0.3, '#fde047');
+            fb.addColorStop(0.68, '#f97316');
+            fb.addColorStop(1, 'rgba(185, 28, 28, 0)');
+            ctx.fillStyle = fb;
+            ctx.beginPath(); ctx.arc(ex.x, ex.y, r * 0.9, 0, Math.PI * 2); ctx.fill();
+          }
+
+          // Stage 1: Crisp 80ms white-yellow impact flash (0.5x -> 1.5x)
+          if (ex.age < 0.085) {
+            const flProg = ex.age / 0.085;
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = 1 - flProg;
+            ctx.fillStyle = '#fef9c3';
+            ctx.beginPath();
+            ctx.arc(ex.x, ex.y, ex.maxR * (0.5 + flProg * 1.0), 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Stage 2: Thin expanding shockwave ring (250ms, opacity 0.8 -> 0)
+          if (ex.age < 0.25) {
+            const swProg = ex.age / 0.25;
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = 0.8 * (1 - swProg);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 3.5 * (1 - swProg * 0.5);
+            ctx.beginPath();
+            ctx.arc(ex.x, ex.y, ex.maxR * (0.35 + swProg * 1.35), 0, Math.PI * 2);
+            ctx.stroke();
+          }
           ctx.restore();
+        }
+
+        // Ambient Floating Arena Motes (Pollen / Snow / Embers / Crystal Sparkles)
+        const moteColor =
+          currentArena && currentArena.theme === 'lava' ? '#fb923c' :
+          currentArena && currentArena.theme === 'crystal' ? '#e879f9' :
+          currentArena && currentArena.theme === 'snow' ? '#ffffff' : '#fef08a';
+        for (const m of ambientMotes) {
+          m.x += m.vx * dt;
+          m.y += (currentArena && currentArena.theme === 'snow' ? Math.abs(m.vy) : m.vy) * dt;
+          if (m.y < 60) m.y = GROUND_Y - 30;
+          if (m.y > GROUND_Y) m.y = 70;
+          if (m.x < 0) m.x = WORLD_W;
+          if (m.x > WORLD_W) m.x = 0;
+          ctx.save();
+          ctx.globalAlpha = m.alpha;
+          ctx.fillStyle = moteColor;
+          ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+
+        // Brief Impact Flash
+        if (impactFlash > 0) {
+          impactFlash = Math.max(0, impactFlash - dt * 2.2);
+          ctx.fillStyle = 'rgba(255, 247, 237, ' + impactFlash.toFixed(2) + ')';
+          ctx.fillRect(0, 0, WORLD_W, WORLD_H);
         }
 
         // 10. Floating Damage Numbers

@@ -6,7 +6,7 @@ export type BlockMaterial = 'wood' | 'stone' | 'reinforced' | 'roof';
 
 export type TurnOwner = 'player' | 'enemy';
 
-export type GamePhase = 'menu' | 'builder' | 'playing' | 'gameover';
+export type GamePhase = 'menu' | 'builder' | 'units' | 'road' | 'playing' | 'gameover';
 
 export interface AmmoConfig {
   id: AmmoType;
@@ -29,6 +29,9 @@ export interface CastleCell {
   row: number; // 0 (bottom), 1 (mid), 2 (top/roof)
   material: BlockMaterial;
   hasWindow?: boolean;
+  defId?: string;
+  buildStartedAt?: number;
+  buildEndsAt?: number;
 }
 
 export interface CrewMemberSpec {
@@ -73,6 +76,8 @@ export interface BattleState {
   blocksDestroyed: number;
   selectedAmmo: AmmoType;
   ammoCounts: Record<AmmoType, number>;
+  aliveCrewAmmos?: AmmoType[];
+  moveFuelPct?: number;
   aimAngleDeg: number;
   aimPowerPct: number;
   isAiming: boolean;
@@ -87,6 +92,7 @@ export type RNToWebMessage =
       playerCastle: CastleCell[];
       playerCrew: CrewMemberSpec[];
       ammoConfigs: Record<AmmoType, AmmoConfig>;
+      speedMultiplier?: number;
     }
   | { type: 'SELECT_AMMO'; ammo: AmmoType }
   | { type: 'ACTIVATE_GADGET'; gadget: GadgetType }
@@ -112,6 +118,9 @@ export type WebToRNMessage =
       round: number;
       turnSecondsLeft: number;
       isResolvingShot: boolean;
+      selectedAmmo?: AmmoType;
+      aliveCrewAmmos?: AmmoType[];
+      moveFuelPct?: number;
       winner: TurnOwner | null;
     }
   | { type: 'FPS_UPDATE'; fps: number };

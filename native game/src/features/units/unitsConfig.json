@@ -1,0 +1,50 @@
+{
+  "maxSlots": 8,
+  "slotUnlockArenas": [0, 0, 1, 2, 3, 4, 6, 8],
+  "units": {
+    "iron_ball": {
+      "id": "iron_ball",
+      "name": "Iron Cannonier",
+      "role": "tank",
+      "rarity": "common",
+      "baseHp": 120,
+      "baseDamage": 55,
+      "hpPerLevel": 22,
+      "dmgPerLevel": 9,
+      "unlockArena": 0
+    },
+    "goblin_bomber": {
+      "id": "goblin_bomber",
+      "name": "Goblin Bomber",
+      "role": "melee",
+      "rarity": "rare",
+      "baseHp": 100,
+      "baseDamage": 85,
+      "hpPerLevel": 18,
+      "dmgPerLevel": 14,
+      "unlockArena": 0
+    },
+    "archer": {
+      "id": "archer",
+      "name": "Elven Volley",
+      "role": "ranged",
+      "rarity": "common",
+      "baseHp": 90,
+      "baseDamage": 34,
+      "hpPerLevel": 16,
+      "dmgPerLevel": 6,
+      "unlockArena": 0
+    },
+    "wizard": {
+      "id": "wizard",
+      "name": "Arcane Owl",
+      "role": "mage",
+      "rarity": "epic",
+      "baseHp": 95,
+      "baseDamage": 72,
+      "hpPerLevel": 18,
+      "dmgPerLevel": 12,
+      "unlockArena": 0
+    }
+  }
+}

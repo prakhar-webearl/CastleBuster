@@ -7,6 +7,22 @@ import { BattleHUD } from './src/components/BattleHUD';
 import { CastleBuilder } from './src/components/CastleBuilder';
 import { MainMenu } from './src/components/MainMenu';
 import { MatchResultModal } from './src/components/MatchResultModal';
+import { SplashScreen } from './src/components/SplashScreen';
+import { TrophyRoadScreen } from './src/components/TrophyRoadScreen';
+import { UnitsScreen } from './src/components/UnitsScreen';
+import { VsMatchupBanner } from './src/components/VsMatchupBanner';
+import { ArenaReward, getArenaForTrophies, getClaimableRewards } from './src/features/arenas/arenaRules';
+import castleConfig from './src/features/castle/castleConfig.json';
+import { canBuildSlot, canRemoveBlock, computeCastleStats } from './src/features/castle/castleRules';
+import {
+  buildCrewFromEquipped,
+  canUpgradeUnit,
+  countUpgradableUnits,
+  getUpgradeCost,
+  OwnedUnit,
+  slotsFromCastleLevel,
+} from './src/features/units/unitsRules';
+import { GeneratedOpponent, generateOpponentMatch } from './src/matchmaking/botCastleGenerator';
 import {
   AMMO_CONFIGS,
   ARENA_PRESETS,
@@ -30,8 +46,9 @@ const NativeWebView = WebView as unknown as React.ComponentType<any>;
 const INITIAL_BATTLE_STATE: BattleState = {
   turn: 'player',
   round: 1,
-  maxRounds: 24,
+  maxRounds: 12,
   turnSecondsLeft: 28,
+  moveFuelPct: 100,
   isResolvingShot: false,
   playerHpPercent: 100,
   enemyHpPercent: 100,
@@ -56,11 +73,34 @@ const INITIAL_BATTLE_STATE: BattleState = {
 
 export default function App() {
   const [phase, setPhase] = useState<GamePhase>('menu');
+  const [showSplash, setShowSplash] = useState<boolean>(true);
+  const [showVsBanner, setShowVsBanner] = useState<boolean>(false);
   const [trophies, setTrophies] = useState<number>(1300);
   const [coins, setCoins] = useState<number>(1200);
   const [wood, setWood] = useState<number>(450);
+  const [gems, setGems] = useState<number>(25);
   const [playerCastle, setPlayerCastle] = useState<CastleCell[]>(DEFAULT_PLAYER_CASTLE);
+  const [ownedUnits, setOwnedUnits] = useState<OwnedUnit[]>([
+    { defId: 'iron_ball', level: 1, cards: 2 },
+    { defId: 'goblin_bomber', level: 2, cards: 3 },
+    { defId: 'archer', level: 1, cards: 1 },
+    { defId: 'wizard', level: 1, cards: 0 },
+  ]);
+  const [equippedIds, setEquippedIds] = useState<(AmmoType | null)[]>([
+    'iron_ball',
+    'goblin_bomber',
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+  ]);
   const [selectedArena, setSelectedArena] = useState<ArenaPreset>(ARENA_PRESETS[0]);
+  const [activeMatchArena, setActiveMatchArena] = useState<ArenaPreset>(ARENA_PRESETS[0]);
+  const [matchedOpponent, setMatchedOpponent] = useState<GeneratedOpponent | null>(null);
+  const [recentResults, setRecentResults] = useState<('win' | 'loss')[]>([]);
+  const [claimedRewardIds, setClaimedRewardIds] = useState<string[]>([]);
   const [battleState, setBattleState] = useState<BattleState>(INITIAL_BATTLE_STATE);
   const [engineReady, setEngineReady] = useState<boolean>(false);
   const [debugError, setDebugError] = useState<string | null>(null);
@@ -83,8 +123,30 @@ export default function App() {
       console.log('[App] startMatch:', arena.id, 'engineReady:', engineReady);
       setDebugError(null);
       rewardAppliedRef.current = false;
+
+      const activeCrew = buildCrewFromEquipped(ownedUnits, equippedIds);
+      const opp = generateOpponentMatch({
+        playerCastle,
+        playerCrew: activeCrew,
+        playerTrophies: trophies,
+        baseEnemyCrew: arena.enemyCrew,
+        recentResults,
+      });
+      const matchArena: ArenaPreset = {
+        ...arena,
+        enemyName: opp.name,
+        enemyTrophies: opp.trophies,
+        enemyCastle: opp.castle,
+        enemyCrew: opp.crew,
+        aiAccuracy: opp.aiAccuracy,
+      };
+
+      setMatchedOpponent(opp);
+      setActiveMatchArena(matchArena);
       setBattleState({
         ...INITIAL_BATTLE_STATE,
+        selectedAmmo: activeCrew[0]?.ammo ?? 'iron_ball',
+        aliveCrewAmmos: activeCrew.map((c) => c.ammo),
         ammoCounts: {
           iron_ball: AMMO_CONFIGS.iron_ball.count,
           goblin_bomber: AMMO_CONFIGS.goblin_bomber.count,
@@ -93,30 +155,35 @@ export default function App() {
         },
       });
       setPhase('playing');
+      setShowVsBanner(true);
       if (engineReady) {
         sendToEngine({
           type: 'INIT_MATCH',
-          arena,
+          arena: matchArena,
           playerCastle,
-          playerCrew: DEFAULT_PLAYER_CREW,
+          playerCrew: activeCrew,
           ammoConfigs: AMMO_CONFIGS,
+          speedMultiplier: computeCastleStats(playerCastle).speedMultiplier,
         });
       }
     },
-    [engineReady, playerCastle, sendToEngine]
+    [engineReady, equippedIds, ownedUnits, playerCastle, recentResults, sendToEngine, trophies]
   );
 
   useEffect(() => {
     if (engineReady && phase === 'playing') {
       sendToEngine({
         type: 'INIT_MATCH',
-        arena: selectedArena,
+        arena: activeMatchArena,
         playerCastle,
-        playerCrew: DEFAULT_PLAYER_CREW,
+        playerCrew: buildCrewFromEquipped(ownedUnits, equippedIds),
         ammoConfigs: AMMO_CONFIGS,
+        speedMultiplier: computeCastleStats(playerCastle).speedMultiplier,
       });
     }
-  }, [engineReady, phase, playerCastle, selectedArena, sendToEngine]);
+  }, [activeMatchArena, engineReady, equippedIds, ownedUnits, phase, playerCastle, sendToEngine]);
+
+  const handleVsDone = useCallback(() => setShowVsBanner(false), []);
 
   const handleEngineMessage = useCallback(
     (rawData: string) => {
@@ -154,7 +221,10 @@ export default function App() {
                 ? prev.ammoCounts.iron_ball
                 : Math.max(0, prev.ammoCounts[msg.ammo] - 1);
             const nextCounts = { ...prev.ammoCounts, [msg.ammo]: nextCount };
-            const nextSelected: AmmoType = nextCount <= 0 ? 'iron_ball' : prev.selectedAmmo;
+            const nextSelected: AmmoType =
+              nextCount <= 0
+                ? (prev.aliveCrewAmmos && prev.aliveCrewAmmos[0]) || 'iron_ball'
+                : prev.selectedAmmo;
             if (nextSelected !== prev.selectedAmmo) {
               sendToEngine({ type: 'SELECT_AMMO', ammo: nextSelected });
             }
@@ -189,23 +259,37 @@ export default function App() {
           round: msg.round,
           turnSecondsLeft: msg.turnSecondsLeft,
           isResolvingShot: msg.isResolvingShot,
+          selectedAmmo: msg.selectedAmmo ?? prev.selectedAmmo,
+          aliveCrewAmmos: msg.aliveCrewAmmos ?? prev.aliveCrewAmmos,
+          moveFuelPct: msg.moveFuelPct ?? prev.moveFuelPct,
           winner: msg.winner,
         }));
 
         if (msg.winner && !rewardAppliedRef.current) {
           rewardAppliedRef.current = true;
+          const mult = matchedOpponent?.bucket.rewardMultiplier ?? 1.0;
+          const lossMult = matchedOpponent?.bucket.trophyLossMultiplier ?? 1.0;
+          setRecentResults((prev) => [...prev.slice(-9), msg.winner === 'player' ? 'win' : 'loss']);
           if (msg.winner === 'player') {
-            setTrophies((t) => t + selectedArena.trophyReward);
-            setCoins((c) => c + selectedArena.coinReward);
-            setWood((w) => w + selectedArena.woodReward);
+            setTrophies((t) => t + Math.round(activeMatchArena.trophyReward * mult));
+            setCoins((c) => c + Math.round(activeMatchArena.coinReward * mult));
+            setWood((w) => w + Math.round(activeMatchArena.woodReward * mult));
+            // Award random unit card on victory
+            const unitKeys: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard'];
+            const rewardId = unitKeys[Math.floor(Math.random() * unitKeys.length)];
+            setOwnedUnits((prev) =>
+              prev.map((u) => (u.defId === rewardId ? { ...u, cards: u.cards + 1 } : u))
+            );
           } else {
-            setTrophies((t) => Math.max(0, t - 10));
+            setTrophies((t) => Math.max(0, t - Math.round(10 * lossMult)));
+            setCoins((c) => c + 15);
+            setWood((w) => w + 5);
           }
           setPhase('gameover');
         }
       }
     },
-    [selectedArena, sendToEngine]
+    [activeMatchArena, matchedOpponent, sendToEngine]
   );
 
   useEffect(() => {
@@ -232,23 +316,144 @@ export default function App() {
     [sendToEngine]
   );
 
+  const handleBuildBlock = useCallback(
+    (col: number, row: number, defId: string) => {
+      const def = (castleConfig.blocks as Record<string, any>)[defId];
+      if (!def) return;
+      const stats = computeCastleStats(playerCastle);
+      const check = canBuildSlot(playerCastle, col, row, stats.maxBlocks);
+      if (!check.ok) return;
+      const costWood = def.cost?.wood ?? 0;
+      const costCoins = def.cost?.coins ?? 0;
+      if (wood < costWood || coins < costCoins) return;
+
+      const now = Date.now();
+      if (costWood > 0) setWood((w) => w - costWood);
+      if (costCoins > 0) setCoins((c) => c - costCoins);
+      setPlayerCastle((prev) => [
+        ...prev,
+        {
+          col,
+          row,
+          material: def.tier,
+          defId,
+          hasWindow: def.tier === 'stone',
+          buildStartedAt: now,
+          buildEndsAt: now + def.buildTimeSec * 1000,
+        },
+      ]);
+    },
+    [coins, playerCastle, wood]
+  );
+
+  const handleFinishBuildWithGems = useCallback(
+    (col: number, row: number, gemCost: number) => {
+      if (gems < gemCost) return;
+      setGems((g) => g - gemCost);
+      setPlayerCastle((prev) =>
+        prev.map((c) =>
+          c.col === col && c.row === row ? { ...c, buildEndsAt: Date.now() - 1 } : c
+        )
+      );
+    },
+    [gems]
+  );
+
+  const handleRemoveCell = useCallback(
+    (col: number, row: number) => {
+      const check = canRemoveBlock(playerCastle, col, row);
+      if (!check.ok) return;
+      const nextCastle = playerCastle.filter((c) => !(c.col === col && c.row === row));
+      setPlayerCastle(nextCastle);
+      setWood((w) => w + 25);
+
+      // Castle -> Units sync: auto-unequip excess units if max slots dropped
+      const newStats = computeCastleStats(nextCastle);
+      const maxSlots = slotsFromCastleLevel(newStats.level);
+      setEquippedIds((prev) =>
+        prev.map((id, idx) => (idx >= maxSlots ? null : id))
+      );
+    },
+    [playerCastle]
+  );
+
+  const handleDebugCastle = useCallback((action: 'add_res' | 'finish_all' | 'max_castle' | 'reset_castle') => {
+    if (action === 'add_res') {
+      setCoins((c) => c + 500);
+      setWood((w) => w + 300);
+      setGems((g) => g + 20);
+    } else if (action === 'finish_all') {
+      setPlayerCastle((prev) => prev.map((c) => ({ ...c, buildEndsAt: Date.now() - 1 })));
+    } else if (action === 'reset_castle') {
+      setPlayerCastle(DEFAULT_PLAYER_CASTLE);
+      const maxSlots = slotsFromCastleLevel(computeCastleStats(DEFAULT_PLAYER_CASTLE).level);
+      setEquippedIds((prev) => prev.map((id, idx) => (idx >= maxSlots ? null : id)));
+    } else if (action === 'max_castle') {
+      setPlayerCastle([
+        { col: 1, row: 0, material: 'reinforced', hasWindow: true },
+        { col: 1, row: 1, material: 'reinforced', hasWindow: true },
+        { col: 1, row: 2, material: 'reinforced', hasWindow: true },
+      ]);
+    }
+  }, []);
+
+  const grantRoadRewards = useCallback((rewards: ArenaReward[]) => {
+    const fresh = rewards.filter((r) => !claimedRewardIds.includes(r.id));
+    if (fresh.length === 0) return;
+    setClaimedRewardIds((prev) => [...prev, ...fresh.map((r) => r.id)]);
+    for (const rw of fresh) {
+      if (rw.type === 'coins') setCoins((c) => c + rw.amount);
+      else if (rw.type === 'wood') setWood((w) => w + rw.amount);
+      else if (rw.type === 'gems') setGems((g) => g + rw.amount);
+      else if (rw.type === 'unit_card' || rw.type === 'chest') {
+        const keys: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard'];
+        const pick = keys[Math.floor(Math.random() * keys.length)];
+        setOwnedUnits((prev) =>
+          prev.map((u) => (u.defId === pick ? { ...u, cards: u.cards + (rw.type === 'chest' ? 3 : 2) } : u))
+        );
+        if (rw.type === 'chest') setCoins((c) => c + 150);
+      } else if (rw.type === 'power') {
+        setCoins((c) => c + rw.amount * 5);
+      }
+    }
+  }, [claimedRewardIds]);
+
+  const handleEquipSlot = useCallback((slotIdx: number, unitId: AmmoType | null) => {
+    setEquippedIds((prev) => prev.map((id, i) => (i === slotIdx ? unitId : id)));
+  }, []);
+
+  const handleUpgradeUnit = useCallback(
+    (unitId: AmmoType) => {
+      setOwnedUnits((prev) => {
+        const target = prev.find((u) => u.defId === unitId);
+        if (!target || !canUpgradeUnit(target, coins)) return prev;
+        const cost = getUpgradeCost(target.level);
+        setCoins((c) => c - cost.coins);
+        return prev.map((u) =>
+          u.defId === unitId ? { ...u, level: u.level + 1, cards: u.cards - cost.cards } : u
+        );
+      });
+    },
+    [coins]
+  );
+
   const handleUpgradeCell = useCallback(
     (col: number, row: number) => {
       setPlayerCastle((prev) => {
         const existing = prev.find((c) => c.col === col && c.row === row);
         if (!existing) {
-          if (wood < 100) return prev;
-          setWood((w) => w - 100);
+          if (wood < 50) return prev;
+          setWood((w) => w - 50);
           return [...prev, { col, row, material: row === 2 ? 'roof' : 'wood' }];
         }
-        if (existing.material === 'wood' && wood >= 100) {
-          setWood((w) => w - 100);
+        if (existing.material === 'wood' && coins >= 100) {
+          setCoins((c) => c - 100);
           return prev.map((c) =>
             c.col === col && c.row === row ? { ...c, material: 'stone', hasWindow: true } : c
           );
         }
-        if (existing.material === 'stone' && wood >= 250) {
-          setWood((w) => w - 250);
+        if (existing.material === 'stone' && coins >= 250) {
+          setCoins((c) => c - 250);
           return prev.map((c) =>
             c.col === col && c.row === row ? { ...c, material: 'reinforced', hasWindow: false } : c
           );
@@ -256,7 +461,7 @@ export default function App() {
         return prev;
       });
     },
-    [wood]
+    [coins, wood]
   );
 
   const handleQuitToMenu = useCallback(() => {
@@ -276,7 +481,53 @@ export default function App() {
           selectedArenaId={selectedArena.id}
           onSelectArena={setSelectedArena}
           onOpenBuilder={() => setPhase('builder')}
+          onOpenUnits={() => setPhase('units')}
+          onOpenRoad={() => setPhase('road')}
+          unitsBadgeCount={countUpgradableUnits(ownedUnits, coins)}
+          castleBadgeCount={wood >= 50 && computeCastleStats(playerCastle).builtCount < computeCastleStats(playerCastle).maxBlocks ? 1 : 0}
+          roadBadgeCount={getClaimableRewards(trophies, claimedRewardIds).length}
           onStartBattle={() => startMatch(selectedArena)}
+        />
+        {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
+      </View>
+    );
+  }
+
+  if (phase === 'road') {
+    return (
+      <View style={styles.root}>
+        <StatusBar style="light" hidden />
+        <TrophyRoadScreen
+          trophies={trophies}
+          coins={coins}
+          wood={wood}
+          gems={gems}
+          claimedIds={claimedRewardIds}
+          onClaimReward={(rw) => grantRoadRewards([rw])}
+          onClaimAll={(rws) => grantRoadRewards(rws)}
+          onDebugTrophies={(delta) => setTrophies((t) => Math.max(0, t + delta))}
+          onBack={() => setPhase('menu')}
+        />
+      </View>
+    );
+  }
+
+  if (phase === 'units') {
+    const unlockedArenaIdx = Math.max(0, getArenaForTrophies(trophies).id - 1);
+    return (
+      <View style={styles.root}>
+        <StatusBar style="light" hidden />
+        <UnitsScreen
+          coins={coins}
+          castleLevel={computeCastleStats(playerCastle).level}
+          floorsCount={Math.max(1, Math.min(3, playerCastle.length))}
+          arenaIndex={unlockedArenaIdx}
+          ownedUnits={ownedUnits}
+          equippedIds={equippedIds}
+          onEquipSlot={handleEquipSlot}
+          onUpgradeUnit={handleUpgradeUnit}
+          onOpenCastle={() => setPhase('builder')}
+          onBack={() => setPhase('menu')}
         />
       </View>
     );
@@ -289,8 +540,14 @@ export default function App() {
         <CastleBuilder
           coins={coins}
           wood={wood}
+          gems={gems}
+          arenaTheme={selectedArena.theme}
           castle={playerCastle}
+          onBuildBlock={handleBuildBlock}
+          onFinishWithGems={handleFinishBuildWithGems}
+          onRemoveCell={handleRemoveCell}
           onUpgradeCell={handleUpgradeCell}
+          onDebugAction={handleDebugCastle}
           onBack={() => setPhase('menu')}
         />
       </View>
@@ -325,10 +582,11 @@ export default function App() {
             setEngineReady(true);
             sendToEngine({
               type: 'INIT_MATCH',
-              arena: selectedArena,
+              arena: activeMatchArena,
               playerCastle,
-              playerCrew: DEFAULT_PLAYER_CREW,
+              playerCrew: buildCrewFromEquipped(ownedUnits, equippedIds),
               ammoConfigs: AMMO_CONFIGS,
+              speedMultiplier: computeCastleStats(playerCastle).speedMultiplier,
             });
           }}
           onError={(syntheticEvent: any) => {
@@ -343,8 +601,8 @@ export default function App() {
       <BattleHUD
         state={battleState}
         playerTrophies={trophies}
-        enemyName={selectedArena.enemyName}
-        enemyTrophies={selectedArena.enemyTrophies}
+        enemyName={activeMatchArena.enemyName}
+        enemyTrophies={activeMatchArena.enemyTrophies}
         onSelectAmmo={handleSelectAmmo}
         onActivateGadget={handleActivateGadget}
         onMoveBoat={(dir) => sendToEngine({ type: 'MOVE_BOAT', dir })}
@@ -352,12 +610,33 @@ export default function App() {
         onQuit={handleQuitToMenu}
       />
 
+      {showVsBanner && phase === 'playing' && (
+        <VsMatchupBanner
+          playerTrophies={trophies}
+          enemyName={activeMatchArena.enemyName}
+          enemyTrophies={activeMatchArena.enemyTrophies}
+          arenaName={activeMatchArena.name}
+          strengthLabel={matchedOpponent?.bucket.label}
+          strengthColor={matchedOpponent?.bucket.color}
+          playerCrew={buildCrewFromEquipped(ownedUnits, equippedIds)}
+          enemyCrew={activeMatchArena.enemyCrew}
+          onDone={handleVsDone}
+        />
+      )}
+
       {phase === 'gameover' && battleState.winner && (
         <MatchResultModal
           winner={battleState.winner}
-          trophyReward={selectedArena.trophyReward}
+          trophyReward={Math.round(activeMatchArena.trophyReward * (matchedOpponent?.bucket.rewardMultiplier ?? 1))}
+          coinReward={Math.round(activeMatchArena.coinReward * (matchedOpponent?.bucket.rewardMultiplier ?? 1))}
+          woodReward={Math.round(activeMatchArena.woodReward * (matchedOpponent?.bucket.rewardMultiplier ?? 1))}
           blocksDestroyed={battleState.blocksDestroyed}
           turns={battleState.round}
+          onDoubleRewards={() => {
+            const mult = matchedOpponent?.bucket.rewardMultiplier ?? 1;
+            setCoins((c) => c + Math.round(activeMatchArena.coinReward * mult));
+            setWood((w) => w + Math.round(activeMatchArena.woodReward * mult));
+          }}
           onRematch={() => startMatch(selectedArena)}
           onMenu={handleQuitToMenu}
         />

@@ -1,0 +1,22 @@
+{
+  "canvas": {
+    "width": 250,
+    "height": 252
+  },
+  "hull": {
+    "x": 0,
+    "y": 133,
+    "width": 250,
+    "height": 119,
+    "floorAnchor_0": {
+      "x": 0,
+      "y": 141
+    }
+  },
+  "slot": {
+    "width": 83.33,
+    "height": 47,
+    "gapX": 0,
+    "gapY": 0
+  }
+}

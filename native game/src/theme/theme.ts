@@ -1,0 +1,31 @@
+export const THEME = {
+  colors: {
+    navy: '#12161F',
+    panelDark: '#1A2130',
+    panelBorder: '#09090B',
+    cream: '#F8FAFC',
+    gold: '#FACC15',
+    goldDark: '#CA8A04',
+    primary: '#0EA5E9',
+    primaryDark: '#0369A1',
+    success: '#22C55E',
+    successDark: '#15803D',
+    danger: '#EF4444',
+    gem: '#38BDF8',
+    wood: '#D97706',
+    muted: '#94A3B8',
+  },
+  radius: {
+    sm: 8,
+    md: 12,
+    lg: 18,
+    pill: 999,
+  },
+  spacing: {
+    xs: 4,
+    sm: 8,
+    md: 12,
+    lg: 16,
+    xl: 24,
+  },
+};

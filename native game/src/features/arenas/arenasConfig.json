@@ -1,0 +1,991 @@
+{
+  "arenas": [
+    {
+      "id": 1,
+      "name": "Jungle Falls",
+      "trophyStart": 0,
+      "trophyEnd": 200,
+      "sky": "#7dd3fc",
+      "hill": "#22c55e",
+      "ground": "#15803d",
+      "road": "#86efac",
+      "icon": "\ud83c\udf34",
+      "unlockHint": "Arena 1 Mastery",
+      "rewards": [
+        {
+          "id": "a1_r1",
+          "trophies": 66,
+          "type": "gems",
+          "amount": 7,
+          "label": "+7"
+        },
+        {
+          "id": "a1_r2",
+          "trophies": 133,
+          "type": "unit_card",
+          "amount": 1,
+          "label": "Unlock Card"
+        },
+        {
+          "id": "a1_r3",
+          "trophies": 200,
+          "type": "chest",
+          "amount": 1,
+          "label": "Arena Chest"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Sunbaked Dunes",
+      "trophyStart": 200,
+      "trophyEnd": 400,
+      "sky": "#fde68a",
+      "hill": "#f59e0b",
+      "ground": "#b45309",
+      "road": "#fcd34d",
+      "icon": "\ud83c\udf35",
+      "unlockHint": "Unlocks Arena 2 Rewards & Slot",
+      "rewards": [
+        {
+          "id": "a2_r1",
+          "trophies": 266,
+          "type": "unit_card",
+          "amount": 1,
+          "label": "Unlock Card"
+        },
+        {
+          "id": "a2_r2",
+          "trophies": 333,
+          "type": "chest",
+          "amount": 1,
+          "label": "Arena Chest"
+        },
+        {
+          "id": "a2_r3",
+          "trophies": 400,
+          "type": "power",
+          "amount": 10,
+          "label": "+10"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Frostbite Peak",
+      "trophyStart": 400,
+      "trophyEnd": 600,
+      "sky": "#bae6fd",
+      "hill": "#7dd3fc",
+      "ground": "#0284c7",
+      "road": "#e0f2fe",
+      "icon": "\u2744\ufe0f",
+      "unlockHint": "Unlocks Arena 3 Rewards & Slot",
+      "rewards": [
+        {
+          "id": "a3_r1",
+          "trophies": 466,
+          "type": "chest",
+          "amount": 1,
+          "label": "Arena Chest"
+        },
+        {
+          "id": "a3_r2",
+          "trophies": 533,
+          "type": "power",
+          "amount": 15,
+          "label": "+15"
+        },
+        {
+          "id": "a3_r3",
+          "trophies": 600,
+          "type": "wood",
+          "amount": 150,
+          "label": "+150"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Volcano Canyon",
+      "trophyStart": 600,
+      "trophyEnd": 900,
+      "sky": "#fca5a5",
+      "hill": "#b91c1c",
+      "ground": "#7f1d1d",
+      "road": "#ef4444",
+      "icon": "\ud83c\udf0b",
+      "unlockHint": "Arena 4 Mastery",
+      "rewards": [
+        {
+          "id": "a4_r1",
+          "trophies": 700,
+          "type": "power",
+          "amount": 20,
+          "label": "+20"
+        },
+        {
+          "id": "a4_r2",
+          "trophies": 800,
+          "type": "wood",
+          "amount": 200,
+          "label": "+200"
+        },
+        {
+          "id": "a4_r3",
+          "trophies": 900,
+          "type": "coins",
+          "amount": 400,
+          "label": "+400"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Ancient Ruins",
+      "trophyStart": 900,
+      "trophyEnd": 1200,
+      "sky": "#d9f99d",
+      "hill": "#65a30d",
+      "ground": "#3f6212",
+      "road": "#bef264",
+      "icon": "\ud83c\udfdb\ufe0f",
+      "unlockHint": "Unlocks Arena 5 Rewards & Slot",
+      "rewards": [
+        {
+          "id": "a5_r1",
+          "trophies": 1000,
+          "type": "wood",
+          "amount": 250,
+          "label": "+250"
+        },
+        {
+          "id": "a5_r2",
+          "trophies": 1100,
+          "type": "coins",
+          "amount": 500,
+          "label": "+500"
+        },
+        {
+          "id": "a5_r3",
+          "trophies": 1200,
+          "type": "gems",
+          "amount": 15,
+          "label": "+15"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Crystal Cavern 6",
+      "trophyStart": 1200,
+      "trophyEnd": 1500,
+      "sky": "#e9d5ff",
+      "hill": "#9333ea",
+      "ground": "#581c87",
+      "road": "#c084fc",
+      "icon": "\ud83d\udc8e",
+      "unlockHint": "Arena 6 Mastery",
+      "rewards": [
+        {
+          "id": "a6_r1",
+          "trophies": 1300,
+          "type": "coins",
+          "amount": 600,
+          "label": "+600"
+        },
+        {
+          "id": "a6_r2",
+          "trophies": 1400,
+          "type": "gems",
+          "amount": 17,
+          "label": "+17"
+        },
+        {
+          "id": "a6_r3",
+          "trophies": 1500,
+          "type": "unit_card",
+          "amount": 1,
+          "label": "Unlock Card"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Emerald Marsh 7",
+      "trophyStart": 1500,
+      "trophyEnd": 1800,
+      "sky": "#a7f3d0",
+      "hill": "#10b981",
+      "ground": "#065f46",
+      "road": "#6ee7b7",
+      "icon": "\ud83e\udeb7",
+      "unlockHint": "Unlocks Arena 7 Rewards & Slot",
+      "rewards": [
+        {
+          "id": "a7_r1",
+          "trophies": 1600,
+          "type": "gems",
+          "amount": 19,
+          "label": "+19"
+        },
+        {
+          "id": "a7_r2",
+          "trophies": 1700,
+          "type": "unit_card",
+          "amount": 1,
+          "label": "Unlock Card"
+        },
+        {
+          "id": "a7_r3",
+          "trophies": 1800,
+          "type": "chest",
+          "amount": 1,
+          "label": "Arena Chest"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Obsidian Ridge 8",
+      "trophyStart": 1800,
+      "trophyEnd": 2100,
+      "sky": "#cbd5e1",
+      "hill": "#475569",
+      "ground": "#1e293b",
+      "road": "#94a3b8",
+      "icon": "\ud83e\udea8",
+      "unlockHint": "Arena 8 Mastery",
+      "rewards": [
+        {
+          "id": "a8_r1",
+          "trophies": 1900,
+          "type": "unit_card",
+          "amount": 1,
+          "label": "Unlock Card"
+        },
+        {
+          "id": "a8_r2",
+          "trophies": 2000,
+          "type": "chest",
+          "amount": 1,
+          "label": "Arena Chest"
+        },
+        {
+          "id": "a8_r3",
+          "trophies": 2100,
+          "type": "power",
+          "amount": 40,
+          "label": "+40"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Jungle Falls 9",
+      "trophyStart": 2100,
+      "trophyEnd": 2400,
+      "sky": "#7dd3fc",
+      "hill": "#22c55e",
+      "ground": "#15803d",
+      "road": "#86efac",
+      "icon": "\ud83c\udf34",
+      "unlockHint": "Arena 9 Mastery",
+      "rewards": [
+        {
+          "id": "a9_r1",
+          "trophies": 2200,
+          "type": "chest",
+          "amount": 1,
+          "label": "Arena Chest"
+        },
+        {
+          "id": "a9_r2",
+          "trophies": 2300,
+          "type": "power",
+          "amount": 45,
+          "label": "+45"
+        },
+        {
+          "id": "a9_r3",
+          "trophies": 2400,
+          "type": "wood",
+          "amount": 450,
+          "label": "+450"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Sunbaked Dunes 10",
+      "trophyStart": 2400,
+      "trophyEnd": 2700,
+      "sky": "#fde68a",
+      "hill": "#f59e0b",
+      "ground": "#b45309",
+      "road": "#fcd34d",
+      "icon": "\ud83c\udf35",
+      "unlockHint": "Arena 10 Mastery",
+      "rewards": [
+        {
+          "id": "a10_r1",
+          "trophies": 2500,
+          "type": "power",
+          "amount": 50,
+          "label": "+50"
+        },
+        {
+          "id": "a10_r2",
+          "trophies": 2600,
+          "type": "wood",
+          "amount": 500,
+          "label": "+500"
+        },
+        {
+          "id": "a10_r3",
+          "trophies": 2700,
+          "type": "coins",
+          "amount": 1000,
+          "label": "+1000"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Frostbite Peak 11",
+      "trophyStart": 2700,
+      "trophyEnd": 3150,
+      "sky": "#bae6fd",
+      "hill": "#7dd3fc",
+      "ground": "#0284c7",
+      "road": "#e0f2fe",
+      "icon": "\u2744\ufe0f",
+      "unlockHint": "Unlocks Arena 11 Rewards & Slot",
+      "rewards": [
+        {
+          "id": "a11_r1",
+          "trophies": 2850,
+          "type": "wood",
+          "amount": 550,
+          "label": "+550"
+        },
+        {
+          "id": "a11_r2",
+          "trophies": 3000,
+          "type": "coins",
+          "amount": 1100,
+          "label": "+1100"
+        },
+        {
+          "id": "a11_r3",
+          "trophies": 3150,
+          "type": "gems",
+          "amount": 27,
+          "label": "+27"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Volcano Canyon 12",
+      "trophyStart": 3150,
+      "trophyEnd": 3600,
+      "sky": "#fca5a5",
+      "hill": "#b91c1c",
+      "ground": "#7f1d1d",
+      "road": "#ef4444",
+      "icon": "\ud83c\udf0b",
+      "unlockHint": "Arena 12 Mastery",
+      "rewards": [
+        {
+          "id": "a12_r1",
+          "trophies": 3300,
+          "type": "coins",
+          "amount": 1200,
+          "label": "+1200"
+        },
+        {
+          "id": "a12_r2",
+          "trophies": 3450,
+          "type": "gems",
+          "amount": 29,
+          "label": "+29"
+        },
+        {
+          "id": "a12_r3",
+          "trophies": 3600,
+          "type": "unit_card",
+          "amount": 1,
+          "label": "Unlock Card"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Ancient Ruins 13",
+      "trophyStart": 3600,
+      "trophyEnd": 4050,
+      "sky": "#d9f99d",
+      "hill": "#65a30d",
+      "ground": "#3f6212",
+      "road": "#bef264",
+      "icon": "\ud83c\udfdb\ufe0f",
+      "unlockHint": "Arena 13 Mastery",
+      "rewards": [
+        {
+          "id": "a13_r1",
+          "trophies": 3750,
+          "type": "gems",
+          "amount": 31,
+          "label": "+31"
+        },
+        {
+          "id": "a13_r2",
+          "trophies": 3900,
+          "type": "unit_card",
+          "amount": 1,
+          "label": "Unlock Card"
+        },
+        {
+          "id": "a13_r3",
+          "trophies": 4050,
+          "type": "chest",
+          "amount": 1,
+          "label": "Arena Chest"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "Crystal Cavern 14",
+      "trophyStart": 4050,
+      "trophyEnd": 4500,
+      "sky": "#e9d5ff",
+      "hill": "#9333ea",
+      "ground": "#581c87",
+      "road": "#c084fc",
+      "icon": "\ud83d\udc8e",
+      "unlockHint": "Arena 14 Mastery",
+      "rewards": [
+        {
+          "id": "a14_r1",
+          "trophies": 4200,
+          "type": "unit_card",
+          "amount": 1,
+          "label": "Unlock Card"
+        },
+        {
+          "id": "a14_r2",
+          "trophies": 4350,
+          "type": "chest",
+          "amount": 1,
+          "label": "Arena Chest"
+        },
+        {
+          "id": "a14_r3",
+          "trophies": 4500,
+          "type": "power",
+          "amount": 70,
+          "label": "+70"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "Emerald Marsh 15",
+      "trophyStart": 4500,
+      "trophyEnd": 4950,
+      "sky": "#a7f3d0",
+      "hill": "#10b981",
+      "ground": "#065f46",
+      "road": "#6ee7b7",
+      "icon": "\ud83e\udeb7",
+      "unlockHint": "Arena 15 Mastery",
+      "rewards": [
+        {
+          "id": "a15_r1",
+          "trophies": 4650,
+          "type": "chest",
+          "amount": 1,
+          "label": "Arena Chest"
+        },
+        {
+          "id": "a15_r2",
+          "trophies": 4800,
+          "type": "power",
+          "amount": 75,
+          "label": "+75"
+        },
+        {
+          "id": "a15_r3",
+          "trophies": 4950,
+          "type": "wood",
+          "amount": 750,
+          "label": "+750"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "Obsidian Ridge 16",
+      "trophyStart": 4950,
+      "trophyEnd": 5400,
+      "sky": "#cbd5e1",
+      "hill": "#475569",
+      "ground": "#1e293b",
+      "road": "#94a3b8",
+      "icon": "\ud83e\udea8",
+      "unlockHint": "Unlocks Arena 16 Rewards & Slot",
+      "rewards": [
+        {
+          "id": "a16_r1",
+          "trophies": 5100,
+          "type": "power",
+          "amount": 80,
+          "label": "+80"
+        },
+        {
+          "id": "a16_r2",
+          "trophies": 5250,
+          "type": "wood",
+          "amount": 800,
+          "label": "+800"
+        },
+        {
+          "id": "a16_r3",
+          "trophies": 5400,
+          "type": "coins",
+          "amount": 1600,
+          "label": "+1600"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "Jungle Falls 17",
+      "trophyStart": 5400,
+      "trophyEnd": 5850,
+      "sky": "#7dd3fc",
+      "hill": "#22c55e",
+      "ground": "#15803d",
+      "road": "#86efac",
+      "icon": "\ud83c\udf34",
+      "unlockHint": "Arena 17 Mastery",
+      "rewards": [
+        {
+          "id": "a17_r1",
+          "trophies": 5550,
+          "type": "wood",
+          "amount": 850,
+          "label": "+850"
+        },
+        {
+          "id": "a17_r2",
+          "trophies": 5700,
+          "type": "coins",
+          "amount": 1700,
+          "label": "+1700"
+        },
+        {
+          "id": "a17_r3",
+          "trophies": 5850,
+          "type": "gems",
+          "amount": 39,
+          "label": "+39"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "Sunbaked Dunes 18",
+      "trophyStart": 5850,
+      "trophyEnd": 6300,
+      "sky": "#fde68a",
+      "hill": "#f59e0b",
+      "ground": "#b45309",
+      "road": "#fcd34d",
+      "icon": "\ud83c\udf35",
+      "unlockHint": "Arena 18 Mastery",
+      "rewards": [
+        {
+          "id": "a18_r1",
+          "trophies": 6000,
+          "type": "coins",
+          "amount": 1800,
+          "label": "+1800"
+        },
+        {
+          "id": "a18_r2",
+          "trophies": 6150,
+          "type": "gems",
+          "amount": 41,
+          "label": "+41"
+        },
+        {
+          "id": "a18_r3",
+          "trophies": 6300,
+          "type": "unit_card",
+          "amount": 1,
+          "label": "Unlock Card"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Frostbite Peak 19",
+      "trophyStart": 6300,
+      "trophyEnd": 6750,
+      "sky": "#bae6fd",
+      "hill": "#7dd3fc",
+      "ground": "#0284c7",
+      "road": "#e0f2fe",
+      "icon": "\u2744\ufe0f",
+      "unlockHint": "Arena 19 Mastery",
+      "rewards": [
+        {
+          "id": "a19_r1",
+          "trophies": 6450,
+          "type": "gems",
+          "amount": 43,
+          "label": "+43"
+        },
+        {
+          "id": "a19_r2",
+          "trophies": 6600,
+          "type": "unit_card",
+          "amount": 1,
+          "label": "Unlock Card"
+        },
+        {
+          "id": "a19_r3",
+          "trophies": 6750,
+          "type": "chest",
+          "amount": 1,
+          "label": "Arena Chest"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "Volcano Canyon 20",
+      "trophyStart": 6750,
+      "trophyEnd": 7200,
+      "sky": "#fca5a5",
+      "hill": "#b91c1c",
+      "ground": "#7f1d1d",
+      "road": "#ef4444",
+      "icon": "\ud83c\udf0b",
+      "unlockHint": "Arena 20 Mastery",
+      "rewards": [
+        {
+          "id": "a20_r1",
+          "trophies": 6900,
+          "type": "unit_card",
+          "amount": 1,
+          "label": "Unlock Card"
+        },
+        {
+          "id": "a20_r2",
+          "trophies": 7050,
+          "type": "chest",
+          "amount": 1,
+          "label": "Arena Chest"
+        },
+        {
+          "id": "a20_r3",
+          "trophies": 7200,
+          "type": "power",
+          "amount": 100,
+          "label": "+100"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "name": "Ancient Ruins 21",
+      "trophyStart": 7200,
+      "trophyEnd": 7650,
+      "sky": "#d9f99d",
+      "hill": "#65a30d",
+      "ground": "#3f6212",
+      "road": "#bef264",
+      "icon": "\ud83c\udfdb\ufe0f",
+      "unlockHint": "Arena 21 Mastery",
+      "rewards": [
+        {
+          "id": "a21_r1",
+          "trophies": 7350,
+          "type": "chest",
+          "amount": 1,
+          "label": "Arena Chest"
+        },
+        {
+          "id": "a21_r2",
+          "trophies": 7500,
+          "type": "power",
+          "amount": 105,
+          "label": "+105"
+        },
+        {
+          "id": "a21_r3",
+          "trophies": 7650,
+          "type": "wood",
+          "amount": 1050,
+          "label": "+1050"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "name": "Crystal Cavern 22",
+      "trophyStart": 7650,
+      "trophyEnd": 8100,
+      "sky": "#e9d5ff",
+      "hill": "#9333ea",
+      "ground": "#581c87",
+      "road": "#c084fc",
+      "icon": "\ud83d\udc8e",
+      "unlockHint": "Arena 22 Mastery",
+      "rewards": [
+        {
+          "id": "a22_r1",
+          "trophies": 7800,
+          "type": "power",
+          "amount": 110,
+          "label": "+110"
+        },
+        {
+          "id": "a22_r2",
+          "trophies": 7950,
+          "type": "wood",
+          "amount": 1100,
+          "label": "+1100"
+        },
+        {
+          "id": "a22_r3",
+          "trophies": 8100,
+          "type": "coins",
+          "amount": 2200,
+          "label": "+2200"
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "name": "Emerald Marsh 23",
+      "trophyStart": 8100,
+      "trophyEnd": 8550,
+      "sky": "#a7f3d0",
+      "hill": "#10b981",
+      "ground": "#065f46",
+      "road": "#6ee7b7",
+      "icon": "\ud83e\udeb7",
+      "unlockHint": "Arena 23 Mastery",
+      "rewards": [
+        {
+          "id": "a23_r1",
+          "trophies": 8250,
+          "type": "wood",
+          "amount": 1150,
+          "label": "+1150"
+        },
+        {
+          "id": "a23_r2",
+          "trophies": 8400,
+          "type": "coins",
+          "amount": 2300,
+          "label": "+2300"
+        },
+        {
+          "id": "a23_r3",
+          "trophies": 8550,
+          "type": "gems",
+          "amount": 51,
+          "label": "+51"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "name": "Obsidian Ridge 24",
+      "trophyStart": 8550,
+      "trophyEnd": 9000,
+      "sky": "#cbd5e1",
+      "hill": "#475569",
+      "ground": "#1e293b",
+      "road": "#94a3b8",
+      "icon": "\ud83e\udea8",
+      "unlockHint": "Arena 24 Mastery",
+      "rewards": [
+        {
+          "id": "a24_r1",
+          "trophies": 8700,
+          "type": "coins",
+          "amount": 2400,
+          "label": "+2400"
+        },
+        {
+          "id": "a24_r2",
+          "trophies": 8850,
+          "type": "gems",
+          "amount": 53,
+          "label": "+53"
+        },
+        {
+          "id": "a24_r3",
+          "trophies": 9000,
+          "type": "unit_card",
+          "amount": 1,
+          "label": "Unlock Card"
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "name": "Jungle Falls 25",
+      "trophyStart": 9000,
+      "trophyEnd": 9450,
+      "sky": "#7dd3fc",
+      "hill": "#22c55e",
+      "ground": "#15803d",
+      "road": "#86efac",
+      "icon": "\ud83c\udf34",
+      "unlockHint": "Arena 25 Mastery",
+      "rewards": [
+        {
+          "id": "a25_r1",
+          "trophies": 9150,
+          "type": "gems",
+          "amount": 55,
+          "label": "+55"
+        },
+        {
+          "id": "a25_r2",
+          "trophies": 9300,
+          "type": "unit_card",
+          "amount": 1,
+          "label": "Unlock Card"
+        },
+        {
+          "id": "a25_r3",
+          "trophies": 9450,
+          "type": "chest",
+          "amount": 1,
+          "label": "Arena Chest"
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "name": "Sunbaked Dunes 26",
+      "trophyStart": 9450,
+      "trophyEnd": 9900,
+      "sky": "#fde68a",
+      "hill": "#f59e0b",
+      "ground": "#b45309",
+      "road": "#fcd34d",
+      "icon": "\ud83c\udf35",
+      "unlockHint": "Arena 26 Mastery",
+      "rewards": [
+        {
+          "id": "a26_r1",
+          "trophies": 9600,
+          "type": "unit_card",
+          "amount": 1,
+          "label": "Unlock Card"
+        },
+        {
+          "id": "a26_r2",
+          "trophies": 9750,
+          "type": "chest",
+          "amount": 1,
+          "label": "Arena Chest"
+        },
+        {
+          "id": "a26_r3",
+          "trophies": 9900,
+          "type": "power",
+          "amount": 130,
+          "label": "+130"
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "name": "Frostbite Peak 27",
+      "trophyStart": 9900,
+      "trophyEnd": 10350,
+      "sky": "#bae6fd",
+      "hill": "#7dd3fc",
+      "ground": "#0284c7",
+      "road": "#e0f2fe",
+      "icon": "\u2744\ufe0f",
+      "unlockHint": "Arena 27 Mastery",
+      "rewards": [
+        {
+          "id": "a27_r1",
+          "trophies": 10050,
+          "type": "chest",
+          "amount": 1,
+          "label": "Arena Chest"
+        },
+        {
+          "id": "a27_r2",
+          "trophies": 10200,
+          "type": "power",
+          "amount": 135,
+          "label": "+135"
+        },
+        {
+          "id": "a27_r3",
+          "trophies": 10350,
+          "type": "wood",
+          "amount": 1350,
+          "label": "+1350"
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "name": "Volcano Canyon 28",
+      "trophyStart": 10350,
+      "trophyEnd": 10800,
+      "sky": "#fca5a5",
+      "hill": "#b91c1c",
+      "ground": "#7f1d1d",
+      "road": "#ef4444",
+      "icon": "\ud83c\udf0b",
+      "unlockHint": "Arena 28 Mastery",
+      "rewards": [
+        {
+          "id": "a28_r1",
+          "trophies": 10500,
+          "type": "power",
+          "amount": 140,
+          "label": "+140"
+        },
+        {
+          "id": "a28_r2",
+          "trophies": 10650,
+          "type": "wood",
+          "amount": 1400,
+          "label": "+1400"
+        },
+        {
+          "id": "a28_r3",
+          "trophies": 10800,
+          "type": "coins",
+          "amount": 2800,
+          "label": "+2800"
+        }
+      ]
+    }
+  ],
+  "harbor": {
+    "name": "BUSTER HARBOR",
+    "trophyStart": 10800,
+    "sky": "#38bdf8",
+    "sea": "#0369a1",
+    "icon": "\u26f5"
+  }
+}
