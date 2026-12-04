@@ -376,6 +376,92 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let floatingTexts = [];
       let playerDecals = [];
       let enemyDecals = [];
+      let playerCraters = [];
+      let enemyCraters = [];
+      let textureShards = [];
+      const shardPool = [];
+      const MAX_SHARDS = 60;
+
+      function getPooledCanvas(w, h) {
+        const c = shardPool.length > 0 ? shardPool.pop() : document.createElement('canvas');
+        if (c.width !== w) c.width = w;
+        if (c.height !== h) c.height = h;
+        return c;
+      }
+
+      function releasePooledCanvas(c) {
+        if (c && shardPool.length < MAX_SHARDS + 12) shardPool.push(c);
+      }
+
+      function makeCraterPts(cx, cy, r, dirAngle) {
+        const n = 12 + Math.floor(Math.random() * 7);
+        const rot = Math.random() * Math.PI * 2;
+        const cd = Math.cos(dirAngle);
+        const sd = Math.sin(dirAngle);
+        const pts = [];
+        for (let i = 0; i < n; i++) {
+          const a = rot + (i / n) * Math.PI * 2;
+          const rr = r * (0.68 + Math.random() * 0.62);
+          const x = Math.cos(a) * rr;
+          const y = Math.sin(a) * rr;
+          const u = (x * cd + y * sd) * 1.28;
+          const v = -x * sd + y * cd;
+          pts.push({ x: cx + u * cd - v * sd, y: cy + u * sd + v * cd });
+        }
+        return pts;
+      }
+
+      function spawnTextureShards(compCanvas, pts, cx, cy, worldCenterX, worldGroundY, dirX, dirY, count) {
+        if (!compCanvas || !pts || pts.length < 3) return;
+        const centerPt = { x: cx, y: cy };
+        const baseAng = Math.atan2(dirY, dirX);
+        for (let i = 0; i < count; i++) {
+          const idx = Math.floor(Math.random() * pts.length);
+          const p1 = pts[idx];
+          const p2 = pts[(idx + 1) % pts.length];
+          const tri = [centerPt, p1, p2];
+          const minX = Math.max(0, Math.floor(Math.min(tri[0].x, tri[1].x, tri[2].x)));
+          const maxX = Math.min(compCanvas.width, Math.ceil(Math.max(tri[0].x, tri[1].x, tri[2].x)));
+          const minY = Math.max(0, Math.floor(Math.min(tri[0].y, tri[1].y, tri[2].y)));
+          const maxY = Math.min(compCanvas.height, Math.ceil(Math.max(tri[0].y, tri[1].y, tri[2].y)));
+          const w = maxX - minX;
+          const h = maxY - minY;
+          if (w < 3 || h < 3) continue;
+          const sc = getPooledCanvas(w, h);
+          const g = sc.getContext('2d');
+          g.clearRect(0, 0, w, h);
+          g.save();
+          g.beginPath();
+          g.moveTo(tri[0].x - minX, tri[0].y - minY);
+          g.lineTo(tri[1].x - minX, tri[1].y - minY);
+          g.lineTo(tri[2].x - minX, tri[2].y - minY);
+          g.closePath();
+          g.clip();
+          g.drawImage(compCanvas, -minX, -minY);
+          g.restore();
+
+          if (textureShards.length >= MAX_SHARDS) {
+            const old = textureShards.shift();
+            if (old) releasePooledCanvas(old.canvas);
+          }
+          const wx = worldCenterX - compCanvas.width / 2 + minX + w / 2;
+          const wy = worldGroundY - compCanvas.height + 6 + minY + h / 2;
+          const spread = (Math.random() - 0.5) * 1.8;
+          const spd = 130 + Math.random() * 230;
+          textureShards.push({
+            canvas: sc,
+            x: wx,
+            y: wy,
+            w,
+            h,
+            vx: Math.cos(baseAng + spread) * spd,
+            vy: Math.sin(baseAng + spread) * spd * 0.7 - (90 + Math.random() * 140),
+            rot: 0,
+            vr: (Math.random() - 0.5) * 11,
+            life: 1.45,
+          });
+        }
+      }
       let playerHitFlash = 0;
       let enemyHitFlash = 0;
       let playerRecoilX = 0;
@@ -519,6 +605,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         floatingTexts = [];
         playerDecals = [];
         enemyDecals = [];
+        playerCraters = [];
+        enemyCraters = [];
+        for (const s of textureShards) releasePooledCanvas(s.canvas);
+        textureShards = [];
         playerHitFlash = 0;
         enemyHitFlash = 0;
         playerRecoilX = 0;
@@ -702,11 +792,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function triggerImpact({ x, y, dirX, dirY, damage, targetOwner, castleHit }) {
         const dmgScale = Math.max(0.65, Math.min(1.65, damage / 60));
 
-        // 1. Store scorch + crack decal in castle local coordinates
+        // 1. Store scorch + crack decal and directional crater + real-texture shards
         if (castleHit) {
           const cx = targetOwner === 'player' ? playerX : enemyX;
           const gy = getGroundY(cx);
-          const { drawW, drawH } = getCastleDrawSize(targetOwner);
+          const { drawW, drawH, hullH } = getCastleDrawSize(targetOwner);
           const arr = targetOwner === 'player' ? playerDecals : enemyDecals;
           if (arr.length >= 24) arr.shift();
           arr.push({
@@ -717,6 +807,19 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             drawW,
             drawH,
           });
+
+          const comp = targetOwner === 'player' ? playerComp : enemyComp;
+          const compX = comp.width / 2 + (x - cx);
+          const compY = comp.height - 6 + (y - gy);
+          const hullTopY = comp.height - hullH + 8;
+          if (compY < hullTopY) {
+            const craterR = 16 * dmgScale + 8;
+            const pts = makeCraterPts(compX, compY, craterR, Math.atan2(dirY, dirX));
+            spawnTextureShards(comp, pts, compX, compY, cx, gy, dirX, dirY, 10);
+            const craters = targetOwner === 'player' ? playerCraters : enemyCraters;
+            if (craters.length >= 28) craters.shift();
+            craters.push({ cx: compX, cy: compY, r: craterR, pts });
+          }
         }
 
         // 2. Multi-stage explosion (80ms flash + 250ms shockwave + additive fire burst + 900ms smoke)
@@ -1679,8 +1782,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             // Cache static castle composition unless block HP, alive state, decals, hitFlash, or cutaway mode changed
             const teamBlocks = blocks.filter((b) => b.owner === team);
             const teamDecals = team === 'player' ? playerDecals : enemyDecals;
+            const teamCraters = team === 'player' ? playerCraters : enemyCraters;
             const hitFlash = team === 'player' ? playerHitFlash : enemyHitFlash;
-            const cacheSig = showCutaway + '|' + (hitFlash > 0 ? 1 : 0) + '|' + teamDecals.length + '|' + floors.map((f) => f.material).join(',') + '|' + teamBlocks.map((b) => (b.alive ? Math.round(b.hp) : 0)).join(',');
+            const cacheSig = showCutaway + '|' + (hitFlash > 0 ? 1 : 0) + '|' + teamDecals.length + '|' + teamCraters.length + '|' + floors.map((f) => f.material).join(',') + '|' + teamBlocks.map((b) => (b.alive ? Math.round(b.hp) : 0)).join(',');
             const prevSig = team === 'player' ? playerCacheKey : enemyCacheKey;
 
             if (cacheSig !== prevSig) {
@@ -1801,7 +1905,30 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               }
             }
 
-            // Punch REAL transparent holes for destroyed blocks in BOTH cutaway and exterior views (works for 1, 2, and 3 layers)
+            // Scorched & cracked rim around impact craters (Step 3) before punching holes
+            if (!showCutaway && teamCraters.length > 0) {
+              cctx.save();
+              cctx.beginPath();
+              cctx.rect(ox - 16, 0, drawW + 32, hullY + 4);
+              cctx.clip();
+              cctx.globalCompositeOperation = 'source-atop';
+              cctx.fillStyle = 'rgba(15, 12, 10, 0.72)';
+              for (const cr of teamCraters) {
+                if (!cr.pts || cr.pts.length < 3) continue;
+                cctx.beginPath();
+                for (let k = 0; k < cr.pts.length; k++) {
+                  const px = cr.cx + (cr.pts[k].x - cr.cx) * 1.22;
+                  const py = cr.cy + (cr.pts[k].y - cr.cy) * 1.22;
+                  if (k === 0) cctx.moveTo(px, py);
+                  else cctx.lineTo(px, py);
+                }
+                cctx.closePath();
+                cctx.fill();
+              }
+              cctx.restore();
+            }
+
+            // Punch REAL transparent holes for destroyed blocks & impact craters in BOTH cutaway and exterior views
             cctx.save();
             cctx.beginPath();
             cctx.rect(ox - 16, 0, drawW + 32, hullY + 4);
@@ -1813,6 +1940,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               // If all lower floors are gone, erase entire upper castle so roof tips never float in mid-air
               cctx.fillRect(ox - 16, 0, drawW + 32, hullY + 4);
             } else {
+              for (const cr of teamCraters) {
+                if (!cr.pts || cr.pts.length < 3) continue;
+                cctx.beginPath();
+                for (let k = 0; k < cr.pts.length; k++) {
+                  if (k === 0) cctx.moveTo(cr.pts[k].x, cr.pts[k].y);
+                  else cctx.lineTo(cr.pts[k].x, cr.pts[k].y);
+                }
+                cctx.closePath();
+                cctx.fill();
+              }
               const effFOx = team === 'enemy' ? (comp.width - fOx - fDrawW) : fOx;
               const effROx = team === 'enemy' ? (comp.width - rOx - rDrawW) : rOx;
               const numFloors = floors.length;
@@ -2387,6 +2524,34 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.moveTo(s.x, s.y);
           ctx.lineTo(s.x - s.vx * 0.032, s.y - s.vy * 0.032);
           ctx.stroke();
+          ctx.restore();
+        }
+
+        // 8b. Pooled Real-Texture Castle Shards (Step 2)
+        for (let i = textureShards.length - 1; i >= 0; i--) {
+          const s = textureShards[i];
+          s.life -= simDt;
+          if (s.life <= 0) {
+            releasePooledCanvas(s.canvas);
+            textureShards.splice(i, 1);
+            continue;
+          }
+          s.vy += GRAVITY * 0.92 * simDt;
+          s.x += s.vx * simDt;
+          s.y += s.vy * simDt;
+          const sg = getGroundY(s.x);
+          if (s.y > sg - s.h * 0.4) {
+            s.y = sg - s.h * 0.4;
+            s.vy *= -0.35;
+            s.vx *= 0.7;
+            s.vr *= 0.72;
+          }
+          s.rot += s.vr * simDt;
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, s.life * 1.5);
+          ctx.translate(s.x, s.y);
+          ctx.rotate(s.rot);
+          ctx.drawImage(s.canvas, -s.w / 2, -s.h / 2);
           ctx.restore();
         }
 
