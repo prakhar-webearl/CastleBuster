@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Svg, { Polygon, Rect } from 'react-native-svg';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
+import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 
 const CREW_PORTRAITS: Record<AmmoType, any> = {
   iron_ball: require('../../assets/sprites/crew_iron_ball.webp'),
@@ -37,39 +39,74 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
   onToggleZoom,
   onQuit,
 }) => {
+  const { s, fs } = useResponsive();
+  const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const isPlayerTurn = state.turn === 'player' && !state.isResolvingShot && !state.winner;
   const fuelPct = Math.max(0, Math.min(100, state.moveFuelPct ?? 100));
   const timerPct = Math.max(0, Math.min(100, (state.turnSecondsLeft / 28) * 100));
 
   return (
     <View style={styles.container} pointerEvents="box-none">
-      {/* Top Edge Tug-of-War HP Bar + Player/Enemy Info + VS + Round + Timer */}
+      {/* Top Edge Reference Header: Black Castle Corners + Blue/Red Bar + VS/ROUND/Timer */}
       <View style={styles.topWrapper} pointerEvents="box-none">
-        <View style={styles.topBar} pointerEvents="box-none">
-          {/* Player Side */}
-          <View style={styles.playerSide}>
-            <View style={styles.pctBadge}>
-              <Text style={styles.pctText}>🏰 {state.playerHpPercent}%</Text>
+        {/* Top Tug-of-War Bar flanked by Black Castle Percentage Corners */}
+        <View style={styles.topEdgeRow} pointerEvents="none">
+          {/* Left Black Corner with Blue-Roof Castle + 100% */}
+          <View style={styles.cornerShield}>
+            <Svg width="100%" height="100%" viewBox="0 0 84 48" style={StyleSheet.absoluteFill}>
+              <Polygon points="0,0 84,0 74,48 0,48" fill="#09090B" />
+              {/* Blue-roofed mini castle icon */}
+              <Rect x="24" y="16" width="24" height="16" fill="#CBD5E1" />
+              <Polygon points="22,16 36,4 50,16" fill="#0EA5E9" />
+              <Rect x="33" y="23" width="6" height="9" fill="#334155" />
+            </Svg>
+            <Text style={styles.cornerPctText}>{state.playerHpPercent}%</Text>
+          </View>
+
+          {/* Center Blue vs Red Bar + VS Center Badge */}
+          <View style={styles.tugCenterWrap}>
+            <View style={styles.tugBarTrack}>
+              <View style={styles.tugHalfLeft}>
+                <View style={[styles.tugFillBlue, { width: `${state.playerHpPercent}%` }]} />
+              </View>
+              <View style={styles.tugVsSpacer} />
+              <View style={styles.tugHalfRight}>
+                <View style={[styles.tugFillRed, { width: `${state.enemyHpPercent}%` }]} />
+              </View>
             </View>
-            <View style={styles.infoCol}>
-              <View style={styles.nameRow}>
-                <Text style={styles.playerName}>You</Text>
-                <Text style={styles.trophySmall}>{playerTrophies} 🏆</Text>
-              </View>
-              <View style={styles.hpTrack}>
-                <View style={[styles.hpFill, { width: `${state.playerHpPercent}%`, backgroundColor: '#3b82f6' }]} />
-              </View>
+            <View style={styles.vsBlackBox}>
+              <Text style={styles.vsText}>VS</Text>
             </View>
           </View>
 
-          {/* Center VS + Round 1/12 + Progress Timer */}
-          <View style={styles.vsCenter}>
-            <View style={styles.vsBadge}>
-              <Text style={styles.vsText}>VS</Text>
+          {/* Right Black Corner with Red-Roof Castle + 100% */}
+          <View style={styles.cornerShield}>
+            <Svg width="100%" height="100%" viewBox="0 0 84 48" style={StyleSheet.absoluteFill}>
+              <Polygon points="0,0 84,0 84,48 10,48" fill="#09090B" />
+              {/* Red-roofed mini castle icon */}
+              <Rect x="36" y="16" width="24" height="16" fill="#CBD5E1" />
+              <Polygon points="34,16 48,4 62,16" fill="#EF4444" />
+              <Rect x="45" y="23" width="6" height="9" fill="#334155" />
+            </Svg>
+            <Text style={styles.cornerPctText}>{state.enemyHpPercent}%</Text>
+          </View>
+        </View>
+
+        {/* Player Info | ROUND 1/12 + Timer | Enemy Info */}
+        <View style={styles.topInfoRow} pointerEvents="box-none">
+          <View style={styles.playerSide}>
+            <View style={styles.avatarFrame}>
+              <Image source={CREW_PORTRAITS.iron_ball} style={styles.avatarImg} resizeMode="contain" />
             </View>
-            <Text style={styles.roundText}>
-              ROUND {state.round}/{state.maxRounds}
-            </Text>
+            <View style={styles.infoCol}>
+              <Text style={styles.playerName} numberOfLines={1}>Commander</Text>
+              <Text style={styles.trophySmall}>{playerTrophies} 🏆</Text>
+            </View>
+          </View>
+
+          <View style={styles.vsCenter}>
+            <Text style={styles.roundLabel}>ROUND</Text>
+            <Text style={styles.roundBig}>{state.round}/{state.maxRounds}</Text>
             <View style={styles.timerPill}>
               <View
                 style={[
@@ -97,24 +134,13 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
             </View>
           </View>
 
-          {/* Enemy Side */}
           <View style={[styles.playerSide, { flexDirection: 'row-reverse' }]}>
-            <View style={[styles.pctBadge, { borderColor: '#ef4444' }]}>
-              <Text style={styles.pctText}>{state.enemyHpPercent}% 🏰</Text>
+            <View style={[styles.avatarFrame, { backgroundColor: '#450a0a', borderColor: '#ef4444' }]}>
+              <Image source={CREW_PORTRAITS.goblin_bomber} style={styles.avatarImg} resizeMode="contain" />
             </View>
             <View style={[styles.infoCol, { alignItems: 'flex-end' }]}>
-              <View style={styles.nameRow}>
-                <Text style={styles.trophySmall}>🏆 {enemyTrophies}</Text>
-                <Text style={[styles.playerName, { color: '#fca5a5' }]} numberOfLines={1}>{enemyName}</Text>
-              </View>
-              <View style={styles.hpTrack}>
-                <View
-                  style={[
-                    styles.hpFill,
-                    { width: `${state.enemyHpPercent}%`, backgroundColor: '#ef4444', alignSelf: 'flex-end' },
-                  ]}
-                />
-              </View>
+              <Text style={[styles.playerName, { color: '#f87171' }]} numberOfLines={1}>{enemyName}</Text>
+              <Text style={styles.trophySmall}>{enemyTrophies} 🏆</Text>
             </View>
           </View>
         </View>
@@ -285,102 +311,166 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const RAW_STYLES = {
   container: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 0,
+    paddingBottom: 10,
     justifyContent: 'space-between',
   },
   topWrapper: {
     width: '100%',
   },
-  topBar: {
+  topEdgeRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    width: '100%',
+    height: 24,
+  },
+  cornerShield: {
+    width: 78,
+    height: 46,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    paddingBottom: 3,
+    zIndex: 4,
+  },
+  cornerPctText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '900',
+    textShadowColor: '#09090b',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 3,
+  },
+  tugCenterWrap: {
+    flex: 1,
+    height: 22,
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+    marginHorizontal: -6,
+  },
+  tugBarTrack: {
+    flexDirection: 'row',
+    width: '100%',
+    height: 15,
+    backgroundColor: '#09090b',
+    borderBottomWidth: 3,
+    borderColor: '#09090B',
+  },
+  tugHalfLeft: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    alignItems: 'flex-start',
+  },
+  tugHalfRight: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    alignItems: 'flex-end',
+  },
+  tugFillBlue: {
+    height: '100%',
+    backgroundColor: '#0EA5E9',
+  },
+  tugFillRed: {
+    height: '100%',
+    backgroundColor: '#EF4444',
+  },
+  tugVsSpacer: {
+    width: 34,
+    backgroundColor: '#09090B',
+  },
+  vsBlackBox: {
+    position: 'absolute',
+    top: 0,
+    backgroundColor: '#09090B',
+    paddingHorizontal: 8,
+    paddingVertical: 1,
+    borderBottomLeftRadius: 6,
+    borderBottomRightRadius: 6,
+  },
+  topInfoRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    gap: 10,
+    paddingHorizontal: 82,
+    marginTop: -6,
   },
   playerSide: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
-    padding: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(148, 163, 184, 0.25)',
+    gap: 7,
   },
-  pctBadge: {
-    backgroundColor: '#0f172a',
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+  avatarFrame: {
+    width: 34,
+    height: 34,
     borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#3b82f6',
+    backgroundColor: '#0f294a',
+    borderWidth: 2,
+    borderColor: '#09090b',
+    justifyContent: 'center',
+    alignItems: 'center',
+    overflow: 'hidden',
   },
-  pctText: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '900',
+  avatarImg: {
+    width: 30,
+    height: 30,
   },
   infoCol: {
     flex: 1,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 4,
+    gap: 1,
   },
   playerName: {
-    color: '#93c5fd',
-    fontSize: 12,
-    fontWeight: '800',
+    color: '#38bdf8',
+    fontSize: 13,
+    fontWeight: '900',
+    textShadowColor: '#09090b',
+    textShadowOffset: { width: 0, height: 1.5 },
+    textShadowRadius: 2,
   },
   trophySmall: {
     color: '#fde047',
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  hpTrack: {
-    height: 8,
-    backgroundColor: 'rgba(255,255,255,0.16)',
-    borderRadius: 4,
-    overflow: 'hidden',
-    width: '100%',
-  },
-  hpFill: {
-    height: '100%',
-    borderRadius: 4,
+    fontSize: 12,
+    fontWeight: '900',
+    textShadowColor: '#09090b',
+    textShadowOffset: { width: 0, height: 1.5 },
+    textShadowRadius: 2,
   },
   vsCenter: {
     alignItems: 'center',
-    minWidth: 105,
-  },
-  vsBadge: {
-    backgroundColor: '#0f172a',
-    paddingHorizontal: 12,
-    paddingVertical: 2,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#e2e8f0',
+    minWidth: 96,
+    marginTop: 2,
   },
   vsText: {
     color: '#ffffff',
-    fontSize: 13,
+    fontSize: 17,
     fontWeight: '900',
+    textShadowColor: '#09090b',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
-  roundText: {
+  roundLabel: {
     color: '#ffffff',
-    fontSize: 10,
-    fontWeight: '800',
-    marginTop: 2,
-    textShadowColor: 'rgba(0,0,0,0.8)',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+    marginTop: -2,
+    textShadowColor: '#09090b',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+  },
+  roundBig: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '900',
+    marginTop: -2,
+    textShadowColor: '#09090b',
+    textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 3,
   },
   turnChip: {
@@ -403,9 +493,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginTop: 6,
+    paddingHorizontal: 14,
   },
   leftUtility: {
-    alignSelf: 'flex-end',
+    alignSelf: 'flex-start',
     alignItems: 'flex-start',
     gap: 4,
   },
@@ -705,4 +796,4 @@ const styles = StyleSheet.create({
   disabledBtn: {
     opacity: 0.4,
   },
-});
+} as const;

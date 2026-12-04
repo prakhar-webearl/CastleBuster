@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, Image, StyleSheet, Text, View } from 'react-native';
+import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 
 interface SplashScreenProps {
   onFinish: () => void;
@@ -8,6 +9,8 @@ interface SplashScreenProps {
 const SPLASH_ART = require('../../assets/splash-screen.webp');
 
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
+  const { s, fs } = useResponsive();
+  const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const progress = useRef(new Animated.Value(0)).current;
   const opacity = useRef(new Animated.Value(1)).current;
 
@@ -60,7 +63,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const RAW_STYLES = {
   root: {
     position: 'absolute',
     top: 0,
@@ -146,4 +149,4 @@ const styles = StyleSheet.create({
     height: '100%',
     backgroundColor: '#f59e0b',
   },
-});
+} as const;

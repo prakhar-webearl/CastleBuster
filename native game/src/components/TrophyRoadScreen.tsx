@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import {
   ArenaNode,
@@ -9,6 +10,7 @@ import {
   getNextMilestone,
 } from '../features/arenas/arenaRules';
 import { TROPHY_ROAD_HTML } from '../features/arenas/trophyRoadHtml';
+import { ARENA_BACKGROUND_URIS } from '../game/arenaBackgrounds';
 import { THEME } from '../theme/theme';
 import { GameText } from './GameText';
 
@@ -46,6 +48,8 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
   onDebugTrophies,
   onBack,
 }) => {
+  const { s, fs } = useResponsive();
+  const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const webViewRef = useRef<any>(null);
   const iframeRef = useRef<any>(null);
   const [roadReady, setRoadReady] = useState(false);
@@ -58,7 +62,13 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
 
   const sendSync = useCallback(
     (glide = false) => {
-      const payload = JSON.stringify({ type: 'SYNC_ROAD', trophies, claimedIds, glide });
+      const payload = JSON.stringify({
+        type: 'SYNC_ROAD',
+        trophies,
+        claimedIds,
+        glide,
+        bgUris: ARENA_BACKGROUND_URIS,
+      });
       if (Platform.OS === 'web') {
         iframeRef.current?.contentWindow?.postMessage(payload, '*');
       } else {
@@ -126,36 +136,13 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
         />
       )}
 
-      {/* Top-Left Floating HUD: Resources + Current Arena Hex + Progress + Next Big Reward */}
+      {/* Top Floating HUD matching reference: Resources Top-Left, Claim All + 3D Home Top-Right */}
       <View style={styles.topHud} pointerEvents="box-none">
         <View style={styles.topLeftGroup} pointerEvents="box-none">
           <View style={styles.resRow}>
             <View style={styles.resPill}><GameText style={styles.resText}>🪙 {coins}</GameText></View>
             <View style={styles.resPill}><GameText style={styles.resText}>🪵 {wood}</GameText></View>
-            <View style={styles.resPill}><GameText style={[styles.resText, { color: THEME.colors.gem }]}>💎 {gems}</GameText></View>
-          </View>
-
-          <View style={styles.arenaHudRow}>
-            <TouchableOpacity style={styles.hudHex} onPress={() => setInfoArena(currentArena)} activeOpacity={0.85}>
-              <GameText style={styles.hudHexTop}>ARENA</GameText>
-              <GameText style={styles.hudHexNum}>{currentArena.id}</GameText>
-            </TouchableOpacity>
-
-            <View style={styles.hudProgressCol}>
-              <GameText style={styles.hudTrophyLabel}>
-                🏆 {trophies} / {nextMilestone ? nextMilestone.trophies : 'MAX'}
-              </GameText>
-              <View style={styles.hudTrack}>
-                <View style={[styles.hudFill, { width: `${topBarPct}%` }]} />
-              </View>
-            </View>
-
-            {nextMilestone && (
-              <View style={styles.nextRewardCard}>
-                <Text style={styles.nextIcon}>{REWARD_LABEL[nextMilestone.type]}</Text>
-                <GameText style={styles.nextText}>{nextMilestone.label}</GameText>
-              </View>
-            )}
+            <View style={styles.resPill}><GameText style={[styles.resText, { color: '#38BDF8' }]}>💎 {gems}</GameText></View>
           </View>
         </View>
 
@@ -213,7 +200,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const RAW_STYLES = {
   root: { flex: 1, backgroundColor: THEME.colors.navy },
   webview: { flex: 1, backgroundColor: THEME.colors.navy },
   topHud: {
@@ -348,4 +335,4 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   closeBtnText: { fontSize: 13 },
-});
+} as const;

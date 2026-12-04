@@ -52,7 +52,7 @@ export interface ArenaPreset {
   coinReward: number;
   woodReward: number;
   cardReward?: number;
-  theme: 'jungle' | 'snow' | 'lava' | 'crystal';
+  theme: 'jungle' | 'desert' | 'snow' | 'lava' | 'crystal';
   skyTop: string;
   skyBottom: string;
   groundColor: string;

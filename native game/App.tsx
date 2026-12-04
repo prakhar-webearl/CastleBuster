@@ -31,6 +31,7 @@ import {
 } from './src/game/castleLayouts';
 import { ENGINE_HTML } from './src/game/engineHtml';
 import { ARENA_BACKGROUND_URIS } from './src/game/arenaBackgrounds';
+import { loadGameProgress, saveGameProgress } from './src/utils/storage';
 import {
   AmmoType,
   ArenaPreset,
@@ -77,14 +78,14 @@ export default function App() {
   const [phase, setPhase] = useState<GamePhase>('menu');
   const [showSplash, setShowSplash] = useState<boolean>(true);
   const [showVsBanner, setShowVsBanner] = useState<boolean>(false);
-  const [trophies, setTrophies] = useState<number>(1300);
-  const [coins, setCoins] = useState<number>(1200);
-  const [wood, setWood] = useState<number>(450);
-  const [gems, setGems] = useState<number>(25);
+  const [trophies, setTrophies] = useState<number>(0);
+  const [coins, setCoins] = useState<number>(150);
+  const [wood, setWood] = useState<number>(100);
+  const [gems, setGems] = useState<number>(10);
   const [playerCastle, setPlayerCastle] = useState<CastleCell[]>(DEFAULT_PLAYER_CASTLE);
   const [ownedUnits, setOwnedUnits] = useState<OwnedUnit[]>([
     { defId: 'iron_ball', level: 1, cards: 2 },
-    { defId: 'goblin_bomber', level: 2, cards: 3 },
+    { defId: 'goblin_bomber', level: 1, cards: 2 },
     { defId: 'archer', level: 1, cards: 1 },
     { defId: 'wizard', level: 1, cards: 0 },
   ]);
@@ -96,11 +97,92 @@ export default function App() {
     null,
     null,
   ]);
-  const [selectedArena, setSelectedArena] = useState<ArenaPreset>(ARENA_PRESETS[0]);
+  const currentRoadArena = getArenaForTrophies(trophies);
+  const THEME_CYCLE: ArenaPreset['theme'][] = [
+    'jungle',
+    'desert',
+    'snow',
+    'lava',
+    'jungle',
+    'crystal',
+    'desert',
+    'lava',
+  ];
+  const currentTheme: ArenaPreset['theme'] = THEME_CYCLE[(currentRoadArena.id - 1) % 8];
+  const basePreset =
+    ARENA_PRESETS.find((a) => a.theme === (currentTheme === 'desert' ? 'jungle' : currentTheme)) ??
+    ARENA_PRESETS[0];
+  const selectedArena: ArenaPreset = {
+    ...basePreset,
+    id: `${basePreset.id}_a${currentRoadArena.id}`,
+    name: currentRoadArena.name,
+    subtitle: currentRoadArena.unlockHint,
+    theme: currentTheme,
+  };
+  const setSelectedArena = (_a: ArenaPreset) => {};
   const [activeMatchArena, setActiveMatchArena] = useState<ArenaPreset>(ARENA_PRESETS[0]);
   const [matchedOpponent, setMatchedOpponent] = useState<GeneratedOpponent | null>(null);
   const [recentResults, setRecentResults] = useState<('win' | 'loss')[]>([]);
   const [claimedRewardIds, setClaimedRewardIds] = useState<string[]>([]);
+  const [storageReady, setStorageReady] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+    loadGameProgress().then((saved) => {
+      if (!active) return;
+      if (saved) {
+        if (typeof saved.trophies === 'number') setTrophies(saved.trophies);
+        if (typeof saved.coins === 'number') setCoins(saved.coins);
+        if (typeof saved.wood === 'number') setWood(saved.wood);
+        if (typeof saved.gems === 'number') setGems(saved.gems);
+        if (Array.isArray(saved.playerCastle) && saved.playerCastle.length > 0) {
+          setPlayerCastle(saved.playerCastle);
+        }
+        if (Array.isArray(saved.ownedUnits) && saved.ownedUnits.length > 0) {
+          setOwnedUnits(saved.ownedUnits);
+        }
+        if (Array.isArray(saved.equippedIds) && saved.equippedIds.length > 0) {
+          setEquippedIds(saved.equippedIds);
+        }
+        if (Array.isArray(saved.claimedRewardIds)) {
+          setClaimedRewardIds(saved.claimedRewardIds);
+        }
+        if (Array.isArray(saved.recentResults)) {
+          setRecentResults(saved.recentResults);
+        }
+      }
+      setStorageReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    saveGameProgress({
+      trophies,
+      coins,
+      wood,
+      gems,
+      playerCastle,
+      ownedUnits,
+      equippedIds,
+      claimedRewardIds,
+      recentResults,
+    });
+  }, [
+    storageReady,
+    trophies,
+    coins,
+    wood,
+    gems,
+    playerCastle,
+    ownedUnits,
+    equippedIds,
+    claimedRewardIds,
+    recentResults,
+  ]);
   const [battleState, setBattleState] = useState<BattleState>(INITIAL_BATTLE_STATE);
   const [engineReady, setEngineReady] = useState<boolean>(false);
   const [debugError, setDebugError] = useState<string | null>(null);
@@ -497,7 +579,10 @@ export default function App() {
           trophies={trophies}
           coins={coins}
           wood={wood}
+          gems={gems}
+          playerCastle={playerCastle}
           selectedArenaId={selectedArena.id}
+          arenaTheme={selectedArena.theme}
           onSelectArena={setSelectedArena}
           onOpenBuilder={() => setPhase('builder')}
           onOpenUnits={() => setPhase('units')}
@@ -541,6 +626,7 @@ export default function App() {
           castleLevel={computeCastleStats(playerCastle).level}
           floorsCount={Math.max(1, Math.min(3, playerCastle.length))}
           arenaIndex={unlockedArenaIdx}
+          arenaTheme={selectedArena.theme}
           ownedUnits={ownedUnits}
           equippedIds={equippedIds}
           onEquipSlot={handleEquipSlot}
@@ -651,15 +737,21 @@ export default function App() {
       {phase === 'gameover' && battleState.winner && (
         <MatchResultModal
           winner={battleState.winner}
+          mvpAmmo={battleState.selectedAmmo}
           trophyReward={Math.round(activeMatchArena.trophyReward * (matchedOpponent?.bucket.rewardMultiplier ?? 1))}
           coinReward={Math.round(activeMatchArena.coinReward * (matchedOpponent?.bucket.rewardMultiplier ?? 1))}
           woodReward={Math.round(activeMatchArena.woodReward * (matchedOpponent?.bucket.rewardMultiplier ?? 1))}
           blocksDestroyed={battleState.blocksDestroyed}
           turns={battleState.round}
           onDoubleRewards={() => {
-            const mult = matchedOpponent?.bucket.rewardMultiplier ?? 1;
-            setCoins((c) => c + Math.round(activeMatchArena.coinReward * mult));
-            setWood((w) => w + Math.round(activeMatchArena.woodReward * mult));
+            if (battleState.winner === 'player') {
+              const mult = matchedOpponent?.bucket.rewardMultiplier ?? 1;
+              setCoins((c) => c + Math.round(activeMatchArena.coinReward * mult));
+              setWood((w) => w + Math.round(activeMatchArena.woodReward * mult));
+            } else {
+              setCoins((c) => c + 15);
+              setWood((w) => w + 5);
+            }
           }}
           onRematch={() => startMatch(selectedArena)}
           onMenu={handleQuitToMenu}

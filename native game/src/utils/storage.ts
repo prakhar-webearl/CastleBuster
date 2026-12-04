@@ -1,0 +1,52 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import { OwnedUnit } from '../features/units/unitsRules';
+import { AmmoType, CastleCell } from '../types/game';
+
+export const STORAGE_KEY = 'ironfort_save_v1';
+
+export interface PersistedGameProgress {
+  trophies: number;
+  coins: number;
+  wood: number;
+  gems: number;
+  playerCastle: CastleCell[];
+  ownedUnits: OwnedUnit[];
+  equippedIds: (AmmoType | null)[];
+  claimedRewardIds: string[];
+  recentResults: ('win' | 'loss')[];
+}
+
+function isWebLocalStorageAvailable(): boolean {
+  return Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
+}
+
+export async function loadGameProgress(): Promise<Partial<PersistedGameProgress> | null> {
+  try {
+    let raw: string | null = null;
+    if (isWebLocalStorageAvailable()) {
+      raw = window.localStorage.getItem(STORAGE_KEY);
+    } else {
+      raw = await AsyncStorage.getItem(STORAGE_KEY);
+    }
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed as Partial<PersistedGameProgress>;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveGameProgress(data: PersistedGameProgress): Promise<void> {
+  try {
+    const serialized = JSON.stringify(data);
+    if (isWebLocalStorageAvailable()) {
+      window.localStorage.setItem(STORAGE_KEY, serialized);
+    } else {
+      await AsyncStorage.setItem(STORAGE_KEY, serialized);
+    }
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}

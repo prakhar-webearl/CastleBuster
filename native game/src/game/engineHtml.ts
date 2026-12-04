@@ -965,24 +965,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           enemyAmmoCounts[aiAmmo] -= 1;
         }
 
-        // Target selection: Weaker = random; Stronger/Boss = bottom row or weakest column
-        let t = targets[Math.floor(Math.random() * targets.length)];
+        // Target selection: prioritize front-most alive column (col 2 -> 1 -> 0) so castle breaks from the front
+        const frontCol = Math.max(...targets.map((b) => (typeof b.col === 'number' ? b.col : 2)));
+        const frontTargets = targets.filter((b) => (typeof b.col === 'number' ? b.col : 2) === frontCol);
+        const pool = frontTargets.length > 0 ? frontTargets : targets;
+        let t = pool[Math.floor(Math.random() * pool.length)];
         if (bucket === 'stronger' || bucket === 'boss') {
-          const bottomRow = targets.filter((b) => b.row === 0);
-          if (bottomRow.length > 0) {
-            bottomRow.sort((a, b) => a.hp - b.hp);
-            t = bottomRow[0];
-          } else {
-            // Weakest column by total remaining HP
-            const colHp = [0, 0, 0];
-            for (const b of targets) colHp[b.col] = (colHp[b.col] || 0) + b.hp;
-            let bestCol = targets[0].col;
-            for (const b of targets) {
-              if (colHp[b.col] < colHp[bestCol]) bestCol = b.col;
-            }
-            const colTargets = targets.filter((b) => b.col === bestCol).sort((a, b) => a.row - b.row);
-            if (colTargets.length > 0) t = colTargets[0];
-          }
+          const sorted = [...pool].sort((a, b) => (a.row ?? 0) - (b.row ?? 0) || a.hp - b.hp);
+          if (sorted.length > 0) t = sorted[0];
         }
 
         const origin = getShooterPos('enemy', aiAmmo);
@@ -1809,23 +1799,43 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 cctx.fillStyle = sg;
                 cctx.beginPath(); cctx.arc(dcx, dcy, dc.r, 0, Math.PI * 2); cctx.fill();
               }
-
-              // Punch REAL transparent holes ONLY for destroyed blocks above the hull (never float roof, never cut hull!)
-              cctx.save();
-              cctx.beginPath();
-              cctx.rect(ox - 10, 0, drawW + 20, hullY + 4);
-              cctx.clip();
-              cctx.globalCompositeOperation = 'destination-out';
-              cctx.fillStyle = '#000000';
-              for (const b of blocks) {
-                if (b.owner !== team || b.alive) continue;
-                const dx = ox + b.col * cellW;
-                const dy = b.row >= 2 ? roofY : (hullY - (b.row + 1) * floorH + 6);
-                const dh = b.row >= 2 ? topH : floorH;
-                drawJaggedBlastMask(cctx, dx, dy, cellW, dh, b.col * 7 + b.row * 13 + 3);
-              }
-              cctx.restore();
             }
+
+            // Punch REAL transparent holes for destroyed blocks in BOTH cutaway and exterior views (works for 1, 2, and 3 layers)
+            cctx.save();
+            cctx.beginPath();
+            cctx.rect(ox - 16, 0, drawW + 32, hullY + 4);
+            cctx.clip();
+            cctx.globalCompositeOperation = 'destination-out';
+            cctx.fillStyle = '#000000';
+            const anyFloorAlive = blocks.some((b) => b.owner === team && b.material !== 'roof' && b.alive);
+            if (!anyFloorAlive) {
+              // If all lower floors are gone, erase entire upper castle so roof tips never float in mid-air
+              cctx.fillRect(ox - 16, 0, drawW + 32, hullY + 4);
+            } else {
+              const effFOx = team === 'enemy' ? (comp.width - fOx - fDrawW) : fOx;
+              const effROx = team === 'enemy' ? (comp.width - rOx - rDrawW) : rOx;
+              const numFloors = floors.length;
+              for (let col = 0; col < 3; col++) {
+                const colBlocks = blocks.filter((b) => b.owner === team && b.col === col);
+                const aliveFloorsInCol = colBlocks.filter((b) => b.alive && b.material !== 'roof').length;
+                const roofBlock = colBlocks.find((b) => b.material === 'roof');
+                const roofAlive = roofBlock ? roofBlock.alive : aliveFloorsInCol >= numFloors;
+
+                for (let fi = 0; fi < numFloors; fi++) {
+                  if (fi >= aliveFloorsInCol) {
+                    const fx = effFOx + col * (fDrawW / 3);
+                    const fy = hullY - (fi + 1) * floorH + 6;
+                    drawJaggedBlastMask(cctx, fx, fy, fDrawW / 3, floorH + 4, col * 7 + fi * 13 + 3);
+                  }
+                }
+                if (aliveFloorsInCol < numFloors || !roofAlive) {
+                  const rx = effROx + col * (rDrawW / 3);
+                  drawJaggedBlastMask(cctx, rx - 8, roofY - 18, rDrawW / 3 + 16, topH + 28, col * 11 + 5);
+                }
+              }
+            }
+            cctx.restore();
 
             // 60ms white hit flash on struck castle
             if (hitFlash > 0) {
