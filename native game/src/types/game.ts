@@ -1,4 +1,4 @@
-export type AmmoType = 'iron_ball' | 'goblin_bomber' | 'archer' | 'wizard';
+export type AmmoType = 'iron_ball' | 'goblin_bomber' | 'archer' | 'wizard' | 'frost_golem' | 'pyro_drake';
 
 export type GadgetType = 'shield' | 'hull_cannon';
 

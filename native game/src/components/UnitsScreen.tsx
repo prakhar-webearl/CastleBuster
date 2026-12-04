@@ -5,13 +5,16 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import unitsConfig from '../features/units/unitsConfig.json';
 import {
+  ALL_HERO_IDS,
+  canBuyHero,
   canUpgradeUnit,
+  getHeroUnlockRequirement,
   getSlotUnlockState,
   getUnitStatsForLevel,
   getUpgradeCost,
   OwnedUnit,
 } from '../features/units/unitsRules';
-import { AmmoType, ArenaPreset } from '../types/game';
+import { AmmoType, ArenaPreset, BlockMaterial } from '../types/game';
 import { GameText } from './GameText';
 
 const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
@@ -27,11 +30,23 @@ const CREW_PORTRAITS: Record<AmmoType, any> = {
   goblin_bomber: require('../../assets/sprites/crew_goblin_bomber.webp'),
   archer: require('../../assets/sprites/crew_archer.webp'),
   wizard: require('../../assets/sprites/crew_wizard.webp'),
+  frost_golem: require('../../assets/sprites/crew_frost_golem.webp'),
+  pyro_drake: require('../../assets/sprites/crew_pyro_drake.webp'),
 };
 
 const BG_JUNGLE = require('../../assets/backgrounds/bg_jungle.webp');
-const HULL_AND_TRACKS_SPRITE = require('../../assets/sprites/hull_and_tracks.webp');
-const TOP_ROOF_SPRITE = require('../../assets/sprites/castle_layers/top_roof.webp');
+const HULL_SPRITES: Record<BlockMaterial, any> = {
+  wood: require('../../assets/sprites/hull_and_tracks.webp'),
+  stone: require('../../assets/sprites/hull_and_tracks_stone.webp'),
+  reinforced: require('../../assets/sprites/hull_and_tracks_iron.webp'),
+  roof: require('../../assets/sprites/hull_and_tracks.webp'),
+};
+const TOP_ROOF_SPRITES: Record<BlockMaterial, any> = {
+  wood: require('../../assets/sprites/castle_layers/top_roof_wood.webp'),
+  stone: require('../../assets/sprites/castle_layers/top_roof.webp'),
+  reinforced: require('../../assets/sprites/castle_layers/top_roof_iron.webp'),
+  roof: require('../../assets/sprites/castle_layers/top_roof_wood.webp'),
+};
 
 const WhiteLockIcon: React.FC = () => (
   <Svg width={24} height={28} viewBox="0 0 24 28" style={{ marginBottom: 4 }}>
@@ -58,11 +73,14 @@ interface UnitsScreenProps {
   coins: number;
   castleLevel: number;
   floorsCount?: number;
+  topMaterial?: BlockMaterial;
+  bottomMaterial?: BlockMaterial;
   arenaIndex: number;
   arenaTheme?: ArenaPreset['theme'];
   ownedUnits: OwnedUnit[];
   equippedIds: (AmmoType | null)[];
   onEquipSlot: (slotIdx: number, unitId: AmmoType | null) => void;
+  onBuyUnit: (unitId: AmmoType) => void;
   onUpgradeUnit: (unitId: AmmoType) => void;
   onOpenCastle: () => void;
   onBack: () => void;
@@ -72,11 +90,14 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   coins,
   castleLevel,
   floorsCount = 1,
+  topMaterial = 'wood',
+  bottomMaterial = 'wood',
   arenaIndex,
   arenaTheme = 'jungle',
   ownedUnits,
   equippedIds,
   onEquipSlot,
+  onBuyUnit,
   onUpgradeUnit,
   onOpenCastle,
   onBack,
@@ -85,6 +106,20 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const [selectedUnitId, setSelectedUnitId] = useState<AmmoType | null>(null);
   const [pickingSlotIdx, setPickingSlotIdx] = useState<number | null>(null);
+  const [showCardsModal, setShowCardsModal] = useState<boolean>(false);
+  const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
+  const noticeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showNotice = (msg: string) => {
+    setNoticeMsg(msg);
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => setNoticeMsg(null), 2600);
+  };
+
+  const closeDetailModal = () => {
+    setSelectedUnitId(null);
+    setNoticeMsg(null);
+  };
 
   const equippedList = equippedIds.filter((id): id is AmmoType => id !== null);
   const selectedOwned = selectedUnitId ? ownedUnits.find((u) => u.defId === selectedUnitId) : null;
@@ -96,7 +131,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         <Image source={ARENA_BACKGROUNDS[arenaTheme] || BG_JUNGLE} style={styles.leftBg} resizeMode="cover" blurRadius={4} />
         <View style={styles.realBoatWrap}>
           {/* Real Blue Spires & Battlements at Top */}
-          <Image source={TOP_ROOF_SPRITE} style={styles.realTopRoof} resizeMode="contain" />
+          <Image source={TOP_ROOF_SPRITES[topMaterial]} style={styles.realTopRoof} resizeMode="contain" />
 
           {/* Dark Cutaway Brick Interior: exact 2 shelves per built floor */}
           <View style={[styles.brickInterior, { height: Math.max(1, Math.min(3, floorsCount)) * 52 + 16 }]}>
@@ -123,8 +158,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
             ))}
           </View>
 
-          {/* Real Wooden Boat Hull + Cannons + Tank Treads */}
-          <Image source={HULL_AND_TRACKS_SPRITE} style={styles.realHullTracks} resizeMode="contain" />
+          {/* Real Wooden/Stone/Iron Boat Hull + Cannons + Tank Treads */}
+          <Image source={HULL_SPRITES[bottomMaterial]} style={styles.realHullTracks} resizeMode="contain" />
         </View>
       </View>
 
@@ -133,6 +168,9 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         <View style={styles.headerRow}>
           <GameText style={styles.sectionTitle}>Equipped</GameText>
           <View style={styles.headerRight}>
+            <TouchableOpacity style={styles.coinPill} onPress={() => setShowCardsModal(true)} activeOpacity={0.8}>
+              <GameText style={styles.coinText}>🃏 {ownedUnits.reduce((sum, u) => sum + u.cards, 0)}</GameText>
+            </TouchableOpacity>
             <View style={styles.coinPill}>
               <GameText style={styles.coinText}>🪙 {coins}</GameText>
             </View>
@@ -223,7 +261,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                   </View>
 
                   {upgradable && (
-                    <View style={styles.upArrow}>
+                    <View style={styles.collUpArrow}>
                       <Text style={styles.upArrowText}>⬆</Text>
                     </View>
                   )}
@@ -232,48 +270,34 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
             })}
           </View>
 
-          {/* Premium Slots */}
-          <GameText style={[styles.sectionTitle, { color: '#facc15', marginTop: 12 }]}>Premium</GameText>
-          <View style={styles.premiumRow}>
-            {[0, 1, 2, 3].map((p) => (
-              <LinearGradient
-                key={p}
-                colors={['#CBD5E1', '#94A3B8', '#64748B']}
-                style={styles.premiumSlot}
-              >
-                <GameText style={styles.premiumText}>PREMIUM</GameText>
-              </LinearGradient>
-            ))}
-          </View>
-
           <View style={styles.sectionDivider} />
 
-          {/* Commander Hero + Locked Heroes (matching reference bottom strip) */}
-          <View style={styles.heroRow}>
-            <LinearGradient colors={['#DCFCE7', '#86EFAC', '#4ADE80']} style={styles.heroCard}>
-              <View style={styles.heroInfoDot}>
-                <Text style={styles.heroInfoText}>i</Text>
-              </View>
-              <Image source={CREW_PORTRAITS.goblin_bomber} style={styles.heroImg} resizeMode="contain" />
-              <View style={styles.heroRightCol}>
-                <LinearGradient colors={['#A855F7', '#7C3AED']} style={styles.heroSwordBadge}>
-                  <Text style={{ fontSize: 10 }}>⚔️</Text>
-                </LinearGradient>
-                <GameText style={styles.heroLvl}>LVL 1</GameText>
-              </View>
-            </LinearGradient>
-            {[4, 10, 21].map((ar) => (
-              <View key={ar} style={styles.heroLock}>
-                <WhiteLockIcon />
-                <GameText style={styles.heroLockText}>Arena {ar}</GameText>
-              </View>
-            ))}
-          </View>
-
-          {/* Collection */}
-          <GameText style={[styles.sectionTitle, { marginTop: 12 }]}>Collection</GameText>
+          {/* Collection (All 6 Heroes: Owned = Upgrade/Equip, Locked = Unlock/Buy when Arena reached) */}
+          <GameText style={[styles.sectionTitle, { marginTop: 12 }]}>Collection ({ownedUnits.length}/{ALL_HERO_IDS.length})</GameText>
           <View style={styles.collectionRow}>
-            {ownedUnits.map((u) => {
+            {ALL_HERO_IDS.map((heroId) => {
+              const u = ownedUnits.find((o) => o.defId === heroId);
+              if (!u) {
+                const { unlockArena, unlockCoins } = getHeroUnlockRequirement(heroId);
+                const arenaMet = arenaIndex >= unlockArena;
+                const affordable = coins >= unlockCoins;
+                return (
+                  <TouchableOpacity
+                    key={heroId}
+                    style={[styles.collCard, styles.collLocked]}
+                    onPress={() => setSelectedUnitId(heroId)}
+                    activeOpacity={0.85}
+                  >
+                    <Image source={CREW_PORTRAITS[heroId]} style={[styles.collImg, { opacity: 0.4 }]} resizeMode="contain" />
+                    <GameText style={[styles.lvlBadge, { backgroundColor: 'rgba(15,23,42,0.85)', color: '#f8fafc' }]}>
+                      🔒 {arenaMet ? `🪙${unlockCoins}` : `Arena ${unlockArena + 1}`}
+                    </GameText>
+                    <GameText style={[styles.collCards, { color: arenaMet && affordable ? '#4ade80' : '#94a3b8' }]}>
+                      {arenaMet ? (affordable ? 'Buy' : `🪙 ${unlockCoins}`) : 'Locked'}
+                    </GameText>
+                  </TouchableOpacity>
+                );
+              }
               const cost = getUpgradeCost(u.level);
               const upgradable = canUpgradeUnit(u, coins);
               const isEq = equippedIds.includes(u.defId);
@@ -288,7 +312,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                   <GameText style={styles.lvlBadge}>LVL {u.level}</GameText>
                   <GameText style={styles.collCards}>{u.cards}/{cost.cards}</GameText>
                   {upgradable && (
-                    <View style={styles.upArrow}>
+                    <View style={styles.collUpArrow}>
                       <Text style={styles.upArrowText}>⬆</Text>
                     </View>
                   )}
@@ -299,20 +323,69 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         </ScrollView>
       </LinearGradient>
 
-      {/* Unit Detail & Upgrade Modal */}
+      {/* Unit Detail, Buy & Upgrade Modal */}
       <Modal
-        visible={!!selectedOwned}
+        visible={!!selectedUnitId}
         transparent
         animationType="fade"
-        onRequestClose={() => setSelectedUnitId(null)}
+        onRequestClose={closeDetailModal}
       >
         <View style={styles.modalBackdrop}>
-          {selectedOwned && (() => {
-            const def = (unitsConfig.units as Record<string, any>)[selectedOwned.defId];
+          {selectedUnitId && (() => {
+            const def = (unitsConfig.units as Record<string, any>)[selectedUnitId];
+            if (!selectedOwned) {
+              const st = getUnitStatsForLevel(selectedUnitId, 1);
+              const { unlockArena, unlockCoins } = getHeroUnlockRequirement(selectedUnitId);
+              const arenaMet = arenaIndex >= unlockArena;
+              const canBuy = canBuyHero(selectedUnitId, ownedUnits, coins, arenaIndex);
+              return (
+                <View style={styles.detailCard}>
+                  <TouchableOpacity
+                    style={styles.detailCloseBtn}
+                    onPress={closeDetailModal}
+                    activeOpacity={0.8}
+                  >
+                    <GameText style={styles.detailCloseIcon}>✕</GameText>
+                  </TouchableOpacity>
+                  <Image source={CREW_PORTRAITS[selectedUnitId]} style={styles.detailImg} resizeMode="contain" />
+                  <GameText style={styles.detailName}>{def?.name} (Locked)</GameText>
+                  <Text style={styles.detailStats}>
+                    ❤️ HP: {st.hp}   •   ⚔️ DMG: {st.damage}
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.upgradeBtn, !canBuy && { opacity: 0.52 }]}
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      if (canBuy) {
+                        setNoticeMsg(null);
+                        onBuyUnit(selectedUnitId);
+                      } else if (!arenaMet) {
+                        showNotice(`🔒 Reach Arena ${unlockArena + 1} on Trophy Road to unlock this hero!`);
+                      } else {
+                        showNotice(`🪙 Need ${unlockCoins - coins} more Coins to buy ${def?.name}!`);
+                      }
+                    }}
+                  >
+                    <GameText style={styles.upgradeBtnText}>
+                      {!arenaMet
+                        ? `🔒 Reach Arena ${unlockArena + 1} to Unlock`
+                        : `🛒 Buy & Enable • 🪙 ${unlockCoins}`}
+                    </GameText>
+                  </TouchableOpacity>
+                  {noticeMsg && (
+                    <View style={styles.noticePill}>
+                      <GameText style={styles.noticeText}>{noticeMsg}</GameText>
+                    </View>
+                  )}
+                </View>
+              );
+            }
+
             const st = getUnitStatsForLevel(selectedOwned.defId, selectedOwned.level);
             const nextSt = getUnitStatsForLevel(selectedOwned.defId, selectedOwned.level + 1);
             const cost = getUpgradeCost(selectedOwned.level);
             const upgradable = canUpgradeUnit(selectedOwned, coins);
+            const maxLvl = unitsConfig.maxLevel ?? 5;
             const eqIdx = equippedIds.indexOf(selectedOwned.defId);
             const openIdx = equippedIds.findIndex(
               (id, i) => id === null && getSlotUnlockState(i, castleLevel, arenaIndex).status === 'open'
@@ -320,34 +393,69 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 
             return (
               <View style={styles.detailCard}>
+                <TouchableOpacity
+                  style={styles.detailCloseBtn}
+                  onPress={closeDetailModal}
+                  activeOpacity={0.8}
+                >
+                  <GameText style={styles.detailCloseIcon}>✕</GameText>
+                </TouchableOpacity>
                 <Image source={CREW_PORTRAITS[selectedOwned.defId]} style={styles.detailImg} resizeMode="contain" />
-                <Text style={styles.detailName}>{def?.name} (LVL {selectedOwned.level})</Text>
+                <GameText style={styles.detailName}>{def?.name} (LVL {selectedOwned.level})</GameText>
                 <Text style={styles.detailStats}>
                   ❤️ HP: {st.hp} → <Text style={{ color: '#4ade80' }}>{nextSt.hp}</Text>   •   ⚔️ DMG: {st.damage} → <Text style={{ color: '#4ade80' }}>{nextSt.damage}</Text>
                 </Text>
+                <Text style={[styles.detailStats, { color: '#fde047' }]}>
+                  🃏 Your Cards: {selectedOwned.cards} / {cost.cards}   •   🪙 Your Coins: {coins}
+                </Text>
 
                 <TouchableOpacity
-                  style={[styles.upgradeBtn, !upgradable && { opacity: 0.45 }]}
-                  disabled={!upgradable}
-                  onPress={() => onUpgradeUnit(selectedOwned.defId)}
+                  style={[styles.upgradeBtn, !upgradable && { opacity: 0.52 }]}
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    if (upgradable) {
+                      setNoticeMsg(null);
+                      onUpgradeUnit(selectedOwned.defId);
+                    } else if (selectedOwned.level >= maxLvl) {
+                      showNotice('✨ Already at Max Level!');
+                    } else {
+                      const needCards = Math.max(0, cost.cards - selectedOwned.cards);
+                      const needCoins = Math.max(0, cost.coins - coins);
+                      if (needCards > 0 && needCoins > 0) {
+                        showNotice(`Need ${needCards} more Card${needCards > 1 ? 's' : ''} & 🪙 ${needCoins} more Coins!`);
+                      } else if (needCards > 0) {
+                        showNotice(`Need ${needCards} more Card${needCards > 1 ? 's' : ''} — win battles or Trophy Road!`);
+                      } else {
+                        showNotice(`🪙 Need ${needCoins} more Coins to upgrade!`);
+                      }
+                    }
+                  }}
                 >
-                  <Text style={styles.upgradeBtnText}>
-                    ⬆ Upgrade ({selectedOwned.cards}/{cost.cards} Cards • 🪙 {cost.coins})
-                  </Text>
+                  <GameText style={styles.upgradeBtnText}>
+                    {selectedOwned.level >= maxLvl
+                      ? '✨ MAX LEVEL'
+                      : `⬆ Upgrade (${selectedOwned.cards}/${cost.cards} Cards • 🪙 ${cost.coins})`}
+                  </GameText>
                 </TouchableOpacity>
+
+                {noticeMsg && (
+                  <View style={styles.noticePill}>
+                    <GameText style={styles.noticeText}>{noticeMsg}</GameText>
+                  </View>
+                )}
 
                 {eqIdx >= 0 ? (
                   <TouchableOpacity
-                    style={[styles.equipBtn, { backgroundColor: '#991b1b' }]}
+                    style={[styles.equipBtn, { backgroundColor: '#b91c1c' }]}
                     disabled={equippedList.length <= 1}
                     onPress={() => {
                       onEquipSlot(eqIdx, null);
                       setSelectedUnitId(null);
                     }}
                   >
-                    <Text style={styles.equipBtnText}>
+                    <GameText style={styles.equipBtnText}>
                       {equippedList.length <= 1 ? 'Keep at least 1 unit' : 'Unequip'}
-                    </Text>
+                    </GameText>
                   </TouchableOpacity>
                 ) : openIdx >= 0 ? (
                   <TouchableOpacity
@@ -357,13 +465,9 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                       setSelectedUnitId(null);
                     }}
                   >
-                    <Text style={styles.equipBtnText}>Equip to Slot {openIdx + 1}</Text>
+                    <GameText style={styles.equipBtnText}>Equip to Slot {openIdx + 1}</GameText>
                   </TouchableOpacity>
                 ) : null}
-
-                <TouchableOpacity onPress={() => setSelectedUnitId(null)} style={{ marginTop: 6 }}>
-                  <Text style={styles.closeText}>Close</Text>
-                </TouchableOpacity>
               </View>
             );
           })()}
@@ -379,7 +483,14 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.detailCard}>
-            <Text style={styles.detailName}>Select Unit to Equip</Text>
+            <TouchableOpacity
+              style={styles.detailCloseBtn}
+              onPress={() => setPickingSlotIdx(null)}
+              activeOpacity={0.8}
+            >
+              <GameText style={styles.detailCloseIcon}>✕</GameText>
+            </TouchableOpacity>
+            <GameText style={styles.detailName}>Select Unit to Equip</GameText>
             <View style={styles.collectionRow}>
               {ownedUnits.map((u) => {
                 const already = equippedIds.includes(u.defId);
@@ -396,14 +507,66 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                     }}
                   >
                     <Image source={CREW_PORTRAITS[u.defId]} style={styles.collImg} resizeMode="contain" />
-                    <Text style={styles.lvlBadge}>LVL {u.level}</Text>
+                    <GameText style={styles.lvlBadge}>LVL {u.level}</GameText>
                   </TouchableOpacity>
                 );
               })}
             </View>
-            <TouchableOpacity onPress={() => setPickingSlotIdx(null)} style={{ marginTop: 10 }}>
-              <Text style={styles.closeText}>Cancel</Text>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Card Inventory Breakdown Modal */}
+      <Modal
+        visible={showCardsModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowCardsModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.detailCard}>
+            <TouchableOpacity
+              style={styles.detailCloseBtn}
+              onPress={() => setShowCardsModal(false)}
+              activeOpacity={0.8}
+            >
+              <GameText style={styles.detailCloseIcon}>✕</GameText>
             </TouchableOpacity>
+            <GameText style={styles.detailName}>
+              🃏 Hero Cards ({ownedUnits.reduce((sum, u) => sum + u.cards, 0)} Total)
+            </GameText>
+            <View style={styles.cardsList}>
+              {ALL_HERO_IDS.map((heroId) => {
+                const def = (unitsConfig.units as Record<string, any>)[heroId];
+                const owned = ownedUnits.find((o) => o.defId === heroId);
+                const cost = owned ? getUpgradeCost(owned.level) : null;
+                const ready = owned ? canUpgradeUnit(owned, coins) : false;
+                return (
+                  <TouchableOpacity
+                    key={heroId}
+                    style={[styles.cardListRow, !owned && { opacity: 0.55 }]}
+                    activeOpacity={0.8}
+                    onPress={() => {
+                      setShowCardsModal(false);
+                      setSelectedUnitId(heroId);
+                    }}
+                  >
+                    <Image source={CREW_PORTRAITS[heroId]} style={styles.cardListImg} resizeMode="contain" />
+                    <View style={{ flex: 1 }}>
+                      <GameText style={styles.cardListName}>{def?.name}</GameText>
+                      <Text style={styles.cardListSub}>
+                        {owned ? `LVL ${owned.level}` : 'Locked'}
+                      </Text>
+                    </View>
+                    <View style={[styles.cardCountBadge, ready && { backgroundColor: '#16a34a', borderColor: '#4ade80' }]}>
+                      <GameText style={styles.cardCountText}>
+                        {owned && cost ? `${owned.cards}/${cost.cards}` : '🔒'}
+                      </GameText>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
           </View>
         </View>
       </Modal>
@@ -440,9 +603,9 @@ const RAW_STYLES = {
   },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   sectionTitle: { color: '#ffffff', fontSize: 16 },
-  headerRight: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  headerRight: { flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap', flexShrink: 1, justifyContent: 'flex-end' },
   coinPill: {
-    backgroundColor: '#09090b', paddingHorizontal: 12, paddingVertical: 4,
+    backgroundColor: '#09090b', paddingHorizontal: 9, paddingVertical: 4,
     borderRadius: 12, borderWidth: 2, borderBottomWidth: 4, borderColor: '#334155',
   },
   coinText: { color: '#fde047', fontSize: 12 },
@@ -533,28 +696,66 @@ const RAW_STYLES = {
     borderWidth: 2, borderColor: '#ffffff', alignItems: 'center', justifyContent: 'center',
   },
   collEquipped: { borderColor: '#facc15', borderWidth: 2.5 },
+  collLocked: { backgroundColor: '#0B1324', borderColor: '#334155' },
   collImg: { width: 38, height: 38 },
   collCards: {
     position: 'absolute', bottom: 2, backgroundColor: 'rgba(15,23,42,0.85)',
     color: '#ffffff', fontSize: 8, fontWeight: '900', paddingHorizontal: 4, borderRadius: 4,
   },
+  collUpArrow: {
+    position: 'absolute', top: -6, left: -6, width: 20, height: 20, borderRadius: 10,
+    backgroundColor: '#16a34a', borderWidth: 2, borderColor: '#ffffff',
+    justifyContent: 'center', alignItems: 'center',
+  },
   modalBackdrop: {
     flex: 1, backgroundColor: 'rgba(2,6,23,0.75)', justifyContent: 'center', alignItems: 'center', padding: 20,
   },
   detailCard: {
-    width: 320, backgroundColor: '#0f172a', borderRadius: 16, padding: 18,
-    alignItems: 'center', borderWidth: 2.5, borderColor: '#4ade80', gap: 8,
+    width: 320, backgroundColor: '#152342', borderRadius: 18, padding: 18,
+    alignItems: 'center', borderWidth: 3, borderBottomWidth: 6, borderColor: '#4ade80', gap: 9,
   },
+  detailCloseBtn: {
+    position: 'absolute', top: 10, right: 10, width: 30, height: 30, borderRadius: 9,
+    backgroundColor: '#ef4444', borderWidth: 2, borderBottomWidth: 4, borderColor: '#09090b',
+    justifyContent: 'center', alignItems: 'center', zIndex: 10,
+  },
+  detailCloseIcon: { color: '#ffffff', fontSize: 15, lineHeight: 17 },
   detailImg: { width: 72, height: 72 },
-  detailName: { color: '#ffffff', fontSize: 16, fontWeight: '900' },
+  detailName: { color: '#ffffff', fontSize: 16 },
   detailStats: { color: '#cbd5e1', fontSize: 12, fontWeight: '700' },
   upgradeBtn: {
-    width: '100%', backgroundColor: '#16a34a', paddingVertical: 10, borderRadius: 10, alignItems: 'center',
+    width: '100%', backgroundColor: '#16a34a', paddingVertical: 10, borderRadius: 12,
+    borderWidth: 2, borderBottomWidth: 5, borderColor: '#09090b', alignItems: 'center',
   },
-  upgradeBtnText: { color: '#ffffff', fontSize: 12, fontWeight: '900' },
+  upgradeBtnText: { color: '#ffffff', fontSize: 12.5 },
   equipBtn: {
-    width: '100%', backgroundColor: '#0284c7', paddingVertical: 10, borderRadius: 10, alignItems: 'center',
+    width: '100%', backgroundColor: '#0284c7', paddingVertical: 10, borderRadius: 12,
+    borderWidth: 2, borderBottomWidth: 5, borderColor: '#09090b', alignItems: 'center',
   },
-  equipBtnText: { color: '#ffffff', fontSize: 12, fontWeight: '900' },
-  closeText: { color: '#94a3b8', fontSize: 12, fontWeight: '800' },
+  equipBtnText: { color: '#ffffff', fontSize: 12.5 },
+  noticePill: {
+    width: '100%',
+    backgroundColor: 'rgba(220, 38, 38, 0.22)',
+    borderWidth: 1.5,
+    borderColor: '#f87171',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  noticeText: { color: '#fecaca', fontSize: 11, textAlign: 'center' },
+  cardsList: { width: '100%', gap: 6 },
+  cardListRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: '#1E293B', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6,
+    borderWidth: 1.5, borderColor: '#334155',
+  },
+  cardListImg: { width: 32, height: 32 },
+  cardListName: { color: '#ffffff', fontSize: 12 },
+  cardListSub: { color: '#94a3b8', fontSize: 10, fontWeight: '700' },
+  cardCountBadge: {
+    backgroundColor: '#0F172A', paddingHorizontal: 10, paddingVertical: 4,
+    borderRadius: 8, borderWidth: 1.5, borderColor: '#475569',
+  },
+  cardCountText: { color: '#fde047', fontSize: 11 },
 } as const;

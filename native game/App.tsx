@@ -16,8 +16,11 @@ import castleConfig from './src/features/castle/castleConfig.json';
 import { canBuildSlot, canRemoveBlock, computeCastleStats } from './src/features/castle/castleRules';
 import {
   buildCrewFromEquipped,
+  canBuyHero,
   canUpgradeUnit,
   countUpgradableUnits,
+  getHeroUnlockRequirement,
+  getSlotUnlockState,
   getUpgradeCost,
   OwnedUnit,
   slotsFromCastleLevel,
@@ -66,6 +69,8 @@ const INITIAL_BATTLE_STATE: BattleState = {
     goblin_bomber: AMMO_CONFIGS.goblin_bomber.count,
     archer: AMMO_CONFIGS.archer.count,
     wizard: AMMO_CONFIGS.wizard.count,
+    frost_golem: AMMO_CONFIGS.frost_golem.count,
+    pyro_drake: AMMO_CONFIGS.pyro_drake.count,
   },
   aimAngleDeg: 26,
   aimPowerPct: 72,
@@ -86,8 +91,6 @@ export default function App() {
   const [ownedUnits, setOwnedUnits] = useState<OwnedUnit[]>([
     { defId: 'iron_ball', level: 1, cards: 2 },
     { defId: 'goblin_bomber', level: 1, cards: 2 },
-    { defId: 'archer', level: 1, cards: 1 },
-    { defId: 'wizard', level: 1, cards: 0 },
   ]);
   const [equippedIds, setEquippedIds] = useState<(AmmoType | null)[]>([
     'iron_ball',
@@ -235,6 +238,8 @@ export default function App() {
           goblin_bomber: AMMO_CONFIGS.goblin_bomber.count,
           archer: AMMO_CONFIGS.archer.count,
           wizard: AMMO_CONFIGS.wizard.count,
+          frost_golem: AMMO_CONFIGS.frost_golem.count,
+          pyro_drake: AMMO_CONFIGS.pyro_drake.count,
         },
       });
       setPhase('playing');
@@ -304,25 +309,17 @@ export default function App() {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
         }
         if (msg.owner === 'player') {
-          setBattleState((prev) => {
-            const nextCount =
-              msg.ammo === 'iron_ball'
-                ? prev.ammoCounts.iron_ball
-                : Math.max(0, prev.ammoCounts[msg.ammo] - 1);
-            const nextCounts = { ...prev.ammoCounts, [msg.ammo]: nextCount };
-            const nextSelected: AmmoType =
-              nextCount <= 0
-                ? (prev.aliveCrewAmmos && prev.aliveCrewAmmos[0]) || 'iron_ball'
-                : prev.selectedAmmo;
-            if (nextSelected !== prev.selectedAmmo) {
-              sendToEngine({ type: 'SELECT_AMMO', ammo: nextSelected });
-            }
-            return {
-              ...prev,
-              ammoCounts: nextCounts,
-              selectedAmmo: nextSelected,
-            };
-          });
+          setBattleState((prev) => ({
+            ...prev,
+            ammoCounts: {
+              iron_ball: 99,
+              goblin_bomber: 99,
+              archer: 99,
+              wizard: 99,
+              frost_golem: 99,
+              pyro_drake: 99,
+            },
+          }));
         }
       } else if (msg.type === 'GADGET_USED') {
         if (msg.owner === 'player') {
@@ -503,11 +500,11 @@ export default function App() {
       else if (rw.type === 'wood') setWood((w) => w + rw.amount);
       else if (rw.type === 'gems') setGems((g) => g + rw.amount);
       else if (rw.type === 'unit_card' || rw.type === 'chest') {
-        const keys: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard'];
-        const pick = keys[Math.floor(Math.random() * keys.length)];
-        setOwnedUnits((prev) =>
-          prev.map((u) => (u.defId === pick ? { ...u, cards: u.cards + (rw.type === 'chest' ? 3 : 2) } : u))
-        );
+        setOwnedUnits((prev) => {
+          if (prev.length === 0) return prev;
+          const pick = prev[Math.floor(Math.random() * prev.length)].defId;
+          return prev.map((u) => (u.defId === pick ? { ...u, cards: u.cards + (rw.type === 'chest' ? 3 : 2) } : u));
+        });
         if (rw.type === 'chest') setCoins((c) => c + 150);
       } else if (rw.type === 'power') {
         setCoins((c) => c + rw.amount * 5);
@@ -518,6 +515,24 @@ export default function App() {
   const handleEquipSlot = useCallback((slotIdx: number, unitId: AmmoType | null) => {
     setEquippedIds((prev) => prev.map((id, i) => (i === slotIdx ? unitId : id)));
   }, []);
+
+  const handleBuyUnit = useCallback(
+    (unitId: AmmoType) => {
+      const arenaIdx = Math.max(0, getArenaForTrophies(trophies).id - 1);
+      if (!canBuyHero(unitId, ownedUnits, coins, arenaIdx)) return;
+      const { unlockCoins } = getHeroUnlockRequirement(unitId);
+      setCoins((c) => c - unlockCoins);
+      setOwnedUnits((prev) => [...prev, { defId: unitId, level: 1, cards: 0 }]);
+      const cLvl = computeCastleStats(playerCastle).level;
+      const openSlot = equippedIds.findIndex(
+        (id, i) => id === null && getSlotUnlockState(i, cLvl, arenaIdx).status === 'open'
+      );
+      if (openSlot !== -1) {
+        setEquippedIds((prev) => prev.map((id, i) => (i === openSlot ? unitId : id)));
+      }
+    },
+    [coins, trophies, ownedUnits, playerCastle, equippedIds]
+  );
 
   const handleUpgradeUnit = useCallback(
     (unitId: AmmoType) => {
@@ -625,11 +640,14 @@ export default function App() {
           coins={coins}
           castleLevel={computeCastleStats(playerCastle).level}
           floorsCount={Math.max(1, Math.min(3, playerCastle.length))}
+          topMaterial={[2, 1, 0].map((r) => playerCastle.find((c) => c.row === r)).find(Boolean)?.material ?? 'wood'}
+          bottomMaterial={playerCastle.find((c) => c.row === 0)?.material ?? 'wood'}
           arenaIndex={unlockedArenaIdx}
           arenaTheme={selectedArena.theme}
           ownedUnits={ownedUnits}
           equippedIds={equippedIds}
           onEquipSlot={handleEquipSlot}
+          onBuyUnit={handleBuyUnit}
           onUpgradeUnit={handleUpgradeUnit}
           onOpenCastle={() => setPhase('builder')}
           onBack={() => setPhase('menu')}

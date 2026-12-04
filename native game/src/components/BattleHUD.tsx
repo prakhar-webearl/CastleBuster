@@ -10,6 +10,8 @@ const CREW_PORTRAITS: Record<AmmoType, any> = {
   goblin_bomber: require('../../assets/sprites/crew_goblin_bomber.webp'),
   archer: require('../../assets/sprites/crew_archer.webp'),
   wizard: require('../../assets/sprites/crew_wizard.webp'),
+  frost_golem: require('../../assets/sprites/crew_frost_golem.webp'),
+  pyro_drake: require('../../assets/sprites/crew_pyro_drake.webp'),
 };
 
 interface BattleHUDProps {
@@ -25,7 +27,7 @@ interface BattleHUDProps {
   onQuit: () => void;
 }
 
-const AMMO_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard'];
+const AMMO_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard', 'frost_golem', 'pyro_drake'];
 
 export const BattleHUD: React.FC<BattleHUDProps> = ({
   state,
@@ -259,7 +261,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
               const cfg = AMMO_CONFIGS[id];
               const count = state.ammoCounts[id];
               const selected = state.selectedAmmo === id;
-              const disabled = count <= 0;
+              const disabled = false;
 
               return (
                 <TouchableOpacity
@@ -289,7 +291,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
 
                   <Text style={styles.crewLvl}>Lvl {unitLevels?.[id] ?? 1}</Text>
                   <View style={styles.ammoPill}>
-                    <Text style={styles.crewCount}>{id === 'iron_ball' ? '∞' : `x${count}`}</Text>
+                    <Text style={styles.crewCount}>∞</Text>
                   </View>
 
                   {/* 4 White Corner Selection Brackets (reference style) */}

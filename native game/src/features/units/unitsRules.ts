@@ -62,6 +62,34 @@ export function getSlotUnlockState(
   return { status: 'open' };
 }
 
+export const ALL_HERO_IDS: AmmoType[] = [
+  'iron_ball',
+  'goblin_bomber',
+  'archer',
+  'wizard',
+  'frost_golem',
+  'pyro_drake',
+];
+
+export function getHeroUnlockRequirement(defId: AmmoType): { unlockArena: number; unlockCoins: number } {
+  const def = (unitsConfig.units as Record<string, any>)[defId];
+  return {
+    unlockArena: def?.unlockArena ?? 0,
+    unlockCoins: def?.unlockCoins ?? 0,
+  };
+}
+
+export function canBuyHero(
+  defId: AmmoType,
+  ownedUnits: OwnedUnit[],
+  coins: number,
+  arenaIndex: number
+): boolean {
+  if (ownedUnits.some((u) => u.defId === defId)) return false;
+  const { unlockArena, unlockCoins } = getHeroUnlockRequirement(defId);
+  return arenaIndex >= unlockArena && coins >= unlockCoins;
+}
+
 export function countUpgradableUnits(owned: OwnedUnit[], coins: number): number {
   return owned.filter((u) => canUpgradeUnit(u, coins)).length;
 }

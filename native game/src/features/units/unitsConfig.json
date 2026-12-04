@@ -9,10 +9,11 @@
       "role": "tank",
       "rarity": "common",
       "baseHp": 120,
-      "baseDamage": 55,
+      "baseDamage": 48,
       "hpPerLevel": 22,
-      "dmgPerLevel": 9,
-      "unlockArena": 0
+      "dmgPerLevel": 8,
+      "unlockArena": 0,
+      "unlockCoins": 0
     },
     "goblin_bomber": {
       "id": "goblin_bomber",
@@ -20,10 +21,11 @@
       "role": "melee",
       "rarity": "rare",
       "baseHp": 100,
-      "baseDamage": 85,
+      "baseDamage": 62,
       "hpPerLevel": 18,
-      "dmgPerLevel": 14,
-      "unlockArena": 0
+      "dmgPerLevel": 11,
+      "unlockArena": 0,
+      "unlockCoins": 0
     },
     "archer": {
       "id": "archer",
@@ -34,7 +36,8 @@
       "baseDamage": 34,
       "hpPerLevel": 16,
       "dmgPerLevel": 6,
-      "unlockArena": 0
+      "unlockArena": 1,
+      "unlockCoins": 120
     },
     "wizard": {
       "id": "wizard",
@@ -45,7 +48,32 @@
       "baseDamage": 72,
       "hpPerLevel": 18,
       "dmgPerLevel": 12,
-      "unlockArena": 0
+      "unlockArena": 2,
+      "unlockCoins": 240
+    },
+    "frost_golem": {
+      "id": "frost_golem",
+      "name": "Frost Golem",
+      "role": "tank",
+      "rarity": "rare",
+      "baseHp": 145,
+      "baseDamage": 68,
+      "hpPerLevel": 25,
+      "dmgPerLevel": 11,
+      "unlockArena": 3,
+      "unlockCoins": 420
+    },
+    "pyro_drake": {
+      "id": "pyro_drake",
+      "name": "Pyro Drake",
+      "role": "mage",
+      "rarity": "epic",
+      "baseHp": 110,
+      "baseDamage": 78,
+      "hpPerLevel": 20,
+      "dmgPerLevel": 13,
+      "unlockArena": 4,
+      "unlockCoins": 650
     }
   }
 }

@@ -1,4 +1,7 @@
 import { GAME_ATLAS_FRAMES, GAME_ATLAS_URI } from './gameAtlas';
+import { EXTRA_CREW_URIS } from './extraCrewSprites';
+import { EXTRA_ROOF_URIS } from './extraRoofSprites';
+import { EXTRA_HULL_URIS } from './extraHullSprites';
 
 export const ENGINE_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -32,13 +35,59 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const playerComp = document.createElement('canvas');
       playerComp.width = 360; playerComp.height = 460;
       const playerCompCtx = playerComp.getContext('2d');
+      const playerHoleMask = document.createElement('canvas');
+      playerHoleMask.width = 360; playerHoleMask.height = 460;
+      const playerHoleCtx = playerHoleMask.getContext('2d');
+      const playerDecalLayer = document.createElement('canvas');
+      playerDecalLayer.width = 360; playerDecalLayer.height = 460;
+      const playerDecalCtx = playerDecalLayer.getContext('2d');
 
       const enemyComp = document.createElement('canvas');
       enemyComp.width = 360; enemyComp.height = 460;
       const enemyCompCtx = enemyComp.getContext('2d');
+      const enemyHoleMask = document.createElement('canvas');
+      enemyHoleMask.width = 360; enemyHoleMask.height = 460;
+      const enemyHoleCtx = enemyHoleMask.getContext('2d');
+      const enemyDecalLayer = document.createElement('canvas');
+      enemyDecalLayer.width = 360; enemyDecalLayer.height = 460;
+      const enemyDecalCtx = enemyDecalLayer.getContext('2d');
+
+      const FLOOD_W = 90;
+      const FLOOD_H = 115;
+      const floodCanvas = document.createElement('canvas');
+      floodCanvas.width = FLOOD_W; floodCanvas.height = FLOOD_H;
+      const floodCtx = floodCanvas.getContext('2d', { willReadFrequently: true });
+      const floodVisited = new Uint8Array(FLOOD_W * FLOOD_H);
+      const floodQueue = new Int32Array(FLOOD_W * FLOOD_H);
+
+      let playerDamageVersion = 0;
+      let enemyDamageVersion = 0;
 
       // Single cached WebP Sprite Atlas (2048x2048 max) for all castle & crew sprites
       const ATLAS_FRAMES = ${JSON.stringify(GAME_ATLAS_FRAMES)};
+      const EXTRA_CREW_DATA = ${JSON.stringify(EXTRA_CREW_URIS)};
+      const extraCrewImgs = {};
+      for (const k in EXTRA_CREW_DATA) {
+        const im = new Image();
+        im.src = EXTRA_CREW_DATA[k];
+        extraCrewImgs[k] = im;
+      }
+      const EXTRA_ROOF_DATA = ${JSON.stringify(EXTRA_ROOF_URIS)};
+      const extraRoofImgs = {};
+      for (const k in EXTRA_ROOF_DATA) {
+        const im = new Image();
+        im.onload = () => { playerCacheKey = ''; };
+        im.src = EXTRA_ROOF_DATA[k];
+        extraRoofImgs[k] = im;
+      }
+      const EXTRA_HULL_DATA = ${JSON.stringify(EXTRA_HULL_URIS)};
+      const extraHullImgs = {};
+      for (const k in EXTRA_HULL_DATA) {
+        const im = new Image();
+        im.onload = () => { playerCacheKey = ''; enemyCacheKey = ''; };
+        im.src = EXTRA_HULL_DATA[k];
+        extraHullImgs[k] = im;
+      }
       const atlasImg = new Image();
       let atlasReady = false;
       const enemyTopRoofCanvas = document.createElement('canvas');
@@ -393,15 +442,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (c && shardPool.length < MAX_SHARDS + 12) shardPool.push(c);
       }
 
-      function makeCraterPts(cx, cy, r, dirAngle) {
-        const n = 12 + Math.floor(Math.random() * 7);
+      function makeCraterPts(cx, cy, r, dirAngle, minPts = 18) {
+        const n = minPts + Math.floor(Math.random() * 7);
         const rot = Math.random() * Math.PI * 2;
         const cd = Math.cos(dirAngle);
         const sd = Math.sin(dirAngle);
         const pts = [];
         for (let i = 0; i < n; i++) {
           const a = rot + (i / n) * Math.PI * 2;
-          const rr = r * (0.68 + Math.random() * 0.62);
+          const rr = r * (0.58 + Math.random() * 0.78);
           const x = Math.cos(a) * rr;
           const y = Math.sin(a) * rr;
           const u = (x * cd + y * sd) * 1.28;
@@ -409,6 +458,263 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           pts.push({ x: cx + u * cd - v * sd, y: cy + u * sd + v * cd });
         }
         return pts;
+      }
+
+      function stampCraterIntoLayers(targetOwner, compX, compY, r, dirX, dirY, mat, shardCount, cutThrough) {
+        const isPlayer = targetOwner === 'player';
+        const comp = isPlayer ? playerComp : enemyComp;
+        const holeCtx = isPlayer ? playerHoleCtx : enemyHoleCtx;
+        const decalCtx = isPlayer ? playerDecalCtx : enemyDecalCtx;
+        const cx = isPlayer ? playerX : enemyX;
+        const gy = getGroundY(cx);
+        const { hullH } = getCastleDrawSize(targetOwner);
+        const hullTopY = comp.height - hullH + 8;
+
+        const pts = makeCraterPts(compX, compY, r, Math.atan2(dirY, dirX), 18);
+        spawnTextureShards(comp, pts, compX, compY, cx, gy, dirX, dirY, shardCount);
+
+        // Bake scorch, broken material rim, and radiating fractures once into persistent decalLayer (O(1))
+        // Clip above the tank tracks so blasts never paint over the treads/gears
+        if (decalCtx) {
+          const trackTopY = comp.height - 72;
+          decalCtx.save();
+          decalCtx.beginPath();
+          decalCtx.rect(0, 0, comp.width, trackTopY);
+          decalCtx.clip();
+          const sg = decalCtx.createRadialGradient(compX, compY, r * 0.15, compX, compY, r * 0.95);
+          sg.addColorStop(0, 'rgba(9, 9, 11, 0.72)');
+          sg.addColorStop(0.55, 'rgba(28, 25, 23, 0.36)');
+          sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          decalCtx.fillStyle = sg;
+          decalCtx.beginPath();
+          decalCtx.arc(compX, compY, r * 0.95, 0, Math.PI * 2);
+          decalCtx.fill();
+
+          // Outer charred rim + material-colored broken edge (clipped to upper castle walls so boat hull stays clean!)
+          if (compY < hullTopY) {
+            decalCtx.save();
+            decalCtx.beginPath();
+            decalCtx.rect(0, 0, comp.width, hullTopY - 2);
+            decalCtx.clip();
+            decalCtx.fillStyle = 'rgba(12, 10, 9, 0.68)';
+            decalCtx.beginPath();
+            for (let k = 0; k < pts.length; k++) {
+              const px = compX + (pts[k].x - compX) * 1.14;
+              const py = compY + (pts[k].y - compY) * 1.14;
+              if (k === 0) decalCtx.moveTo(px, py);
+              else decalCtx.lineTo(px, py);
+            }
+            decalCtx.closePath();
+            decalCtx.fill();
+
+            decalCtx.strokeStyle =
+              mat === 'reinforced' ? 'rgba(148, 163, 184, 0.85)'
+              : mat === 'stone' ? 'rgba(120, 113, 108, 0.85)'
+              : 'rgba(146, 64, 14, 0.85)';
+            decalCtx.lineWidth = 2.6;
+            decalCtx.stroke();
+            decalCtx.restore();
+          }
+
+          // Radiating jagged fracture lines (kept compact so they don't streak across the whole hull)
+          decalCtx.strokeStyle = 'rgba(9, 9, 11, 0.85)';
+          decalCtx.lineWidth = 1.8;
+          const crackCount = 4 + Math.floor(Math.random() * 3);
+          for (let c = 0; c < crackCount; c++) {
+            const ca = Math.random() * Math.PI * 2;
+            const len = r * (0.75 + Math.random() * 0.55);
+            decalCtx.beginPath();
+            decalCtx.moveTo(compX + Math.cos(ca) * (r * 0.55), compY + Math.sin(ca) * (r * 0.55));
+            decalCtx.lineTo(
+              compX + Math.cos(ca + (Math.random() - 0.5) * 0.35) * (len * 0.6),
+              compY + Math.sin(ca + (Math.random() - 0.5) * 0.35) * (len * 0.6)
+            );
+            decalCtx.lineTo(
+              compX + Math.cos(ca + (Math.random() - 0.5) * 0.5) * len,
+              compY + Math.sin(ca + (Math.random() - 0.5) * 0.5) * len
+            );
+            decalCtx.stroke();
+          }
+          decalCtx.restore();
+        }
+
+        // Bake through-hole permanently into persistent holeMask (never cut below hullTopY!)
+        if (cutThrough && holeCtx && compY < hullTopY) {
+          holeCtx.save();
+          holeCtx.fillStyle = '#000000';
+          holeCtx.beginPath();
+          for (let k = 0; k < pts.length; k++) {
+            if (k === 0) holeCtx.moveTo(pts[k].x, pts[k].y);
+            else holeCtx.lineTo(pts[k].x, pts[k].y);
+          }
+          holeCtx.closePath();
+          holeCtx.fill();
+          holeCtx.restore();
+
+          // Prune any disconnected floating islands (e.g. roof tips) using 1/4-scale flood fill from the hull
+          pruneFloatingIslands(targetOwner);
+        }
+
+        if (isPlayer) playerDamageVersion++;
+        else enemyDamageVersion++;
+      }
+
+      function pruneFloatingIslands(targetOwner) {
+        if (!atlasReady || !floodCtx) return;
+        const isPlayer = targetOwner === 'player';
+        const comp = isPlayer ? playerComp : enemyComp;
+        const holeMask = isPlayer ? playerHoleMask : enemyHoleMask;
+        const holeCtx = isPlayer ? playerHoleCtx : enemyHoleCtx;
+        if (!holeCtx) return;
+
+        const { hullH } = getCastleDrawSize(targetOwner);
+        const hullSeedY = Math.min(FLOOD_H - 2, Math.max(1, Math.floor((comp.height - hullH + 14) * 0.25)));
+
+        floodCtx.globalCompositeOperation = 'source-over';
+        floodCtx.clearRect(0, 0, FLOOD_W, FLOOD_H);
+        floodCtx.drawImage(comp, 0, 0, FLOOD_W, FLOOD_H);
+        floodCtx.globalCompositeOperation = 'destination-out';
+        floodCtx.drawImage(holeMask, 0, 0, FLOOD_W, FLOOD_H);
+        floodCtx.globalCompositeOperation = 'source-over';
+
+        const data = floodCtx.getImageData(0, 0, FLOOD_W, FLOOD_H).data;
+        floodVisited.fill(0);
+        let head = 0;
+        let tail = 0;
+
+        // Seed from all opaque pixels in the hull anchor band
+        for (let y = hullSeedY; y < FLOOD_H; y++) {
+          const rowOff = y * FLOOD_W;
+          for (let x = 0; x < FLOOD_W; x++) {
+            const idx = rowOff + x;
+            if (data[idx * 4 + 3] > 25) {
+              floodVisited[idx] = 1;
+              floodQueue[tail++] = idx;
+            }
+          }
+        }
+
+        while (head < tail) {
+          const idx = floodQueue[head++];
+          const x = idx % FLOOD_W;
+          const y = (idx - x) / FLOOD_W;
+          if (x > 0) {
+            const n = idx - 1;
+            if (!floodVisited[n] && data[n * 4 + 3] > 25) { floodVisited[n] = 1; floodQueue[tail++] = n; }
+          }
+          if (x < FLOOD_W - 1) {
+            const n = idx + 1;
+            if (!floodVisited[n] && data[n * 4 + 3] > 25) { floodVisited[n] = 1; floodQueue[tail++] = n; }
+          }
+          if (y > 0) {
+            const n = idx - FLOOD_W;
+            if (!floodVisited[n] && data[n * 4 + 3] > 25) { floodVisited[n] = 1; floodQueue[tail++] = n; }
+          }
+          if (y < FLOOD_H - 1) {
+            const n = idx + FLOOD_W;
+            if (!floodVisited[n] && data[n * 4 + 3] > 25) { floodVisited[n] = 1; floodQueue[tail++] = n; }
+          }
+        }
+
+        // Erase any opaque pixels above hullSeedY that are NOT connected to the hull
+        holeCtx.save();
+        holeCtx.fillStyle = '#000000';
+        for (let y = 0; y < hullSeedY; y++) {
+          const rowOff = y * FLOOD_W;
+          for (let x = 0; x < FLOOD_W; x++) {
+            const idx = rowOff + x;
+            if (!floodVisited[idx] && data[idx * 4 + 3] > 25) {
+              holeCtx.fillRect(x * 4 - 1, y * 4 - 1, 6, 6);
+            }
+          }
+        }
+        holeCtx.restore();
+
+        // Hide HP bars for blocks whose castle pixels are completely erased / disconnected
+        const ox = isPlayer ? playerX : enemyX;
+        const gy = getGroundY(ox);
+        for (const b of blocks) {
+          if (!b.alive || b.owner !== targetOwner) continue;
+          const fx = Math.round((comp.width / 2 + (b.x - ox)) * 0.25);
+          const fy = Math.round((comp.height - 6 + (b.y - gy)) * 0.25);
+          let hasPix = false;
+          for (let dy = -2; dy <= 2 && !hasPix; dy++) {
+            const py = fy + dy;
+            if (py < 0 || py >= FLOOD_H) continue;
+            for (let dx = -2; dx <= 2; dx++) {
+              const px = fx + dx;
+              if (px < 0 || px >= FLOOD_W) continue;
+              const idx = py * FLOOD_W + px;
+              if (floodVisited[idx] && data[idx * 4 + 3] > 25) {
+                hasPix = true;
+                break;
+              }
+            }
+          }
+          b.hiddenByHole = !hasPix;
+        }
+
+        // Expose enemy crew ONLY if holeMask actually carved a blast hole at the hero's chest position!
+        if (targetOwner === 'enemy') {
+          floodCtx.globalCompositeOperation = 'source-over';
+          floodCtx.clearRect(0, 0, FLOOD_W, FLOOD_H);
+          floodCtx.drawImage(holeMask, 0, 0, FLOOD_W, FLOOD_H);
+          const holeData = floodCtx.getImageData(0, 0, FLOOD_W, FLOOD_H).data;
+          for (const u of crewUnits) {
+            if (!u.alive || u.owner !== 'enemy') continue;
+            const fx = Math.round((comp.width / 2 + (u.x - ox)) * 0.25);
+            const fy = Math.round((comp.height - 6 + (u.y - 10 - gy)) * 0.25);
+            let blastedOpen = false;
+            for (let dy = -1; dy <= 1 && !blastedOpen; dy++) {
+              const py = fy + dy;
+              if (py < 0 || py >= FLOOD_H) continue;
+              for (let dx = -1; dx <= 1; dx++) {
+                const px = fx + dx;
+                if (px < 0 || px >= FLOOD_W) continue;
+                const idx = py * FLOOD_W + px;
+                if (holeData[idx * 4 + 3] > 25) {
+                  blastedOpen = true;
+                  break;
+                }
+              }
+            }
+            u.exposedByHole = blastedOpen;
+          }
+        }
+      }
+
+      function destroyBlockVisual(b, dirX, dirY) {
+        if (!b) return;
+        const isPlayer = b.owner === 'player';
+        const comp = isPlayer ? playerComp : enemyComp;
+        const cx = isPlayer ? playerX : enemyX;
+        const gy = getGroundY(cx);
+        const { cellW, floorH } = getCastleDrawSize(b.owner);
+        const compX = comp.width / 2 + (b.x - cx) + (Math.random() - 0.5) * 16;
+        const compY = comp.height - 6 + (b.y - gy) + (Math.random() - 0.5) * 12;
+        const r = (0.52 + Math.random() * 0.16) * Math.max(cellW, floorH * 1.4);
+        stampCraterIntoLayers(b.owner, compX, compY, r, dirX, dirY, b.material || 'wood', 18, true);
+
+        // Secondary dust cloud & mini-bursts
+        trails.push({
+          x: b.x + (Math.random() - 0.5) * 18,
+          y: b.y + (Math.random() - 0.5) * 18,
+          vx: (Math.random() - 0.5) * 40,
+          vy: -25 - Math.random() * 35,
+          r: 14,
+          maxR: 40,
+          life: 0.75,
+          maxLife: 0.75,
+          isDust: true,
+          color: b.material === 'stone' ? '#cbd5e1' : '#94a3b8',
+        });
+        const bx = b.x;
+        const by = b.y;
+        setTimeout(() => {
+          if (blocks.length > 0 && !winner) {
+            explosions.push({ x: bx + (Math.random() - 0.5) * 24, y: by + (Math.random() - 0.5) * 20, life: 0.7, age: 0, maxR: 28, scale: 0.55 });
+          }
+        }, 110 + Math.floor(Math.random() * 120));
       }
 
       function spawnTextureShards(compCanvas, pts, cx, cy, worldCenterX, worldGroundY, dirX, dirY, count) {
@@ -446,8 +752,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
           const wx = worldCenterX - compCanvas.width / 2 + minX + w / 2;
           const wy = worldGroundY - compCanvas.height + 6 + minY + h / 2;
-          const spread = (Math.random() - 0.5) * 1.8;
-          const spd = 130 + Math.random() * 230;
+          const spread = (Math.random() - 0.5) * 1.9;
+          const spd = 160 + Math.random() * 260;
+          g.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+          g.lineWidth = 1.5;
+          g.beginPath();
+          g.moveTo(tri[0].x - minX, tri[0].y - minY);
+          g.lineTo(tri[1].x - minX, tri[1].y - minY);
+          g.lineTo(tri[2].x - minX, tri[2].y - minY);
+          g.closePath();
+          g.stroke();
           textureShards.push({
             canvas: sc,
             x: wx,
@@ -455,10 +769,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             w,
             h,
             vx: Math.cos(baseAng + spread) * spd,
-            vy: Math.sin(baseAng + spread) * spd * 0.7 - (90 + Math.random() * 140),
+            vy: Math.sin(baseAng + spread) * spd * 0.7 - (115 + Math.random() * 155),
             rot: 0,
-            vr: (Math.random() - 0.5) * 11,
-            life: 1.45,
+            vr: (Math.random() - 0.5) * 13,
+            life: 1.55,
           });
         }
       }
@@ -470,7 +784,17 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let shakeTime = 0;
       let currentArena = null;
       let ammoConfigs = null;
+      let playerAmmoCounts = { iron_ball: 99, goblin_bomber: 4, archer: 4, wizard: 3 };
       let enemyAmmoCounts = { iron_ball: 99, goblin_bomber: 4, archer: 4, wizard: 3 };
+
+      function hasPlayerAmmo(_ammoId) {
+        return true;
+      }
+
+      function pickFallbackPlayerAmmo() {
+        const alive = crewUnits.find((c) => c.alive && c.owner === 'player' && hasPlayerAmmo(c.ammo));
+        return alive ? alive.ammo : 'iron_ball';
+      }
       let collapseDamagePct = 0.5;
       let selectedAmmo = 'iron_ball';
       let turn = 'player';
@@ -509,6 +833,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       // Aiming
       let isAiming = false;
+      let aimCurr = { x: 0, y: 0 };
+      let aimHadDragged = false;
+      let aimCancelActive = false;
       let dragStart = { x: 0, y: 0 };
       let aimAngleRad = 0.45;
       let aimPower = 0.72;
@@ -607,6 +934,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         enemyDecals = [];
         playerCraters = [];
         enemyCraters = [];
+        playerDamageVersion = 0;
+        enemyDamageVersion = 0;
+        if (playerHoleCtx) playerHoleCtx.clearRect(0, 0, playerHoleMask.width, playerHoleMask.height);
+        if (enemyHoleCtx) enemyHoleCtx.clearRect(0, 0, enemyHoleMask.width, enemyHoleMask.height);
+        if (playerDecalCtx) playerDecalCtx.clearRect(0, 0, playerDecalLayer.width, playerDecalLayer.height);
+        if (enemyDecalCtx) enemyDecalCtx.clearRect(0, 0, enemyDecalLayer.width, enemyDecalLayer.height);
         for (const s of textureShards) releasePooledCanvas(s.canvas);
         textureShards = [];
         playerHitFlash = 0;
@@ -640,6 +973,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           activeBgImg.src = arenaBgUri;
         }
         ammoConfigs = ammos;
+        playerAmmoCounts = {
+          iron_ball: 99,
+          goblin_bomber: ammos?.goblin_bomber?.count ?? 4,
+          archer: ammos?.archer?.count ?? 4,
+          wizard: ammos?.wizard?.count ?? 3,
+        };
         enemyAmmoCounts = {
           iron_ball: ammos.iron_ball ? ammos.iron_ball.count : 99,
           goblin_bomber: ammos.goblin_bomber ? ammos.goblin_bomber.count : 4,
@@ -792,34 +1131,25 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function triggerImpact({ x, y, dirX, dirY, damage, targetOwner, castleHit }) {
         const dmgScale = Math.max(0.65, Math.min(1.65, damage / 60));
 
-        // 1. Store scorch + crack decal and directional crater + real-texture shards
+        // 1. Stamp persistent crater + scorch + real-texture shards into offscreen damage layers
+        let hitMat = 'wood';
         if (castleHit) {
+          let bestDist = Infinity;
+          for (const b of blocks) {
+            if (b.owner !== targetOwner) continue;
+            const d = Math.hypot(b.x - x, b.y - y);
+            if (d < bestDist) { bestDist = d; hitMat = b.material || 'wood'; }
+          }
+
           const cx = targetOwner === 'player' ? playerX : enemyX;
           const gy = getGroundY(cx);
-          const { drawW, drawH, hullH } = getCastleDrawSize(targetOwner);
-          const arr = targetOwner === 'player' ? playerDecals : enemyDecals;
-          if (arr.length >= 24) arr.shift();
-          arr.push({
-            lx: x - cx,
-            ly: y - gy,
-            r: 14 * dmgScale + Math.random() * 6,
-            seed: Math.floor(Math.random() * 1000),
-            drawW,
-            drawH,
-          });
-
+          const { hullH } = getCastleDrawSize(targetOwner);
           const comp = targetOwner === 'player' ? playerComp : enemyComp;
           const compX = comp.width / 2 + (x - cx);
           const compY = comp.height - 6 + (y - gy);
           const hullTopY = comp.height - hullH + 8;
-          if (compY < hullTopY) {
-            const craterR = 16 * dmgScale + 8;
-            const pts = makeCraterPts(compX, compY, craterR, Math.atan2(dirY, dirX));
-            spawnTextureShards(comp, pts, compX, compY, cx, gy, dirX, dirY, 10);
-            const craters = targetOwner === 'player' ? playerCraters : enemyCraters;
-            if (craters.length >= 28) craters.shift();
-            craters.push({ cx: compX, cy: compY, r: craterR, pts });
-          }
+          const craterR = 22 * dmgScale + 10;
+          stampCraterIntoLayers(targetOwner, compX, compY, craterR, dirX, dirY, hitMat, 14, compY < hullTopY);
         }
 
         // 2. Multi-stage explosion (80ms flash + 250ms shockwave + additive fire burst + 900ms smoke)
@@ -832,22 +1162,44 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           scale: dmgScale,
         });
 
-        // 3. Directional velocity-stretched sparks (12-18)
-        const sparkCount = Math.round(12 + dmgScale * 5);
+        // 3. Material-specific directional sparks & dust (Step 4)
+        const sparkCount = Math.round(14 + dmgScale * 6);
         for (let i = 0; i < sparkCount; i++) {
-          if (sparks.length > 150) sparks.shift();
-          const spread = (Math.random() - 0.5) * 1.6;
+          if (sparks.length > 160) sparks.shift();
+          const spread = (Math.random() - 0.5) * 1.7;
           const baseAng = Math.atan2(-dirY, -dirX) + spread;
-          const spd = (240 + Math.random() * 340) * dmgScale;
+          const spd = (240 + Math.random() * 360) * dmgScale;
+          const sparkCol =
+            hitMat === 'reinforced'
+              ? (Math.random() < 0.55 ? '#e0f2fe' : '#38bdf8')
+              : hitMat === 'stone'
+              ? (Math.random() < 0.5 ? '#fde047' : '#cbd5e1')
+              : (Math.random() < 0.5 ? '#fef08a' : '#fb923c');
           sparks.push({
             x,
             y,
             vx: Math.cos(baseAng) * spd,
             vy: Math.sin(baseAng) * spd - 60,
-            life: 0.28 + Math.random() * 0.25,
-            maxLife: 0.53,
-            color: Math.random() < 0.5 ? '#fef08a' : '#fb923c',
+            life: 0.28 + Math.random() * 0.26,
+            maxLife: 0.54,
+            color: sparkCol,
           });
+        }
+        if (hitMat === 'stone' && castleHit) {
+          for (let d = 0; d < 4; d++) {
+            trails.push({
+              x: x + (Math.random() - 0.5) * 20,
+              y: y + (Math.random() - 0.5) * 20,
+              vx: (Math.random() - 0.5) * 45,
+              vy: -25 - Math.random() * 35,
+              r: 12,
+              maxR: 32,
+              life: 0.65,
+              maxLife: 0.65,
+              isDust: true,
+              color: '#cbd5e1',
+            });
+          }
         }
 
         // 4. Wood splinters & real castle texture fragments
@@ -908,7 +1260,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               b.alive = false;
               blocksDestroyed++;
               destroyedNow++;
-              spawnCastleDebris(b.x, b.y, targetOwner, 9, dirX, dirY);
+              destroyBlockVisual(b, dirX, dirY);
               // Unsupported blocks above in the same column drop 1 row and take collapseDamagePct of maxHp
               const aboveList = blocks
                 .filter((ab) => ab.alive && ab.owner === targetOwner && ab.col === b.col && ab.row > b.row)
@@ -941,7 +1293,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   above.alive = false;
                   blocksDestroyed++;
                   destroyedNow++;
-                  spawnCastleDebris(above.x, above.y, targetOwner, 8, 0, 1);
+                  destroyBlockVisual(above, 0, 1);
                 }
               }
             }
@@ -950,9 +1302,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
         for (const u of crewUnits) {
           if (!u.alive || u.owner !== targetOwner) continue;
-          // Crew is protected while its covering wall block is still alive!
+          // Crew is protected only while its covering wall block is still alive and visually covering the hero!
           const coverWall = blocks.find((b) => b.owner === targetOwner && b.col === u.col && b.row === u.row);
-          if (coverWall && coverWall.alive && targetOwner === 'enemy') continue;
+          if (coverWall && coverWall.alive && !coverWall.hiddenByHole && !u.exposedByHole && targetOwner === 'enemy') continue;
 
           const dist = Math.hypot(u.x - hitX, u.y - hitY);
           if (dist <= blastPx * 0.95) {
@@ -995,6 +1347,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       function fireProjectile(owner, ammoId, angleRad, power) {
         if (!ammoConfigs) return;
+        if (owner === 'player' && !hasPlayerAmmo(ammoId)) {
+          selectedAmmo = pickFallbackPlayerAmmo();
+          ammoId = selectedAmmo;
+          if (!hasPlayerAmmo(ammoId)) return;
+        }
         const baseCfg = ammoConfigs[ammoId];
         const shooter = crewUnits.find((c) => c.alive && c.owner === owner && c.ammo === ammoId)
           || crewUnits.find((c) => c.owner === owner && c.ammo === ammoId);
@@ -1156,20 +1513,35 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (turn !== 'player' || isResolvingShot || winner) return;
         const wPos = screenToWorld(e.clientX, e.clientY);
 
-        // Check if player tapped a living crew character inside their castle cutaway
+        // Pick the single closest living crew character within a tight body hitbox so lower-row heroes never steal upper-row taps
+        let bestHero = null;
+        let bestDist = Infinity;
         for (const u of crewUnits) {
           if (!u.alive || u.owner !== 'player') continue;
-          if (Math.abs(wPos.x - u.x) < 38 && wPos.y >= u.y - 54 && wPos.y <= u.y + 24) {
-            selectedAmmo = u.ammo;
-            postToRN({ type: 'CREW_SELECTED', ammo: u.ammo });
-            return; // Select hero cleanly first; player will drag next to aim & fire!
+          if (Math.abs(wPos.x - u.x) < 24 && wPos.y >= u.y - 34 && wPos.y <= u.y + 16) {
+            const d = Math.hypot(wPos.x - u.x, wPos.y - (u.y - 8));
+            if (d < bestDist) {
+              bestDist = d;
+              bestHero = u;
+            }
           }
+        }
+        if (bestHero && hasPlayerAmmo(bestHero.ammo)) {
+          selectedAmmo = bestHero.ammo;
+          postToRN({ type: 'CREW_SELECTED', ammo: bestHero.ammo });
+        }
+        if (!hasPlayerAmmo(selectedAmmo)) {
+          selectedAmmo = pickFallbackPlayerAmmo();
         }
 
         isAiming = true;
         dragDist = 0;
         dragStart.x = e.clientX;
         dragStart.y = e.clientY;
+        aimCurr.x = e.clientX;
+        aimCurr.y = e.clientY;
+        aimHadDragged = false;
+        aimCancelActive = false;
         postToRN({
           type: 'AIM_UPDATE',
           angleDeg: Math.round((aimAngleRad * 180) / Math.PI),
@@ -1180,10 +1552,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       canvas.addEventListener('pointermove', (e) => {
         if (!isAiming) return;
+        aimCurr.x = e.clientX;
+        aimCurr.y = e.clientY;
         const dx = dragStart.x - e.clientX;
         const dy = e.clientY - dragStart.y;
         dragDist = Math.hypot(dx, dy);
-        if (dragDist > 8) {
+        if (dragDist >= 16) aimHadDragged = true;
+        aimCancelActive = aimHadDragged && dragDist <= 30;
+        if (dragDist > 8 && !aimCancelActive) {
           const useDx = Math.abs(dx) > 5 ? Math.abs(dx) : 40;
           const useDy = dy > -10 ? dy + 35 : Math.abs(dy) + 25;
           aimAngleRad = Math.max(0.16, Math.min(1.15, Math.atan2(useDy, useDx + 25)));
@@ -1193,32 +1569,41 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           type: 'AIM_UPDATE',
           angleDeg: Math.round((aimAngleRad * 180) / Math.PI),
           powerPct: Math.round(aimPower * 100),
-          isAiming: true,
+          isAiming: !aimCancelActive,
         });
       });
 
       function releaseAim() {
         if (!isAiming) return;
+        const wasCancelled = aimCancelActive;
         isAiming = false;
+        aimCancelActive = false;
+        aimHadDragged = false;
         postToRN({
           type: 'AIM_UPDATE',
           angleDeg: Math.round((aimAngleRad * 180) / Math.PI),
           powerPct: Math.round(aimPower * 100),
           isAiming: false,
         });
-        // Only fire if player actually dragged to aim; a quick tap just selects the crew unit!
-        if (dragDist >= 12 && turn === 'player' && !isResolvingShot && !winner) {
+        // Cancel if released on the X button at first touch, or if tap was too short
+        if (!wasCancelled && dragDist >= 12 && turn === 'player' && !isResolvingShot && !winner) {
           fireProjectile('player', selectedAmmo, aimAngleRad, aimPower);
         }
       }
       canvas.addEventListener('pointerup', releaseAim);
-      canvas.addEventListener('pointercancel', () => { isAiming = false; });
+      canvas.addEventListener('pointercancel', () => {
+        isAiming = false;
+        aimCancelActive = false;
+        aimHadDragged = false;
+      });
 
       function handleRNMessage(raw) {
         try {
           const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
           if (msg.type === 'INIT_MATCH') initMatch(msg.arena, msg.playerCastle, msg.playerCrew, msg.ammoConfigs, msg.speedMultiplier, msg.arenaBgUri, msg.blockStats, msg.collapseDamagePct);
-          else if (msg.type === 'SELECT_AMMO') selectedAmmo = msg.ammo;
+          else if (msg.type === 'SELECT_AMMO') {
+            if (hasPlayerAmmo(msg.ammo)) selectedAmmo = msg.ammo;
+          }
           else if (msg.type === 'ACTIVATE_GADGET') {
             if (turn !== 'player' || isResolvingShot || winner) return;
             if (msg.gadget === 'shield' && !playerShieldActive) {
@@ -1392,6 +1777,53 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
 
         ctx.restore();
+
+        // Screen-space Cancel Aim (X) button at the exact first-touch point
+        if (isAiming && aimHadDragged && turn === 'player' && !isResolvingShot && !winner) {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          ctx.save();
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          // Dashed slingshot tether from first touch to current finger
+          ctx.strokeStyle = aimCancelActive ? 'rgba(239, 68, 68, 0.7)' : 'rgba(255, 255, 255, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.moveTo(dragStart.x, dragStart.y);
+          ctx.lineTo(aimCurr.x, aimCurr.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Circular Cancel (X) badge at first touch
+          const r = aimCancelActive ? 28 : 22;
+          ctx.fillStyle = aimCancelActive ? 'rgba(220, 38, 38, 0.94)' : 'rgba(15, 23, 42, 0.84)';
+          ctx.strokeStyle = aimCancelActive ? '#fecaca' : 'rgba(255, 255, 255, 0.85)';
+          ctx.lineWidth = aimCancelActive ? 3 : 2;
+          ctx.beginPath();
+          ctx.arc(dragStart.x, dragStart.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // X icon inside circle
+          const xr = aimCancelActive ? 9 : 7;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(dragStart.x - xr, dragStart.y - xr);
+          ctx.lineTo(dragStart.x + xr, dragStart.y + xr);
+          ctx.moveTo(dragStart.x + xr, dragStart.y - xr);
+          ctx.lineTo(dragStart.x - xr, dragStart.y + xr);
+          ctx.stroke();
+
+          if (aimCancelActive) {
+            ctx.font = '900 11px system-ui, -apple-system, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#fecaca';
+            ctx.fillText('CANCEL', dragStart.x, dragStart.y - r - 8);
+          }
+          ctx.restore();
+        }
       }
 
       function drawCrewChar(u, nowSec) {
@@ -1422,6 +1854,53 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         ctx.fillStyle = '#0f172a';
         ctx.beginPath(); ctx.arc(x + eyeDir, y - 17, 2.5, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
+
+        // Screen-space Cancel Aim (X) button at the exact first-touch point
+        if (isAiming && aimHadDragged && turn === 'player' && !isResolvingShot && !winner) {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          ctx.save();
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          // Dashed slingshot tether from first touch to current finger
+          ctx.strokeStyle = aimCancelActive ? 'rgba(239, 68, 68, 0.7)' : 'rgba(255, 255, 255, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.moveTo(dragStart.x, dragStart.y);
+          ctx.lineTo(aimCurr.x, aimCurr.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Circular Cancel (X) badge at first touch
+          const r = aimCancelActive ? 28 : 22;
+          ctx.fillStyle = aimCancelActive ? 'rgba(220, 38, 38, 0.94)' : 'rgba(15, 23, 42, 0.84)';
+          ctx.strokeStyle = aimCancelActive ? '#fecaca' : 'rgba(255, 255, 255, 0.85)';
+          ctx.lineWidth = aimCancelActive ? 3 : 2;
+          ctx.beginPath();
+          ctx.arc(dragStart.x, dragStart.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // X icon inside circle
+          const xr = aimCancelActive ? 9 : 7;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(dragStart.x - xr, dragStart.y - xr);
+          ctx.lineTo(dragStart.x + xr, dragStart.y + xr);
+          ctx.moveTo(dragStart.x + xr, dragStart.y - xr);
+          ctx.lineTo(dragStart.x - xr, dragStart.y + xr);
+          ctx.stroke();
+
+          if (aimCancelActive) {
+            ctx.font = '900 11px system-ui, -apple-system, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#fecaca';
+            ctx.fillText('CANCEL', dragStart.x, dragStart.y - r - 8);
+          }
+          ctx.restore();
+        }
       }
 
       // --- Main 2D Loop ---
@@ -1638,21 +2117,33 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             // Position player's castle on the left half for the split-screen result view
             targetCamX = playerX + 210;
             targetCamZoom = 1.25;
-            if (Math.random() < dt * 14) {
+            if (Math.random() < dt * 16) {
               if (winner === 'enemy') {
-                // Fire & smoke on defeated castle
+                // Soft rising smoke & tiny sparks from the wrecked boat deck fires
+                const fx = playerX + (Math.random() - 0.5) * 140;
+                const fy = getGroundY(playerX) - 152 - Math.random() * 16;
                 trails.push({
-                  x: playerX + (Math.random() - 0.5) * 140,
-                  y: getGroundY(playerX) - 110 - Math.random() * 110,
-                  vx: (Math.random() - 0.5) * 18,
-                  vy: -45 - Math.random() * 35,
-                  r: 8,
-                  maxR: 22,
-                  color: Math.random() < 0.45 ? 'rgba(249,115,22,0.85)' : 'rgba(71,85,105,0.75)',
-                  life: 0.75,
-                  maxLife: 0.75,
-                  isDust: true,
+                  x: fx,
+                  y: fy,
+                  vx: (Math.random() - 0.5) * 22,
+                  vy: -52 - Math.random() * 35,
+                  r: 14,
+                  maxR: 38,
+                  life: 0.95,
+                  maxLife: 0.95,
+                  isSmoke: true,
                 });
+                if (Math.random() < 0.45 && sparks.length < 160) {
+                  sparks.push({
+                    x: fx,
+                    y: fy + 8,
+                    vx: (Math.random() - 0.5) * 55,
+                    vy: -130 - Math.random() * 90,
+                    life: 0.5 + Math.random() * 0.35,
+                    maxLife: 0.85,
+                    color: Math.random() < 0.5 ? '#fde047' : '#fb923c',
+                  });
+                }
               } else {
                 // Celebration sparks on victorious castle
                 const cols = ['#facc15', '#4ade80', '#38bdf8', '#f472b6', '#ffffff'];
@@ -1781,10 +2272,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
             // Cache static castle composition unless block HP, alive state, decals, hitFlash, or cutaway mode changed
             const teamBlocks = blocks.filter((b) => b.owner === team);
-            const teamDecals = team === 'player' ? playerDecals : enemyDecals;
-            const teamCraters = team === 'player' ? playerCraters : enemyCraters;
+            const damageVersion = team === 'player' ? playerDamageVersion : enemyDamageVersion;
             const hitFlash = team === 'player' ? playerHitFlash : enemyHitFlash;
-            const cacheSig = showCutaway + '|' + (hitFlash > 0 ? 1 : 0) + '|' + teamDecals.length + '|' + teamCraters.length + '|' + floors.map((f) => f.material).join(',') + '|' + teamBlocks.map((b) => (b.alive ? Math.round(b.hp) : 0)).join(',');
+            const cacheSig = showCutaway + '|' + (hitFlash > 0 ? 1 : 0) + '|' + damageVersion + '|' + floors.map((f) => f.material).join(',') + '|' + teamBlocks.map((b) => (b.alive ? Math.round(b.hp) : 0)).join(',');
             const prevSig = team === 'player' ? playerCacheKey : enemyCacheKey;
 
             if (cacheSig !== prevSig) {
@@ -1801,7 +2291,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 cctx.scale(-1, 1);
               }
               const hullY = comp.height - hullH;
-              drawAtlas(cctx, 'hull_and_tracks', ox, hullY, drawW, hullH);
+              const baseMat = floors.length > 0 ? (floors[0].material || 'wood') : 'wood';
+              if (extraHullImgs[baseMat] && extraHullImgs[baseMat].complete) {
+                cctx.drawImage(extraHullImgs[baseMat], ox, hullY, drawW, hullH);
+              } else {
+                drawAtlas(cctx, 'hull_and_tracks', ox, hullY, drawW, hullH);
+              }
               const deckShift = drawW * (3.0 / 360);
               const fDrawW = drawW * (344 / 360);
               const fOx = ox + (drawW - fDrawW) * 0.5 + deckShift + fDrawW * (18.5 / 339);
@@ -1815,8 +2310,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               const rDrawH = rDrawW * (126 / 304);
               const rOx = ox + (drawW - rDrawW) * 0.5 + deckShift;
               const roofY = hullY - floors.length * floorH - rDrawH + 10;
+              const topMat = floors.length > 0 ? (floors[floors.length - 1].material || 'wood') : 'wood';
               if (team === 'enemy' && enemyTopRoofReady) {
                 cctx.drawImage(enemyTopRoofCanvas, rOx, roofY, rDrawW, rDrawH);
+              } else if (team === 'player' && extraRoofImgs[topMat] && extraRoofImgs[topMat].complete) {
+                cctx.drawImage(extraRoofImgs[topMat], rOx, roofY, rDrawW, rDrawH);
               } else {
                 drawAtlas(cctx, 'top_roof', rOx, roofY, rDrawW, rDrawH);
               }
@@ -1891,86 +2389,27 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 }
               }
 
-              // Draw scorch & crack decals at exact past hit points (local coordinates)
-              const decals = team === 'player' ? playerDecals : enemyDecals;
-              for (const dc of decals) {
-                const dcx = ox + drawW * 0.5 + dc.lx;
-                const dcy = oy + drawH - 6 + dc.ly;
-                const sg = cctx.createRadialGradient(dcx, dcy, 2, dcx, dcy, dc.r);
-                sg.addColorStop(0, 'rgba(9, 9, 11, 0.82)');
-                sg.addColorStop(0.55, 'rgba(28, 25, 23, 0.45)');
-                sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-                cctx.fillStyle = sg;
-                cctx.beginPath(); cctx.arc(dcx, dcy, dc.r, 0, Math.PI * 2); cctx.fill();
-              }
             }
 
-            // Scorched & cracked rim around impact craters (Step 3) before punching holes
-            if (!showCutaway && teamCraters.length > 0) {
-              cctx.save();
-              cctx.beginPath();
-              cctx.rect(ox - 16, 0, drawW + 32, hullY + 4);
-              cctx.clip();
-              cctx.globalCompositeOperation = 'source-atop';
-              cctx.fillStyle = 'rgba(15, 12, 10, 0.72)';
-              for (const cr of teamCraters) {
-                if (!cr.pts || cr.pts.length < 3) continue;
-                cctx.beginPath();
-                for (let k = 0; k < cr.pts.length; k++) {
-                  const px = cr.cx + (cr.pts[k].x - cr.cx) * 1.22;
-                  const py = cr.cy + (cr.pts[k].y - cr.cy) * 1.22;
-                  if (k === 0) cctx.moveTo(px, py);
-                  else cctx.lineTo(px, py);
-                }
-                cctx.closePath();
-                cctx.fill();
-              }
-              cctx.restore();
-            }
+            // Composite persistent decalLayer (scorch, rims, cracks) in O(1) across BOTH cutaway and exterior views
+            const decalLayer = team === 'player' ? playerDecalLayer : enemyDecalLayer;
+            cctx.globalCompositeOperation = 'source-atop';
+            cctx.drawImage(decalLayer, 0, 0);
 
-            // Punch REAL transparent holes for destroyed blocks & impact craters in BOTH cutaway and exterior views
+            // Composite persistent holeMask (irregular craters, never rectangles!) in O(1)
             cctx.save();
             cctx.beginPath();
             cctx.rect(ox - 16, 0, drawW + 32, hullY + 4);
             cctx.clip();
             cctx.globalCompositeOperation = 'destination-out';
-            cctx.fillStyle = '#000000';
             const anyFloorAlive = blocks.some((b) => b.owner === team && b.material !== 'roof' && b.alive);
             if (!anyFloorAlive) {
               // If all lower floors are gone, erase entire upper castle so roof tips never float in mid-air
+              cctx.fillStyle = '#000000';
               cctx.fillRect(ox - 16, 0, drawW + 32, hullY + 4);
             } else {
-              for (const cr of teamCraters) {
-                if (!cr.pts || cr.pts.length < 3) continue;
-                cctx.beginPath();
-                for (let k = 0; k < cr.pts.length; k++) {
-                  if (k === 0) cctx.moveTo(cr.pts[k].x, cr.pts[k].y);
-                  else cctx.lineTo(cr.pts[k].x, cr.pts[k].y);
-                }
-                cctx.closePath();
-                cctx.fill();
-              }
-              const effFOx = team === 'enemy' ? (comp.width - fOx - fDrawW) : fOx;
-              const effROx = team === 'enemy' ? (comp.width - rOx - rDrawW) : rOx;
-              const numFloors = floors.length;
-              for (let col = 0; col < 3; col++) {
-                const colBlocks = blocks.filter((b) => b.owner === team && b.col === col);
-                const aliveFloorsInCol = colBlocks.filter((b) => b.alive && b.material !== 'roof').length;
-                const roofBlock = colBlocks.find((b) => b.material === 'roof');
-                const roofAlive = roofBlock ? roofBlock.alive : aliveFloorsInCol >= numFloors;
-
-                for (let fi = 0; fi < numFloors; fi++) {
-                  if (fi >= aliveFloorsInCol) {
-                    const fx = effFOx + col * (fDrawW / 3);
-                    const fy = hullY - (fi + 1) * floorH + 6;
-                    drawJaggedBlastMask(cctx, fx, fy, fDrawW / 3, floorH + 4, col * 7 + fi * 13 + 3);
-                  }
-                }
-                if (aliveFloorsInCol < numFloors || !roofAlive) {
-                  const rx = effROx + col * (rDrawW / 3);
-                  drawJaggedBlastMask(cctx, rx - 8, roofY - 18, rDrawW / 3 + 16, topH + 28, col * 11 + 5);
-                }
-              }
+              const holeMask = team === 'player' ? playerHoleMask : enemyHoleMask;
+              cctx.drawImage(holeMask, 0, 0);
             }
             cctx.restore();
 
@@ -2136,6 +2575,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               const roomXs = [-56, 0, 56];
               for (let r = 0; r < floors.length; r++) {
                 for (const c of [0, 2]) {
+                  const hasWall = blocks.some((b) => b.owner === 'player' && b.col === c && b.row === r && b.alive);
+                  if (!hasWall) continue;
                   const hasCrew = crewUnits.some((u) => u.alive && u.owner === 'player' && u.col === c && u.row === r);
                   if (hasCrew) continue;
                   const sx = roomXs[c];
@@ -2177,11 +2618,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             for (const u of crewUnits) {
               if (!u.alive || u.owner !== team) continue;
               const coverWall = blocks.find((b) => b.owner === team && b.col === u.col && b.row === u.row);
-              const wallDestroyed = !coverWall || !coverWall.alive;
-              // Player crew is visible during player's turn cutaway OR after its covering wall breaks;
-              // Enemy crew ONLY after its covering wall breaks!
+              const wallDestroyed = !coverWall || !coverWall.alive || (team === 'enemy' && (!!coverWall.hiddenByHole || !!u.exposedByHole));
+              // Player crew is visible during player's turn cutaway OR after its covering wall breaks/erases;
+              // Enemy crew is visible as soon as its covering wall is gone or blasted open!
               if (team === 'player' && !showCutaway && !wallDestroyed) continue;
-              if (team === 'enemy' && (!coverWall || coverWall.alive)) continue;
+              if (team === 'enemy' && !wallDestroyed) continue;
 
               const roomXs = [-56, 0, 56];
               const ux = roomXs[u.col] !== undefined ? roomXs[u.col] : 0;
@@ -2212,6 +2653,28 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               ctx.fill();
               ctx.restore();
 
+              // Thin outer side support struts (connects cleanly to deck or lower shelf without blocking heroes below!)
+              const deckY = -hullH + 14 - moveBob;
+              const pillarTop = uy + 19;
+              const supportBottom = u.row === 0 ? deckY : Math.min(deckY, pillarTop + floorH - 4);
+              const pillarH = Math.max(4, supportBottom - pillarTop);
+              ctx.save();
+              ctx.fillStyle = '#334155';
+              ctx.strokeStyle = '#09090b';
+              ctx.lineWidth = 1.6;
+              ctx.fillRect(ux - 23, pillarTop, 3.5, pillarH);
+              ctx.strokeRect(ux - 23, pillarTop, 3.5, pillarH);
+              ctx.fillRect(ux + 19.5, pillarTop, 3.5, pillarH);
+              ctx.strokeRect(ux + 19.5, pillarTop, 3.5, pillarH);
+              if (u.row === 0) {
+                roundRectPath(ctx, ux - 25, deckY - 4, 8, 5, 1.5);
+                ctx.fillStyle = '#475569';
+                ctx.fill(); ctx.stroke();
+                roundRectPath(ctx, ux + 17, deckY - 4, 8, 5, 1.5);
+                ctx.fill(); ctx.stroke();
+              }
+              ctx.restore();
+
               // Two-tone wooden plank shelf inside the room
               ctx.fillStyle = isSelected ? '#d97706' : '#b45309';
               ctx.strokeStyle = isSelected ? '#fef08a' : '#09090b';
@@ -2229,13 +2692,17 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               const lunge = isShootingNow ? Math.sin((shootAnimTimer / 0.42) * Math.PI) * 14 : 0;
               const tilt = isShootingNow ? Math.sin((shootAnimTimer / 0.42) * Math.PI) * 0.28 : 0;
               const crewKey = 'crew_' + u.ammo;
-              if (atlasReady && ATLAS_FRAMES[crewKey]) {
-                const spriteSize = 46;
+              const spriteSize = floors.length >= 2 ? 36 : 44;
+              if ((atlasReady && ATLAS_FRAMES[crewKey]) || (extraCrewImgs[crewKey] && extraCrewImgs[crewKey].complete)) {
                 ctx.save();
                 ctx.translate(ux + lunge, uy + 15 + bob);
                 ctx.rotate(tilt);
                 if (team === 'enemy') ctx.scale(-1, 1);
-                drawAtlas(ctx, crewKey, -spriteSize / 2, -spriteSize, spriteSize, spriteSize);
+                if (ATLAS_FRAMES[crewKey]) {
+                  drawAtlas(ctx, crewKey, -spriteSize / 2, -spriteSize, spriteSize, spriteSize);
+                } else {
+                  ctx.drawImage(extraCrewImgs[crewKey], -spriteSize / 2, -spriteSize, spriteSize, spriteSize);
+                }
 
                 // Live Rotating Weapon in Hand while Selected / Aiming!
                 if (isSelected) {
@@ -2257,6 +2724,30 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                     ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(20, 0); ctx.stroke();
                     ctx.fillStyle = '#f59e0b';
                     ctx.beginPath(); ctx.moveTo(18, -4); ctx.lineTo(24, 0); ctx.lineTo(18, 4); ctx.closePath(); ctx.fill();
+                  } else if (u.ammo === 'frost_golem') {
+                    // Faceted glowing ice crystal boulder in hand
+                    ctx.fillStyle = '#0ea5e9'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    for (let k = 0; k < 6; k++) {
+                      const a = (k / 6) * Math.PI * 2;
+                      const r = k % 2 === 0 ? 8.5 : 6.5;
+                      if (k === 0) ctx.moveTo(10 + Math.cos(a) * r, Math.sin(a) * r);
+                      else ctx.lineTo(10 + Math.cos(a) * r, Math.sin(a) * r);
+                    }
+                    ctx.closePath(); ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#bae6fd';
+                    ctx.beginPath(); ctx.moveTo(7, -4); ctx.lineTo(13, -3); ctx.lineTo(10, 3); ctx.closePath(); ctx.fill();
+                  } else if (u.ammo === 'pyro_drake') {
+                    // Blazing fireball in hand
+                    ctx.fillStyle = '#f97316'; ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 1.8;
+                    ctx.beginPath();
+                    ctx.moveTo(4, 0);
+                    ctx.quadraticCurveTo(10, -10, 20, -2);
+                    ctx.quadraticCurveTo(14, 0, 20, 4);
+                    ctx.quadraticCurveTo(10, 10, 4, 0);
+                    ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = '#fef08a';
+                    ctx.beginPath(); ctx.arc(10, 0, 4, 0, Math.PI * 2); ctx.fill();
                   } else if (u.ammo === 'wizard') {
                     // Arcane staff with glowing purple orb
                     ctx.strokeStyle = '#78350f'; ctx.lineWidth = 3;
@@ -2288,18 +2779,21 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 ctx.fill(); ctx.stroke();
               }
 
-              // Power label on player's turn so player can choose based on power
+              // Power label neatly centered on the wooden shelf so it never overlaps heroes below (works cleanly for 6 heroes!)
               if (team === 'player' && ammoConfigs && ammoConfigs[u.ammo]) {
-                const pwrLabel = u.ammo === 'archer' ? '3x34' : String(ammoConfigs[u.ammo].damage);
-                ctx.font = '900 10px system-ui, sans-serif';
+                const pwrLabel = u.ammo === 'archer' ? '3x34' : String(u.damage || ammoConfigs[u.ammo].damage);
+                ctx.font = '900 8.5px system-ui, sans-serif';
                 ctx.textAlign = 'center';
-                ctx.fillStyle = isSelected ? '#fef08a' : '#cbd5e1';
-                ctx.fillText('⚔' + pwrLabel, ux, uy + 33);
+                ctx.strokeStyle = '#09090b';
+                ctx.lineWidth = 2.5;
+                ctx.strokeText('⚔' + pwrLabel, ux, uy + 20.5);
+                ctx.fillStyle = isSelected ? '#fef08a' : '#f8fafc';
+                ctx.fillText('⚔' + pwrLabel, ux, uy + 20.5);
               }
 
               // Chunky white downward arrow over active player shooter (reference style)
               if (isSelected) {
-                const arrowY = uy - 34 + Math.sin(nowSec * 6) * 3;
+                const arrowY = uy - spriteSize + 8 + Math.sin(nowSec * 6) * 3;
                 ctx.fillStyle = '#ffffff';
                 ctx.strokeStyle = '#09090b';
                 ctx.lineWidth = 2.8;
@@ -2327,10 +2821,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               }
             }
 
-            // Draw clean mini HP bars ONLY for damaged living blocks when exterior is shown
-            if (!showCutaway) {
+            // Draw clean mini HP bars ONLY for damaged living blocks that are still visually present
+            const anyTeamFloorAlive = blocks.some((o) => o.owner === team && o.material !== 'roof' && o.alive);
+            if (!showCutaway && anyTeamFloorAlive) {
               for (const b of blocks) {
-                if (!b.alive || b.owner !== team || b.hp >= b.maxHp) continue;
+                if (!b.alive || b.owner !== team || b.hp >= b.maxHp || b.hiddenByHole) continue;
+                if (b.material === 'roof' && !blocks.some((o) => o.owner === team && o.col === b.col && o.material !== 'roof' && o.alive)) continue;
                 const dx = -drawW / 2 + b.col * cellW;
                 const dy = -drawH + 6 + (2 - b.row) * cellH;
                 const hpPct = Math.max(0, b.hp / b.maxHp);
@@ -2361,8 +2857,59 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         drawCastleSprite(playerX - introOffset + playerRecoilX, playerRock + bodyTilt, 'player', playerShieldActive);
         drawCastleSprite(enemyX + introOffset + enemyRecoilX, enemyRock, 'enemy', enemyShieldActive);
 
-        // 5. Tapered Aiming Cone + Trajectory Dots (exact match with fired projectile!)
-        if (isAiming && turn === 'player' && !isResolvingShot && ammoConfigs) {
+        // Grounded roaring fires anchored right on the defeated boat deck (never floating in mid-air!)
+        if (winner === 'enemy') {
+          const baseDeckY = getGroundY(playerX) - 138;
+          const fireSpots = [-68, -22, 26, 70];
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          for (let fi = 0; fi < fireSpots.length; fi++) {
+            const fx = playerX + fireSpots[fi];
+            const fy = baseDeckY + (fi % 2) * 4;
+            // Warm glow on the deck
+            const gl = ctx.createRadialGradient(fx, fy - 6, 4, fx, fy - 6, 44);
+            gl.addColorStop(0, 'rgba(249, 115, 22, 0.55)');
+            gl.addColorStop(1, 'rgba(220, 38, 38, 0)');
+            ctx.fillStyle = gl;
+            ctx.beginPath();
+            ctx.arc(fx, fy - 6, 44, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 3 anchored flickering flame tongues per fire spot
+            for (let t = -1; t <= 1; t++) {
+              const phase = nowSec * (13 + fi * 2 + Math.abs(t) * 3) + fi * 1.7 + t;
+              const sway = Math.sin(phase) * 7;
+              const fw = (t === 0 ? 18 : 13) + Math.sin(phase * 1.3) * 2;
+              const fh = (t === 0 ? 44 : 30) + Math.cos(phase * 1.1) * 8;
+              const ox = fx + t * 10;
+              const fg = ctx.createLinearGradient(ox, fy, ox + sway, fy - fh);
+              fg.addColorStop(0, '#dc2626');
+              fg.addColorStop(0.45, '#f97316');
+              fg.addColorStop(0.85, '#fde047');
+              fg.addColorStop(1, 'rgba(254, 240, 138, 0)');
+              ctx.fillStyle = fg;
+              ctx.beginPath();
+              ctx.moveTo(ox, fy + 4);
+              ctx.bezierCurveTo(ox - fw, fy - fh * 0.15, ox - fw * 0.55, fy - fh * 0.6, ox + sway, fy - fh);
+              ctx.bezierCurveTo(ox + fw * 0.55, fy - fh * 0.6, ox + fw, fy - fh * 0.15, ox, fy + 4);
+              ctx.closePath();
+              ctx.fill();
+
+              // Bright inner core
+              ctx.fillStyle = 'rgba(254, 249, 195, 0.8)';
+              ctx.beginPath();
+              ctx.moveTo(ox, fy + 2);
+              ctx.bezierCurveTo(ox - fw * 0.45, fy - fh * 0.1, ox - fw * 0.25, fy - fh * 0.35, ox + sway * 0.5, fy - fh * 0.55);
+              ctx.bezierCurveTo(ox + fw * 0.25, fy - fh * 0.35, ox + fw * 0.45, fy - fh * 0.1, ox, fy + 2);
+              ctx.closePath();
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        }
+
+        // 5. Tapered Aiming Cone + Trajectory Dots (hidden when hovering cancel X button)
+        if (isAiming && !aimCancelActive && turn === 'player' && !isResolvingShot && ammoConfigs) {
           const cfg = ammoConfigs[selectedAmmo];
           const origin = getShooterPos('player', selectedAmmo);
           const speed = getShotSpeed('player', aimPower, cfg);
@@ -2407,7 +2954,54 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           tr.life -= dt;
           if (tr.life <= 0) { trails.splice(i, 1); continue; }
           ctx.save();
-          if (tr.isDust) {
+          if (tr.isFlame) {
+            const sway = Math.sin(nowSec * 18 + (tr.seed || 0)) * 7;
+            tr.x += (tr.vx + sway * 1.4) * dt;
+            tr.y += tr.vy * dt;
+            const prog = 1 - tr.life / tr.maxLife;
+            const w = tr.r * (1 - prog * 0.55);
+            const h = tr.r * (2.1 - prog * 0.6);
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = Math.max(0, (1 - prog * prog) * 0.92);
+            ctx.translate(tr.x, tr.y);
+
+            // Outer orange-red pointed flame tongue
+            const fg = ctx.createLinearGradient(0, w * 0.4, 0, -h);
+            fg.addColorStop(0, '#dc2626');
+            fg.addColorStop(0.45, '#f97316');
+            fg.addColorStop(0.85, '#fde047');
+            fg.addColorStop(1, 'rgba(254, 240, 138, 0)');
+            ctx.fillStyle = fg;
+            ctx.beginPath();
+            ctx.moveTo(0, w * 0.45);
+            ctx.bezierCurveTo(-w * 0.95, w * 0.2, -w * 0.65, -h * 0.45, sway * 0.6, -h);
+            ctx.bezierCurveTo(w * 0.65, -h * 0.45, w * 0.95, w * 0.2, 0, w * 0.45);
+            ctx.closePath();
+            ctx.fill();
+
+            // Inner bright yellow-white core
+            ctx.fillStyle = 'rgba(254, 249, 195, 0.85)';
+            ctx.beginPath();
+            ctx.moveTo(0, w * 0.3);
+            ctx.bezierCurveTo(-w * 0.45, w * 0.1, -w * 0.3, -h * 0.25, sway * 0.3, -h * 0.55);
+            ctx.bezierCurveTo(w * 0.3, -h * 0.25, w * 0.45, w * 0.1, 0, w * 0.3);
+            ctx.closePath();
+            ctx.fill();
+          } else if (tr.isSmoke) {
+            tr.x += tr.vx * dt;
+            tr.y += tr.vy * dt;
+            const prog = 1 - tr.life / tr.maxLife;
+            const rad = tr.r + (tr.maxR - tr.r) * prog;
+            ctx.globalAlpha = Math.max(0, (1 - prog) * 0.48);
+            const sg = ctx.createRadialGradient(tr.x, tr.y, 1, tr.x, tr.y, rad);
+            sg.addColorStop(0, 'rgba(30, 41, 59, 0.85)');
+            sg.addColorStop(0.55, 'rgba(51, 65, 85, 0.45)');
+            sg.addColorStop(1, 'rgba(51, 65, 85, 0)');
+            ctx.fillStyle = sg;
+            ctx.beginPath();
+            ctx.arc(tr.x, tr.y, rad, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (tr.isDust) {
             tr.x += tr.vx * dt;
             tr.y += tr.vy * dt;
             const prog = 1 - tr.life / tr.maxLife;
@@ -2451,6 +3045,71 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             ctx.beginPath(); ctx.moveTo(11, -7); ctx.lineTo(23, 0); ctx.lineTo(11, 7); ctx.closePath(); ctx.fill();
             ctx.fillStyle = '#ef4444';
             ctx.beginPath(); ctx.moveTo(-22, -5); ctx.lineTo(-14, 0); ctx.lineTo(-22, 5); ctx.closePath(); ctx.fill();
+          } else if (p.cfg.id === 'frost_golem') {
+            // Faceted crystal ice boulder with sharp icy ridges & frost glow
+            ctx.rotate(p.age * 6);
+            ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 12;
+            const pts = [];
+            for (let k = 0; k < 8; k++) {
+              const a = (k / 8) * Math.PI * 2;
+              const rad = k % 2 === 0 ? 19 : 14;
+              pts.push({ x: Math.cos(a) * rad, y: Math.sin(a) * rad });
+            }
+            ctx.fillStyle = '#0284c7';
+            ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3;
+            ctx.beginPath();
+            pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            // Inner bright ice facets
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.moveTo(0, 0); ctx.lineTo(pts[0].x, pts[0].y); ctx.lineTo(pts[1].x, pts[1].y); ctx.lineTo(pts[2].x, pts[2].y);
+            ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#bae6fd';
+            ctx.beginPath();
+            ctx.moveTo(0, 0); ctx.lineTo(pts[4].x, pts[4].y); ctx.lineTo(pts[5].x, pts[5].y); ctx.lineTo(pts[6].x, pts[6].y);
+            ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x * 0.7, pts[0].y * 0.7);
+            ctx.lineTo(0, 0);
+            ctx.lineTo(pts[3].x * 0.7, pts[3].y * 0.7);
+            ctx.moveTo(0, 0);
+            ctx.lineTo(pts[5].x * 0.7, pts[5].y * 0.7);
+            ctx.stroke();
+          } else if (p.cfg.id === 'pyro_drake') {
+            // Blazing comet fireball aligned to flight trajectory with flickering flame tail
+            ctx.rotate(Math.atan2(p.vy, p.vx));
+            const flick = Math.sin(p.age * 28) * 4;
+            ctx.shadowColor = '#f97316'; ctx.shadowBlur = 16;
+
+            // Swept outer crimson/orange flame tail
+            const tg = ctx.createLinearGradient(-42, 0, 16, 0);
+            tg.addColorStop(0, 'rgba(220, 38, 38, 0)');
+            tg.addColorStop(0.45, '#dc2626');
+            tg.addColorStop(0.8, '#f97316');
+            tg.addColorStop(1, '#fde047');
+            ctx.fillStyle = tg;
+            ctx.beginPath();
+            ctx.moveTo(16, 0);
+            ctx.bezierCurveTo(6, -18, -16, -15 + flick, -44, flick * 0.6);
+            ctx.bezierCurveTo(-22, -4, -22, 4, -42, -flick * 0.6);
+            ctx.bezierCurveTo(-16, 15 - flick, 6, 18, 16, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Hot yellow-white fireball core
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.ellipse(2, 0, 12, 9, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(5, 0, 5.5, 0, Math.PI * 2);
+            ctx.fill();
           } else if (p.cfg.id === 'wizard') {
             // Glowing purple arcane magic orb
             ctx.rotate(p.age * 8);
@@ -2660,6 +3319,53 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
 
         ctx.restore();
+
+        // Screen-space Cancel Aim (X) button at the exact first-touch point
+        if (isAiming && aimHadDragged && turn === 'player' && !isResolvingShot && !winner) {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          ctx.save();
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          // Dashed slingshot tether from first touch to current finger
+          ctx.strokeStyle = aimCancelActive ? 'rgba(239, 68, 68, 0.7)' : 'rgba(255, 255, 255, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.moveTo(dragStart.x, dragStart.y);
+          ctx.lineTo(aimCurr.x, aimCurr.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Circular Cancel (X) badge at first touch
+          const r = aimCancelActive ? 28 : 22;
+          ctx.fillStyle = aimCancelActive ? 'rgba(220, 38, 38, 0.94)' : 'rgba(15, 23, 42, 0.84)';
+          ctx.strokeStyle = aimCancelActive ? '#fecaca' : 'rgba(255, 255, 255, 0.85)';
+          ctx.lineWidth = aimCancelActive ? 3 : 2;
+          ctx.beginPath();
+          ctx.arc(dragStart.x, dragStart.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // X icon inside circle
+          const xr = aimCancelActive ? 9 : 7;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(dragStart.x - xr, dragStart.y - xr);
+          ctx.lineTo(dragStart.x + xr, dragStart.y + xr);
+          ctx.moveTo(dragStart.x + xr, dragStart.y - xr);
+          ctx.lineTo(dragStart.x - xr, dragStart.y + xr);
+          ctx.stroke();
+
+          if (aimCancelActive) {
+            ctx.font = '900 11px system-ui, -apple-system, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#fecaca';
+            ctx.fillText('CANCEL', dragStart.x, dragStart.y - r - 8);
+          }
+          ctx.restore();
+        }
       }
 
       postToRN({ type: 'ENGINE_READY' });

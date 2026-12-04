@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
+import { LinearGradient } from 'expo-linear-gradient';
+import { GameText } from './GameText';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import castleAnchors from '../features/castle/castleAnchors.json';
 import { buildLayout, getSlotPosition } from '../features/castle/buildLayout';
@@ -8,8 +10,18 @@ import castleConfig from '../features/castle/castleConfig.json';
 import { canBuildSlot, canRemoveBlock, computeCastleStats } from '../features/castle/castleRules';
 import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 
-const HULL_AND_TRACKS_SPRITE = require('../../assets/sprites/hull_and_tracks.webp');
-const TOP_ROOF_SPRITE = require('../../assets/sprites/castle_layers/top_roof.webp');
+const HULL_SPRITES: Record<BlockMaterial, any> = {
+  wood: require('../../assets/sprites/hull_and_tracks.webp'),
+  stone: require('../../assets/sprites/hull_and_tracks_stone.webp'),
+  reinforced: require('../../assets/sprites/hull_and_tracks_iron.webp'),
+  roof: require('../../assets/sprites/hull_and_tracks.webp'),
+};
+const TOP_ROOF_SPRITES: Record<BlockMaterial, any> = {
+  wood: require('../../assets/sprites/castle_layers/top_roof_wood.webp'),
+  stone: require('../../assets/sprites/castle_layers/top_roof.webp'),
+  reinforced: require('../../assets/sprites/castle_layers/top_roof_iron.webp'),
+  roof: require('../../assets/sprites/castle_layers/top_roof_wood.webp'),
+};
 
 const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
   jungle: require('../../assets/backgrounds/bg_jungle.webp'),
@@ -56,6 +68,121 @@ const MAT_LABEL: Record<BlockMaterial, string> = {
   reinforced: 'IRON',
   roof: 'TURRET',
 };
+
+const WhiteLockIcon = ({ size = 15 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M7 10V7a5 5 0 0 1 10 0v3"
+      stroke="#ffffff"
+      strokeWidth={2.8}
+      strokeLinecap="round"
+    />
+    <Rect
+      x={4}
+      y={10}
+      width={16}
+      height={12}
+      rx={3}
+      fill="#ffffff"
+      stroke="#09090b"
+      strokeWidth={1.8}
+    />
+    <Circle cx={12} cy={16} r={1.8} fill="#09090b" />
+  </Svg>
+);
+
+const CastleIcon = ({ size = 15 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M4 21V9h3V5h2v2h2V4h2v3h2V5h2v4h3v12H4z"
+      fill="#F59E0B"
+      stroke="#09090b"
+      strokeWidth={1.8}
+      strokeLinejoin="round"
+    />
+    <Rect x={10} y={14} width={4} height={7} rx={2} fill="#78350F" stroke="#09090b" strokeWidth={1.4} />
+    <Path d="M4 9l3-4 3 4H4zM14 9l3-4 3 4h-6z" fill="#3B82F6" stroke="#09090b" strokeWidth={1.4} strokeLinejoin="round" />
+  </Svg>
+);
+
+const BrickIcon = ({ size = 15 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x={3} y={13} width={8.5} height={6} rx={1.2} fill="#EA580C" stroke="#09090b" strokeWidth={1.6} />
+    <Rect x={12.5} y={13} width={8.5} height={6} rx={1.2} fill="#C2410C" stroke="#09090b" strokeWidth={1.6} />
+    <Rect x={7.5} y={6} width={9} height={6} rx={1.2} fill="#F97316" stroke="#09090b" strokeWidth={1.6} />
+  </Svg>
+);
+
+const ShieldIcon = ({ size = 14 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M12 2L4 5.5v6c0 5.2 3.4 9.7 8 11 4.6-1.3 8-5.8 8-11v-6L12 2z"
+      fill="#38BDF8"
+      stroke="#09090b"
+      strokeWidth={1.8}
+      strokeLinejoin="round"
+    />
+    <Path d="M12 4.5v15.4c3.3-1.2 5.6-4.7 5.6-8.4V7L12 4.5z" fill="#0284C7" />
+  </Svg>
+);
+
+const BoltIcon = ({ size = 14 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Polygon
+      points="13,2 4,14 11,14 10,22 20,10 13,10"
+      fill="#FACC15"
+      stroke="#09090b"
+      strokeWidth={1.8}
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
+const InfoIcon = ({ size = 13 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx={12} cy={12} r={10} fill="#38BDF8" stroke="#09090b" strokeWidth={1.8} />
+    <Circle cx={12} cy={7.5} r={1.4} fill="#ffffff" />
+    <Path d="M12 11v6" stroke="#ffffff" strokeWidth={2.6} strokeLinecap="round" />
+  </Svg>
+);
+
+const BuilderIcon = ({ size = 26 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 28 28" fill="none">
+    <Path d="M6 25c0-4.4 3.6-7 8-7s8 2.6 8 7" fill="#2563EB" stroke="#09090b" strokeWidth={1.8} />
+    <Circle cx={14} cy={14} r={5.5} fill="#FDBA74" stroke="#09090b" strokeWidth={1.8} />
+    <Path d="M7 12c0-4.2 3.1-7.5 7-7.5s7 3.3 7 7.5H7z" fill="#FACC15" stroke="#09090b" strokeWidth={1.8} />
+    <Rect x={5.5} y={11} width={17} height={2.5} rx={1.2} fill="#EAB308" stroke="#09090b" strokeWidth={1.5} />
+    <Circle cx={12} cy={14.8} r={0.9} fill="#09090b" />
+    <Circle cx={16} cy={14.8} r={0.9} fill="#09090b" />
+  </Svg>
+);
+
+const HammerIcon = ({ size = 14 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M13 11L5 19" stroke="#FDE68A" strokeWidth={3.2} strokeLinecap="round" />
+    <Path d="M13 11L5 19" stroke="#09090b" strokeWidth={1.2} strokeLinecap="round" />
+    <Path
+      d="M10 6l5-3 6 6-3 5-8-8z"
+      fill="#E2E8F0"
+      stroke="#09090b"
+      strokeWidth={1.8}
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
+const CheckBadgeIcon = ({ size = 16 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx={12} cy={12} r={10} fill="#4ADE80" stroke="#09090b" strokeWidth={1.8} />
+    <Path
+      d="M7.5 12.5l3 3 6-6.5"
+      stroke="#ffffff"
+      strokeWidth={2.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
 
 export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   coins,
@@ -177,32 +304,55 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
 
         {/* Main Content: Left Info | Center Real Boat Sprite + Live Slots | Right Worker & Arenas */}
         <View style={styles.bodyRow}>
-          {/* Left Info Panel */}
-          <View style={styles.leftPanel}>
-            <View style={styles.levelBanner}>
-              <Text style={styles.castleTitle}>CASTLE</Text>
-              <Text style={styles.levelText}>Level {stats.level}</Text>
-            </View>
+          {/* Left Info Panel (Royal Blue Gaming Theme) */}
+          <LinearGradient
+            colors={['#1D4ED8', '#1E3A8A', '#172554']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            style={styles.leftPanel}
+          >
+            <LinearGradient
+              colors={['#2563EB', '#1D4ED8']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.levelBanner}
+            >
+              <GameText style={styles.castleTitle}>CASTLE</GameText>
+              <GameText style={styles.levelText}>Level {stats.level}</GameText>
+            </LinearGradient>
 
             <View style={styles.statCard}>
               <Text style={styles.statTitle}>MAX BLOCKS</Text>
-              <Text style={styles.statValue}>🏰 {stats.builtCount} / {stats.maxBlocks}</Text>
+              <View style={styles.statValRow}>
+                <CastleIcon size={15} />
+                <GameText style={styles.statValue}>{stats.builtCount} / {stats.maxBlocks}</GameText>
+              </View>
             </View>
 
             <View style={styles.statCard}>
               <Text style={styles.statTitle}>MAX TIER</Text>
-              <Text style={styles.statValue}>🧱 {stats.maxTierLabel}</Text>
+              <View style={styles.statValRow}>
+                <BrickIcon size={15} />
+                <GameText style={styles.statValue}>{stats.maxTierLabel}</GameText>
+              </View>
             </View>
 
             <View style={styles.statCard}>
               <Text style={styles.statTitle}>ARMOR • SPEED</Text>
-              <Text style={styles.statValue}>
-                🛡️ {stats.totalHp} • ⚡{Math.round(stats.speedMultiplier * 100)}%
-              </Text>
+              <View style={styles.statValRow}>
+                <ShieldIcon size={14} />
+                <GameText style={styles.statValue}>{stats.totalHp}</GameText>
+                <Text style={styles.statDot}>•</Text>
+                <BoltIcon size={14} />
+                <GameText style={styles.statValue}>{Math.round(stats.speedMultiplier * 100)}%</GameText>
+              </View>
             </View>
 
-            <Text style={styles.hintFooter}>ℹ️ Upgrade blocks to raise Castle Level & Capacity!</Text>
-          </View>
+            <View style={styles.hintRow}>
+              <InfoIcon size={13} />
+              <Text style={styles.hintFooter}>Upgrade blocks to raise Castle Level & Capacity!</Text>
+            </View>
+          </LinearGradient>
 
           {/* Center Vertical Modular Stack: [TOP] -> [FLOOR N] -> ... -> [FLOOR 1] -> [HULL + TRACKS] */}
           <View style={styles.centerStage}>
@@ -232,13 +382,24 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 </TouchableOpacity>
               )}
 
-              {/* TOP Roof (always sits on top of the highest floor!) */}
-              <Image
-                source={TOP_ROOF_SPRITE}
-                style={styles.topRoofImg}
-                resizeMode="contain"
-                pointerEvents="none"
-              />
+              {/* TOP Roof (matches highest floor's material & opens upgrade on tap!) */}
+              {(() => {
+                const topFloorCell = [2, 1, 0].map((r) => getCell(1, r) || castle.find((c) => c.row === r)).find(Boolean);
+                const topMat: BlockMaterial = topFloorCell?.material ?? 'wood';
+                return (
+                  <TouchableOpacity
+                    onPress={() => topFloorCell && setInspectTarget(topFloorCell)}
+                    activeOpacity={0.9}
+                    style={{ zIndex: 6 }}
+                  >
+                    <Image
+                      source={TOP_ROOF_SPRITES[topMat]}
+                      style={styles.topRoofImg}
+                      resizeMode="contain"
+                    />
+                  </TouchableOpacity>
+                );
+              })()}
 
               {/* Stacked Repeatable Floors (highest row at top, row 0 at bottom above hull) */}
               {[2, 1, 0].map((r) => {
@@ -300,35 +461,62 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 );
               })}
 
-              {/* HULL + TRACKS at the bottom */}
-              <Image
-                source={HULL_AND_TRACKS_SPRITE}
-                style={styles.hullTracksImg}
-                resizeMode="contain"
-                pointerEvents="none"
-              />
+              {/* HULL + TRACKS at the bottom (matches base floor material: Wood / Stone / Iron!) */}
+              {(() => {
+                const baseFloor = getCell(1, 0) || castle.find((c) => c.row === 0);
+                const baseMat: BlockMaterial = baseFloor?.material ?? 'wood';
+                return (
+                  <Image
+                    source={HULL_SPRITES[baseMat]}
+                    style={styles.hullTracksImg}
+                    resizeMode="contain"
+                    pointerEvents="none"
+                  />
+                );
+              })()}
             </Animated.View>
+            <View style={styles.groundShadow} pointerEvents="none" />
           </View>
 
           {/* Right Side: Worker Card + Locked Arena Milestones */}
           <View style={styles.rightCol}>
-            <View style={styles.workerCard}>
-              <Text style={styles.workerEmoji}>👷</Text>
-              <View style={styles.workerHammer}>
-                <Text style={{ fontSize: 12 }}>🔨</Text>
-                <Text style={styles.workerLvl}>LVL 1</Text>
-              </View>
-            </View>
+            <LinearGradient
+              colors={['#DBEAFE', '#93C5FD']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0, y: 1 }}
+              style={styles.workerCard}
+            >
+              <BuilderIcon size={28} />
+              <LinearGradient
+                colors={['#F97316', '#C2410C']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 0, y: 1 }}
+                style={styles.workerHammer}
+              >
+                <HammerIcon size={13} />
+                <GameText style={styles.workerLvl}>LVL 1</GameText>
+              </LinearGradient>
+            </LinearGradient>
 
             {[
               { label: 'Arena 3', unlocked: stats.level >= 3 },
               { label: 'Arena 8', unlocked: stats.level >= 5 },
               { label: 'Arena 16', unlocked: stats.level >= 7 },
             ].map((ar) => (
-              <View key={ar.label} style={[styles.arenaLockCard, ar.unlocked && styles.arenaUnlocked]}>
-                <Text style={styles.arenaLockIcon}>{ar.unlocked ? '✅' : '🔒'}</Text>
-                <Text style={styles.arenaLockText}>{ar.label}</Text>
-              </View>
+              <LinearGradient
+                key={ar.label}
+                colors={ar.unlocked ? ['#22C55E', '#15803D'] : ['#2563EB', '#1E3A8A']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 0, y: 1 }}
+                style={[styles.arenaLockCard, ar.unlocked && styles.arenaUnlocked]}
+              >
+                {ar.unlocked ? (
+                  <CheckBadgeIcon size={16} />
+                ) : (
+                  <WhiteLockIcon size={15} />
+                )}
+                <GameText style={styles.arenaLockText}>{ar.label}</GameText>
+              </LinearGradient>
             ))}
           </View>
         </View>
@@ -336,37 +524,55 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         {/* Bottom Tabs: Building | Upgrading | Foundations */}
         <View style={styles.bottomTabs}>
           <TouchableOpacity
-            style={[styles.tabBtn, tab === 'building' ? styles.tabActiveYellow : styles.tabBlue]}
+            style={styles.tabBtn}
             onPress={() => setTab('building')}
             activeOpacity={0.85}
           >
-            <Text style={[styles.tabText, tab === 'building' && { color: '#09090b' }]}>
-              Building
-            </Text>
+            <LinearGradient
+              colors={tab === 'building' ? ['#FDE047', '#EAB308'] : ['#0284C7', '#0369A1']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0, y: 1 }}
+              style={styles.tabGradient}
+            >
+              <GameText style={styles.tabText}>Building</GameText>
+            </LinearGradient>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.tabBtn, tab === 'upgrading' ? styles.tabActiveYellow : styles.tabBlue]}
+            style={styles.tabBtn}
             onPress={() => setTab('upgrading')}
             activeOpacity={0.85}
           >
-            {hasUpgradable && tab !== 'upgrading' && <View style={styles.redDot} />}
-            <Text style={[styles.tabText, tab === 'upgrading' && { color: '#09090b' }]}>
-              Upgrading
-            </Text>
+            <LinearGradient
+              colors={tab === 'upgrading' ? ['#FDE047', '#EAB308'] : ['#0284C7', '#0369A1']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0, y: 1 }}
+              style={styles.tabGradient}
+            >
+              {hasUpgradable && tab !== 'upgrading' && <View style={styles.redDot} />}
+              <GameText style={styles.tabText}>Upgrading</GameText>
+            </LinearGradient>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.tabBtn, tab === 'foundations' ? styles.tabActiveYellow : styles.tabDark]}
+            style={styles.tabBtn}
             onPress={() => {
               setTab('foundations');
               showToast(`Hull Capacity: ${castleConfig.foundationCapacity} • Weight: ${stats.totalWeight}`);
             }}
             activeOpacity={0.85}
           >
-            <Text style={[styles.tabText, tab === 'foundations' && { color: '#09090b' }]}>
-              🔒 Foundations
-            </Text>
+            <LinearGradient
+              colors={tab === 'foundations' ? ['#FDE047', '#EAB308'] : ['#1E40AF', '#1E3A8A']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0, y: 1 }}
+              style={styles.tabGradient}
+            >
+              <View style={styles.tabInnerRow}>
+                <WhiteLockIcon size={13} />
+                <GameText style={styles.tabText}>Foundations</GameText>
+              </View>
+            </LinearGradient>
           </TouchableOpacity>
         </View>
 
@@ -444,6 +650,20 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           <View style={styles.modalBackdrop}>
             {inspectTarget && (
               <View style={styles.inspectCard}>
+                <TouchableOpacity
+                  style={styles.inspectCloseBtn}
+                  onPress={() => setInspectTarget(null)}
+                  activeOpacity={0.85}
+                >
+                  <Svg width={14} height={14} viewBox="0 0 14 14">
+                    <Path
+                      d="M2 2L12 12M12 2L2 12"
+                      stroke="#FFFFFF"
+                      strokeWidth={2.6}
+                      strokeLinecap="round"
+                    />
+                  </Svg>
+                </TouchableOpacity>
                 <Text style={styles.sheetTitle}>
                   {MAT_LABEL[inspectTarget.material]} BLOCK
                 </Text>
@@ -493,10 +713,6 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                         <Text style={styles.sellBtnText}>
                           {remCheck.ok ? '🗑️ Remove (+25 🪵 Refund)' : `🔒 ${remCheck.reason}`}
                         </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity style={styles.cancelLink} onPress={() => setInspectTarget(null)}>
-                        <Text style={styles.cancelLinkText}>Close</Text>
                       </TouchableOpacity>
                     </View>
                   );
@@ -588,35 +804,51 @@ const RAW_STYLES = {
     gap: 10,
   },
   leftPanel: {
-    width: 152,
-    backgroundColor: 'rgba(15, 23, 42, 0.86)',
-    borderRadius: 14,
+    width: 160,
+    borderRadius: 16,
     padding: 9,
-    borderWidth: 2,
+    borderWidth: 2.5,
+    borderBottomWidth: 6,
     borderColor: '#09090b',
     gap: 6,
+    elevation: 8,
   },
   levelBanner: {
-    backgroundColor: '#09090b',
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderWidth: 2,
+    borderColor: '#60A5FA',
   },
-  castleTitle: { color: '#ffffff', fontSize: 16, fontWeight: '900' },
+  castleTitle: { color: '#ffffff', fontSize: 16, fontWeight: '900', letterSpacing: 0.5 },
   levelText: { color: '#facc15', fontSize: 11, fontWeight: '900' },
   statCard: {
-    backgroundColor: 'rgba(30, 41, 59, 0.9)',
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    backgroundColor: '#0F294A',
+    borderRadius: 9,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderWidth: 1.5,
+    borderColor: '#3B82F6',
   },
-  statTitle: { color: '#94a3b8', fontSize: 8, fontWeight: '800' },
-  statValue: { color: '#ffffff', fontSize: 11, fontWeight: '900', marginTop: 1 },
-  hintFooter: { color: '#cbd5e1', fontSize: 8.5, fontWeight: '700', lineHeight: 11 },
+  statTitle: { color: '#93C5FD', fontSize: 8, fontWeight: '900', letterSpacing: 0.4 },
+  statValRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
+  statValue: { color: '#ffffff', fontSize: 12, fontWeight: '900' },
+  statDot: { color: '#93C5FD', fontSize: 11, fontWeight: '900' },
+  hintRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5, marginTop: 1 },
+  hintFooter: { flex: 1, color: '#DBEAFE', fontSize: 8.5, fontWeight: '800', lineHeight: 11 },
   centerStage: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
+    paddingBottom: 14,
+  },
+  groundShadow: {
+    width: 150,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: 'rgba(9, 9, 11, 0.38)',
+    marginTop: -10,
+    zIndex: -1,
   },
   verticalStack: {
     alignItems: 'center',
@@ -818,7 +1050,7 @@ const RAW_STYLES = {
   },
   lockSmall: { fontSize: 12, opacity: 0.7 },
   rightCol: {
-    width: 90,
+    width: 96,
     alignItems: 'flex-end',
     gap: 8,
   },
@@ -826,50 +1058,62 @@ const RAW_STYLES = {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#f8fafc',
     padding: 5,
-    borderRadius: 10,
-    borderWidth: 2,
+    borderRadius: 12,
+    borderWidth: 2.5,
+    borderBottomWidth: 5,
     borderColor: '#09090b',
+    elevation: 6,
   },
   workerEmoji: { fontSize: 22 },
   workerHammer: {
-    backgroundColor: '#ea580c',
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 6,
-    alignItems: 'center',
-  },
-  workerLvl: { color: '#ffffff', fontSize: 8, fontWeight: '900' },
-  arenaLockCard: {
-    width: 82,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
-    paddingVertical: 6,
-    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 7,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-  },
-  arenaUnlocked: {
-    backgroundColor: 'rgba(21, 128, 61, 0.85)',
-    borderColor: '#4ade80',
-  },
-  arenaLockIcon: { fontSize: 13 },
-  arenaLockText: { color: '#ffffff', fontSize: 9.5, fontWeight: '800', marginTop: 1 },
-  bottomTabs: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
-  tabBtn: {
-    minWidth: 116,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 10,
-    borderWidth: 2.5,
     borderColor: '#09090b',
     alignItems: 'center',
   },
-  tabActiveYellow: { backgroundColor: '#facc15' },
-  tabBlue: { backgroundColor: '#0369a1' },
-  tabDark: { backgroundColor: '#1e293b' },
-  tabText: { color: '#ffffff', fontSize: 13, fontWeight: '900' },
+  workerLvl: { color: '#ffffff', fontSize: 8.5, fontWeight: '900' },
+  arenaLockCard: {
+    width: 86,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: 2.5,
+    borderBottomWidth: 5,
+    borderColor: '#09090b',
+    alignItems: 'center',
+    gap: 2,
+    elevation: 5,
+  },
+  arenaUnlocked: {
+    borderColor: '#09090b',
+  },
+  arenaLockIcon: { fontSize: 13 },
+  arenaLockText: { color: '#ffffff', fontSize: 10, fontWeight: '900', marginTop: 1 },
+  bottomTabs: { flexDirection: 'row', justifyContent: 'center', gap: 12 },
+  tabBtn: {
+    minWidth: 122,
+    borderRadius: 12,
+    borderWidth: 2.5,
+    borderBottomWidth: 6,
+    borderColor: '#09090b',
+    overflow: 'visible',
+    elevation: 6,
+  },
+  tabGradient: {
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabInnerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  tabText: { color: '#ffffff', fontSize: 13.5, fontWeight: '900', letterSpacing: 0.3 },
   redDot: {
     position: 'absolute',
     top: -5, right: -5,
@@ -932,13 +1176,34 @@ const RAW_STYLES = {
   defCost: { color: '#fde047', fontSize: 11, fontWeight: '900' },
   reasonText: { color: '#f87171', fontSize: 9, fontWeight: '800' },
   inspectCard: {
-    width: 300,
-    backgroundColor: '#0f172a',
-    borderRadius: 16,
+    width: 310,
+    backgroundColor: '#1E2532',
+    borderRadius: 18,
     padding: 18,
+    paddingTop: 22,
     alignItems: 'center',
     borderWidth: 2.5,
-    borderColor: '#facc15',
+    borderBottomWidth: 6,
+    borderColor: '#09090B',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.55,
+    shadowRadius: 10,
+  },
+  inspectCloseBtn: {
+    position: 'absolute',
+    top: -10,
+    right: -10,
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#EF4444',
+    borderWidth: 2.5,
+    borderBottomWidth: 4,
+    borderColor: '#09090B',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 10,
   },
   inspectSub: { color: '#94a3b8', fontSize: 12, fontWeight: '700', marginBottom: 14 },
   inspectActions: { width: '100%', gap: 10, alignItems: 'center' },
@@ -946,7 +1211,10 @@ const RAW_STYLES = {
     width: '100%',
     backgroundColor: '#16a34a',
     paddingVertical: 11,
-    borderRadius: 10,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: '#09090B',
     alignItems: 'center',
   },
   upgBtnText: { color: '#ffffff', fontSize: 13, fontWeight: '900' },
@@ -955,10 +1223,11 @@ const RAW_STYLES = {
     width: '100%',
     backgroundColor: '#991b1b',
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: '#09090B',
     alignItems: 'center',
   },
   sellBtnText: { color: '#ffffff', fontSize: 12, fontWeight: '800' },
-  cancelLink: { paddingVertical: 4 },
-  cancelLinkText: { color: '#cbd5e1', fontSize: 12, fontWeight: '700' },
 } as const;

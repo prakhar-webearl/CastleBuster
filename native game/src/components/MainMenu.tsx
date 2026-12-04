@@ -13,6 +13,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
 import { getArenaForTrophies, getNextMilestone } from '../features/arenas/arenaRules';
+import { ALL_HERO_IDS, getHeroUnlockRequirement } from '../features/units/unitsRules';
 import { computeCastleStats } from '../features/castle/castleRules';
 import { AMMO_CONFIGS, ARENA_PRESETS } from '../game/castleLayouts';
 import { AmmoType, ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
@@ -28,8 +29,18 @@ const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
 };
 
 const PLAYER_CASTLE_SPRITE = require('../../assets/sprites/player_castle.webp');
-const HULL_AND_TRACKS_SPRITE = require('../../assets/sprites/hull_and_tracks.webp');
-const TOP_ROOF_SPRITE = require('../../assets/sprites/castle_layers/top_roof.webp');
+const HULL_SPRITES: Record<BlockMaterial, any> = {
+  wood: require('../../assets/sprites/hull_and_tracks.webp'),
+  stone: require('../../assets/sprites/hull_and_tracks_stone.webp'),
+  reinforced: require('../../assets/sprites/hull_and_tracks_iron.webp'),
+  roof: require('../../assets/sprites/hull_and_tracks.webp'),
+};
+const TOP_ROOF_SPRITES: Record<BlockMaterial, any> = {
+  wood: require('../../assets/sprites/castle_layers/top_roof_wood.webp'),
+  stone: require('../../assets/sprites/castle_layers/top_roof.webp'),
+  reinforced: require('../../assets/sprites/castle_layers/top_roof_iron.webp'),
+  roof: require('../../assets/sprites/castle_layers/top_roof_wood.webp'),
+};
 const FLOOR_SPRITES: Record<BlockMaterial, any> = {
   wood: require('../../assets/sprites/castle_layers/floor_wood.webp'),
   stone: require('../../assets/sprites/castle_layers/floor_stone.webp'),
@@ -42,6 +53,8 @@ const CREW_SPRITES: Record<AmmoType, any> = {
   goblin_bomber: require('../../assets/sprites/crew_goblin_bomber.webp'),
   archer: require('../../assets/sprites/crew_archer.webp'),
   wizard: require('../../assets/sprites/crew_wizard.webp'),
+  frost_golem: require('../../assets/sprites/crew_frost_golem.webp'),
+  pyro_drake: require('../../assets/sprites/crew_pyro_drake.webp'),
 };
 
 const BOOT_COLORS: Record<AmmoType, string> = {
@@ -49,9 +62,11 @@ const BOOT_COLORS: Record<AmmoType, string> = {
   goblin_bomber: '#78350F',
   archer: '#166534',
   wizard: '#4C1D95',
+  frost_golem: '#0284C7',
+  pyro_drake: '#DC2626',
 };
 
-const CREW_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard'];
+const CREW_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard', 'frost_golem', 'pyro_drake'];
 
 interface MainMenuProps {
   trophies: number;
@@ -292,21 +307,65 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 </View>
               </View>
 
-              {/* Right Tilted Unlock Card Bubble */}
-              <View style={styles.unlockBubble}>
-                <View style={styles.unlockBubblePointer} />
-                <View style={styles.unlockCard}>
-                  <View style={styles.unlockPentagon}>
-                    <Text style={styles.unlockPentagonIcon}>⚡</Text>
+              {/* Right Tilted Dynamic Next-Reward / Unlock Card Bubble */}
+              {(() => {
+                const nextType = nextRoadMilestone?.type ?? 'chest';
+                const nextArenaIdx = Math.max(1, roadArena.id);
+                const nextHeroId =
+                  ALL_HERO_IDS.find((id) => getHeroUnlockRequirement(id).unlockArena === nextArenaIdx) ??
+                  ALL_HERO_IDS[Math.min(ALL_HERO_IDS.length - 1, nextArenaIdx)];
+                const isHeroReward = nextType === 'unit_card' || nextType === 'power';
+                const rewardEmoji =
+                  nextType === 'coins' ? '🪙'
+                  : nextType === 'wood' ? '🪵'
+                  : nextType === 'gems' ? '💎'
+                  : nextType === 'chest' ? '🧰'
+                  : '⚡';
+                const badgeIcon =
+                  nextType === 'coins' ? '🪙'
+                  : nextType === 'wood' ? '🪵'
+                  : nextType === 'gems' ? '💎'
+                  : nextType === 'chest' ? '🎁'
+                  : '⚡';
+                const footerLabel =
+                  roadBadgeCount > 0
+                    ? `Claim (${roadBadgeCount})`
+                    : nextRoadMilestone?.label || 'Reward';
+
+                return (
+                  <View style={styles.unlockBubble}>
+                    <View style={styles.unlockBubblePointer} />
+                    <View style={[styles.unlockCard, roadBadgeCount > 0 && { borderColor: '#facc15' }]}>
+                      <View style={styles.unlockPentagon}>
+                        <Text style={styles.unlockPentagonIcon}>{badgeIcon}</Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.unlockGreenBg,
+                          !isHeroReward && {
+                            backgroundColor:
+                              nextType === 'coins' ? '#b45309'
+                              : nextType === 'wood' ? '#78350f'
+                              : nextType === 'gems' ? '#0284c7'
+                              : '#7c3aed',
+                          },
+                        ]}
+                      >
+                        {isHeroReward ? (
+                          <Image source={CREW_SPRITES[nextHeroId]} style={styles.unlockImg} resizeMode="contain" />
+                        ) : (
+                          <Text style={{ fontSize: 22 }}>{rewardEmoji}</Text>
+                        )}
+                      </View>
+                      <View style={[styles.unlockFooter, roadBadgeCount > 0 && { backgroundColor: '#16a34a' }]}>
+                        <Text style={styles.unlockText} numberOfLines={1}>
+                          {footerLabel}
+                        </Text>
+                      </View>
+                    </View>
                   </View>
-                  <View style={styles.unlockGreenBg}>
-                    <Image source={CREW_SPRITES.goblin_bomber} style={styles.unlockImg} resizeMode="contain" />
-                  </View>
-                  <View style={styles.unlockFooter}>
-                    <Text style={styles.unlockText}>Unlock</Text>
-                  </View>
-                </View>
-              </View>
+                );
+              })()}
             </TouchableOpacity>
           </View>
 
@@ -333,7 +392,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         {/* CENTER HERO CASTLE + WALKING HEROES (no black blob) */}
         <View style={styles.castleStage} pointerEvents="none">
           <View style={styles.castleStack}>
-            <Image source={TOP_ROOF_SPRITE} style={styles.heroRoofImg} resizeMode="contain" />
+            {(() => {
+              const topFloor = [2, 1, 0].map((r) => playerCastle.find((c) => c.row === r)).find(Boolean);
+              const topMat: BlockMaterial = topFloor?.material ?? 'wood';
+              return <Image source={TOP_ROOF_SPRITES[topMat]} style={styles.heroRoofImg} resizeMode="contain" />;
+            })()}
             {[2, 1, 0].map((r) => {
               const cell = playerCastle.find((c) => c.row === r);
               if (!cell) return null;
@@ -343,7 +406,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 </View>
               );
             })}
-            <Image source={HULL_AND_TRACKS_SPRITE} style={styles.heroHullImg} resizeMode="contain" />
+            {(() => {
+              const baseFloor = playerCastle.find((c) => c.row === 0);
+              const baseMat: BlockMaterial = baseFloor?.material ?? 'wood';
+              return <Image source={HULL_SPRITES[baseMat]} style={styles.heroHullImg} resizeMode="contain" />;
+            })()}
           </View>
 
           {/* Heroes patrolling across the lawn between ROAD and BATTLE */}
@@ -486,7 +553,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 <View style={styles.newStarBadge}>
                   <Text style={styles.newStarText}>NEW</Text>
                 </View>
-                <Image source={HULL_AND_TRACKS_SPRITE} style={styles.forgePreviewImg} resizeMode="contain" />
+                <Image
+                  source={HULL_SPRITES[playerCastle.find((c) => c.row === 0)?.material ?? 'wood']}
+                  style={styles.forgePreviewImg}
+                  resizeMode="contain"
+                />
               </View>
 
               <View style={styles.forgeCard}>

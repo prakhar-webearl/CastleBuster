@@ -9,6 +9,8 @@ const CREW_PORTRAITS: Record<AmmoType, any> = {
   goblin_bomber: require('../../assets/sprites/crew_goblin_bomber.webp'),
   archer: require('../../assets/sprites/crew_archer.webp'),
   wizard: require('../../assets/sprites/crew_wizard.webp'),
+  frost_golem: require('../../assets/sprites/crew_frost_golem.webp'),
+  pyro_drake: require('../../assets/sprites/crew_pyro_drake.webp'),
 };
 
 const CHECKER_ROWS = 6;
