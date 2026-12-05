@@ -3,6 +3,7 @@ import { ARENA_BACKGROUND_URIS } from './arenaBackgrounds';
 import { EXTRA_CREW_URIS } from './extraCrewSprites';
 import { EXTRA_ROOF_URIS } from './extraRoofSprites';
 import { EXTRA_HULL_URIS } from './extraHullSprites';
+import { EXTRA_RIG_URIS } from './extraRigSprites';
 
 export const ENGINE_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -89,6 +90,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         im.src = EXTRA_HULL_DATA[k];
         extraHullImgs[k] = im;
       }
+      const EXTRA_RIG_DATA = ${JSON.stringify(EXTRA_RIG_URIS)};
+      const extraRigImgs = {};
+      for (const k in EXTRA_RIG_DATA) {
+        const im = new Image();
+        im.src = EXTRA_RIG_DATA[k];
+        extraRigImgs[k] = im;
+      }
+      const RIG_PLAYER_FLIP = { rig_snow_2: true, rig_crystal_2: true, rig_lava_2: true };
+      let playerRig = 'castle';
+      let enemyRig = 'castle';
       const ROAD_STRIP_URIS = {
         madmax_jungle: ${JSON.stringify(ARENA_BACKGROUND_URIS.road_madmax_jungle || '')},
         madmax_snow: ${JSON.stringify(ARENA_BACKGROUND_URIS.road_madmax_snow || '')},
@@ -175,11 +186,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       function getGroundY(x) {
         const theme = currentArena ? currentArena.theme : 'jungle';
-        if (theme === 'jungle') {
+        const baseTheme = (theme || 'jungle').replace('madmax_', '');
+        if (baseTheme === 'jungle') {
           return 606 + 26 * Math.sin(x * 0.0052) - 12 * Math.cos(x * 0.011);
-        } else if (theme === 'snow') {
+        } else if (baseTheme === 'snow') {
           return 608 + 24 * Math.sin(x * 0.0048 - 0.3) + 10 * Math.sin(x * 0.012);
-        } else if (theme === 'crystal') {
+        } else if (baseTheme === 'crystal') {
           return 608 + 22 * Math.sin(x * 0.0055 - 0.5) - 10 * Math.cos(x * 0.0105);
         } else {
           return 606 + 26 * Math.sin(x * 0.005 - 0.2) + 11 * Math.cos(x * 0.0115);
@@ -981,8 +993,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
       }
 
-      function initMatch(arena, playerCastle, playerCrew, ammos, speedMult = 1.0, arenaBgUri = '', blockStats = null, collapsePct = 0.5) {
+      function initMatch(arena, playerCastle, playerCrew, ammos, speedMult = 1.0, arenaBgUri = '', blockStats = null, collapsePct = 0.5, playerRigArg = 'castle', enemyRigArg = 'castle') {
         disposeMatch();
+        playerRig = playerRigArg || 'castle';
+        enemyRig = enemyRigArg || 'castle';
         if (blockStats) BLOCK_STATS = blockStats;
         if (typeof collapsePct === 'number') collapseDamagePct = collapsePct;
         currentArena = arena;
@@ -1680,7 +1694,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function handleRNMessage(raw) {
         try {
           const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
-          if (msg.type === 'INIT_MATCH') initMatch(msg.arena, msg.playerCastle, msg.playerCrew, msg.ammoConfigs, msg.speedMultiplier, msg.arenaBgUri, msg.blockStats, msg.collapseDamagePct);
+          if (msg.type === 'INIT_MATCH') initMatch(msg.arena, msg.playerCastle, msg.playerCrew, msg.ammoConfigs, msg.speedMultiplier, msg.arenaBgUri, msg.blockStats, msg.collapseDamagePct, msg.playerRig, msg.enemyRig);
           else if (msg.type === 'SELECT_AMMO') {
             if (hasPlayerAmmo(msg.ammo)) selectedAmmo = msg.ammo;
           }
@@ -2356,7 +2370,30 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             const ox = (comp.width - drawW) / 2;
             const oy = comp.height - drawH;
             const showCutaway = team === 'player' && turn === 'player' && (!isResolvingShot || shootAnimTimer > 0) && !winner && introTimer <= 0;
+            const activeRig = team === 'player' ? playerRig : enemyRig;
+            const rigImg = activeRig && activeRig !== 'castle' ? extraRigImgs[activeRig] : null;
+            const isWarRig = !!(rigImg && rigImg.complete && rigImg.naturalWidth > 0);
 
+            const moveBob = (team === 'player' && Math.abs(smoothVelocity) > 0.02)
+              ? Math.abs(Math.sin(nowSec * 12)) * 2.0 * Math.abs(smoothVelocity)
+              : 0;
+
+            if (isWarRig) {
+              const rigW = 345;
+              const rigH = rigW * (rigImg.naturalHeight / rigImg.naturalWidth);
+              const flipX = (team === 'player' && RIG_PLAYER_FLIP[activeRig]) || (team === 'enemy' && !RIG_PLAYER_FLIP[activeRig]);
+              ctx.save();
+              ctx.translate(0, 6 - moveBob);
+              if (flipX) ctx.scale(-1, 1);
+              ctx.drawImage(rigImg, -rigW / 2, -rigH, rigW, rigH);
+              const hitFlash = team === 'player' ? playerHitFlash : enemyHitFlash;
+              if (hitFlash > 0) {
+                ctx.globalAlpha = Math.min(0.45, hitFlash * 2.2);
+                ctx.fillStyle = '#fef08a';
+                ctx.fillRect(-rigW / 2, -rigH, rigW, rigH);
+              }
+              ctx.restore();
+            } else {
             // Cache static castle composition unless block HP, alive state, decals, hitFlash, or cutaway mode changed
             const teamBlocks = blocks.filter((b) => b.owner === team);
             const damageVersion = team === 'player' ? playerDamageVersion : enemyDamageVersion;
@@ -2517,9 +2554,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             } // end static castle composition cache
 
             // Blit full composited castle (keeps 100% original PNG tyre artwork!)
-            const moveBob = (team === 'player' && Math.abs(smoothVelocity) > 0.02)
-              ? Math.abs(Math.sin(nowSec * 12)) * 2.0 * Math.abs(smoothVelocity)
-              : 0;
             ctx.drawImage(comp, -comp.width / 2, -comp.height + 6 - moveBob);
 
             // Animate BOTH the outer tank tread chain links AND meshing gears in sync while rolling
@@ -2663,9 +2697,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 { x: 26,   y: -14, r: 14 },
               ]);
             }
+            } // end !isWarRig
 
             // Draw empty wooden shelves + gears ONLY for built floors (2 shelves per floor, matching UnitsScreen!)
-            if (showCutaway) {
+            if (!isWarRig && showCutaway) {
               for (let r = 0; r < floors.length; r++) {
                 for (const c of [0, 2]) {
                   const hasWall = blocks.some((b) => b.owner === 'player' && b.col === c && b.row === r && b.alive);

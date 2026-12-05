@@ -1,3 +1,4 @@
+import { AmmoType } from '../../types/game';
 import arenasConfig from './arenasConfig.json';
 
 export interface ArenaReward {
@@ -19,6 +20,7 @@ export interface ArenaNode {
   road: string;
   icon: string;
   unlockHint: string;
+  heroUnlocks?: AmmoType[];
   rewards: ArenaReward[];
 }
 

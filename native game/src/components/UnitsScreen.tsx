@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
@@ -36,6 +36,26 @@ const CREW_PORTRAITS: Record<AmmoType, any> = {
   wizard: require('../../assets/sprites/crew_wizard.webp'),
   frost_golem: require('../../assets/sprites/crew_frost_golem.webp'),
   pyro_drake: require('../../assets/sprites/crew_pyro_drake.webp'),
+  scrap_raider: require('../../assets/sprites/crew_scrap_raider.png'),
+  frost_wastelander: require('../../assets/sprites/crew_frost_wastelander.png'),
+  crystal_breaker: require('../../assets/sprites/crew_crystal_breaker.png'),
+  lava_forged: require('../../assets/sprites/crew_lava_forged.png'),
+  wasteland_chief: require('../../assets/sprites/crew_wasteland_chief.png'),
+  ice_pickaxer: require('../../assets/sprites/crew_ice_pickaxer.png'),
+  arctic_harpooner: require('../../assets/sprites/crew_arctic_harpooner.png'),
+  frost_brawler: require('../../assets/sprites/crew_frost_brawler.png'),
+  steam_juggernaut: require('../../assets/sprites/crew_steam_juggernaut.png'),
+  drill_miner: require('../../assets/sprites/crew_drill_miner.png'),
+  crystal_miner: require('../../assets/sprites/crew_crystal_miner.png'),
+  sonic_striker: require('../../assets/sprites/crew_sonic_striker.png'),
+  iron_bastion: require('../../assets/sprites/crew_iron_bastion.png'),
+  plasma_gunner: require('../../assets/sprites/crew_plasma_gunner.png'),
+  amethyst_mage: require('../../assets/sprites/crew_amethyst_mage.png'),
+  scrap_cleaver: require('../../assets/sprites/crew_scrap_cleaver.png'),
+  chain_hooker: require('../../assets/sprites/crew_chain_hooker.png'),
+  magma_blaster: require('../../assets/sprites/crew_magma_blaster.png'),
+  forge_hammer: require('../../assets/sprites/crew_forge_hammer.png'),
+  molten_caster: require('../../assets/sprites/crew_molten_caster.png'),
 };
 
 const BG_JUNGLE = require('../../assets/backgrounds/bg_jungle.webp');
@@ -52,8 +72,29 @@ const TOP_ROOF_SPRITES: Record<BlockMaterial, any> = {
   roof: require('../../assets/sprites/castle_layers/top_roof_wood.webp'),
 };
 
-const WhiteLockIcon: React.FC = () => (
-  <Svg width={24} height={28} viewBox="0 0 24 28" style={{ marginBottom: 4 }}>
+const RARITY_STYLE: Record<string, { label: string; color: string }> = {
+  common: { label: 'COMMON', color: '#7AF53C' },
+  rare: { label: 'RARE', color: '#4FC3FF' },
+  epic: { label: 'EPIC', color: '#C77DFF' },
+  legendary: { label: 'LEGENDARY', color: '#FFD24A' },
+};
+
+const ROLE_LABEL: Record<string, string> = {
+  tank: 'TANK',
+  melee: 'MELEE',
+  ranged: 'RANGED',
+  mage: 'MAGE',
+};
+
+const ROLE_BLURB: Record<string, string> = {
+  tank: 'An armoured bruiser that soaks enemy fire on the front line so the rest of the crew keeps firing.',
+  melee: 'Charges straight into the enemy hull and hacks it apart at point-blank range.',
+  ranged: 'Hangs back and picks off incoming crew with accurate long-range volleys.',
+  mage: 'Hurls blast damage into the enemy lines and melts grouped defenders.',
+};
+
+const WhiteLockIcon: React.FC<{ size?: number }> = ({ size = 26 }) => (
+  <Svg width={size} height={size * 1.15} viewBox="0 0 24 28">
     <Path
       d="M7 12V8.5C7 5.46 9.24 3 12 3C14.76 3 17 5.46 17 8.5V12"
       stroke="#FFFFFF"
@@ -72,13 +113,12 @@ const HomeSvgIcon: React.FC = () => (
     <Path
       d="M3 10.5 12 3l9 7.5-1.6 1.8-1.4-1.1V20H6V11.2l-1.4 1.1L3 10.5Z"
       fill="#F8FAFC"
-      stroke="#FACC15"
+      stroke="#0B0F18"
       strokeWidth={1.2}
       strokeLinejoin="round"
     />
-    <Rect x={7} y={12} width={2.2} height={2.2} rx={0.4} fill="#38BDF8" />
-    <Rect x={14.8} y={12} width={2.2} height={2.2} rx={0.4} fill="#38BDF8" />
-    <Path d="M10 20v-4a2 2 0 0 1 4 0v4" fill="#17253D" stroke="#D9A441" strokeWidth={0.8} />
+    <Rect x={7} y={12} width={2.4} height={2.4} rx={0.4} fill="#38BDF8" />
+    <Rect x={14.6} y={12} width={2.4} height={2.4} rx={0.4} fill="#38BDF8" />
   </Svg>
 );
 
@@ -117,10 +157,10 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 }) => {
   const { s, fs, height } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
-  const compactDetailPane = height <= 360;
   const cardsModalMaxHeight = Math.max(s(220), height - s(40));
   const cardsListMaxHeight = Math.max(s(100), cardsModalMaxHeight - s(72));
   const upgradeModalMaxHeight = Math.max(s(200), height - s(32));
+
   const [selectedUnitId, setSelectedUnitId] = useState<AmmoType | null>(null);
   const [pickingSlotIdx, setPickingSlotIdx] = useState<number | null>(null);
   const [showCardsModal, setShowCardsModal] = useState<boolean>(false);
@@ -128,14 +168,20 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const noticeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const maxLevel = unitsConfig.maxLevel ?? 5;
+  const totalCards = ownedUnits.reduce((sum, u) => sum + u.cards, 0);
+  const unitDef = (id: AmmoType | string | null) =>
+    id ? ((unitsConfig.units as Record<string, any>)[id] as any) : null;
+
   const showNotice = (msg: string) => {
     setNoticeMsg(msg);
     if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
     noticeTimerRef.current = setTimeout(() => setNoticeMsg(null), 4000);
   };
 
-  const closeDetailModal = () => {
+  const closeDetail = () => {
     setShowUpgradeModal(false);
+    setPickingSlotIdx(null);
     setSelectedUnitId(null);
     setNoticeMsg(null);
   };
@@ -148,351 +194,351 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 
   const equippedList = equippedIds.filter((id): id is AmmoType => id !== null);
   const selectedOwned = selectedUnitId ? ownedUnits.find((u) => u.defId === selectedUnitId) : null;
-  const selectedDef = selectedUnitId
-    ? (unitsConfig.units as Record<string, any>)[selectedUnitId]
-    : null;
+  const selectedDef = unitDef(selectedUnitId);
   const selectedStats = selectedUnitId ? getUnitStatsForLevel(selectedUnitId, selectedOwned?.level ?? 1) : null;
-  const selectedNextStats = selectedOwned
-    ? getUnitStatsForLevel(selectedOwned.defId, selectedOwned.level + 1)
-    : null;
+  const selectedNextStats = selectedOwned ? getUnitStatsForLevel(selectedOwned.defId, selectedOwned.level + 1) : null;
   const selectedCost = selectedOwned ? getUpgradeCost(selectedOwned.level) : null;
   const selectedUpgradeAvailable = selectedOwned ? canUpgradeUnit(selectedOwned, coins) : false;
-  const selectedMaxLevel = unitsConfig.maxLevel ?? 5;
   const selectedEquipIndex = selectedOwned ? equippedIds.indexOf(selectedOwned.defId) : -1;
   const selectedOpenSlot = selectedOwned
-    ? equippedIds.findIndex(
-        (id, i) => id === null && getSlotUnlockState(i, castleLevel, arenaIndex).status === 'open'
-      )
+    ? equippedIds.findIndex((id, i) => id === null && getSlotUnlockState(i, castleLevel, arenaIndex).status === 'open')
     : -1;
   const selectedUnlock = selectedUnitId ? getHeroUnlockRequirement(selectedUnitId) : null;
-  const selectedCanBuy = selectedUnitId
-    ? canBuyHero(selectedUnitId, ownedUnits, coins, arenaIndex)
-    : false;
+  const selectedCanBuy = selectedUnitId ? canBuyHero(selectedUnitId, ownedUnits, coins, arenaIndex) : false;
+  const selectedRarity = RARITY_STYLE[String(selectedDef?.rarity ?? 'common')] ?? RARITY_STYLE.common;
+
+  const handlePrimaryAction = () => {
+    if (!selectedUnitId || !selectedDef) return;
+    if (!selectedOwned) {
+      if (selectedCanBuy) {
+        setNoticeMsg(null);
+        onBuyUnit(selectedUnitId);
+      } else if (selectedUnlock && arenaIndex < selectedUnlock.unlockArena) {
+        showNotice(`🔒 Reach Arena ${selectedUnlock.unlockArena + 1} to unlock ${selectedDef.name}.`);
+      } else if (selectedUnlock) {
+        showNotice(`🪙 Need ${Math.max(0, selectedUnlock.unlockCoins - coins)} more Coins to unlock ${selectedDef.name}.`);
+      }
+      return;
+    }
+    if (selectedOwned.level >= maxLevel) {
+      showNotice('✨ Already at Max Level!');
+      return;
+    }
+    if (selectedUpgradeAvailable) {
+      setNoticeMsg(null);
+      setShowUpgradeModal(true);
+      return;
+    }
+    if (!selectedCost) return;
+    const needCards = Math.max(0, selectedCost.cards - selectedOwned.cards);
+    const needCoins = Math.max(0, selectedCost.coins - coins);
+    if (needCards > 0 && needCoins > 0) {
+      showNotice(`Need ${needCards} more Card${needCards > 1 ? 's' : ''} & 🪙 ${needCoins} more Coins!`);
+    } else if (needCards > 0) {
+      showNotice(`Need ${needCards} more Card${needCards > 1 ? 's' : ''} — win battles or Trophy Road!`);
+    } else {
+      showNotice(`🪙 Need ${needCoins} more Coins to upgrade!`);
+    }
+  };
+
+  // Two hero teasers keep the second card row visually filled, exactly like the
+  // arena-locked placeholders in the reference layout.
+  const teaserHeroes = ALL_HERO_IDS.filter((id) => !ownedUnits.some((u) => u.defId === id)).slice(0, 2);
 
   return (
     <View style={styles.root}>
-      {/* Left 38%: Real Boat + Castle Cutaway Interior Preview */}
-      <View style={[styles.leftPreview, selectedUnitId && styles.leftDetailMode]}>
-        <Image source={ARENA_BACKGROUNDS[arenaTheme] || BG_JUNGLE} style={styles.leftBg} resizeMode="cover" blurRadius={4} />
+      {/* ================= LEFT: UNIT SHEET / CASTLE CUTAWAY ================= */}
+      <View style={styles.leftPane}>
+        <Image
+          source={ARENA_BACKGROUNDS[arenaTheme] || BG_JUNGLE}
+          style={styles.leftBg}
+          resizeMode="cover"
+        />
         <LinearGradient
-          colors={['rgba(5, 12, 27, 0.08)', 'rgba(5, 12, 27, 0.34)', 'rgba(5, 12, 27, 0.14)']}
-          locations={[0, 0.58, 1]}
-          style={styles.leftScrim}
+          colors={['rgba(26,34,86,0.86)', 'rgba(30,20,62,0.9)', 'rgba(18,14,42,0.94)']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.leftTint}
           pointerEvents="none"
         />
-        {selectedUnitId && selectedDef && selectedStats ? (
-          <>
-          <ScrollView
-            style={styles.detailPane}
-            contentContainerStyle={[
-              styles.detailPaneContent,
-              compactDetailPane && styles.detailPaneCompact,
-              noticeMsg && styles.detailPaneNoticeContent,
-            ]}
-            showsVerticalScrollIndicator={false}
-          >
-            <View style={styles.detailHeader}>
-              <View style={styles.detailEyebrow}>
-                <GameText style={styles.detailEyebrowText}>HERO INTEL</GameText>
-              </View>
-              <TouchableOpacity
-                style={styles.detailPaneCloseBtn}
-                onPress={closeDetailModal}
-                activeOpacity={0.8}
-                accessibilityRole="button"
-                accessibilityLabel="Close hero details"
-              >
-                <GameText style={styles.detailCloseIcon}>✕</GameText>
-              </TouchableOpacity>
-            </View>
 
-            <View style={[styles.detailHeroBlock, compactDetailPane && styles.detailHeroBlockCompact]}>
-              <View style={[styles.detailPortraitFrame, compactDetailPane && styles.detailPortraitCompact]}>
-                <Image
-                  source={CREW_PORTRAITS[selectedUnitId]}
-                  style={[styles.detailImg, compactDetailPane && styles.detailImgCompact]}
-                  resizeMode="contain"
-                />
-              </View>
-              <GameText style={styles.detailName} numberOfLines={2}>
-                {selectedDef.name}
-              </GameText>
-              <GameText style={styles.detailSubtitle}>
-                {selectedOwned
-                  ? `${String(selectedDef.rarity ?? 'HERO').toUpperCase()} • LEVEL ${selectedOwned.level}`
-                  : `${String(selectedDef.rarity ?? 'HERO').toUpperCase()} • LOCKED`}
-              </GameText>
-            </View>
-
-            {selectedOwned && selectedNextStats && selectedCost ? (
-              <>
-                <View style={[styles.detailStatsGrid, compactDetailPane && styles.detailStatsGridCompact]}>
-                  <View style={styles.statTile}>
-                    <GameText style={styles.statLabel}>❤️ HEALTH</GameText>
-                    <GameText style={styles.statValue}>
-                      {selectedStats.hp}
-                      {selectedOwned.level < selectedMaxLevel && (
-                        <Text style={styles.statIncrease}> +{selectedNextStats.hp - selectedStats.hp}</Text>
-                      )}
-                    </GameText>
-                  </View>
-                  <View style={[styles.statTile, compactDetailPane && styles.statTileCompact]}>
-                    <GameText style={styles.statLabel}>⚔️ DAMAGE</GameText>
-                    <GameText style={styles.statValue}>
-                      {selectedStats.damage}
-                      {selectedOwned.level < selectedMaxLevel && (
-                        <Text style={styles.statIncrease}> +{selectedNextStats.damage - selectedStats.damage}</Text>
-                      )}
-                    </GameText>
-                  </View>
-                </View>
-                <View style={[styles.detailCardProgress, compactDetailPane && styles.detailCardProgressCompact]}>
-                  <GameText style={styles.detailProgressText}>🃏 CARDS</GameText>
-                  <GameText style={styles.detailProgressValue}>
-                    {selectedOwned.cards} / {selectedCost.cards}
-                  </GameText>
-                </View>
-                <GameText style={styles.detailCoins}>🪙 COINS: {coins}</GameText>
-
-                <TouchableOpacity
-                  style={[
-                    styles.upgradeBtn,
-                    styles.detailAction,
-                    compactDetailPane && styles.detailActionCompact,
-                    !selectedUpgradeAvailable && { opacity: 0.68 },
-                  ]}
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    if (selectedUpgradeAvailable) {
-                      setNoticeMsg(null);
-                      setShowUpgradeModal(true);
-                    } else if (selectedOwned.level >= selectedMaxLevel) {
-                      showNotice('✨ Already at Max Level!');
-                    } else {
-                      const needCards = Math.max(0, selectedCost.cards - selectedOwned.cards);
-                      const needCoins = Math.max(0, selectedCost.coins - coins);
-                      if (needCards > 0 && needCoins > 0) {
-                        showNotice(`Need ${needCards} more Card${needCards > 1 ? 's' : ''} & 🪙 ${needCoins} more Coins!`);
-                      } else if (needCards > 0) {
-                        showNotice(`Need ${needCards} more Card${needCards > 1 ? 's' : ''} — win battles or Trophy Road!`);
-                      } else {
-                        showNotice(`🪙 Need ${needCoins} more Coins to upgrade!`);
-                      }
-                    }
-                  }}
-                >
-                  <GameText style={styles.upgradeBtnText}>
-                    {selectedOwned.level >= selectedMaxLevel
-                      ? '✨ MAX LEVEL'
-                      : `⬆ UPGRADE • ${selectedCost.cards} CARDS • 🪙 ${selectedCost.coins}`}
-                  </GameText>
-                </TouchableOpacity>
-
-                {selectedEquipIndex >= 0 ? (
-                  <>
-                    <View style={styles.positionPicker}>
-                      <GameText style={styles.positionPickerTitle}>MOVE / SWAP POSITION</GameText>
-                      <View style={styles.positionPickerGrid}>
-                        {equippedIds.map((targetId, targetIdx) => {
-                          const targetSlot = getSlotUnlockState(targetIdx, castleLevel, arenaIndex);
-                          if (targetSlot.status !== 'open' || targetIdx === selectedEquipIndex) return null;
-                          const targetHero = targetId
-                            ? (unitsConfig.units as Record<string, any>)[targetId]
-                            : null;
-                          const isSwap = targetId !== null;
-                          return (
-                            <TouchableOpacity
-                              key={targetIdx}
-                              style={[styles.positionSlotBtn, isSwap && styles.positionSwapBtn]}
-                              activeOpacity={0.82}
-                              accessibilityRole="button"
-                              accessibilityLabel={
-                                isSwap
-                                  ? `Swap ${selectedDef.name} with ${targetHero?.name ?? 'hero'} in slot ${targetIdx + 1}`
-                                  : `Move ${selectedDef.name} to empty slot ${targetIdx + 1}`
-                              }
-                              onPress={() => {
-                                onEquipSlot(targetIdx, selectedOwned.defId);
-                                onEquipSlot(selectedEquipIndex, targetId);
-                                showNotice(
-                                  isSwap
-                                    ? `Swapped positions with ${targetHero?.name ?? 'hero'}`
-                                    : `Moved to Slot ${targetIdx + 1}`
-                                );
-                              }}
-                            >
-                              <GameText style={styles.positionSlotNumber}>SLOT {targetIdx + 1}</GameText>
-                              <GameText style={styles.positionSlotName} numberOfLines={1}>
-                                {targetHero?.name ?? 'EMPTY'}
-                              </GameText>
-                              <GameText style={styles.positionSlotAction}>
-                                {isSwap ? 'SWAP' : 'MOVE'}
-                              </GameText>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
-                    <TouchableOpacity
-                      style={[
-                        styles.equipBtn,
-                        styles.detailAction,
-                        compactDetailPane && styles.detailActionCompact,
-                        styles.unequipAction,
-                        equippedList.length <= 1 && { opacity: 0.58 },
-                      ]}
-                      disabled={equippedList.length <= 1}
-                      onPress={() => onEquipSlot(selectedEquipIndex, null)}
-                    >
-                      <GameText style={styles.equipBtnText}>
-                        {equippedList.length <= 1 ? 'KEEP AT LEAST 1 UNIT' : 'UNEQUIP HERO'}
-                      </GameText>
-                    </TouchableOpacity>
-                  </>
-                ) : selectedOpenSlot >= 0 ? (
-                  <TouchableOpacity
-                    style={[
-                      styles.equipBtn,
-                      styles.detailAction,
-                      compactDetailPane && styles.detailActionCompact,
-                    ]}
-                    onPress={() => onEquipSlot(selectedOpenSlot, selectedOwned.defId)}
-                  >
-                    <GameText style={styles.equipBtnText}>EQUIP TO SLOT {selectedOpenSlot + 1}</GameText>
-                  </TouchableOpacity>
-                ) : null}
-              </>
-            ) : selectedUnlock ? (
-              <>
-                <View style={[styles.detailStatsGrid, compactDetailPane && styles.detailStatsGridCompact]}>
-                  <View style={[styles.statTile, compactDetailPane && styles.statTileCompact]}>
-                    <GameText style={styles.statLabel}>❤️ HEALTH</GameText>
-                    <GameText style={styles.statValue}>{selectedStats.hp}</GameText>
-                  </View>
-                  <View style={[styles.statTile, compactDetailPane && styles.statTileCompact]}>
-                    <GameText style={styles.statLabel}>⚔️ DAMAGE</GameText>
-                    <GameText style={styles.statValue}>{selectedStats.damage}</GameText>
-                  </View>
-                </View>
-                <View style={[styles.detailCardProgress, compactDetailPane && styles.detailCardProgressCompact]}>
-                  <GameText style={styles.detailProgressText}>🔒 UNLOCK</GameText>
-                  <GameText style={styles.detailProgressValue}>
-                    {arenaIndex < selectedUnlock.unlockArena
-                      ? `ARENA ${selectedUnlock.unlockArena + 1}`
-                      : `🪙 ${selectedUnlock.unlockCoins}`}
-                  </GameText>
-                </View>
-                <TouchableOpacity
-                  style={[
-                    styles.upgradeBtn,
-                    styles.detailAction,
-                    compactDetailPane && styles.detailActionCompact,
-                    !selectedCanBuy && { opacity: 0.56 },
-                  ]}
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    if (selectedCanBuy) {
-                      setNoticeMsg(null);
-                      onBuyUnit(selectedUnitId);
-                    } else if (arenaIndex < selectedUnlock.unlockArena) {
-                      showNotice(`🔒 Reach Arena ${selectedUnlock.unlockArena + 1} on Trophy Road to unlock this hero!`);
-                    } else {
-                      showNotice(`🪙 Need ${selectedUnlock.unlockCoins - coins} more Coins to buy ${selectedDef.name}!`);
-                    }
-                  }}
-                >
-                  <GameText style={styles.upgradeBtnText}>
-                    {arenaIndex < selectedUnlock.unlockArena
-                      ? `🔒 REACH ARENA ${selectedUnlock.unlockArena + 1}`
-                      : `🛒 BUY HERO • 🪙 ${selectedUnlock.unlockCoins}`}
-                  </GameText>
-                </TouchableOpacity>
-              </>
-            ) : null}
-
-          </ScrollView>
-          {noticeMsg && (
-            <View pointerEvents="none" style={styles.detailNoticeOverlay}>
-              <View style={styles.noticePill}>
-                <GameText style={styles.noticeText}>{noticeMsg}</GameText>
-              </View>
-            </View>
-          )}
-          </>
-        ) : (
-        <View style={styles.realBoatWrap}>
-          {/* Real Blue Spires & Battlements at Top */}
-          <Image source={TOP_ROOF_SPRITES[topMaterial]} style={styles.realTopRoof} resizeMode="contain" />
-
-          {/* Dark Cutaway Brick Interior: exact 2 shelves per built floor */}
-          <LinearGradient
-            colors={['#30271F', '#101A28', '#241B15']}
-            style={[styles.brickInterior, { height: Math.max(1, Math.min(3, floorsCount)) * 52 + 16 }]}
-          >
-            {Array.from({ length: Math.max(1, Math.min(3, floorsCount)) }).map((_, shelfRow) => (
-              <View key={shelfRow} style={styles.shelfRow}>
-                {[0, 1].map((shelfCol) => {
-                  const unitIdx = shelfRow * 2 + shelfCol;
-                  const unitId = equippedList[unitIdx];
-                  return (
-                    <View key={shelfCol} style={styles.shelfSpot}>
-                      {unitId && (
-                        <Image
-                          source={CREW_PORTRAITS[unitId]}
-                          style={styles.cutawayUnitImg}
-                          resizeMode="contain"
-                        />
-                      )}
-                      <View style={styles.woodShelf} />
-                      <View style={styles.shelfGear} />
-                    </View>
-                  );
-                })}
-              </View>
-            ))}
-          </LinearGradient>
-
-          {/* Real Wooden/Stone/Iron Boat Hull + Cannons + Tank Treads */}
-          <Image source={HULL_SPRITES[bottomMaterial]} style={styles.realHullTracks} resizeMode="contain" />
-        </View>
-        )}
-      </View>
-
-      {/* Right 62%: Equipped Grid, Premium, Hero & Collection */}
-      <LinearGradient
-        colors={['#1B2F4D', '#101D33', '#080F1D']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.rightPanel, selectedUnitId && styles.selectedRightPanel]}
-      >
-        <View style={styles.headerRow}>
-          <GameText style={styles.sectionTitle}>EQUIPPED</GameText>
-          <View style={styles.headerRight}>
-            <TouchableOpacity onPress={() => setShowCardsModal(true)} activeOpacity={0.8}>
-              <LinearGradient colors={['#34445E', '#0C172A']} style={[styles.coinPill, styles.coinPillCards]}>
-                <GameText style={styles.coinText}>🃏 {ownedUnits.reduce((sum, u) => sum + u.cards, 0)}</GameText>
-              </LinearGradient>
-            </TouchableOpacity>
-            <LinearGradient colors={['#34445E', '#0C172A']} style={[styles.coinPill, styles.coinPillGold]}>
-              <GameText style={styles.coinText}>🪙 {coins}</GameText>
-            </LinearGradient>
+        <View style={styles.leftTopBar}>
+          {selectedUnitId ? (
             <TouchableOpacity
-              style={styles.homeBtn}
-              onPress={onBack}
+              style={styles.backBtn}
+              onPress={closeDetail}
               activeOpacity={0.85}
               accessibilityRole="button"
-              accessibilityLabel="Return to home"
+              accessibilityLabel="Back to crew"
             >
-              <LinearGradient colors={['#34445E', '#111C2E']} style={styles.homeButtonFill}>
-                <HomeSvgIcon />
-              </LinearGradient>
+              <GameText style={styles.backIcon}>←</GameText>
             </TouchableOpacity>
+          ) : (
+            <View style={styles.leftTitlePill}>
+              <GameText style={styles.leftTitleText}>CREW</GameText>
+            </View>
+          )}
+          <View style={styles.pillRow}>
+            <View style={styles.pill}>
+              <Text style={styles.pillIcon}>🪙</Text>
+              <GameText style={styles.pillText}>{coins}</GameText>
+            </View>
+            <View style={styles.pill}>
+              <Text style={styles.pillIcon}>🃏</Text>
+              <GameText style={styles.pillText}>{totalCards}</GameText>
+            </View>
           </View>
         </View>
 
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollBody}>
-          {/* 6 Equipped Slots (3 per row) */}
-          <View style={styles.grid8}>
+        {selectedUnitId && selectedDef && selectedStats ? (
+          <ScrollView
+            style={styles.detailScroll}
+            contentContainerStyle={styles.detailContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {/* Name banner */}
+            <View style={styles.banner}>
+              <View style={[styles.bannerSlash, { backgroundColor: selectedRarity.color }]} />
+              <View style={styles.bannerBody}>
+                <GameText style={[styles.bannerRarity, { color: selectedRarity.color }]}>
+                  {selectedRarity.label} • {ROLE_LABEL[String(selectedDef.role ?? 'melee')] ?? 'CREW'}
+                </GameText>
+                <GameText style={styles.bannerName} numberOfLines={1}>
+                  {selectedDef.name}
+                </GameText>
+                <GameText style={styles.bannerLevel}>
+                  {selectedOwned ? `Lvl. ${selectedOwned.level}` : 'Not unlocked'}
+                </GameText>
+              </View>
+            </View>
+
+            {/* Sprite + stat bars */}
+            <View style={styles.heroRow}>
+              <View style={styles.heroSpriteWrap}>
+                <Image source={CREW_PORTRAITS[selectedUnitId]} style={styles.heroSprite} resizeMode="contain" />
+              </View>
+              <View style={styles.statCol}>
+                <View style={styles.statRow}>
+                  <View style={styles.statLabelRow}>
+                    <Text style={styles.statIcon}>❤️</Text>
+                    <GameText style={styles.statLabel}>HEALTH</GameText>
+                  </View>
+                  <GameText style={styles.statValue}>
+                    {selectedStats.hp}
+                    {selectedOwned && selectedNextStats && selectedOwned.level < maxLevel ? (
+                      <Text style={styles.statGain}> +{selectedNextStats.hp - selectedStats.hp}</Text>
+                    ) : null}
+                  </GameText>
+                </View>
+
+                <View style={styles.statRow}>
+                  <View style={styles.statLabelRow}>
+                    <Text style={styles.statIcon}>⚔️</Text>
+                    <GameText style={styles.statLabel}>UNIT DAMAGE</GameText>
+                  </View>
+                  <GameText style={styles.statValue}>
+                    {selectedStats.damage}
+                    {selectedOwned && selectedNextStats && selectedOwned.level < maxLevel ? (
+                      <Text style={styles.statGain}> +{selectedNextStats.damage - selectedStats.damage}</Text>
+                    ) : null}
+                  </GameText>
+                </View>
+
+                <View style={styles.statRow}>
+                  <View style={styles.statLabelRow}>
+                    <Text style={styles.statIcon}>🏟️</Text>
+                    <GameText style={styles.statLabel}>ARENA</GameText>
+                  </View>
+                  <GameText style={styles.statValueSmall}>
+                    {selectedOwned ? `OWNED${selectedEquipIndex >= 0 ? ' • EQUIPPED' : ''}` : `ARENA ${(selectedUnlock?.unlockArena ?? 0) + 1}`}
+                  </GameText>
+                </View>
+              </View>
+            </View>
+
+            {/* Card progress */}
+            <View style={styles.cardBar}>
+              <View
+                style={[
+                  styles.cardBarFill,
+                  {
+                    width: `${selectedOwned && selectedCost ? Math.min(100, (selectedOwned.cards / Math.max(1, selectedCost.cards)) * 100) : 0}%`,
+                  },
+                ]}
+              />
+              <View style={styles.cardBarArrow}>
+                <GameText style={styles.cardBarArrowText}>▲</GameText>
+              </View>
+              <GameText style={styles.cardBarText}>
+                {selectedOwned && selectedCost ? `${selectedOwned.cards}/${selectedCost.cards}` : 'LOCKED'}
+              </GameText>
+            </View>
+
+            {/* Upgrade / unlock */}
+            <View style={styles.actionRow}>
+              <TouchableOpacity
+                style={[
+                  styles.upgradeBtn,
+                  (selectedOwned ? selectedUpgradeAvailable : selectedCanBuy) ? null : styles.upgradeBtnDim,
+                ]}
+                activeOpacity={0.86}
+                onPress={handlePrimaryAction}
+              >
+                <LinearGradient colors={['#8CE44F', '#4CB61E']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.upgradeBtnFill}>
+                  <GameText style={styles.upgradeBtnText}>
+                    {selectedOwned
+                      ? selectedOwned.level >= maxLevel
+                        ? 'Max Level'
+                        : 'Upgrade'
+                      : selectedCanBuy
+                      ? `Unlock • 🪙 ${selectedUnlock?.unlockCoins ?? 0}`
+                      : `Reach Arena ${(selectedUnlock?.unlockArena ?? 0) + 1}`}
+                  </GameText>
+                </LinearGradient>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.infoBtn}
+                activeOpacity={0.86}
+                onPress={() => (selectedOwned ? setShowUpgradeModal(true) : setShowCardsModal(true))}
+                accessibilityRole="button"
+                accessibilityLabel="Unit details"
+              >
+                <GameText style={styles.infoBtnText}>▶</GameText>
+              </TouchableOpacity>
+            </View>
+
+            {/* Description */}
+            <View style={styles.blurbBox}>
+              <View style={styles.blurbIconWrap}>
+                <Image source={CREW_PORTRAITS[selectedUnitId]} style={styles.blurbIcon} resizeMode="contain" />
+              </View>
+              <GameText style={styles.blurbText}>
+                {ROLE_BLURB[String(selectedDef.role ?? 'melee')] ?? ROLE_BLURB.melee}
+              </GameText>
+            </View>
+
+            {/* Equip / position controls */}
+            {selectedOwned ? (
+              selectedEquipIndex >= 0 ? (
+                <View style={styles.equipPanel}>
+                  <View style={styles.equipPanelHead}>
+                    <GameText style={styles.equipPanelTitle}>POSITION</GameText>
+                    <TouchableOpacity
+                      style={[styles.unequipBtn, equippedList.length <= 1 && { opacity: 0.5 }]}
+                      disabled={equippedList.length <= 1}
+                      onPress={() => onEquipSlot(selectedEquipIndex, null)}
+                      activeOpacity={0.85}
+                    >
+                      <GameText style={styles.unequipText}>UNEQUIP</GameText>
+                    </TouchableOpacity>
+                  </View>
+                  <View style={styles.slotChips}>
+                    {equippedIds.map((targetId, targetIdx) => {
+                      const targetSlot = getSlotUnlockState(targetIdx, castleLevel, arenaIndex);
+                      if (targetSlot.status !== 'open') return null;
+                      const isSelf = targetIdx === selectedEquipIndex;
+                      const targetHero = unitDef(targetId);
+                      return (
+                        <TouchableOpacity
+                          key={targetIdx}
+                          style={[styles.slotChip, isSelf && styles.slotChipActive, targetId && !isSelf && styles.slotChipSwap]}
+                          activeOpacity={isSelf ? 1 : 0.85}
+                          disabled={isSelf}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            targetId && !isSelf
+                              ? `Swap with ${targetHero?.name ?? 'hero'} in slot ${targetIdx + 1}`
+                              : `Move to slot ${targetIdx + 1}`
+                          }
+                          onPress={() => {
+                            onEquipSlot(targetIdx, selectedOwned.defId);
+                            onEquipSlot(selectedEquipIndex, targetId);
+                            showNotice(
+                              targetId ? `Swapped with ${targetHero?.name ?? 'hero'}` : `Moved to Slot ${targetIdx + 1}`
+                            );
+                          }}
+                        >
+                          <GameText style={styles.slotChipText}>
+                            {isSelf ? 'HERE' : `SLOT ${targetIdx + 1}`}
+                          </GameText>
+                          <GameText style={styles.slotChipSub} numberOfLines={1}>
+                            {targetId ? 'SWAP' : 'MOVE'}
+                          </GameText>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : selectedOpenSlot >= 0 ? (
+                <TouchableOpacity
+                  style={styles.equipCta}
+                  onPress={() => onEquipSlot(selectedOpenSlot, selectedOwned.defId)}
+                  activeOpacity={0.86}
+                >
+                  <GameText style={styles.equipCtaText}>EQUIP TO SLOT {selectedOpenSlot + 1}</GameText>
+                </TouchableOpacity>
+              ) : null
+            ) : null}
+          </ScrollView>
+        ) : (
+          <View style={styles.realBoatWrap}>
+            <Image source={TOP_ROOF_SPRITES[topMaterial]} style={styles.realTopRoof} resizeMode="contain" />
+            <LinearGradient
+              colors={['#2A2118', '#0F1824', '#211913']}
+              style={[styles.brickInterior, { height: Math.max(1, Math.min(3, floorsCount)) * 52 + 16 }]}
+            >
+              {Array.from({ length: Math.max(1, Math.min(3, floorsCount)) }).map((_, shelfRow) => (
+                <View key={shelfRow} style={styles.shelfRow}>
+                  {[0, 1].map((shelfCol) => {
+                    const unitId = equippedList[shelfRow * 2 + shelfCol];
+                    return (
+                      <View key={shelfCol} style={styles.shelfSpot}>
+                        {unitId && (
+                          <Image source={CREW_PORTRAITS[unitId]} style={styles.cutawayUnitImg} resizeMode="contain" />
+                        )}
+                        <View style={styles.woodShelf} />
+                        <View style={styles.shelfGear} />
+                      </View>
+                    );
+                  })}
+                </View>
+              ))}
+            </LinearGradient>
+            <Image source={HULL_SPRITES[bottomMaterial]} style={styles.realHullTracks} resizeMode="contain" />
+          </View>
+        )}
+
+        {noticeMsg && (
+          <View pointerEvents="none" style={styles.noticeOverlay}>
+            <View style={styles.noticePill}>
+              <GameText style={styles.noticeText}>{noticeMsg}</GameText>
+            </View>
+          </View>
+        )}
+      </View>
+
+      {/* ================= RIGHT: EQUIPPED + COLLECTION ================= */}
+      <LinearGradient
+        colors={['#4B5BC4', '#2F3C97', '#1B2456']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.rightPanel}
+      >
+        <View style={styles.rightHeader}>
+          <GameText style={styles.rightTitle}>Equipped</GameText>
+          <TouchableOpacity
+            style={styles.homeBtn}
+            onPress={onBack}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Return to home"
+          >
+            <HomeSvgIcon />
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.rightScroll}>
+          <View style={styles.cardGrid}>
             {Array.from({ length: 6 }).map((_, idx) => {
               const unlock = getSlotUnlockState(idx, castleLevel, arenaIndex);
               const unitId = equippedIds[idx];
@@ -501,14 +547,14 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
               if (unlock.status !== 'open') {
                 return (
                   <TouchableOpacity
-                    key={idx}
-                    style={[styles.lockedSlot, styles.slot3]}
+                    key={`slot-${idx}`}
+                    style={styles.lockTile}
+                    activeOpacity={unlock.status === 'lockedByCastle' ? 0.82 : 1}
                     onPress={() => {
                       if (unlock.status === 'lockedByCastle') onOpenCastle();
                     }}
-                    activeOpacity={unlock.status === 'lockedByCastle' ? 0.8 : 1}
                   >
-                    <WhiteLockIcon />
+                    <WhiteLockIcon size={s(24)} />
                     <GameText style={styles.lockReason}>{unlock.reason}</GameText>
                   </TouchableOpacity>
                 );
@@ -517,137 +563,133 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
               if (!owned) {
                 return (
                   <TouchableOpacity
-                    key={idx}
-                    style={[styles.emptySlot, styles.slot3]}
+                    key={`slot-${idx}`}
+                    style={styles.emptyTile}
                     onPress={() => setPickingSlotIdx(idx)}
-                    activeOpacity={0.8}
+                    activeOpacity={0.82}
                   >
-                    <Text style={styles.plusText}>+</Text>
-                    <Text style={styles.emptySub}>Equip</Text>
+                    <GameText style={styles.emptyPlus}>+</GameText>
+                    <GameText style={styles.emptyLabel}>Equip</GameText>
                   </TouchableOpacity>
                 );
               }
 
               const cost = getUpgradeCost(owned.level);
               const upgradable = canUpgradeUnit(owned, coins);
-              const pct = Math.min(100, (owned.cards / cost.cards) * 100);
-
+              const pct = Math.min(100, (owned.cards / Math.max(1, cost.cards)) * 100);
               return (
                 <TouchableOpacity
-                  key={idx}
-                  style={[
-                    styles.unitCard,
-                    styles.slot3,
-                    selectedUnitId === owned.defId && styles.selectedUnitCard,
-                  ]}
+                  key={`slot-${idx}`}
+                  style={[styles.unitCard, selectedUnitId === owned.defId && styles.unitCardSelected]}
                   onPress={() => selectUnit(owned.defId)}
-                  activeOpacity={0.85}
+                  activeOpacity={0.88}
                 >
-                  <View style={styles.checkerBg} pointerEvents="none">
-                    {[0, 1, 2, 3].map((c) => (
-                      <View
-                        key={c}
-                        style={{
-                          width: '50%',
-                          height: '50%',
-                          backgroundColor: c === 0 || c === 3 ? '#145A3D' : '#217C55',
-                        }}
-                      />
-                    ))}
-                  </View>
-                  <Image
-                    source={CREW_PORTRAITS[owned.defId]}
-                    style={styles.cardPortrait}
-                    resizeMode="contain"
-                  />
-                  <GameText style={styles.lvlBadge}>LVL {owned.level}</GameText>
-
-                  <View style={styles.cardBarTrack}>
-                    <View
-                      style={[
-                        styles.cardBarFill,
-                        { width: `${pct}%`, backgroundColor: upgradable ? '#22c55e' : '#facc15' },
-                      ]}
-                    />
-                    <GameText style={styles.cardBarText}>
-                      {owned.cards}/{cost.cards}
-                    </GameText>
-                  </View>
-
-                  {upgradable && (
-                    <View style={styles.collUpArrow}>
-                      <Text style={styles.upArrowText}>⬆</Text>
+                  <View style={styles.cardFace}>
+                    <Image source={CREW_PORTRAITS[owned.defId]} style={styles.cardPortrait} resizeMode="contain" />
+                    <View style={styles.lvlBadge}>
+                      <GameText style={styles.lvlBadgeLabel}>LVL</GameText>
+                      <GameText style={styles.lvlBadgeNum}>{owned.level}</GameText>
                     </View>
-                  )}
+                    <View style={styles.cardBarTrack}>
+                      <View style={[styles.cardBarFillGreen, { width: `${pct}%` }]} />
+                      <GameText style={styles.cardBarCount}>
+                        {owned.cards}/{cost.cards}
+                      </GameText>
+                    </View>
+                    {upgradable && (
+                      <View style={styles.cardUpArrow}>
+                        <GameText style={styles.cardUpText}>▲</GameText>
+                      </View>
+                    )}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+
+            {teaserHeroes.map((heroId) => {
+              const { unlockArena } = getHeroUnlockRequirement(heroId);
+              return (
+                <TouchableOpacity
+                  key={`teaser-${heroId}`}
+                  style={styles.lockTile}
+                  onPress={() => selectUnit(heroId)}
+                  activeOpacity={0.82}
+                >
+                  <WhiteLockIcon size={s(24)} />
+                  <GameText style={styles.lockReason}>Reach{'\n'}Arena {unlockArena + 1}</GameText>
                 </TouchableOpacity>
               );
             })}
           </View>
 
           <LinearGradient
-            colors={['rgba(56, 189, 248, 0)', 'rgba(56, 189, 248, 0.72)', 'rgba(250, 204, 21, 0.62)', 'rgba(56, 189, 248, 0)']}
-            style={styles.sectionDivider}
-          />
+            colors={['#0C1128', '#151B3D']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.band}
+          >
+            <GameText style={styles.bandTitle}>Collection</GameText>
+            <GameText style={styles.bandCount}>
+              {ownedUnits.length}/{ALL_HERO_IDS.length}
+            </GameText>
+          </LinearGradient>
 
-          {/* Collection (All 6 Heroes: Owned = Upgrade/Equip, Locked = Unlock/Buy when Arena reached) */}
-          <GameText style={[styles.sectionTitle, styles.collectionTitle]}>COLLECTION ({ownedUnits.length}/{ALL_HERO_IDS.length})</GameText>
-          <View style={styles.collectionRow}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.collRow}>
             {ALL_HERO_IDS.map((heroId) => {
               const u = ownedUnits.find((o) => o.defId === heroId);
+              const isEq = equippedIds.includes(heroId);
+              const isSelected = selectedUnitId === heroId;
               if (!u) {
                 const { unlockArena, unlockCoins } = getHeroUnlockRequirement(heroId);
                 const arenaMet = arenaIndex >= unlockArena;
-                const affordable = coins >= unlockCoins;
                 return (
                   <TouchableOpacity
                     key={heroId}
-                    style={[
-                      styles.collCard,
-                      styles.collLocked,
-                      selectedUnitId === heroId && styles.selectedCollCard,
-                    ]}
+                    style={[styles.collTile, styles.collTileLocked, isSelected && styles.collTileSelected]}
                     onPress={() => selectUnit(heroId)}
                     activeOpacity={0.85}
                   >
-                    <Image source={CREW_PORTRAITS[heroId]} style={[styles.collImg, { opacity: 0.4 }]} resizeMode="contain" />
-                    <GameText style={[styles.lvlBadge, { backgroundColor: 'rgba(15,23,42,0.85)', color: '#f8fafc' }]}>
-                      🔒 {arenaMet ? `🪙${unlockCoins}` : `Arena ${unlockArena + 1}`}
-                    </GameText>
-                    <GameText style={[styles.collCards, { color: arenaMet && affordable ? '#4ade80' : '#94a3b8' }]}>
-                      {arenaMet ? (affordable ? 'Buy' : `🪙 ${unlockCoins}`) : 'Locked'}
-                    </GameText>
+                    <Image source={CREW_PORTRAITS[heroId]} style={[styles.collImg, { opacity: 0.35 }]} resizeMode="contain" />
+                    <View style={styles.collFoot}>
+                      <GameText style={styles.collFootText} numberOfLines={1}>
+                        {arenaMet ? `🪙${unlockCoins}` : `Arena ${unlockArena + 1}`}
+                      </GameText>
+                    </View>
+                    <View style={styles.collLockBadge}>
+                      <WhiteLockIcon size={s(11)} />
+                    </View>
                   </TouchableOpacity>
                 );
               }
               const cost = getUpgradeCost(u.level);
-              const upgradable = canUpgradeUnit(u, coins);
-              const isEq = equippedIds.includes(u.defId);
               return (
                 <TouchableOpacity
-                  key={u.defId}
+                  key={heroId}
                   style={[
-                    styles.collCard,
-                    isEq && styles.collEquipped,
-                    selectedUnitId === u.defId && styles.selectedCollCard,
+                    styles.collTile,
+                    isEq && styles.collTileEquipped,
+                    isSelected && styles.collTileSelected,
                   ]}
-                  onPress={() => selectUnit(u.defId)}
+                  onPress={() => selectUnit(heroId)}
                   activeOpacity={0.85}
                 >
-                  <Image source={CREW_PORTRAITS[u.defId]} style={styles.collImg} resizeMode="contain" />
-                  <GameText style={styles.lvlBadge}>LVL {u.level}</GameText>
-                  <GameText style={styles.collCards}>{u.cards}/{cost.cards}</GameText>
-                  {upgradable && (
-                    <View style={styles.collUpArrow}>
-                      <Text style={styles.upArrowText}>⬆</Text>
-                    </View>
-                  )}
+                  <Image source={CREW_PORTRAITS[heroId]} style={styles.collImg} resizeMode="contain" />
+                  <View style={styles.collLvl}>
+                    <GameText style={styles.collLvlText}>{u.level}</GameText>
+                  </View>
+                  <View style={styles.collFoot}>
+                    <GameText style={styles.collFootText} numberOfLines={1}>
+                      {u.cards}/{cost.cards}
+                    </GameText>
+                  </View>
                 </TouchableOpacity>
               );
             })}
-          </View>
+          </ScrollView>
         </ScrollView>
       </LinearGradient>
 
+      {/* ================= TRAIN / UPGRADE MODAL ================= */}
       <Modal
         visible={showUpgradeModal && !!selectedOwned && !!selectedNextStats && !!selectedCost}
         transparent
@@ -656,121 +698,112 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
       >
         <View style={styles.modalBackdrop}>
           {selectedOwned && selectedDef && selectedStats && selectedNextStats && selectedCost && (
-            <View style={[styles.upgradeConfirmCard, { maxHeight: upgradeModalMaxHeight }]}>
-              <View style={styles.upgradeModalHeader}>
-                <View>
-                  <GameText style={styles.upgradeModalEyebrow}>UNIT TRAINING</GameText>
-                  <GameText style={styles.upgradeModalTitle}>CONFIRM UPGRADE</GameText>
-                </View>
+            <View style={[styles.modalCard, styles.trainCard, { maxHeight: upgradeModalMaxHeight }]}>
+              <View style={styles.modalHeader}>
+                <GameText style={styles.modalTitle}>Train</GameText>
                 <TouchableOpacity
-                  style={styles.detailCloseBtn}
+                  style={styles.modalClose}
                   onPress={() => setShowUpgradeModal(false)}
-                  activeOpacity={0.8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close upgrade confirmation"
+                  activeOpacity={0.85}
+                  accessibilityLabel="Close upgrade"
                 >
-                  <GameText style={styles.detailCloseIcon}>✕</GameText>
+                  <GameText style={styles.modalCloseText}>✕</GameText>
                 </TouchableOpacity>
               </View>
 
-              <ScrollView
-                style={styles.upgradeModalScroll}
-                contentContainerStyle={styles.upgradeModalContent}
-                showsVerticalScrollIndicator={false}
-              >
-                <View style={styles.upgradeHeroSummary}>
-                  <View style={styles.upgradePortraitFrame}>
-                    <Image
-                      source={CREW_PORTRAITS[selectedOwned.defId]}
-                      style={styles.upgradePortrait}
-                      resizeMode="contain"
-                    />
+              <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalScrollContent} showsVerticalScrollIndicator={false}>
+                <View style={styles.trainSummary}>
+                  <View style={styles.trainPortraitFrame}>
+                    <Image source={CREW_PORTRAITS[selectedOwned.defId]} style={styles.trainPortrait} resizeMode="contain" />
+                    <View style={styles.trainLvlBadge}>
+                      <GameText style={styles.trainLvlText}>LVL {selectedOwned.level}</GameText>
+                    </View>
                   </View>
-                  <View style={styles.upgradeHeroInfo}>
-                    <GameText style={styles.upgradeHeroName}>{selectedDef.name}</GameText>
-                    <GameText style={styles.upgradeHeroLevel}>
-                      LEVEL {selectedOwned.level}  →  {selectedOwned.level + 1}
+                  <View style={styles.trainInfo}>
+                    <GameText style={styles.trainName}>{selectedDef.name}</GameText>
+                    <View style={styles.trainSpeedRow}>
+                      <GameText style={styles.trainSpeedLabel}>HEALTH</GameText>
+                      <GameText style={styles.trainSpeedValue}>
+                        {selectedStats.hp} → {selectedNextStats.hp}
+                      </GameText>
+                    </View>
+                    <View style={styles.trainSpeedRow}>
+                      <GameText style={styles.trainSpeedLabel}>DAMAGE</GameText>
+                      <GameText style={styles.trainSpeedValue}>
+                        {selectedStats.damage} → {selectedNextStats.damage}
+                      </GameText>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={styles.trainRow}>
+                  <View style={styles.trainLvlBox}>
+                    <GameText style={styles.trainLvlBoxText}>
+                      Lvl.{selectedOwned.level}  →  Lvl.{selectedOwned.level + 1}
                     </GameText>
-                    <GameText style={styles.upgradeHeroRarity}>
-                      {String(selectedDef.rarity ?? 'HERO').toUpperCase()} UNIT
+                    <View style={styles.trainCardsTrack}>
+                      <View
+                        style={[
+                          styles.trainCardsFill,
+                          { width: `${Math.min(100, (selectedOwned.cards / Math.max(1, selectedCost.cards)) * 100)}%` },
+                        ]}
+                      />
+                      <GameText style={styles.trainCardsText}>
+                        {selectedOwned.cards}/{selectedCost.cards}
+                      </GameText>
+                    </View>
+                  </View>
+                  <View style={styles.trainCostBox}>
+                    <GameText style={styles.trainCostLabel}>UPGRADE COST</GameText>
+                    <GameText style={styles.trainCostValue}>🪙 {selectedCost.coins}</GameText>
+                    <GameText style={styles.trainCostSub}>
+                      {coins} available
                     </GameText>
                   </View>
                 </View>
 
-                <View style={styles.upgradeBenefits}>
-                  <GameText style={styles.upgradeSectionLabel}>UPGRADE BENEFITS</GameText>
-                  <View style={styles.upgradeStatRow}>
-                    <GameText style={styles.upgradeStatName}>❤️ HEALTH</GameText>
-                    <GameText style={styles.upgradeStatValues}>
-                      {selectedStats.hp}  →  <Text style={styles.upgradeStatNext}>{selectedNextStats.hp}</Text>
-                      <Text style={styles.upgradeStatGain}>  (+{selectedNextStats.hp - selectedStats.hp})</Text>
-                    </GameText>
+                <View style={styles.trainMeters}>
+                  <View style={styles.trainMeterLabelRow}>
+                    <GameText style={styles.trainMeterSide}>Lvl.{selectedOwned.level}</GameText>
+                    <GameText style={styles.trainMeterSide}>Lvl.{maxLevel}</GameText>
                   </View>
-                  <View style={styles.upgradeStatRow}>
-                    <GameText style={styles.upgradeStatName}>⚔️ DAMAGE</GameText>
-                    <GameText style={styles.upgradeStatValues}>
-                      {selectedStats.damage}  →  <Text style={styles.upgradeStatNext}>{selectedNextStats.damage}</Text>
-                      <Text style={styles.upgradeStatGain}>  (+{selectedNextStats.damage - selectedStats.damage})</Text>
-                    </GameText>
-                  </View>
-                </View>
-
-                <View style={styles.upgradeCosts}>
-                  <GameText style={styles.upgradeSectionLabel}>REQUIRED TO UPGRADE</GameText>
-                  <View style={styles.upgradeCostRow}>
-                    <GameText style={styles.upgradeCostLabel}>🃏 Cards</GameText>
-                    <GameText style={styles.upgradeCostValue}>
-                      {selectedOwned.cards} / {selectedCost.cards}
-                    </GameText>
-                  </View>
-                  <View style={styles.upgradeCostTrack}>
+                  <View style={styles.trainMeterTrack}>
                     <View
                       style={[
-                        styles.upgradeCostFill,
-                        { width: `${Math.min(100, (selectedOwned.cards / selectedCost.cards) * 100)}%` },
+                        styles.trainMeterFill,
+                        { width: `${Math.min(100, ((selectedOwned.level - 1) / Math.max(1, maxLevel - 1)) * 100)}%` },
                       ]}
                     />
-                  </View>
-                  <View style={styles.upgradeCostRow}>
-                    <GameText style={styles.upgradeCostLabel}>🪙 Coins</GameText>
-                    <GameText style={styles.upgradeCostValue}>
-                      {coins} available • {selectedCost.coins} required
-                    </GameText>
+                    <View
+                      style={[
+                        styles.trainMeterKnob,
+                        { left: `${Math.min(100, ((selectedOwned.level - 1) / Math.max(1, maxLevel - 1)) * 100)}%` },
+                      ]}
+                    />
                   </View>
                 </View>
               </ScrollView>
 
-              <View style={styles.upgradeModalActions}>
-                <TouchableOpacity
-                  style={styles.upgradeCancelBtn}
-                  onPress={() => setShowUpgradeModal(false)}
-                  activeOpacity={0.85}
-                >
-                  <GameText style={styles.upgradeCancelText}>CANCEL</GameText>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.upgradeConfirmBtn}
-                  onPress={() => {
-                    onUpgradeUnit(selectedOwned.defId);
-                    setShowUpgradeModal(false);
-                    setNoticeMsg(null);
-                  }}
-                  activeOpacity={0.85}
-                >
-                  <LinearGradient
-                    colors={['#63D84F', '#219A35']}
-                    style={styles.upgradeConfirmFill}
-                  >
-                    <GameText style={styles.upgradeConfirmText}>UPGRADE • 🪙 {selectedCost.coins}</GameText>
-                  </LinearGradient>
-                </TouchableOpacity>
-              </View>
+              <TouchableOpacity
+                style={[styles.trainConfirm, !selectedUpgradeAvailable && { opacity: 0.55 }]}
+                activeOpacity={0.88}
+                onPress={() => {
+                  if (!selectedUpgradeAvailable) return;
+                  onUpgradeUnit(selectedOwned.defId);
+                  setShowUpgradeModal(false);
+                  setNoticeMsg(null);
+                }}
+              >
+                <LinearGradient colors={['#8CE44F', '#4CB61E']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.trainConfirmFill}>
+                  <GameText style={styles.trainConfirmText}>Upgrade  🪙 {selectedCost.coins}</GameText>
+                </LinearGradient>
+              </TouchableOpacity>
             </View>
           )}
         </View>
       </Modal>
 
-      {/* Pick Unit for Empty Slot Modal */}
+      {/* ================= PICK UNIT FOR EMPTY SLOT ================= */}
       <Modal
         visible={pickingSlotIdx !== null}
         transparent
@@ -778,22 +811,23 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         onRequestClose={() => setPickingSlotIdx(null)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={styles.detailCard}>
-            <TouchableOpacity
-              style={styles.detailCloseBtn}
-              onPress={() => setPickingSlotIdx(null)}
-              activeOpacity={0.8}
-            >
-              <GameText style={styles.detailCloseIcon}>✕</GameText>
-            </TouchableOpacity>
-            <GameText style={styles.detailName}>Select Unit to Equip</GameText>
-            <View style={styles.collectionRow}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <GameText style={styles.modalTitle}>Equip Unit</GameText>
+              <TouchableOpacity style={styles.modalClose} onPress={() => setPickingSlotIdx(null)} activeOpacity={0.85}>
+                <GameText style={styles.modalCloseText}>✕</GameText>
+              </TouchableOpacity>
+            </View>
+            <GameText style={styles.modalSubtitle}>
+              Slot {pickingSlotIdx !== null ? pickingSlotIdx + 1 : ''} • choose from your crew
+            </GameText>
+            <ScrollView style={styles.modalScroll} contentContainerStyle={styles.pickGrid} showsVerticalScrollIndicator={false}>
               {ownedUnits.map((u) => {
                 const already = equippedIds.includes(u.defId);
                 return (
                   <TouchableOpacity
                     key={u.defId}
-                    style={[styles.collCard, already && { opacity: 0.4 }]}
+                    style={[styles.pickTile, already && { opacity: 0.35 }]}
                     disabled={already}
                     onPress={() => {
                       if (pickingSlotIdx !== null) {
@@ -801,43 +835,37 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                         setPickingSlotIdx(null);
                       }
                     }}
+                    activeOpacity={0.85}
                   >
-                    <Image source={CREW_PORTRAITS[u.defId]} style={styles.collImg} resizeMode="contain" />
-                    <GameText style={styles.lvlBadge}>LVL {u.level}</GameText>
+                    <Image source={CREW_PORTRAITS[u.defId]} style={styles.pickImg} resizeMode="contain" />
+                    <View style={styles.pickLvl}>
+                      <GameText style={styles.pickLvlText}>{u.level}</GameText>
+                    </View>
                   </TouchableOpacity>
                 );
               })}
-            </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
 
-      {/* Card Inventory Breakdown Modal */}
-      <Modal
-        visible={showCardsModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowCardsModal(false)}
-      >
+      {/* ================= CARD INVENTORY ================= */}
+      <Modal visible={showCardsModal} transparent animationType="fade" onRequestClose={() => setShowCardsModal(false)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.detailCard, { maxHeight: cardsModalMaxHeight }]}>
-            <TouchableOpacity
-              style={styles.detailCloseBtn}
-              onPress={() => setShowCardsModal(false)}
-              activeOpacity={0.8}
-            >
-              <GameText style={styles.detailCloseIcon}>✕</GameText>
-            </TouchableOpacity>
-            <GameText style={styles.detailName}>
-              🃏 Hero Cards ({ownedUnits.reduce((sum, u) => sum + u.cards, 0)} Total)
-            </GameText>
+          <View style={[styles.modalCard, { maxHeight: cardsModalMaxHeight }]}>
+            <View style={styles.modalHeader}>
+              <GameText style={styles.modalTitle}>🃏 Hero Cards</GameText>
+              <TouchableOpacity style={styles.modalClose} onPress={() => setShowCardsModal(false)} activeOpacity={0.85}>
+                <GameText style={styles.modalCloseText}>✕</GameText>
+              </TouchableOpacity>
+            </View>
+            <GameText style={styles.modalSubtitle}>{totalCards} cards collected</GameText>
             <ScrollView
-              style={[styles.cardsListScroll, { maxHeight: cardsListMaxHeight }]}
+              style={[styles.modalScroll, { maxHeight: cardsListMaxHeight }]}
               contentContainerStyle={styles.cardsList}
               showsVerticalScrollIndicator={false}
             >
               {ALL_HERO_IDS.map((heroId) => {
-                const def = (unitsConfig.units as Record<string, any>)[heroId];
                 const owned = ownedUnits.find((o) => o.defId === heroId);
                 const cost = owned ? getUpgradeCost(owned.level) : null;
                 const ready = owned ? canUpgradeUnit(owned, coins) : false;
@@ -845,7 +873,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                   <TouchableOpacity
                     key={heroId}
                     style={[styles.cardListRow, !owned && { opacity: 0.55 }]}
-                    activeOpacity={0.8}
+                    activeOpacity={0.85}
                     onPress={() => {
                       setShowCardsModal(false);
                       selectUnit(heroId);
@@ -853,12 +881,10 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                   >
                     <Image source={CREW_PORTRAITS[heroId]} style={styles.cardListImg} resizeMode="contain" />
                     <View style={{ flex: 1 }}>
-                      <GameText style={styles.cardListName}>{def?.name}</GameText>
-                      <Text style={styles.cardListSub}>
-                        {owned ? `LVL ${owned.level}` : 'Locked'}
-                      </Text>
+                      <GameText style={styles.cardListName}>{unitDef(heroId)?.name}</GameText>
+                      <Text style={styles.cardListSub}>{owned ? `Lvl. ${owned.level}` : 'Locked'}</Text>
                     </View>
-                    <View style={[styles.cardCountBadge, ready && { backgroundColor: '#16a34a', borderColor: '#4ade80' }]}>
+                    <View style={[styles.cardCountBadge, ready && styles.cardCountReady]}>
                       <GameText style={styles.cardCountText}>
                         {owned && cost ? `${owned.cards}/${cost.cards}` : '🔒'}
                       </GameText>
@@ -875,371 +901,357 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 };
 
 const RAW_STYLES = {
-  root: { flex: 1, flexDirection: 'row', backgroundColor: '#07111F' },
-  leftPreview: { flex: 0.38, justifyContent: 'flex-end', alignItems: 'center', overflow: 'hidden', paddingBottom: 8 },
-  leftDetailMode: { flex: 0.48, justifyContent: 'center', alignItems: 'stretch', paddingBottom: 0 },
+  root: { flex: 1, flexDirection: 'row', backgroundColor: '#101A44' },
+
+  // ================= LEFT PANE =================
+  leftPane: { flex: 0.46, overflow: 'hidden', paddingHorizontal: 10, paddingTop: 8, paddingBottom: 6 },
   leftBg: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
-  leftScrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  detailPane: { flex: 1, zIndex: 1 },
-  detailPaneContent: { flexGrow: 1, justifyContent: 'flex-start', paddingHorizontal: 14, paddingVertical: 12, gap: 8 },
-  detailPaneCompact: { paddingVertical: 6, gap: 4 },
-  detailPaneNoticeContent: { paddingTop: 68 },
-  detailNoticeOverlay: { position: 'absolute', top: 54, left: 12, right: 12, zIndex: 20 },
-  detailHeader: { minHeight: 34, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  detailEyebrow: {
-    backgroundColor: 'rgba(11, 23, 40, 0.9)', paddingHorizontal: 8, paddingVertical: 4,
-    borderRadius: 7, borderWidth: 1, borderColor: '#55A9D1',
-  },
-  detailEyebrowText: { color: '#7DD3FC', fontSize: 9, letterSpacing: 1, fontWeight: '900' },
-  detailPaneCloseBtn: {
-    width: 30, height: 30, borderRadius: 9, backgroundColor: '#B4232D',
-    borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#FCA5A5',
+  leftTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+
+  leftTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, zIndex: 5 },
+  backBtn: {
+    width: 34, height: 30, borderRadius: 8, backgroundColor: '#2B3350',
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#0B0F18',
     justifyContent: 'center', alignItems: 'center',
   },
-  detailHeroBlock: { alignItems: 'center', gap: 2 },
-  detailHeroBlockCompact: { gap: 0 },
-  detailPortraitFrame: {
-    width: 82, height: 82, borderRadius: 18, backgroundColor: 'rgba(16, 35, 61, 0.9)',
-    borderWidth: 1.5, borderColor: '#D6A62E', justifyContent: 'center', alignItems: 'center',
-    shadowColor: '#38BDF8', shadowOpacity: 0.35, shadowRadius: 9,
+  backIcon: { color: '#FFFFFF', fontSize: 16, lineHeight: 18 },
+  leftTitlePill: {
+    paddingHorizontal: 9, paddingVertical: 3, borderRadius: 7,
+    backgroundColor: 'rgba(12,16,34,0.85)', borderWidth: 2, borderColor: '#0B0F18',
   },
-  detailPortraitCompact: { width: 64, height: 64 },
-  detailImgCompact: { width: 54, height: 54 },
-  detailSubtitle: { color: '#7DD3FC', fontSize: 9, fontWeight: '900', letterSpacing: 0.7 },
-  detailStatsGrid: { flexDirection: 'row', gap: 7 },
-  detailStatsGridCompact: { gap: 5 },
-  statTile: {
-    flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', gap: 3,
-    backgroundColor: 'rgba(7, 17, 31, 0.9)', borderRadius: 9,
-    borderWidth: 1, borderColor: '#35516C', paddingHorizontal: 4, paddingVertical: 5,
+  leftTitleText: { color: '#BFD4FF', fontSize: 9, letterSpacing: 1.2 },
+  pillRow: { flexDirection: 'row', gap: 5, marginLeft: 'auto' },
+  pill: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 7, paddingVertical: 2, borderRadius: 9,
+    backgroundColor: 'rgba(10,14,30,0.82)', borderWidth: 2, borderColor: '#0B0F18',
   },
-  statTileCompact: { minHeight: 40, paddingVertical: 3 },
-  statLabel: { color: '#A9DDF4', fontSize: 8, fontWeight: '900', letterSpacing: 0.4 },
-  statValue: { color: '#F8FAFC', fontSize: 15, fontWeight: '900' },
-  statIncrease: { color: '#4ADE80', fontSize: 11, fontWeight: '900' },
-  detailCardProgress: {
-    minHeight: 30, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    backgroundColor: 'rgba(7, 17, 31, 0.9)', borderRadius: 8, paddingHorizontal: 9,
-    borderWidth: 1, borderColor: '#B9872E',
+  pillIcon: { fontSize: 11 },
+  pillText: { color: '#FFFFFF', fontSize: 10.5 },
+
+  detailScroll: { flex: 1, zIndex: 3 },
+  detailContent: { gap: 5, paddingTop: 5, paddingBottom: 3 },
+
+  banner: {
+    flexDirection: 'row', overflow: 'hidden', backgroundColor: '#0A0D1A',
+    borderRadius: 6, borderWidth: 2, borderColor: '#0B0F18',
   },
-  detailCardProgressCompact: { minHeight: 26 },
-  detailProgressText: { color: '#FDE68A', fontSize: 9, fontWeight: '900' },
-  detailProgressValue: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
-  detailCoins: { color: '#FDE68A', fontSize: 10, fontWeight: '900', textAlign: 'center' },
-  detailAction: { paddingVertical: 8 },
-  detailActionCompact: { paddingVertical: 5 },
-  positionPicker: {
-    gap: 5, padding: 7, backgroundColor: 'rgba(7, 17, 31, 0.78)',
-    borderRadius: 9, borderWidth: 1, borderColor: 'rgba(85, 169, 209, 0.45)',
+  bannerSlash: { width: 10, marginVertical: -4, transform: [{ skewX: '-14deg' }], marginLeft: 4, marginRight: 2 },
+  bannerBody: { flex: 1, paddingVertical: 3, paddingRight: 8, gap: 0 },
+  bannerRarity: { fontSize: 8.5, letterSpacing: 1.1 },
+  bannerName: { color: '#FFFFFF', fontSize: 17, letterSpacing: 0.2, lineHeight: 20 },
+  bannerLevel: { color: '#C7D2FE', fontSize: 9 },
+
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  heroSpriteWrap: { width: 88, height: 96, justifyContent: 'center', alignItems: 'center' },
+  heroSprite: { width: 88, height: 96 },
+  statCol: { flex: 1, gap: 4 },
+  statRow: {
+    backgroundColor: 'rgba(12,17,38,0.86)', borderRadius: 7,
+    paddingHorizontal: 7, paddingVertical: 2,
+    borderWidth: 1.5, borderColor: 'rgba(11,15,24,0.9)',
   },
-  positionPickerTitle: { color: '#A9DDF4', fontSize: 8, fontWeight: '900', letterSpacing: 0.7 },
-  positionPickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  positionSlotBtn: {
-    minWidth: '47%', flexGrow: 1, flexBasis: '47%', minHeight: 40, paddingHorizontal: 6, paddingVertical: 4,
-    justifyContent: 'center', alignItems: 'center', gap: 1, backgroundColor: '#0E6288',
-    borderRadius: 7, borderWidth: 1, borderBottomWidth: 3, borderColor: '#5CC2E8',
+  statLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  statIcon: { fontSize: 9 },
+  statLabel: { color: '#C9D6F5', fontSize: 7.5, letterSpacing: 0.6 },
+  statValue: { color: '#FFFFFF', fontSize: 13.5, lineHeight: 16 },
+  statValueSmall: { color: '#FFFFFF', fontSize: 11, lineHeight: 14 },
+  statGain: { color: '#7AF53C', fontSize: 11 },
+
+  cardBar: {
+    height: 20, borderRadius: 6, backgroundColor: '#1D2A16',
+    borderWidth: 2, borderColor: '#0B0F18', overflow: 'hidden',
+    justifyContent: 'center', alignItems: 'center',
   },
-  positionSwapBtn: { backgroundColor: '#614313', borderColor: '#D6A62E' },
-  positionSlotNumber: { color: '#E2E8F0', fontSize: 7.5, fontWeight: '900' },
-  positionSlotName: { width: '100%', color: '#FFFFFF', fontSize: 8, fontWeight: '900', textAlign: 'center' },
-  positionSlotAction: { color: '#BAE6FD', fontSize: 7, fontWeight: '900', letterSpacing: 0.5 },
-  unequipAction: { backgroundColor: '#991B1B', borderColor: '#F87171', borderBottomColor: '#5F1212' },
-  realBoatWrap: { width: 220, alignItems: 'center', justifyContent: 'flex-end', transform: [{ scale: 1.02 }] },
+  cardBarFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#5BC72A' },
+  cardBarArrow: {
+    position: 'absolute', left: 2, top: 0, bottom: 0, width: 20,
+    justifyContent: 'center', alignItems: 'center',
+  },
+  cardBarArrowText: { color: '#0B0F18', fontSize: 10 },
+  cardBarText: { color: '#FFFFFF', fontSize: 11.5 },
+
+  actionRow: { flexDirection: 'row', alignItems: 'stretch', gap: 6 },
+  upgradeBtn: {
+    flex: 1, overflow: 'hidden', borderRadius: 8,
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#0B0F18',
+  },
+  upgradeBtnDim: { opacity: 0.72 },
+  upgradeBtnFill: { paddingVertical: 7, justifyContent: 'center', alignItems: 'center' },
+  upgradeBtnText: { color: '#FFFFFF', fontSize: 14, letterSpacing: 0.2 },
+  infoBtn: {
+    width: 40, borderRadius: 8, backgroundColor: '#2E8FE0',
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#0B0F18',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  infoBtnText: { color: '#FFFFFF', fontSize: 14 },
+
+  blurbBox: {
+    flexDirection: 'row', alignItems: 'center', gap: 7,
+    backgroundColor: '#2F7AD6', borderRadius: 8,
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#0B0F18',
+    paddingHorizontal: 7, paddingVertical: 6,
+  },
+  blurbIconWrap: {
+    width: 30, height: 32, borderRadius: 6, backgroundColor: '#0E1B3A',
+    borderWidth: 2, borderColor: '#0B0F18', justifyContent: 'center', alignItems: 'center',
+  },
+  blurbIcon: { width: 24, height: 26 },
+  blurbText: { flex: 1, color: '#FFFFFF', fontSize: 9.5, lineHeight: 12.5, fontWeight: '800' },
+
+  equipPanel: {
+    gap: 3, padding: 5, borderRadius: 8,
+    backgroundColor: 'rgba(10,14,30,0.8)', borderWidth: 1.5, borderColor: 'rgba(120,150,255,0.4)',
+  },
+  equipPanelHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  equipPanelTitle: { color: '#BFD4FF', fontSize: 8, letterSpacing: 0.7 },
+  unequipBtn: {
+    paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6,
+    backgroundColor: '#B4232D', borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#0B0F18',
+  },
+  unequipText: { color: '#FFFFFF', fontSize: 7.5 },
+  slotChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  slotChip: {
+    minWidth: 58, flexGrow: 1, flexBasis: '18%', paddingVertical: 2, borderRadius: 6,
+    backgroundColor: '#2E62C9', borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#0B0F18',
+    alignItems: 'center',
+  },
+  slotChipSwap: { backgroundColor: '#8A6A16' },
+  slotChipActive: { backgroundColor: '#3C4A70' },
+  slotChipText: { color: '#FFFFFF', fontSize: 7.5 },
+  slotChipSub: { color: '#D7E3FF', fontSize: 6.5, letterSpacing: 0.4 },
+  equipCta: {
+    paddingVertical: 6, borderRadius: 8, backgroundColor: '#2E8FE0',
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#0B0F18', alignItems: 'center',
+  },
+  equipCtaText: { color: '#FFFFFF', fontSize: 11 },
+
+  realBoatWrap: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
   realTopRoof: { width: 210, height: 68, marginBottom: -4, zIndex: 3 },
   brickInterior: {
-    width: 176,
-    borderWidth: 7,
-    borderColor: '#A9792A',
-    borderRadius: 7,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    justifyContent: 'space-around',
-    overflow: 'hidden',
-    zIndex: 2,
-    shadowColor: '#FACC15',
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
+    width: 176, borderWidth: 7, borderColor: '#A9792A', borderRadius: 7,
+    paddingHorizontal: 8, paddingVertical: 5, justifyContent: 'space-around',
+    overflow: 'hidden', zIndex: 2,
   },
   realHullTracks: { width: 224, height: 122, marginTop: -6, zIndex: 4 },
   shelfRow: { flexDirection: 'row', justifyContent: 'space-around' },
   shelfSpot: { width: 68, height: 48, alignItems: 'center', justifyContent: 'flex-end' },
   cutawayUnitImg: { width: 42, height: 42, marginBottom: -3 },
   woodShelf: {
-    width: 58, height: 7, backgroundColor: '#b45309',
-    borderRadius: 2, borderWidth: 1.5, borderColor: '#6E3A0E',
-    shadowColor: '#F59E0B', shadowOpacity: 0.35, shadowRadius: 3,
+    width: 58, height: 7, backgroundColor: '#b45309', borderRadius: 2,
+    borderWidth: 1.5, borderColor: '#6E3A0E',
   },
-  shelfGear: {
-    width: 12, height: 6, backgroundColor: '#52525b',
-    borderBottomLeftRadius: 6, borderBottomRightRadius: 6,
+  shelfGear: { width: 12, height: 6, backgroundColor: '#52525b', borderBottomLeftRadius: 6, borderBottomRightRadius: 6 },
+
+  noticeOverlay: { position: 'absolute', top: 44, left: 10, right: 10, zIndex: 20 },
+  noticePill: {
+    backgroundColor: 'rgba(127, 29, 29, 0.96)', borderWidth: 2, borderColor: '#f87171',
+    borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6,
   },
-  rightPanel: {
-    flex: 0.62,
-    backgroundColor: '#101D33',
-    borderLeftWidth: 3,
-    borderLeftColor: '#B9872E',
-    paddingHorizontal: 14, paddingVertical: 10,
-    shadowColor: '#38BDF8',
-    shadowOffset: { width: -3, height: 0 },
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-  },
-  selectedRightPanel: { flex: 0.52 },
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  sectionTitle: { color: '#F8FAFC', fontSize: 16, letterSpacing: 0.8, textShadowColor: 'rgba(0,0,0,0.65)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
-  collectionTitle: { marginTop: 12, color: '#F6D277', fontSize: 15 },
-  headerRight: { flexDirection: 'row', gap: 6, alignItems: 'center', flexWrap: 'wrap', flexShrink: 1, justifyContent: 'flex-end' },
-  coinPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
-  },
-  coinPillCards: { borderColor: '#4FB4D2' },
-  coinPillGold: { borderColor: '#B9872E' },
-  coinText: { color: '#FDE68A', fontSize: 12, fontWeight: '900' },
+  noticeText: { color: '#FECACA', fontSize: 10.5, textAlign: 'center' },
+
+  // ================= RIGHT PANE =================
+  rightPanel: { flex: 0.54, paddingHorizontal: 12, paddingVertical: 8 },
+  rightHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  rightTitle: { color: '#FFFFFF', fontSize: 20, letterSpacing: 0.3 },
   homeBtn: {
-    width: 44,
-    height: 36,
-    backgroundColor: '#0B1728',
-    borderRadius: 10,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: '#D6A62E',
-    overflow: 'hidden',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#FACC15',
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
+    width: 44, height: 34, borderRadius: 8, backgroundColor: '#1B2340',
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#0B0F18',
+    justifyContent: 'center', alignItems: 'center',
   },
-  homeButtonFill: { flex: 1, width: '100%', borderRadius: 7, justifyContent: 'center', alignItems: 'center' },
-  homeIcon: { fontSize: 16 },
-  scrollBody: { paddingBottom: 14, maxWidth: 460 },
-  grid8: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  slot3: { width: 112 },
+  rightScroll: { paddingBottom: 8 },
+
+  cardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   unitCard: {
-    width: 112, height: 116, backgroundColor: '#145A3D', borderRadius: 12,
-    borderWidth: 2.5, borderBottomWidth: 5, borderColor: '#F6D277', alignItems: 'center', justifyContent: 'center',
-    overflow: 'visible',
-    shadowColor: '#2DD47A', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.32, shadowRadius: 7,
+    width: 96, height: 96, borderRadius: 9, backgroundColor: '#3FA33F',
+    borderWidth: 2.5, borderBottomWidth: 5, borderColor: '#0B0F18', overflow: 'hidden',
   },
-  selectedUnitCard: { borderColor: '#38BDF8', shadowColor: '#38BDF8', shadowOpacity: 0.52, shadowRadius: 10 },
-  checkerBg: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    borderRadius: 9, overflow: 'hidden', flexDirection: 'row', flexWrap: 'wrap',
+  unitCardSelected: { borderColor: '#4FD5FF' },
+  cardFace: {
+    flex: 1, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#57C43B', borderRadius: 6,
   },
-  cardPortrait: { width: 64, height: 64, marginBottom: 14 },
+  cardPortrait: { width: 66, height: 66, marginBottom: 12 },
   lvlBadge: {
-    position: 'absolute', top: 4, right: 6, color: '#FFF3C4', fontSize: 11,
-    backgroundColor: 'rgba(7, 17, 31, 0.88)',
-    borderWidth: 1,
-    borderColor: 'rgba(250, 204, 21, 0.72)',
-    borderRadius: 5,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
+    position: 'absolute', top: 2, right: 2, flexDirection: 'row', alignItems: 'center', gap: 2,
+    backgroundColor: '#F4F7FF', borderRadius: 5, paddingHorizontal: 3, paddingVertical: 0,
+    borderWidth: 1.5, borderColor: '#0B0F18',
   },
+  lvlBadgeLabel: { color: '#243049', fontSize: 6.5 },
+  lvlBadgeNum: { color: '#0B0F18', fontSize: 9.5 },
   cardBarTrack: {
-    position: 'absolute', bottom: 4, left: 5, right: 5, height: 17, borderRadius: 6,
-    backgroundColor: '#0B1728', borderWidth: 1.2, borderColor: '#D6A62E',
+    position: 'absolute', bottom: 3, left: 3, right: 3, height: 16, borderRadius: 4,
+    backgroundColor: '#123A12', borderWidth: 1.5, borderColor: '#0B0F18',
     overflow: 'hidden', justifyContent: 'center', alignItems: 'center',
   },
-  cardBarFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
-  cardBarText: { color: '#ffffff', fontSize: 10 },
-  upArrow: {
-    position: 'absolute', bottom: -4, left: -6, width: 24, height: 24, borderRadius: 12,
-    backgroundColor: '#16a34a', borderWidth: 2, borderColor: '#ffffff',
+  cardBarFillGreen: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#3FA32A' },
+  cardBarCount: { color: '#FFFFFF', fontSize: 9.5 },
+  cardUpArrow: {
+    position: 'absolute', bottom: 1, left: 1, width: 18, height: 18, borderRadius: 4,
+    backgroundColor: '#57C43B', borderWidth: 1.5, borderColor: '#0B0F18',
     justifyContent: 'center', alignItems: 'center',
   },
-  upArrowText: { color: '#ffffff', fontSize: 12, fontWeight: '900' },
-  emptySlot: {
-    width: 112, height: 116, backgroundColor: 'rgba(9, 21, 38, 0.88)', borderRadius: 12,
-    borderWidth: 2, borderColor: '#63BDE8', borderStyle: 'dashed',
+  cardUpText: { color: '#FFFFFF', fontSize: 9 },
+
+  lockTile: {
+    width: 96, height: 96, borderRadius: 9, backgroundColor: '#1B2450',
+    borderWidth: 2.5, borderBottomWidth: 5, borderColor: '#0B0F18',
+    justifyContent: 'center', alignItems: 'center', gap: 3, paddingHorizontal: 4,
+  },
+  lockReason: { color: '#FFFFFF', fontSize: 8.5, textAlign: 'center', lineHeight: 10.5 },
+  emptyTile: {
+    width: 96, height: 96, borderRadius: 9, backgroundColor: '#243063',
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#7FA8FF', borderStyle: 'dashed',
     justifyContent: 'center', alignItems: 'center',
   },
-  plusText: { color: '#F6D277', fontSize: 28, fontWeight: '900' },
-  emptySub: { color: '#A9DDF4', fontSize: 11, fontWeight: '800' },
-  lockedSlot: {
-    width: 112, height: 116, backgroundColor: '#0B1728', borderRadius: 12,
-    borderWidth: 2, borderBottomWidth: 5, borderColor: '#49637D',
-    justifyContent: 'center', alignItems: 'center', padding: 6,
-    shadowColor: '#38BDF8', shadowOpacity: 0.18, shadowRadius: 5,
+  emptyPlus: { color: '#FFD24A', fontSize: 24 },
+  emptyLabel: { color: '#D7E3FF', fontSize: 9 },
+
+  band: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    borderRadius: 4, paddingHorizontal: 8, paddingVertical: 3, marginTop: 8,
+    borderWidth: 2, borderColor: '#0B0F18',
   },
-  lockIcon: { fontSize: 20 },
-  lockReason: { color: '#D8E5F0', fontSize: 10.5, textAlign: 'center', marginTop: 4 },
-  premiumRow: { flexDirection: 'row', gap: 6, marginTop: 6 },
-  premiumSlot: {
-    flex: 1, height: 30, backgroundColor: '#94A3B8', borderRadius: 8,
-    borderWidth: 2, borderBottomWidth: 4, borderColor: '#09090B', justifyContent: 'center', alignItems: 'center',
+  bandTitle: { color: '#FFD24A', fontSize: 13 },
+  bandCount: { color: '#C7D2FE', fontSize: 9 },
+
+  collRow: { gap: 6, paddingVertical: 6, paddingRight: 6 },
+  collTile: {
+    width: 58, height: 62, borderRadius: 8, backgroundColor: '#57C43B',
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#0B0F18',
+    alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
-  premiumText: { color: '#FFFFFF', fontSize: 9.5 },
-  sectionDivider: { width: '100%', height: 2, marginVertical: 8, borderRadius: 1 },
-  heroRow: { flexDirection: 'row', gap: 6 },
-  heroCard: {
-    flex: 1.15, height: 50, backgroundColor: '#86EFAC', borderRadius: 10, borderWidth: 2.5, borderBottomWidth: 5,
-    borderColor: '#09090B', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around',
-    paddingHorizontal: 4, overflow: 'visible',
+  collTileEquipped: { borderColor: '#FFD24A' },
+  collTileLocked: { backgroundColor: '#1B2450' },
+  collTileSelected: { borderColor: '#4FD5FF' },
+  collImg: { width: 42, height: 42, marginBottom: 8 },
+  collLvl: {
+    position: 'absolute', top: 1, right: 1, minWidth: 13, height: 13, borderRadius: 4,
+    backgroundColor: '#F4F7FF', borderWidth: 1.5, borderColor: '#0B0F18',
+    justifyContent: 'center', alignItems: 'center', paddingHorizontal: 1,
   },
-  heroInfoDot: {
-    position: 'absolute', top: -6, left: -6, width: 16, height: 16, borderRadius: 8,
-    backgroundColor: '#E0F2FE', borderWidth: 1.5, borderColor: '#09090B',
-    justifyContent: 'center', alignItems: 'center', zIndex: 5,
-  },
-  heroInfoText: { color: '#09090B', fontSize: 9, fontWeight: '900' },
-  heroImg: { width: 34, height: 38 },
-  heroRightCol: { alignItems: 'center', gap: 1 },
-  heroSwordBadge: {
-    width: 22, height: 22, borderRadius: 6, backgroundColor: '#7C3AED',
-    borderWidth: 1.5, borderColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center',
-  },
-  heroLvl: { color: '#FFFFFF', fontSize: 8.5 },
-  heroLock: {
-    flex: 1, height: 50, backgroundColor: '#101A30', borderRadius: 10,
-    borderWidth: 2, borderBottomWidth: 4, borderColor: '#09090B',
-    justifyContent: 'center', alignItems: 'center', gap: 2,
-  },
-  heroLockText: { color: '#E2E8F0', fontSize: 8.5 },
-  collectionRow: { flexDirection: 'row', gap: 6, marginTop: 4, flexWrap: 'wrap' },
-  collCard: {
-    width: 54, height: 54, backgroundColor: '#145A3D', borderRadius: 8,
-    borderWidth: 1.5, borderColor: '#6BAF8A', alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#2DD47A', shadowOpacity: 0.2, shadowRadius: 4,
-  },
-  collEquipped: { borderColor: '#F6D277', borderWidth: 2.5, shadowColor: '#FACC15', shadowOpacity: 0.32, shadowRadius: 5 },
-  selectedCollCard: { borderColor: '#38BDF8', borderWidth: 2.5, shadowColor: '#38BDF8', shadowOpacity: 0.5, shadowRadius: 8 },
-  collLocked: { backgroundColor: '#0B1728', borderColor: '#435B74' },
-  collImg: { width: 38, height: 38 },
-  collCards: {
-    position: 'absolute', bottom: 2, backgroundColor: 'rgba(7, 17, 31, 0.9)',
-    color: '#FFF3C4', fontSize: 8, fontWeight: '900', paddingHorizontal: 4, borderRadius: 4,
-  },
-  collUpArrow: {
-    position: 'absolute', top: -6, left: -6, width: 20, height: 20, borderRadius: 10,
-    backgroundColor: '#16a34a', borderWidth: 2, borderColor: '#ffffff',
+  collLvlText: { color: '#0B0F18', fontSize: 7.5 },
+  collFoot: {
+    position: 'absolute', bottom: 1, left: 1, right: 1, height: 13,
+    borderRadius: 3, backgroundColor: 'rgba(11,15,24,0.72)',
     justifyContent: 'center', alignItems: 'center',
   },
-  modalBackdrop: {
-    flex: 1, backgroundColor: 'rgba(2, 6, 23, 0.82)', justifyContent: 'center', alignItems: 'center', padding: 20,
+  collFootText: { color: '#FFFFFF', fontSize: 7.5 },
+  collLockBadge: {
+    position: 'absolute', top: 2, left: 2, width: 15, height: 15, borderRadius: 4,
+    backgroundColor: 'rgba(11,15,24,0.72)', justifyContent: 'center', alignItems: 'center',
   },
-  detailCard: {
-    width: 320, backgroundColor: '#101D33', borderRadius: 18, padding: 18,
-    alignItems: 'center', borderWidth: 2.5, borderBottomWidth: 6, borderColor: '#D6A62E', gap: 9,
-    shadowColor: '#FACC15', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.24, shadowRadius: 12,
+
+  // ================= MODALS =================
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(6,10,24,0.84)', justifyContent: 'center', alignItems: 'center', padding: 16 },
+  modalCard: {
+    width: '92%', maxWidth: 470, backgroundColor: '#26316B', borderRadius: 14,
+    borderWidth: 2.5, borderBottomWidth: 6, borderColor: '#0B0F18',
+    padding: 12, gap: 8,
   },
-  detailCloseBtn: {
-    position: 'absolute', top: 10, right: 10, width: 30, height: 30, borderRadius: 9,
-    backgroundColor: '#B4232D', borderWidth: 2, borderBottomWidth: 4, borderColor: '#FCA5A5',
-    justifyContent: 'center', alignItems: 'center', zIndex: 10,
+  trainCard: { flexShrink: 1 },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  modalTitle: { color: '#FFFFFF', fontSize: 19, letterSpacing: 0.3 },
+  modalClose: {
+    width: 30, height: 28, borderRadius: 7, backgroundColor: '#3A4A8C',
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#0B0F18',
+    justifyContent: 'center', alignItems: 'center',
   },
-  detailCloseIcon: { color: '#ffffff', fontSize: 15, lineHeight: 17 },
-  detailImg: { width: 72, height: 72 },
-  detailName: { color: '#FFF3C4', fontSize: 16, fontWeight: '900', letterSpacing: 0.4 },
-  detailStats: { color: '#D3DFEA', fontSize: 12, fontWeight: '700' },
-  upgradeConfirmCard: {
-    width: '94%', maxWidth: 460, flexShrink: 1, backgroundColor: '#14264A',
-    borderRadius: 18, borderWidth: 2, borderBottomWidth: 5, borderColor: '#57A7E8',
-    padding: 14, gap: 10, shadowColor: '#1D4ED8', shadowOpacity: 0.48, shadowRadius: 14,
+  modalCloseText: { color: '#FFFFFF', fontSize: 12 },
+  modalSubtitle: { color: '#C7D2FE', fontSize: 9.5 },
+  modalScroll: { flexShrink: 1 },
+  modalScrollContent: { gap: 8 },
+
+  trainSummary: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8,
+    backgroundColor: '#1B2450', borderRadius: 10, borderWidth: 2, borderColor: '#0B0F18',
   },
-  upgradeModalHeader: {
-    minHeight: 42, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    borderBottomWidth: 1, borderBottomColor: 'rgba(125, 211, 252, 0.3)', paddingBottom: 8,
+  trainPortraitFrame: {
+    width: 62, height: 62, borderRadius: 8, backgroundColor: '#57C43B',
+    borderWidth: 2.5, borderColor: '#0B0F18', justifyContent: 'center', alignItems: 'center',
   },
-  upgradeModalEyebrow: { color: '#7DD3FC', fontSize: 9, fontWeight: '900', letterSpacing: 1.2 },
-  upgradeModalTitle: { color: '#FFF3C4', fontSize: 16, fontWeight: '900', letterSpacing: 0.5 },
-  upgradeModalScroll: { flexShrink: 1 },
-  upgradeModalContent: { gap: 9, paddingBottom: 4 },
-  upgradeHeroSummary: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10,
-    backgroundColor: 'rgba(7, 17, 43, 0.72)', borderRadius: 12,
-    borderWidth: 1, borderColor: 'rgba(125, 211, 252, 0.35)',
+  trainPortrait: { width: 52, height: 52 },
+  trainLvlBadge: {
+    position: 'absolute', top: -6, left: -4, backgroundColor: '#2E8FE0',
+    borderRadius: 4, borderWidth: 1.5, borderColor: '#0B0F18', paddingHorizontal: 3,
   },
-  upgradePortraitFrame: {
-    width: 64, height: 64, borderRadius: 12, backgroundColor: '#0B1730',
-    borderWidth: 1.5, borderColor: '#D6A62E', justifyContent: 'center', alignItems: 'center',
+  trainLvlText: { color: '#FFFFFF', fontSize: 7.5 },
+  trainInfo: { flex: 1, gap: 2 },
+  trainName: { color: '#FFFFFF', fontSize: 16 },
+  trainSpeedRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  trainSpeedLabel: { color: '#C9D6F5', fontSize: 8 },
+  trainSpeedValue: { color: '#FFFFFF', fontSize: 9.5 },
+
+  trainRow: { flexDirection: 'row', gap: 8 },
+  trainLvlBox: {
+    flex: 1, padding: 8, borderRadius: 10, backgroundColor: '#1B2450',
+    borderWidth: 2, borderColor: '#0B0F18', gap: 6, justifyContent: 'center',
   },
-  upgradePortrait: { width: 54, height: 54 },
-  upgradeHeroInfo: { flex: 1, gap: 3 },
-  upgradeHeroName: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
-  upgradeHeroLevel: { color: '#FDE68A', fontSize: 12, fontWeight: '900' },
-  upgradeHeroRarity: { color: '#7DD3FC', fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
-  upgradeBenefits: {
-    gap: 5, padding: 10, backgroundColor: 'rgba(7, 17, 43, 0.72)',
-    borderRadius: 12, borderWidth: 1, borderColor: 'rgba(125, 211, 252, 0.25)',
+  trainLvlBoxText: { color: '#FFFFFF', fontSize: 11.5, textAlign: 'center' },
+  trainCardsTrack: {
+    height: 18, borderRadius: 5, backgroundColor: '#123A12',
+    borderWidth: 2, borderColor: '#0B0F18', overflow: 'hidden',
+    justifyContent: 'center', alignItems: 'center',
   },
-  upgradeSectionLabel: { color: '#A9DDF4', fontSize: 9, fontWeight: '900', letterSpacing: 0.9, marginBottom: 2 },
-  upgradeStatRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  upgradeStatName: { color: '#CBD5E1', fontSize: 11, fontWeight: '800' },
-  upgradeStatValues: { color: '#F8FAFC', fontSize: 12, fontWeight: '900' },
-  upgradeStatNext: { color: '#FFFFFF', fontWeight: '900' },
-  upgradeStatGain: { color: '#4ADE80', fontWeight: '900' },
-  upgradeCosts: {
-    gap: 6, padding: 10, backgroundColor: 'rgba(7, 17, 43, 0.72)',
-    borderRadius: 12, borderWidth: 1, borderColor: 'rgba(214, 166, 46, 0.52)',
+  trainCardsFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#5BC72A' },
+  trainCardsText: { color: '#FFFFFF', fontSize: 10 },
+  trainCostBox: {
+    width: '42%', padding: 8, borderRadius: 10, backgroundColor: '#1B2450',
+    borderWidth: 2, borderColor: '#0B0F18', alignItems: 'center', gap: 2, justifyContent: 'center',
   },
-  upgradeCostRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
-  upgradeCostLabel: { color: '#FDE68A', fontSize: 10, fontWeight: '900' },
-  upgradeCostValue: { color: '#F8FAFC', fontSize: 10, fontWeight: '800', textAlign: 'right' },
-  upgradeCostTrack: { height: 8, backgroundColor: '#091727', borderRadius: 5, overflow: 'hidden' },
-  upgradeCostFill: { height: '100%', backgroundColor: '#4ADE80', borderRadius: 5 },
-  upgradeModalActions: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
-  upgradeCancelBtn: {
-    width: '32%', minHeight: 40, justifyContent: 'center', alignItems: 'center',
-    backgroundColor: '#334155', borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 3,
-    borderColor: '#94A3B8',
+  trainCostLabel: { color: '#C9D6F5', fontSize: 7.5, letterSpacing: 0.5 },
+  trainCostValue: { color: '#FFD24A', fontSize: 15 },
+  trainCostSub: { color: '#C7D2FE', fontSize: 7.5 },
+
+  trainMeters: {
+    padding: 8, borderRadius: 10, backgroundColor: '#1B2450',
+    borderWidth: 2, borderColor: '#0B0F18', gap: 4,
   },
-  upgradeCancelText: { color: '#F8FAFC', fontSize: 10, fontWeight: '900' },
-  upgradeConfirmBtn: {
-    flex: 1, minHeight: 40, overflow: 'hidden', borderRadius: 10,
-    borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#B7F7AA',
+  trainMeterLabelRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  trainMeterSide: { color: '#FFFFFF', fontSize: 9.5 },
+  trainMeterTrack: {
+    height: 16, borderRadius: 8, backgroundColor: '#0E1430',
+    borderWidth: 2, borderColor: '#0B0F18', justifyContent: 'center',
   },
-  upgradeConfirmFill: { flex: 1, paddingHorizontal: 8, justifyContent: 'center', alignItems: 'center' },
-  upgradeConfirmText: { color: '#F8FFF5', fontSize: 11, fontWeight: '900', textAlign: 'center' },
-  upgradeBtn: {
-    width: '100%', backgroundColor: '#A66B12', paddingVertical: 10, borderRadius: 12,
-    borderWidth: 2, borderBottomWidth: 5, borderColor: '#F6D277', alignItems: 'center',
-    shadowColor: '#FACC15', shadowOpacity: 0.28, shadowRadius: 6,
+  trainMeterFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 6, backgroundColor: '#5BC72A' },
+  trainMeterKnob: {
+    position: 'absolute', width: 16, height: 16, borderRadius: 8, marginLeft: -8,
+    backgroundColor: '#C8E86A', borderWidth: 2.5, borderColor: '#0B0F18',
   },
-  upgradeBtnText: { color: '#FFF9E6', fontSize: 12.5, fontWeight: '900' },
-  equipBtn: {
-    width: '100%', backgroundColor: '#0E6288', paddingVertical: 10, borderRadius: 12,
-    borderWidth: 2, borderBottomWidth: 5, borderColor: '#5CC2E8', alignItems: 'center',
-    shadowColor: '#38BDF8', shadowOpacity: 0.22, shadowRadius: 6,
+  trainConfirm: {
+    borderRadius: 10, overflow: 'hidden',
+    borderWidth: 2.5, borderBottomWidth: 5, borderColor: '#0B0F18',
   },
-  equipBtnText: { color: '#F0FAFF', fontSize: 12.5, fontWeight: '900' },
-  noticePill: {
-    width: '100%',
-    minHeight: 34,
-    backgroundColor: 'rgba(127, 29, 29, 0.96)',
-    borderWidth: 2,
-    borderColor: '#f87171',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#EF4444',
-    shadowOpacity: 0.38,
-    shadowRadius: 6,
+  trainConfirmFill: { paddingVertical: 9, alignItems: 'center' },
+  trainConfirmText: { color: '#FFFFFF', fontSize: 15 },
+
+  pickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingVertical: 2 },
+  pickTile: {
+    width: 58, height: 58, borderRadius: 8, backgroundColor: '#57C43B',
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#0B0F18',
+    justifyContent: 'center', alignItems: 'center',
   },
-  noticeText: { color: '#fecaca', fontSize: 11, textAlign: 'center' },
-  cardsListScroll: { width: '100%', flexGrow: 0, flexShrink: 1 },
-  cardsList: { width: '100%', gap: 4 },
+  pickImg: { width: 44, height: 44 },
+  pickLvl: {
+    position: 'absolute', top: 1, right: 1, minWidth: 14, height: 14, borderRadius: 4,
+    backgroundColor: '#F4F7FF', borderWidth: 1.5, borderColor: '#0B0F18',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  pickLvlText: { color: '#0B0F18', fontSize: 7.5 },
+
+  cardsList: { gap: 5 },
   cardListRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: '#14253B', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4,
-    borderWidth: 1.5, borderColor: '#49637D',
+    flexDirection: 'row', alignItems: 'center', gap: 9,
+    backgroundColor: '#1B2450', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 4,
+    borderWidth: 1.5, borderColor: '#0B0F18',
   },
-  cardListImg: { width: 32, height: 32 },
-  cardListName: { color: '#ffffff', fontSize: 12 },
-  cardListSub: { color: '#94a3b8', fontSize: 10, fontWeight: '700' },
+  cardListImg: { width: 30, height: 30 },
+  cardListName: { color: '#FFFFFF', fontSize: 11.5 },
+  cardListSub: { color: '#A9B6E0', fontSize: 9, fontWeight: '700' },
   cardCountBadge: {
-    backgroundColor: '#0B1728', paddingHorizontal: 10, paddingVertical: 4,
-    borderRadius: 8, borderWidth: 1.5, borderColor: '#B9872E',
+    backgroundColor: '#0E1430', paddingHorizontal: 9, paddingVertical: 3,
+    borderRadius: 7, borderWidth: 1.5, borderColor: '#3A4A8C',
   },
-  cardCountText: { color: '#fde047', fontSize: 11 },
+  cardCountReady: { backgroundColor: '#1F6B2A', borderColor: '#7AF53C' },
+  cardCountText: { color: '#FFD24A', fontSize: 10 },
 } as const;

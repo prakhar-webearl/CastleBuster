@@ -8,6 +8,7 @@ import castleAnchors from '../features/castle/castleAnchors.json';
 import { buildLayout, getSlotPosition } from '../features/castle/buildLayout';
 import castleConfig from '../features/castle/castleConfig.json';
 import { canBuildSlot, canRemoveBlock, computeCastleStats } from '../features/castle/castleRules';
+import { getWarRigDef, WAR_RIGS, WarRigId } from '../features/castle/warRigsConfig';
 import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 
 const HULL_SPRITES: Record<BlockMaterial, any> = {
@@ -49,6 +50,8 @@ interface CastleBuilderProps {
   arenaTheme?: ArenaPreset['theme'];
   arenaIndex?: number;
   castle: CastleCell[];
+  selectedRig?: WarRigId;
+  onSelectRig?: (rig: WarRigId) => void;
   onBuildBlock: (col: number, row: number, defId: string) => void;
   onFinishWithGems: (col: number, row: number, gemCost: number) => void;
   onRemoveCell: (col: number, row: number) => void;
@@ -57,7 +60,7 @@ interface CastleBuilderProps {
   onBack: () => void;
 }
 
-type BuilderTab = 'building' | 'upgrading' | 'foundations';
+type BuilderTab = 'building' | 'upgrading' | 'foundations' | 'rigs';
 
 const NEXT_MATERIAL: Record<BlockMaterial, { next: string; cost: number } | null> = {
   wood: { next: 'Stone', cost: 100 },
@@ -195,6 +198,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   arenaTheme = 'jungle',
   arenaIndex = 1,
   castle,
+  selectedRig = 'castle',
+  onSelectRig,
   onBuildBlock,
   onFinishWithGems,
   onRemoveCell,
@@ -379,8 +384,110 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             </View>
           </LinearGradient>
 
-          {/* Center Vertical Modular Stack: [TOP] -> [FLOOR N] -> ... -> [FLOOR 1] -> [HULL + TRACKS] */}
+          {/* Center Vertical Modular Stack OR War Rigs Garage */}
           <View style={styles.centerStage}>
+            {tab === 'rigs' ? (
+              <ScrollView
+                style={{ width: '100%', maxHeight: 245 }}
+                contentContainerStyle={{ gap: 8, paddingVertical: 4, paddingHorizontal: 4 }}
+                showsVerticalScrollIndicator={false}
+              >
+                {WAR_RIGS.map((rig) => {
+                  const unlocked = arenaIndex >= rig.unlockArena + 1;
+                  const equipped = selectedRig === rig.id;
+                  const mmWorld = rig.unlockArena >= 28 ? Math.floor((rig.unlockArena - 28) / 10) + 1 : 0;
+                  const mmStage = rig.unlockArena >= 28 ? ((rig.unlockArena - 28) % 10) + 1 : 0;
+                  const unlockTxt = rig.unlockArena === 0 ? 'Starter' : `Mad Max ${mmWorld}.${mmStage}`;
+                  return (
+                    <TouchableOpacity
+                      key={rig.id}
+                      activeOpacity={0.85}
+                      onPress={() => {
+                        if (!unlocked) {
+                          showToast(`🔒 Reach ${unlockTxt} (Arena ${rig.unlockArena + 1}) to unlock ${rig.name}!`);
+                          return;
+                        }
+                        onSelectRig?.(rig.id);
+                        showToast(`✅ Equipped ${rig.name}!`);
+                      }}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        backgroundColor: equipped ? 'rgba(217,119,6,0.28)' : 'rgba(15,23,42,0.88)',
+                        borderRadius: 12,
+                        borderWidth: 2,
+                        borderColor: equipped ? '#FACC15' : unlocked ? '#38BDF8' : '#334155',
+                        paddingHorizontal: 10,
+                        paddingVertical: 7,
+                        gap: 10,
+                        opacity: unlocked ? 1 : 0.72,
+                      }}
+                    >
+                      <View style={{ width: 64, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                        {rig.sprite ? (
+                          <Image
+                            source={rig.sprite}
+                            style={{ width: 64, height: 44, transform: [{ scaleX: rig.playerFlip ? -1 : 1 }] }}
+                            resizeMode="contain"
+                          />
+                        ) : (
+                          <Image source={HULL_SPRITES.wood} style={{ width: 56, height: 38 }} resizeMode="contain" />
+                        )}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <GameText style={{ color: '#F8FAFC', fontSize: 12, fontWeight: '900' }}>{rig.name}</GameText>
+                        <Text style={{ color: '#94A3B8', fontSize: 10, fontWeight: '700' }}>
+                          {rig.themeLabel} {rig.hpBonusPct > 0 ? `• +${rig.hpBonusPct}% Armor` : '• Custom Floors'}
+                        </Text>
+                      </View>
+                      <View
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 8,
+                          backgroundColor: equipped ? '#EAB308' : unlocked ? '#0284C7' : '#1E293B',
+                        }}
+                      >
+                        <GameText style={{ color: equipped ? '#09090B' : '#F8FAFC', fontSize: 10, fontWeight: '900' }}>
+                          {equipped ? 'EQUIPPED' : unlocked ? 'EQUIP' : `🔒 ${unlockTxt}`}
+                        </GameText>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            ) : selectedRig !== 'castle' ? (
+              (() => {
+                const rigDef = getWarRigDef(selectedRig);
+                return (
+                  <Animated.View style={[styles.verticalStack, { transform: [{ scale: popScale }], alignItems: 'center' }]}>
+                    {rigDef.sprite && (
+                      <Image
+                        source={rigDef.sprite}
+                        style={{ width: 250, height: 172, transform: [{ scaleX: rigDef.playerFlip ? -1 : 1 }] }}
+                        resizeMode="contain"
+                      />
+                    )}
+                    <TouchableOpacity
+                      onPress={() => setTab('rigs')}
+                      style={{
+                        marginTop: 4,
+                        backgroundColor: 'rgba(15,23,42,0.86)',
+                        paddingHorizontal: 12,
+                        paddingVertical: 4,
+                        borderRadius: 10,
+                        borderWidth: 1.5,
+                        borderColor: '#FACC15',
+                      }}
+                    >
+                      <GameText style={{ color: '#FDE047', fontSize: 10, fontWeight: '900' }}>
+                        🚜 {rigDef.name} (+{rigDef.hpBonusPct}% Armor) • Tap to Switch
+                      </GameText>
+                    </TouchableOpacity>
+                  </Animated.View>
+                );
+              })()
+            ) : (
             <Animated.View
               style={[
                 styles.verticalStack,
@@ -500,6 +607,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 );
               })()}
             </Animated.View>
+            )}
             <View style={styles.groundShadow} pointerEvents="none" />
           </View>
 
@@ -597,6 +705,21 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 <WhiteLockIcon size={13} />
                 <GameText style={styles.tabText}>Foundations</GameText>
               </View>
+            </LinearGradient>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.tabBtn, tab === 'rigs' && styles.tabBtnActive]}
+            onPress={() => setTab('rigs')}
+            activeOpacity={0.85}
+          >
+            <LinearGradient
+              colors={tab === 'rigs' ? ['#FFE58A', '#D18B12', '#8A4B0B'] : ['#2C5E83', '#173A5B', '#0D2137']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0, y: 1 }}
+              style={styles.tabGradient}
+            >
+              <GameText style={styles.tabText}>🚜 War Rigs</GameText>
             </LinearGradient>
           </TouchableOpacity>
         </View>

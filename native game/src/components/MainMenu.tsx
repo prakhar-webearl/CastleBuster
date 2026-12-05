@@ -5,16 +5,16 @@ import {
   Image,
   Modal,
   Pressable,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
+import Svg, { Polygon } from 'react-native-svg';
 import { getArenaForTrophies, getNextMilestone } from '../features/arenas/arenaRules';
 import { ALL_HERO_IDS, getHeroUnlockRequirement } from '../features/units/unitsRules';
 import { computeCastleStats } from '../features/castle/castleRules';
+import { getWarRigDef, WarRigId } from '../features/castle/warRigsConfig';
 import { AMMO_CONFIGS, ARENA_PRESETS } from '../game/castleLayouts';
 import { AmmoType, ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
@@ -59,18 +59,155 @@ const CREW_SPRITES: Record<AmmoType, any> = {
   wizard: require('../../assets/sprites/crew_wizard.webp'),
   frost_golem: require('../../assets/sprites/crew_frost_golem.webp'),
   pyro_drake: require('../../assets/sprites/crew_pyro_drake.webp'),
-};
-
-const BOOT_COLORS: Record<AmmoType, string> = {
-  iron_ball: '#64748B',
-  goblin_bomber: '#78350F',
-  archer: '#166534',
-  wizard: '#4C1D95',
-  frost_golem: '#0284C7',
-  pyro_drake: '#DC2626',
+  scrap_raider: require('../../assets/sprites/crew_scrap_raider.png'),
+  frost_wastelander: require('../../assets/sprites/crew_frost_wastelander.png'),
+  crystal_breaker: require('../../assets/sprites/crew_crystal_breaker.png'),
+  lava_forged: require('../../assets/sprites/crew_lava_forged.png'),
+  wasteland_chief: require('../../assets/sprites/crew_wasteland_chief.png'),
+  ice_pickaxer: require('../../assets/sprites/crew_ice_pickaxer.png'),
+  arctic_harpooner: require('../../assets/sprites/crew_arctic_harpooner.png'),
+  frost_brawler: require('../../assets/sprites/crew_frost_brawler.png'),
+  steam_juggernaut: require('../../assets/sprites/crew_steam_juggernaut.png'),
+  drill_miner: require('../../assets/sprites/crew_drill_miner.png'),
+  crystal_miner: require('../../assets/sprites/crew_crystal_miner.png'),
+  sonic_striker: require('../../assets/sprites/crew_sonic_striker.png'),
+  iron_bastion: require('../../assets/sprites/crew_iron_bastion.png'),
+  plasma_gunner: require('../../assets/sprites/crew_plasma_gunner.png'),
+  amethyst_mage: require('../../assets/sprites/crew_amethyst_mage.png'),
+  scrap_cleaver: require('../../assets/sprites/crew_scrap_cleaver.png'),
+  chain_hooker: require('../../assets/sprites/crew_chain_hooker.png'),
+  magma_blaster: require('../../assets/sprites/crew_magma_blaster.png'),
+  forge_hammer: require('../../assets/sprites/crew_forge_hammer.png'),
+  molten_caster: require('../../assets/sprites/crew_molten_caster.png'),
 };
 
 const CREW_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard', 'frost_golem', 'pyro_drake'];
+
+// ---- Hero cutout rig -------------------------------------------------------
+// The crew sprites are flat, front-facing images. To get any believable motion
+// we slice each source sprite into four pieces (all generated from the existing
+// art by scripts/build_crew_rig_parts.py):
+//
+//   body_top      head + torso + arms (above the leg seam)
+//   body_bottom   static bits below the seam (staff, tail, robe) with the leg
+//                 windows punched out
+//   leg_l / leg_r the two legs, each cropped tightly around the hip
+//
+// Coordinates below are in source-sprite pixels and MUST match the values in
+// scripts/build_crew_rig_parts.py. Replacing these placeholder slices with
+// artist-made part PNGs is then only a file swap (keep the same names/sizes).
+type HeroPartBox = { clipL: number; clipR: number; pivotX: number };
+type HeroRigConfig = {
+  srcW: number;
+  srcH: number;
+  hipY: number;
+  bodyBottom: number;
+  legTop: number;
+  legL: HeroPartBox;
+  legR: HeroPartBox;
+};
+
+const HERO_RIGS: Record<string, HeroRigConfig> = {
+  iron_ball: {
+    srcW: 110, srcH: 144, hipY: 121, bodyBottom: 126, legTop: 115,
+    legL: { clipL: 8, clipR: 56, pivotX: 26 },
+    legR: { clipL: 58, clipR: 110, pivotX: 90 },
+  },
+  goblin_bomber: {
+    srcW: 121, srcH: 144, hipY: 121, bodyBottom: 126, legTop: 115,
+    legL: { clipL: 0, clipR: 48, pivotX: 19 },
+    legR: { clipL: 50, clipR: 121, pivotX: 80 },
+  },
+  archer: {
+    srcW: 128, srcH: 144, hipY: 121, bodyBottom: 126, legTop: 115,
+    legL: { clipL: 20, clipR: 60, pivotX: 43 },
+    legR: { clipL: 61, clipR: 100, pivotX: 81 },
+  },
+  wizard: {
+    srcW: 126, srcH: 144, hipY: 121, bodyBottom: 126, legTop: 115,
+    legL: { clipL: 28, clipR: 58, pivotX: 38 },
+    legR: { clipL: 60, clipR: 85, pivotX: 76 },
+  },
+  frost_golem: {
+    srcW: 110, srcH: 144, hipY: 121, bodyBottom: 126, legTop: 115,
+    legL: { clipL: 8, clipR: 55, pivotX: 24 },
+    legR: { clipL: 56, clipR: 110, pivotX: 91 },
+  },
+  pyro_drake: {
+    srcW: 110, srcH: 144, hipY: 121, bodyBottom: 126, legTop: 115,
+    legL: { clipL: 19, clipR: 45, pivotX: 31 },
+    legR: { clipL: 56, clipR: 110, pivotX: 79 },
+  },
+};
+
+type HeroRigParts = { bodyTop: any; bodyBottom: any; legL: any; legR: any };
+const HERO_RIG_PARTS: Record<string, HeroRigParts> = {
+  iron_ball: {
+    bodyTop: require('../../assets/sprites/rig/iron_ball_body_top.png'),
+    bodyBottom: require('../../assets/sprites/rig/iron_ball_body_bottom.png'),
+    legL: require('../../assets/sprites/rig/iron_ball_leg_l.png'),
+    legR: require('../../assets/sprites/rig/iron_ball_leg_r.png'),
+  },
+  goblin_bomber: {
+    bodyTop: require('../../assets/sprites/rig/goblin_bomber_body_top.png'),
+    bodyBottom: require('../../assets/sprites/rig/goblin_bomber_body_bottom.png'),
+    legL: require('../../assets/sprites/rig/goblin_bomber_leg_l.png'),
+    legR: require('../../assets/sprites/rig/goblin_bomber_leg_r.png'),
+  },
+  archer: {
+    bodyTop: require('../../assets/sprites/rig/archer_body_top.png'),
+    bodyBottom: require('../../assets/sprites/rig/archer_body_bottom.png'),
+    legL: require('../../assets/sprites/rig/archer_leg_l.png'),
+    legR: require('../../assets/sprites/rig/archer_leg_r.png'),
+  },
+  wizard: {
+    bodyTop: require('../../assets/sprites/rig/wizard_body_top.png'),
+    bodyBottom: require('../../assets/sprites/rig/wizard_body_bottom.png'),
+    legL: require('../../assets/sprites/rig/wizard_leg_l.png'),
+    legR: require('../../assets/sprites/rig/wizard_leg_r.png'),
+  },
+  frost_golem: {
+    bodyTop: require('../../assets/sprites/rig/frost_golem_body_top.png'),
+    bodyBottom: require('../../assets/sprites/rig/frost_golem_body_bottom.png'),
+    legL: require('../../assets/sprites/rig/frost_golem_leg_l.png'),
+    legR: require('../../assets/sprites/rig/frost_golem_leg_r.png'),
+  },
+  pyro_drake: {
+    bodyTop: require('../../assets/sprites/rig/pyro_drake_body_top.png'),
+    bodyBottom: require('../../assets/sprites/rig/pyro_drake_body_bottom.png'),
+    legL: require('../../assets/sprites/rig/pyro_drake_leg_l.png'),
+    legR: require('../../assets/sprites/rig/pyro_drake_leg_r.png'),
+  },
+};
+
+// ---- Hero walk timeline ----------------------------------------------------
+// A full loop is: pause at the left end -> walk across the whole screen to the
+// right end -> pause -> walk all the way back. Every hero has its own speed
+// and phase offset, so the crew spreads out instead of marching in lockstep.
+// Everything is sampled into keyframes so the loop seam is invisible.
+const TAU = Math.PI * 2;
+const CASTLE_STACK_SCALES = { one: 0.9, two: 0.72, three: 0.56 };
+const PHASE_STEPS = 481;
+const PHASE_RANGE = Array.from({ length: PHASE_STEPS }, (_, i) => i / (PHASE_STEPS - 1));
+
+const HERO_BODY_SCALE = [0.96, 1, 0.93, 0.99, 1.02, 0.95];
+// Every hero walks the same path at the same speed, so the crew keeps its
+// spacing and two heroes never walk through each other. Only the stride cadence
+// differs, which is what keeps the march from looking mechanical.
+const HERO_STEP_COUNT = [18, 20, 17, 19, 21, 18];
+const HERO_MARCH_MS = 12500;
+
+// Fade window at either rim of the platform, as a share of the loop.
+const MARCH_FADE = 0.08;
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const smooth01 = (t: number) => {
+  const x = clamp01(t);
+  return x * x * (3 - 2 * x);
+};
+const seg = (p: number, a: number, b: number) => clamp01((p - a) / (b - a));
+
 
 interface MainMenuProps {
   trophies: number;
@@ -78,6 +215,7 @@ interface MainMenuProps {
   wood: number;
   gems?: number;
   playerCastle?: CastleCell[];
+  selectedRig?: WarRigId;
   selectedArenaId: string;
   arenaTheme?: ArenaPreset['theme'];
   onSelectArena: (arena: ArenaPreset) => void;
@@ -98,6 +236,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   wood,
   gems = 0,
   playerCastle = [{ col: 1, row: 0, material: 'wood' }],
+  selectedRig = 'castle',
   selectedArenaId,
   arenaTheme,
   onOpenBuilder,
@@ -110,19 +249,18 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onDevAction,
   onStartBattle,
 }) => {
-  const { s, fs } = useResponsive();
+  const { s, fs, width } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const [crewModalOpen, setCrewModalOpen] = useState(false);
   const [infoModalOpen, setInfoModalOpen] = useState(false);
 
-  // Live wider patrol + alternating leg-step cycle for heroes in front of the boat
-  const walkPhase = useRef(new Animated.Value(0)).current;
-  const stepPhase = useRef(new Animated.Value(0)).current;
+  // One walk clock per hero so cadence/duration never sync up. Kept in state
+  // (not a ref) because the values are read while rendering the interpolations.
+  const [heroClocks] = useState(() => CREW_ORDER.map(() => new Animated.Value(0)));
   const badgePulse = useRef(new Animated.Value(1)).current;
   const battlePulse = useRef(new Animated.Value(1)).current;
   const hudEntrance = useRef(new Animated.Value(0)).current;
-  const prevWalkRef = useRef(0);
-  const [facingRight, setFacingRight] = useState(true);
+  const glowPulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     Animated.spring(hudEntrance, {
@@ -132,49 +270,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       useNativeDriver: true,
     }).start();
 
-    const id = walkPhase.addListener(({ value }) => {
-      const delta = value - prevWalkRef.current;
-      prevWalkRef.current = value;
-      if (delta > 0.001) setFacingRight(true);
-      else if (delta < -0.001) setFacingRight(false);
-    });
-    const walkAnim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(walkPhase, {
+    const walkAnims = heroClocks.map((clock, i) =>
+      Animated.loop(
+        Animated.timing(clock, {
           toValue: 1,
-          duration: 5200,
-          easing: Easing.inOut(Easing.sin),
+          duration: HERO_MARCH_MS,
+          easing: Easing.linear,
           useNativeDriver: true,
-        }),
-        Animated.timing(walkPhase, {
-          toValue: 0,
-          duration: 5200,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ])
-    );
-    const stepAnim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(stepPhase, {
-          toValue: 1,
-          duration: 185,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(stepPhase, {
-          toValue: -1,
-          duration: 370,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(stepPhase, {
-          toValue: 0,
-          duration: 185,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ])
+        })
+      )
     );
     const pulseAnim = Animated.loop(
       Animated.sequence([
@@ -188,21 +292,131 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         Animated.timing(battlePulse, { toValue: 1, duration: 850, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
     );
-    walkAnim.start();
-    stepAnim.start();
+    const glowAnim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(glowPulse, { toValue: 1, duration: 2300, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(glowPulse, { toValue: 0, duration: 2300, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ])
+    );
+    walkAnims.forEach((a) => a.start());
     pulseAnim.start();
     battlePulseAnim.start();
+    glowAnim.start();
     return () => {
-      walkPhase.removeListener(id);
-      walkAnim.stop();
-      stepAnim.stop();
+      walkAnims.forEach((a) => a.stop());
       pulseAnim.stop();
       battlePulseAnim.stop();
+      glowAnim.stop();
     };
-  }, [badgePulse, battlePulse, hudEntrance, stepPhase, walkPhase]);
+  }, [badgePulse, battlePulse, glowPulse, heroClocks, hudEntrance]);
+
+  const heroH = s(50);
+  const heroSlotW = s(44);
+  const crewGap = s(6);
+  // The crew patrols the fortress platform and never walks past its rim, which
+  // keeps every hero clear of the screen edge and of the bottom buttons.
+  const crewReach = Math.max(s(120), Math.min(s(172), width / 2 - s(160)));
+
+  // Walk cycle for the cutout rig: the whole crew marches along the fortress
+  // platform in one direction, evenly spaced, then wraps back to the left rim.
+  // Feet lift and plant with the distance travelled, so the long walk reads as
+  // walking instead of gliding.
+  const heroMotions = useMemo(() => {
+    return CREW_ORDER.map((id, i) => {
+      const clock = heroClocks[i];
+      // Even spacing along the queue, so no hero can ever catch up with another.
+      const offset = i / CREW_ORDER.length;
+      const baseX = (i - (CREW_ORDER.length - 1) / 2) * (heroSlotW + crewGap);
+      const leftLimit = -crewReach - baseX;
+      const rightLimit = crewReach - baseX;
+      const stepCount = HERO_STEP_COUNT[i];
+      // Two lanes on the platform: the back lane sits higher and a touch smaller,
+      // so the march reads as a group walking in depth instead of a tight queue.
+      const backLane = i % 2 === 1;
+      const laneOffset = backLane ? -s(11) : 0;
+      const bobAmt = s(1.6);
+      const liftAmt = s(2.6);
+      const swingDeg = 15;
+      const swayDeg = 1.8;
+      const sideLeanDeg = 2;
+      const arcAmt = s(9);
+
+      const pose = (t: number) => {
+        const pp = (t + offset) % 1;
+        const pos = lerp(leftLimit, rightLimit, pp);
+        // Position on the platform, -1 (left rim) .. 1 (right rim).
+        const nx = Math.max(-1, Math.min(1, (pos + baseX) / Math.max(1, crewReach)));
+        // Soft fade at both rims so a hero leaving one end never pops back in
+        // fully drawn at the other.
+        const fade = Math.min(
+          smooth01(seg(pp, 0, MARCH_FADE)),
+          1 - smooth01(seg(pp, 1 - MARCH_FADE, 1))
+        );
+
+        // Gait is driven by distance travelled, so the steps keep pace with the
+        // body instead of drifting when the loop restarts.
+        const stepPhase = pp * stepCount * TAU;
+        const sinStep = Math.sin(stepPhase);
+        const cosStep = Math.cos(stepPhase);
+        const rise = bobAmt * Math.abs(sinStep);
+        const liftL = Math.max(0, sinStep);
+        const liftR = Math.max(0, -sinStep);
+
+        return {
+          pos,
+          // The platform is a disc seen in perspective: its rim sits a little
+          // higher than the front edge, so the crew rises as it walks outwards.
+          arc: laneOffset - arcAmt * Math.pow(Math.abs(nx), 1.7),
+          // Body is lowest at foot contact and rises as the stance leg straightens.
+          bodyBob: -rise,
+          bodyLean: sideLeanDeg * Math.sin(Math.PI * pp),
+          bodySway: swayDeg * sinStep,
+          // Positive rotation swings a downward leg to the left.
+          legLAngle: swingDeg * cosStep,
+          // The planted leg gets pushed down by the body rise so its sole stays
+          // on the ground, while the swinging leg lifts clear.
+          legLLift: -liftAmt * liftL + rise * (1 - liftL),
+          legRAngle: -swingDeg * cosStep,
+          legRLift: -liftAmt * liftR + rise * (1 - liftR),
+          dust: Math.pow(Math.abs(cosStep), 12),
+          shadow: 1 - 0.07 * Math.abs(sinStep),
+          fade,
+        };
+      };
+
+      const frames = PHASE_RANGE.map((t) => pose(t));
+      const num = (fn: (f: ReturnType<typeof pose>) => number) => frames.map(fn);
+      const deg = (fn: (f: ReturnType<typeof pose>) => number) =>
+        frames.map((f) => `${fn(f).toFixed(2)}deg`);
+      const interp = (outputRange: any[]) =>
+        clock.interpolate({ inputRange: PHASE_RANGE, outputRange });
+
+      return {
+        id,
+        patrolX: interp(num((f) => f.pos)),
+        patrolY: interp(num((f) => f.arc)),
+        opacity: interp(num((f) => f.fade)),
+        bodyBob: interp(num((f) => f.bodyBob)),
+        bodyLean: interp(deg((f) => f.bodyLean)),
+        bodySway: interp(deg((f) => f.bodySway)),
+        legLRotate: interp(deg((f) => f.legLAngle)),
+        legLLift: interp(num((f) => f.legLLift)),
+        legRRotate: interp(deg((f) => f.legRAngle)),
+        legRLift: interp(num((f) => f.legRLift)),
+        shadowScale: interp(num((f) => f.shadow)),
+        dustOpacity: interp(num((f) => f.dust * 0.26)),
+        dustScale: interp(num((f) => 0.55 + f.dust * 0.75)),
+        dustLift: interp(num((f) => -f.dust * s(2.5))),
+        bodyScale: HERO_BODY_SCALE[i] * (backLane ? 0.9 : 1),
+      };
+    });
+  }, [crewGap, crewReach, heroClocks, heroSlotW, s]);
+
 
   const topSlideY = hudEntrance.interpolate({ inputRange: [0, 1], outputRange: [-28, 0] });
   const bottomSlideY = hudEntrance.interpolate({ inputRange: [0, 1], outputRange: [28, 0] });
+  const glowScale = glowPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] });
+  const glowOpacity = glowPulse.interpolate({ inputRange: [0, 1], outputRange: [0.4, 0.72] });
 
   const arenaIndex = useMemo(() => {
     const idx = ARENA_PRESETS.findIndex((a) => a.id === selectedArenaId);
@@ -216,6 +430,26 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const span = Math.max(1, roadArena.trophyEnd - roadArena.trophyStart);
   const progressPct = Math.max(6, Math.min(100, Math.round(((trophies - roadArena.trophyStart) / span) * 100)));
   const castleStats = computeCastleStats(playerCastle);
+  const castleStackScale =
+    playerCastle.length >= 3
+      ? CASTLE_STACK_SCALES.three
+      : playerCastle.length === 2
+      ? CASTLE_STACK_SCALES.two
+      : CASTLE_STACK_SCALES.one;
+  const arenaNumber = roadArena.id >= 29 ? ((roadArena.id - 29) % 10) + 1 : roadArena.id;
+  const arenaLabel = roadArena.id >= 29 ? 'MAD MAX' : 'ARENA';
+
+  const nextType = nextRoadMilestone?.type ?? 'chest';
+  const nextRewardEmoji =
+    nextType === 'coins' ? '🪙'
+    : nextType === 'wood' ? '🪵'
+    : nextType === 'gems' ? '💎'
+    : nextType === 'chest' ? '🎁'
+    : '⚡';
+  const currentArenaIndex = roadArena.id - 1;
+  const nextHeroId =
+    ALL_HERO_IDS.find((id) => getHeroUnlockRequirement(id).unlockArena > currentArenaIndex) ??
+    ALL_HERO_IDS[ALL_HERO_IDS.length - 1];
 
   return (
     <View style={styles.outerRoot}>
@@ -223,463 +457,439 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         source={ARENA_BACKGROUNDS[arenaTheme ?? currentArena.theme]}
         style={styles.bgImage}
         resizeMode="cover"
-        blurRadius={4}
       />
+
+      {/* Cinematic lighting: darker edges, clear center, warm/cool atmospheric tint */}
       <LinearGradient
-        colors={['rgba(5, 12, 27, 0.26)', 'rgba(5, 12, 27, 0.02)', 'rgba(5, 12, 27, 0.2)']}
-        locations={[0, 0.55, 1]}
+        colors={['rgba(3,10,22,0.78)', 'rgba(3,10,22,0.10)', 'rgba(3,10,22,0.12)', 'rgba(3,10,22,0.86)']}
+        locations={[0, 0.22, 0.68, 1]}
         style={styles.bgScrim}
         pointerEvents="none"
       />
-      {/* Bottom dirt ground strip matching reference Images 3-5 */}
-      <View style={styles.dirtStrip} pointerEvents="none" />
+      <LinearGradient
+        colors={['rgba(3,10,22,0.55)', 'rgba(3,10,22,0)']}
+        start={{ x: 0, y: 0.5 }}
+        end={{ x: 0.34, y: 0.5 }}
+        style={styles.sideScrimLeft}
+        pointerEvents="none"
+      />
+      <LinearGradient
+        colors={['rgba(3,10,22,0)', 'rgba(3,10,22,0.55)']}
+        start={{ x: 0.66, y: 0.5 }}
+        end={{ x: 1, y: 0.5 }}
+        style={styles.sideScrimRight}
+        pointerEvents="none"
+      />
+      <View pointerEvents="none" style={[styles.lightBeam, styles.beamLeft]} />
+      <View pointerEvents="none" style={[styles.lightBeam, styles.beamRight]} />
 
       <View style={styles.container}>
-        {/* TOP HUD BAR */}
+                {/* ==================== TOP HUD ==================== */}
         <Animated.View style={[styles.topBar, { opacity: hudEntrance, transform: [{ translateY: topSlideY }] }]}>
-          {/* Top-Left Player Profile Card */}
           <TouchableOpacity
-            style={styles.profileCard}
+            style={styles.playerCard}
             onPress={onOpenLeaderboard}
-            activeOpacity={0.86}
+            activeOpacity={0.9}
             accessibilityRole="button"
             accessibilityLabel="Open leaderboard"
           >
-            <View style={styles.avatarBox}>
-              <Image source={CREW_SPRITES.iron_ball} style={styles.avatarImg} resizeMode="contain" />
+            <View style={styles.playerAvatarFrame}>
+              <Image source={CREW_SPRITES.iron_ball} style={styles.playerAvatarImg} resizeMode="contain" />
+              <View style={styles.playerLevelBadge}>
+                <Text style={styles.playerLevelText}>{castleStats.level}</Text>
+              </View>
             </View>
-            <View>
-              <GameText style={styles.playerName}>Commander</GameText>
-              <View style={styles.rankRow}>
-                <Text style={styles.rankText}>IRONFORT • Vanguard</Text>
-                <GameText style={styles.trophyInline}>🏆 {trophies}</GameText>
+            <View style={styles.playerInfo}>
+              <GameText style={styles.playerName} numberOfLines={1}>COMMANDER</GameText>
+              <Text style={styles.playerRankText} numberOfLines={1}>★ VANGUARD</Text>
+              <View style={styles.playerTrophyPill}>
+                <Text style={styles.playerTrophyIcon}>🏆</Text>
+                <GameText style={styles.playerTrophyVal}>{trophies}</GameText>
               </View>
             </View>
           </TouchableOpacity>
 
-          {/* Top-Center: Resource Pills + Image-5 Style Floating Arena Progress */}
-          <View style={styles.centerTopCol} pointerEvents="box-none">
+          <View style={styles.topCenter} pointerEvents="box-none">
             <View style={styles.resRow}>
-              <View style={styles.resPill}>
+              <View style={[styles.resPill, styles.resPillCoins]}>
                 <Text style={styles.resIcon}>🪙</Text>
                 <GameText style={styles.resVal}>{coins}</GameText>
               </View>
-              <View style={styles.resPill}>
+              <View style={[styles.resPill, styles.resPillWood]}>
                 <Text style={styles.resIcon}>🪵</Text>
                 <GameText style={styles.resVal}>{wood}</GameText>
               </View>
-              <View style={styles.resPill}>
+              <View style={[styles.resPill, styles.resPillGems]}>
                 <Text style={styles.resIcon}>💎</Text>
                 <GameText style={styles.resVal}>{gems}</GameText>
               </View>
             </View>
 
-            {/* Image 5: Floating Arena Hexagon + Striped Yellow Bar + Unlock Speech Card */}
-            <TouchableOpacity style={styles.arenaHudWrap} onPress={onOpenRoad} activeOpacity={0.88}>
-              {roadBadgeCount > 0 && (
-                <Animated.View style={[styles.roadBadge, { transform: [{ scale: badgePulse }] }]}>
-                  <Text style={styles.redBadgeText}>{roadBadgeCount}</Text>
-                </Animated.View>
+            <TouchableOpacity style={styles.arenaBar} onPress={onOpenRoad} activeOpacity={0.92}>
+              <View style={styles.arenaHexBox}>
+                <Svg width={44} height={48} viewBox="0 0 54 58" style={styles.arenaHexSvg}>
+                  <Polygon points="27,2 51,15 51,43 27,56 3,43 3,15" fill="#0B1220" />
+                  <Polygon
+                    points="27,7 46,18 46,40 27,51 8,40 8,18"
+                    fill={roadArena.id >= 29 ? '#7C2D12' : '#1D4ED8'}
+                    stroke="#0B1220"
+                    strokeWidth={2}
+                  />
+                </Svg>
+                <Text style={styles.arenaHexLabel} numberOfLines={1}>{arenaLabel}</Text>
+                <GameText style={styles.arenaHexNum}>{arenaNumber}</GameText>
+              </View>
+
+              <View style={styles.arenaBarBody}>
+                <View style={styles.arenaBarHead}>
+                  <Text style={styles.arenaBarName} numberOfLines={1}>{roadArena.name}</Text>
+                  <View style={styles.arenaTrophyTag}>
+                    <Text style={styles.arenaTrophyTagIcon}>🏆</Text>
+                    <Text style={styles.arenaTrophyTagText}>{trophies}/{nextMilestone}</Text>
+                  </View>
+                </View>
+                <View style={styles.arenaTrack}>
+                  <LinearGradient
+                    colors={['#FFE066', '#FFB020']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={[styles.arenaFill, { width: `${progressPct}%` }]}
+                  />
+                </View>
+              </View>
+
+              {roadBadgeCount > 0 ? (
+                <View style={styles.arenaRewardChip}>
+                  <Text style={styles.arenaRewardClaim}>CLAIM</Text>
+                </View>
+              ) : (
+                <View style={styles.arenaRewardChip}>
+                  {nextType === 'unit_card' || nextType === 'power' ? (
+                    <Image source={CREW_SPRITES[nextHeroId]} style={styles.arenaRewardImg} resizeMode="contain" />
+                  ) : (
+                    <Text style={styles.arenaRewardEmoji}>{nextRewardEmoji}</Text>
+                  )}
+                </View>
               )}
-
-              {/* Left Hexagon/Shield Arena Badge + Info dot (real SVG Hexagon) */}
-              <View style={styles.arenaHexWrap}>
-                <View style={styles.arenaHexSvgBox}>
-                  <Svg width={54} height={58} viewBox="0 0 54 58" style={{ position: 'absolute' }}>
-                    <Polygon
-                      points="27,2 51,15 51,43 27,56 3,43 3,15"
-                      fill="#13243A"
-                      stroke="#D6A62E"
-                      strokeWidth={3}
-                    />
-                    <Polygon
-                      points="27,5 48,17 48,41 27,53 6,41 6,17"
-                      fill="none"
-                      stroke="#7DD3FC"
-                      strokeWidth={1.2}
-                    />
-                  </Svg>
-                  <GameText
-                    style={[
-                      styles.arenaHexTop,
-                      roadArena.id >= 29 ? { fontSize: 7.5, color: '#FB923C' } : {},
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {roadArena.id >= 29 ? 'MAD MAX' : 'ARENA'}
-                  </GameText>
-                  <GameText style={styles.arenaHexNum}>
-                    {roadArena.id >= 29 ? roadArena.id - 28 : roadArena.id}
-                  </GameText>
-                </View>
-                <View style={styles.arenaInfoDot}>
-                  <Text style={styles.arenaInfoText}>i</Text>
-                </View>
-              </View>
-
-              {/* Center Bar with Trophy Tab on Top & Diagonal-Striped Yellow Fill */}
-              <View style={styles.barSection}>
-                <View style={styles.trophyTab}>
-                  <GameText style={styles.progressTrophy}>🏆 {trophies}/{nextMilestone}</GameText>
-                </View>
-                <View style={styles.progressTrack}>
-                  <View style={[styles.progressFill, { width: `${progressPct}%` }]}>
-                    <Svg width="100%" height="100%" style={{ position: 'absolute' }}>
-                      {[0, 22, 44, 66, 88, 110, 132, 154].map((sx) => (
-                        <Polygon
-                          key={sx}
-                          points={`${sx},0 ${sx + 11},0 ${sx + 3},24 ${sx - 8},24`}
-                          fill="rgba(255,255,255,0.24)"
-                        />
-                      ))}
-                    </Svg>
-                  </View>
-                </View>
-              </View>
-
-              {/* Right Tilted Dynamic Next-Reward / Unlock Card Bubble */}
-              {(() => {
-                const nextType = nextRoadMilestone?.type ?? 'chest';
-                const nextArenaIdx = Math.max(1, roadArena.id);
-                const nextHeroId =
-                  ALL_HERO_IDS.find((id) => getHeroUnlockRequirement(id).unlockArena === nextArenaIdx) ??
-                  ALL_HERO_IDS[Math.min(ALL_HERO_IDS.length - 1, nextArenaIdx)];
-                const isHeroReward = nextType === 'unit_card' || nextType === 'power';
-                const rewardEmoji =
-                  nextType === 'coins' ? '🪙'
-                  : nextType === 'wood' ? '🪵'
-                  : nextType === 'gems' ? '💎'
-                  : nextType === 'chest' ? '🧰'
-                  : '⚡';
-                const badgeIcon =
-                  nextType === 'coins' ? '🪙'
-                  : nextType === 'wood' ? '🪵'
-                  : nextType === 'gems' ? '💎'
-                  : nextType === 'chest' ? '🎁'
-                  : '⚡';
-                const footerLabel =
-                  roadBadgeCount > 0
-                    ? `Claim (${roadBadgeCount})`
-                    : nextRoadMilestone?.label || 'Reward';
-
-                return (
-                  <View style={styles.unlockBubble}>
-                    <View style={styles.unlockBubblePointer} />
-                    <View style={[styles.unlockCard, roadBadgeCount > 0 && { borderColor: '#facc15' }]}>
-                      <View style={styles.unlockPentagon}>
-                        <Text style={styles.unlockPentagonIcon}>{badgeIcon}</Text>
-                      </View>
-                      <View
-                        style={[
-                          styles.unlockGreenBg,
-                          !isHeroReward && {
-                            backgroundColor:
-                              nextType === 'coins' ? '#b45309'
-                              : nextType === 'wood' ? '#78350f'
-                              : nextType === 'gems' ? '#0284c7'
-                              : '#7c3aed',
-                          },
-                        ]}
-                      >
-                        {isHeroReward ? (
-                          <Image source={CREW_SPRITES[nextHeroId]} style={styles.unlockImg} resizeMode="contain" />
-                        ) : (
-                          <Text style={{ fontSize: 22 }}>{rewardEmoji}</Text>
-                        )}
-                      </View>
-                      <View style={[styles.unlockFooter, roadBadgeCount > 0 && { backgroundColor: '#16a34a' }]}>
-                        <Text style={styles.unlockText} numberOfLines={1}>
-                          {footerLabel}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-                );
-              })()}
             </TouchableOpacity>
           </View>
 
-          {/* Top-Right 3D Utility Buttons */}
-          <View style={styles.topActions}>
-            <TouchableOpacity
-              style={styles.utilBtn}
-              onPress={() => setCrewModalOpen(true)}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.utilIcon}>👥</Text>
-              <GameText style={styles.utilLabel}>CREW</GameText>
+          <View style={styles.topRight}>
+            <TouchableOpacity style={styles.rankBtn} onPress={onOpenLeaderboard} activeOpacity={0.9}>
+              <Text style={styles.rankBtnIcon}>🏆</Text>
+              <Text style={styles.rankBtnLabel}>RANKING</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.utilBtn, { paddingHorizontal: 10 }]}
-              onPress={() => setInfoModalOpen(true)}
-              activeOpacity={0.85}
-            >
+            <TouchableOpacity style={styles.utilBtnIcon} onPress={() => setCrewModalOpen(true)} activeOpacity={0.88}>
+              <Text style={styles.utilIcon}>👥</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.utilBtnIcon} onPress={() => setInfoModalOpen(true)} activeOpacity={0.88}>
               <Text style={styles.utilIcon}>⚙️</Text>
             </TouchableOpacity>
           </View>
         </Animated.View>
 
-        {/* CENTER HERO CASTLE + WALKING HEROES (no black blob) */}
-        <View style={styles.castleStage} pointerEvents="none">
-          <View style={styles.castleStack}>
-            {(() => {
-              const topFloor = [2, 1, 0].map((r) => playerCastle.find((c) => c.row === r)).find(Boolean);
-              const topMat: BlockMaterial = topFloor?.material ?? 'wood';
-              return <Image source={TOP_ROOF_SPRITES[topMat]} style={styles.heroRoofImg} resizeMode="contain" />;
-            })()}
-            {[2, 1, 0].map((r) => {
-              const cell = playerCastle.find((c) => c.row === r);
-              if (!cell) return null;
-              return (
-                <View key={r} style={styles.heroFloorWrap}>
-                  <Image source={FLOOR_SPRITES[cell.material]} style={styles.heroFloorImg} resizeMode="stretch" />
-                </View>
-              );
-            })}
-            {(() => {
-              const baseFloor = playerCastle.find((c) => c.row === 0);
-              const baseMat: BlockMaterial = baseFloor?.material ?? 'wood';
-              return <Image source={HULL_SPRITES[baseMat]} style={styles.heroHullImg} resizeMode="contain" />;
-            })()}
+{/* ==================== CENTER FORTRESS STAGE ==================== */}
+        <Animated.View pointerEvents="none" style={[styles.castleStage, { opacity: hudEntrance }]}>
+          <Animated.View
+            style={[
+              styles.castleGlow,
+              { opacity: glowOpacity, transform: [{ scale: glowScale }] },
+            ]}
+          />
+          <View style={styles.castleAura} />
+
+          <View style={[styles.castleStack, { transform: [{ scale: castleStackScale }] }]}>
+            {selectedRig !== 'castle' ? (() => {
+              const rigDef = getWarRigDef(selectedRig);
+              return rigDef.sprite ? (
+                <Image
+                  source={rigDef.sprite}
+                  style={{
+                    width: 240,
+                    height: 165,
+                    transform: [{ scaleX: rigDef.playerFlip ? -1 : 1 }],
+                  }}
+                  resizeMode="contain"
+                />
+              ) : null;
+            })() : (
+              <>
+                {(() => {
+                  const topFloor = [2, 1, 0].map((r) => playerCastle.find((c) => c.row === r)).find(Boolean);
+                  const topMat: BlockMaterial = topFloor?.material ?? 'wood';
+                  return <Image source={TOP_ROOF_SPRITES[topMat]} style={styles.heroRoofImg} resizeMode="contain" />;
+                })()}
+                {[2, 1, 0].map((r) => {
+                  const cell = playerCastle.find((c) => c.row === r);
+                  if (!cell) return null;
+                  return (
+                    <View key={r} style={styles.heroFloorWrap}>
+                      <Image source={FLOOR_SPRITES[cell.material]} style={styles.heroFloorImg} resizeMode="stretch" />
+                    </View>
+                  );
+                })}
+                {(() => {
+                  const baseFloor = playerCastle.find((c) => c.row === 0);
+                  const baseMat: BlockMaterial = baseFloor?.material ?? 'wood';
+                  return <Image source={HULL_SPRITES[baseMat]} style={styles.heroHullImg} resizeMode="contain" />;
+                })()}
+              </>
+            )}
           </View>
 
-          {/* Heroes patrolling across the lawn between ROAD and BATTLE */}
+          {/* Heroes in the fortress courtyard */}
           <View style={styles.crewLineup}>
-            {CREW_ORDER.map((id, idx) => {
-              const dir = idx % 2 === 0 ? 1 : -1;
-              const tx = walkPhase.interpolate({
-                inputRange: [0, 1],
-                outputRange: [-85 * dir, 85 * dir],
+            {heroMotions.map((motion) => {
+              const rig = HERO_RIGS[motion.id];
+              const parts = HERO_RIG_PARTS[motion.id];
+              if (!rig || !parts) {
+                // Future crew members without a rig still show their sprite.
+                return (
+                  <Animated.View
+                    key={motion.id}
+                    style={{
+                      width: heroSlotW,
+                      height: heroH + s(7),
+                      alignItems: 'center',
+                      justifyContent: 'flex-end',
+                      opacity: motion.opacity,
+                      transform: [{ translateX: motion.patrolX }, { translateY: motion.patrolY }],
+                    }}
+                  >
+                    <Animated.View
+                      style={{
+                        width: heroSlotW,
+                        height: heroH,
+                        transformOrigin: '50% 100%',
+                        transform: [{ translateY: motion.bodyBob }, { scale: motion.bodyScale }],
+                      }}
+                    >
+                      <Image source={CREW_SPRITES[motion.id]} style={{ width: heroSlotW, height: heroH }} resizeMode="contain" />
+                    </Animated.View>
+                    <View style={[styles.heroFootShadow, { width: Math.max(16, heroSlotW * 0.6) }]} />
+                  </Animated.View>
+                );
+              }
+              const scale = heroH / rig.srcH;
+              const drawW = rig.srcW * scale;
+              const drawH = heroH;
+              const legHeight = (rig.srcH - rig.legTop) * scale;
+              const legStyle = (box: HeroPartBox) => ({
+                position: 'absolute' as const,
+                left: box.clipL * scale,
+                top: rig.legTop * scale,
+                width: (box.clipR - box.clipL) * scale,
+                height: legHeight,
+                transformOrigin: `${(box.pivotX - box.clipL) * scale}px ${(rig.hipY - rig.legTop) * scale}px`,
               });
-              const bodyBob = stepPhase.interpolate({
-                inputRange: [-1, 0, 1],
-                outputRange: [-2.2, 0, -2.2],
-              });
-              const walkTilt = stepPhase.interpolate({
-                inputRange: [-1, 0, 1],
-                outputRange: ['-2.5deg', '0deg', '2.5deg'],
-              });
-              const leftStepY = stepPhase.interpolate({
-                inputRange: [-1, 0, 1],
-                outputRange: [0, -1, -3.2],
-              });
-              const rightStepY = stepPhase.interpolate({
-                inputRange: [-1, 0, 1],
-                outputRange: [-3.2, -1, 0],
-              });
-              const leftStepRot = stepPhase.interpolate({
-                inputRange: [-1, 1],
-                outputRange: ['-8deg', '9deg'],
-              });
-              const rightStepRot = stepPhase.interpolate({
-                inputRange: [-1, 1],
-                outputRange: ['9deg', '-8deg'],
-              });
-              const shadowScale = stepPhase.interpolate({
-                inputRange: [-1, 0, 1],
-                outputRange: [0.88, 1, 0.88],
-              });
-              const flipX = (dir === 1 ? facingRight : !facingRight) ? 1 : -1;
+
               return (
                 <Animated.View
-                  key={id}
+                  key={motion.id}
                   style={{
+                    width: heroSlotW,
+                    height: heroH + s(7),
                     alignItems: 'center',
-                    transform: [{ translateX: tx }, { scaleX: flipX }],
+                    justifyContent: 'flex-end',
+                    opacity: motion.opacity,
+                    transform: [{ translateX: motion.patrolX }, { translateY: motion.patrolY }],
                   }}
                 >
-                  <View style={styles.heroSpriteRig}>
-                    {/* Upper body & head */}
-                    <Animated.View
+                  <Animated.View
+                    style={{
+                      width: drawW,
+                      height: drawH,
+                      transformOrigin: '50% 100%',
+                      transform: [{ translateY: motion.bodyBob }, { scale: motion.bodyScale }],
+                    }}
+                  >
+                    {/* legs first, hidden behind the body seam */}
+                    <Animated.Image
+                      source={parts.legL}
+                      resizeMode="stretch"
                       style={[
-                        styles.heroUpperClip,
-                        { transform: [{ translateY: bodyBob }, { rotate: walkTilt }] },
+                        legStyle(rig.legL),
+                        { transform: [{ translateY: motion.legLLift }, { rotate: motion.legLRotate }] },
                       ]}
+                    />
+                    <Animated.Image
+                      source={parts.legR}
+                      resizeMode="stretch"
+                      style={[
+                        legStyle(rig.legR),
+                        { transform: [{ translateY: motion.legRLift }, { rotate: motion.legRRotate }] },
+                      ]}
+                    />
+
+                    {/* head + torso, pivoting at the hips */}
+                    <Animated.View
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        top: 0,
+                        width: drawW,
+                        height: drawH,
+                        transformOrigin: `${drawW / 2}px ${rig.bodyBottom * scale}px`,
+                        transform: [{ rotate: motion.bodyLean }, { rotateZ: motion.bodySway }],
+                      }}
                     >
-                      <Image source={CREW_SPRITES[id]} style={styles.lobbyCrewImg} resizeMode="contain" />
+                      <Image
+                        source={parts.bodyBottom}
+                        resizeMode="stretch"
+                        style={{
+                          position: 'absolute',
+                          left: 0,
+                          top: rig.bodyBottom * scale,
+                          width: drawW,
+                          height: (rig.srcH - rig.bodyBottom) * scale,
+                        }}
+                      />
+                      <Image
+                        source={parts.bodyTop}
+                        resizeMode="stretch"
+                        style={{
+                          position: 'absolute',
+                          left: 0,
+                          top: 0,
+                          width: drawW,
+                          height: rig.bodyBottom * scale,
+                        }}
+                      />
                     </Animated.View>
-                    {/* Real left & right boots sliced from the actual sprite */}
-                    <View style={styles.heroLowerRow}>
-                      <Animated.View
-                        style={[
-                          styles.heroBootHalf,
-                          { transform: [{ translateY: leftStepY }, { rotate: leftStepRot }] },
-                        ]}
-                      >
-                        <Image
-                          source={CREW_SPRITES[id]}
-                          style={[styles.lobbyCrewImg, styles.heroBootImgLeft]}
-                          resizeMode="contain"
-                        />
-                      </Animated.View>
-                      <Animated.View
-                        style={[
-                          styles.heroBootHalf,
-                          { transform: [{ translateY: rightStepY }, { rotate: rightStepRot }] },
-                        ]}
-                      >
-                        <Image
-                          source={CREW_SPRITES[id]}
-                          style={[styles.lobbyCrewImg, styles.heroBootImgRight]}
-                          resizeMode="contain"
-                        />
-                      </Animated.View>
-                    </View>
-                  </View>
+                  </Animated.View>
+
                   <Animated.View
                     style={[
                       styles.heroFootShadow,
-                      { transform: [{ scaleX: shadowScale }] },
+                      {
+                        width: Math.max(16, drawW * 0.62 * motion.bodyScale),
+                        transform: [{ scaleX: motion.shadowScale }],
+                      },
+                    ]}
+                  />
+
+                  <Animated.View
+                    style={[
+                      styles.heroDust,
+                      {
+                        opacity: motion.dustOpacity,
+                        transform: [{ scale: motion.dustScale }, { translateY: motion.dustLift }],
+                      },
                     ]}
                   />
                 </Animated.View>
               );
             })}
           </View>
-        </View>
+        </Animated.View>
 
-        {/* RIGHT SIDE 3D DOCK: CARTOON ILLUSTRATED CASTLE & UNITS */}
-        <View style={styles.rightDock} pointerEvents="box-none">
-          <TouchableOpacity
-            style={styles.dockBtn}
-            onPress={onOpenBuilder}
-            activeOpacity={0.85}
-          >
+                {/* ==================== RIGHT ACTION RAIL ==================== */}
+        <Animated.View style={[styles.rightDock, { opacity: hudEntrance }]}>
+          <TouchableOpacity style={styles.sideBtn} onPress={onOpenBuilder} activeOpacity={0.9}>
             {castleBadgeCount > 0 && (
               <Animated.View style={[styles.redBadge, { transform: [{ scale: badgePulse }] }]}>
                 <Text style={styles.redBadgeText}>{castleBadgeCount}</Text>
               </Animated.View>
             )}
-            <Image source={PLAYER_CASTLE_SPRITE} style={styles.dockCastleIcon} resizeMode="contain" />
-            <GameText style={styles.dockBtnLabel}>CASTLE</GameText>
+            <View style={styles.sideIconWrap}>
+              <Image source={PLAYER_CASTLE_SPRITE} style={styles.sideCastleIcon} resizeMode="contain" />
+            </View>
+            <GameText style={styles.sideLabel}>CASTLE</GameText>
+            <Text style={styles.sideSub}>LVL {castleStats.level}</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.dockBtn}
-            onPress={onOpenUnits}
-            activeOpacity={0.85}
-          >
+          <TouchableOpacity style={styles.sideBtn} onPress={onOpenUnits} activeOpacity={0.9}>
             {unitsBadgeCount > 0 && (
               <Animated.View style={[styles.redBadge, { transform: [{ scale: badgePulse }] }]}>
                 <Text style={styles.redBadgeText}>{unitsBadgeCount}</Text>
               </Animated.View>
             )}
-            <Image source={CREW_SPRITES.iron_ball} style={styles.dockUnitIcon} resizeMode="contain" />
-            <GameText style={styles.dockBtnLabel}>UNITS</GameText>
+            <View style={styles.sideIconWrap}>
+              <Image source={CREW_SPRITES.iron_ball} style={styles.sideUnitIcon} resizeMode="contain" />
+            </View>
+            <GameText style={styles.sideLabel}>UNITS</GameText>
+            <Text style={styles.sideSub}>CREW</Text>
           </TouchableOpacity>
-        </View>
+        </Animated.View>
 
-        {/* BOTTOM BAR: FORGE + SHOP + QUESTS + DAILY CHESTS + BATTLE (Images 3-5) */}
-        <View style={styles.bottomBar}>
-          <View style={styles.bottomLeftGroup}>
+        {/* ==================== BOTTOM DOCK ==================== */}
+        <Animated.View style={[styles.bottomBar, { opacity: hudEntrance, transform: [{ translateY: bottomSlideY }] }]}>
+          <View style={styles.bottomLeft}>
             <Pressable
-              style={({ pressed }) => [
-                styles.forgeWrap,
-                pressed && { opacity: 0.92, transform: [{ translateY: 2 }] },
-              ]}
+              style={({ pressed }) => [styles.forgeCard, pressed && styles.pressed]}
               onPress={onOpenBuilder}
             >
-              <View style={styles.forgePreviewBubble}>
-                <View style={styles.newStarBadge}>
-                  <Text style={styles.newStarText}>NEW</Text>
-                </View>
-                <Image
-                  source={HULL_SPRITES[playerCastle.find((c) => c.row === 0)?.material ?? 'wood']}
-                  style={styles.forgePreviewImg}
-                  resizeMode="contain"
-                />
+              <View style={styles.forgeIconWrap}>
+                <Text style={styles.forgeIcon}>⚒️</Text>
               </View>
-
-              <LinearGradient
-                colors={['#26364B', '#172235', '#111827']}
-                style={styles.forgeCard}
-              >
-                <View style={styles.forgeHeaderRow}>
-                  <View style={styles.forgeAnvilBox}>
-                    <Text style={styles.forgeIcon}>⚒️</Text>
-                  </View>
+              <View style={styles.forgeBody}>
+                <View style={styles.forgeHeadRow}>
                   <GameText style={styles.forgeTitle}>FORGE</GameText>
-                  <View style={styles.forgeLevelBadge}>
-                    <GameText style={styles.forgeLvl}>LVL {castleStats.level}</GameText>
+                  <View style={styles.forgeLvlChip}>
+                    <Text style={styles.forgeLvl}>LVL {castleStats.level}</Text>
                   </View>
                 </View>
-
-                <View style={styles.forgeBarRow}>
-                  <View style={styles.forgeCountBadge}>
-                    <GameText style={styles.forgeCountText}>{castleStats.builtCount}</GameText>
-                  </View>
-                  <View style={styles.forgeTrack}>
-                    <LinearGradient
-                      colors={['#38BDF8', '#0EA5E9', '#0369A1']}
-                      style={[styles.forgeFill, { width: `${Math.round((castleStats.builtCount / 3) * 100)}%` }]}
-                    />
-                    <GameText style={styles.forgeBarText}>{castleStats.builtCount}/3</GameText>
-                  </View>
-                  <View style={styles.forgeWoodBag}>
-                    <Text style={{ fontSize: 12 }}>🪵</Text>
-                    <GameText style={styles.forgeWoodText}>{wood}</GameText>
-                  </View>
+                <View style={styles.forgeTrack}>
+                  <View
+                    style={[styles.forgeFill, { width: `${Math.min(100, (castleStats.builtCount / 3) * 100)}%` }]}
+                  />
                 </View>
-              </LinearGradient>
+                <View style={styles.forgeFootRow}>
+                  <Text style={styles.forgeCta}>UPGRADE</Text>
+                  <Text style={styles.forgeWood}>🪵 {wood}</Text>
+                </View>
+              </View>
             </Pressable>
 
-            {/* Locked SHOP & ROAD buttons matching Image 2 */}
-            <View style={[styles.miniNavBtn, styles.miniShopBtn]}>
-              <Svg width={22} height={26} viewBox="0 0 24 28">
-                <Path
-                  d="M7 12V8.5C7 5.46 9.24 3 12 3C14.76 3 17 5.46 17 8.5V12"
-                  stroke="#FFFFFF"
-                  strokeWidth={3.2}
-                  strokeLinecap="round"
-                  fill="none"
-                />
-                <Rect x={3} y={11} width={18} height={14} rx={4} fill="#F8FAFC" stroke="#09090B" strokeWidth={1.5} />
-                <Circle cx={12} cy={17} r={2.2} fill="#101A30" />
-              </Svg>
-              <GameText style={styles.miniNavText}>SHOP</GameText>
-            </View>
-
-            <TouchableOpacity style={styles.miniNavBtn} onPress={onOpenRoad} activeOpacity={0.85}>
+            <Pressable
+              style={({ pressed }) => [styles.squareBtn, styles.squareBtnBlue, pressed && styles.pressed]}
+              onPress={onOpenRoad}
+            >
               {roadBadgeCount > 0 && (
-                <View style={styles.questAlertDot}>
-                  <Text style={styles.questAlertText}>!</Text>
+                <View style={styles.miniBadge}>
+                  <Text style={styles.miniBadgeText}>{roadBadgeCount}</Text>
                 </View>
               )}
-              <Text style={styles.miniQuestIcon}>📋</Text>
-              <GameText style={styles.miniNavText}>ROAD</GameText>
-            </TouchableOpacity>
+              <Text style={styles.squareIcon}>🗺️</Text>
+              <Text style={styles.squareLabel}>ROAD</Text>
+            </Pressable>
+
+            <Pressable
+              style={({ pressed }) => [styles.squareBtn, styles.squareBtnGold, pressed && styles.pressed]}
+              onPress={onOpenLeaderboard}
+            >
+              <Text style={styles.squareIcon}>🏆</Text>
+              <Text style={styles.squareLabelDark}>RANKS</Text>
+            </Pressable>
           </View>
 
           <View style={styles.battleDock}>
-            {/* Purple DAILY CHESTS / WIN REWARDS strip with pointer */}
-            <View style={styles.rewardStrip}>
-              <GameText style={styles.rewardStripTitle}>WIN REWARDS</GameText>
-              <GameText style={styles.rewardStripVal}>
-                +{currentArena.trophyReward} 🏆   +{currentArena.coinReward} 🪙   +{currentArena.woodReward} 🪵
-              </GameText>
-              <View style={styles.rewardPointer} />
+            <View style={styles.winPill}>
+              <Text style={styles.winText}>
+                WIN +{currentArena.trophyReward} 🏆 · +{currentArena.coinReward} 🪙 · +{currentArena.woodReward} 🪵
+              </Text>
             </View>
-
             <Animated.View style={{ transform: [{ scale: battlePulse }] }}>
               <Pressable
-                style={({ pressed }) => [
-                  styles.battleBtn,
-                  pressed && { opacity: 0.92, transform: [{ translateY: 3 }] },
-                ]}
+                style={({ pressed }) => [styles.battleBtn, pressed && styles.battleBtnPressed]}
                 onPress={onStartBattle}
               >
                 <LinearGradient
-                  colors={['#FEF08A', '#FACC15', '#CA8A04']}
+                  colors={['#FFE066', '#FFC10A', '#FFA800']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 0, y: 1 }}
                   style={styles.battleBtnGrad}
                 >
-                  <GameText style={styles.battleBtnText}>BATTLE</GameText>
+                  <View style={styles.battleShine} />
+                  <Text style={styles.battleBtnText}>BATTLE</Text>
+                  <Text style={styles.battleBtnSub}>TAP TO FIGHT</Text>
                 </LinearGradient>
               </Pressable>
             </Animated.View>
           </View>
-        </View>
+        </Animated.View>
 
-        {/* CREW ROSTER MODAL */}
+{/* ==================== CREW ROSTER MODAL ==================== */}
         <Modal visible={crewModalOpen} transparent animationType="fade">
           <View style={styles.modalBackdrop}>
             <View style={styles.modalCard}>
@@ -705,10 +915,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </View>
         </Modal>
 
-        {/* GAME INFO / SETTINGS MODAL */}
+        {/* ==================== GAME INFO / SETTINGS MODAL ==================== */}
         <Modal visible={infoModalOpen} transparent animationType="fade">
           <View style={styles.modalBackdrop}>
-            <View style={[styles.modalCard, { maxWidth: 420 }]}>
+            <View style={[styles.modalCard, { maxWidth: 460 }]}>
               <View style={styles.modalHeader}>
                 <GameText style={styles.modalTitle}>IRONFORT • HOW TO PLAY</GameText>
                 <TouchableOpacity style={styles.modalClose} onPress={() => setInfoModalOpen(false)}>
@@ -764,154 +974,151 @@ const RAW_STYLES = {
   outerRoot: { flex: 1, backgroundColor: '#020617' },
   bgImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
   bgScrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  dirtStrip: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, height: 18,
-    backgroundColor: '#3F2B1D',
-    borderTopWidth: 2.5,
-    borderTopColor: '#D6A62E',
-  },
-  devBox: {
-    marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(148,163,184,0.25)',
-  },
-  devTitle: { color: '#facc15', fontSize: 12, marginBottom: 6 },
-  devGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  devBtn: {
-    backgroundColor: '#0f172a', borderWidth: 1.5, borderColor: '#38bdf8',
-    borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6,
-  },
-  devBtnText: { color: '#f8fafc', fontSize: 11, fontWeight: '800' },
+  sideScrimLeft: { position: 'absolute', top: 0, bottom: 0, left: 0, width: '38%' },
+  sideScrimRight: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '38%' },
+  lightBeam: { position: 'absolute', top: '-12%', height: '92%', borderRadius: 40, opacity: 0.9 },
+  beamLeft: { left: '37%', width: 90, backgroundColor: 'rgba(56,189,248,0.05)', transform: [{ rotate: '11deg' }] },
+  beamRight: { left: '55%', width: 64, backgroundColor: 'rgba(250,204,21,0.035)', transform: [{ rotate: '-9deg' }] },
+
   container: { flex: 1, justifyContent: 'space-between', padding: 14 },
 
-  // TOP HUD
-  topBar: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', zIndex: 20 },
-  profileCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: 'rgba(9, 23, 42, 0.96)',
-    paddingHorizontal: 10, paddingVertical: 6,
-    borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#D6A62E',
-    shadowColor: '#38BDF8', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.26, shadowRadius: 7,
-  },
-  avatarBox: {
-    width: 42, height: 42, borderRadius: 10, backgroundColor: '#1D4ED8',
-    borderWidth: 2, borderColor: '#38BDF8', justifyContent: 'center', alignItems: 'center',
-  },
-  avatarImg: { width: 36, height: 36 },
-  playerName: { fontSize: 16 },
-  rankRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 1 },
-  rankText: { color: '#93C5FD', fontSize: 12, fontWeight: '800' },
-  trophyInline: { color: '#FACC15', fontSize: 13 },
+  // ================= TOP HUD =================
+  topBar: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, zIndex: 40 },
 
-  centerTopCol: { alignItems: 'center', gap: 6 },
+  playerCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: '#1B6FB8',
+    paddingLeft: 7, paddingRight: 10, paddingVertical: 6,
+    borderRadius: 15, borderWidth: 3, borderBottomWidth: 5,
+    borderColor: '#0B1220', borderBottomColor: '#0B1220',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.45, shadowRadius: 8,
+  },
+  playerAvatarFrame: {
+    width: 46, height: 46, borderRadius: 11,
+    backgroundColor: '#0B1A33',
+    borderWidth: 3, borderColor: '#0B1220',
+    justifyContent: 'center', alignItems: 'center', overflow: 'visible',
+  },
+  playerAvatarImg: { width: 38, height: 38 },
+  playerLevelBadge: {
+    position: 'absolute', bottom: -8, left: -8,
+    minWidth: 22, height: 22, borderRadius: 11,
+    backgroundColor: '#3BD16F', borderWidth: 2.5, borderColor: '#0B1220',
+    justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3,
+  },
+  playerLevelText: { color: '#062D13', fontSize: 10, fontWeight: '900' },
+  playerInfo: { minWidth: 92, gap: 2 },
+  playerName: { fontSize: 14, letterSpacing: 0.6 },
+  playerRankText: { color: '#BFE3FF', fontSize: 9, fontWeight: '800', letterSpacing: 0.3 },
+  playerTrophyPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 3, alignSelf: 'flex-start',
+    backgroundColor: 'rgba(4,12,26,0.42)',
+    borderWidth: 1.5, borderColor: 'rgba(4,12,26,0.55)', borderRadius: 8,
+    paddingHorizontal: 6, paddingVertical: 1,
+  },
+  playerTrophyIcon: { fontSize: 10 },
+  playerTrophyVal: { fontSize: 10.5, color: '#FFE79A' },
+
+  topCenter: { flex: 1, alignItems: 'center', gap: 6, paddingHorizontal: 6 },
   resRow: { flexDirection: 'row', gap: 8 },
   resPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: 'rgba(8, 20, 36, 0.96)',
-    paddingHorizontal: 14, paddingVertical: 5,
-    borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#B9872E',
-    shadowColor: '#FACC15', shadowOpacity: 0.2, shadowRadius: 5,
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingHorizontal: 10, paddingVertical: 3,
+    borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 4,
+    borderColor: '#0B1220',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 4,
   },
-  resIcon: { fontSize: 15 },
-  resVal: { fontSize: 15 },
+  resPillCoins: { backgroundColor: '#FFC531', borderBottomColor: '#B27A00' },
+  resPillWood: { backgroundColor: '#C97F3A', borderBottomColor: '#7A4413' },
+  resPillGems: { backgroundColor: '#3FBBF5', borderBottomColor: '#116A99' },
+  resIcon: { fontSize: 12 },
+  resVal: { fontSize: 11.5, color: '#FFFFFF' },
 
-  // Image 5 Floating Arena Bar
-  arenaHudWrap: {
-    flexDirection: 'row', alignItems: 'center', marginTop: 2,
+  arenaBar: {
+    flexDirection: 'row', alignItems: 'center', gap: 7,
+    backgroundColor: '#12233D',
+    paddingLeft: 5, paddingRight: 7, paddingVertical: 4,
+    borderRadius: 15, borderWidth: 3, borderBottomWidth: 5,
+    borderColor: '#0B1220',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.4, shadowRadius: 7,
+    minWidth: 258,
   },
   roadBadge: {
-    position: 'absolute', top: -7, left: -7, zIndex: 15,
-    minWidth: 20, height: 20, borderRadius: 10,
-    backgroundColor: '#EF4444', borderWidth: 2, borderColor: '#FFFFFF',
-    justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4,
+    position: 'absolute', top: -9, right: -9, zIndex: 15,
+    minWidth: 21, height: 21, borderRadius: 11,
+    backgroundColor: '#EF3B3B', borderWidth: 2.5, borderColor: '#0B1220',
+    justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3,
   },
-  arenaHexWrap: { zIndex: 5, marginRight: -6 },
-  arenaHexSvgBox: {
-    width: 54, height: 58,
+  roadBadgeText: { color: '#FFFFFF', fontSize: 9.5, fontWeight: '900' },
+  arenaHexBox: { width: 44, height: 48, justifyContent: 'center', alignItems: 'center' },
+  arenaHexSvg: { position: 'absolute' },
+  arenaHexLabel: {
+    position: 'absolute', top: 9, fontSize: 5.5, color: '#FDE047', fontWeight: '900', letterSpacing: 0.4,
+  },
+  arenaHexNum: { fontSize: 16, marginTop: 5 },
+  arenaBarBody: { flex: 1, minWidth: 0, gap: 4 },
+  arenaBarHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  arenaBarName: {
+    color: '#F8FAFC', fontSize: 10, fontWeight: '900', flexShrink: 1, letterSpacing: 0.2,
+    textShadowColor: '#0B1220', textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 2,
+  },
+  arenaTrophyTag: { flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: 6 },
+  arenaTrophyTagIcon: { fontSize: 9 },
+  arenaTrophyTagText: { color: '#FFE79A', fontSize: 9.5, fontWeight: '900' },
+  arenaTrack: {
+    height: 11, borderRadius: 6, backgroundColor: '#050B16',
+    borderWidth: 2, borderColor: '#0B1220', overflow: 'hidden',
+  },
+  arenaFill: { height: '100%', borderRadius: 5 },
+  arenaRewardChip: {
+    width: 28, height: 28, borderRadius: 9,
+    backgroundColor: '#0B1A2E', borderWidth: 2.5, borderColor: '#0B1220',
     justifyContent: 'center', alignItems: 'center',
   },
-  arenaHexTop: { color: '#F8FAFC', fontSize: 9.5, letterSpacing: 0.5 },
-  arenaHexNum: { fontSize: 23, color: '#FFFFFF', marginTop: -2 },
-  arenaInfoDot: {
-    position: 'absolute', bottom: -3, left: -3,
-    width: 17, height: 17, borderRadius: 9,
-    backgroundColor: '#10233D', borderWidth: 1.5, borderColor: '#FACC15',
-    justifyContent: 'center', alignItems: 'center',
-  },
-  arenaInfoText: { color: '#FDE68A', fontSize: 9.5, fontWeight: '900' },
+  arenaRewardEmoji: { fontSize: 12 },
+  arenaRewardImg: { width: 19, height: 19 },
+  arenaRewardClaim: { color: '#7CFF9B', fontSize: 7, fontWeight: '900', letterSpacing: 0.2 },
 
-  barSection: { alignItems: 'center', zIndex: 2 },
-  trophyTab: {
-    backgroundColor: '#10233D', paddingHorizontal: 12, paddingVertical: 2,
-    borderTopLeftRadius: 8, borderTopRightRadius: 8,
-    borderWidth: 1.5, borderBottomWidth: 0, borderColor: '#D6A62E',
-    marginBottom: -2,
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rankBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#24406B',
+    paddingHorizontal: 9, paddingVertical: 7,
+    borderRadius: 12, borderWidth: 3, borderBottomWidth: 5,
+    borderColor: '#0B1220',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 6,
   },
-  progressTrophy: { color: '#FFFFFF', fontSize: 13 },
-  progressTrack: {
-    width: 156, height: 22, borderTopRightRadius: 8, borderBottomRightRadius: 8,
-    backgroundColor: '#091727', borderWidth: 2, borderBottomWidth: 4, borderColor: '#D6A62E',
-    overflow: 'hidden',
-    shadowColor: '#FACC15', shadowOpacity: 0.22, shadowRadius: 5,
-  },
-  progressFill: { height: '100%', backgroundColor: '#FACC15' },
-  progressHighlight: { height: 6, backgroundColor: '#FEF08A', opacity: 0.7 },
-
-  unlockBubble: { marginLeft: 8, alignItems: 'center', justifyContent: 'center' },
-  unlockBubblePointer: {
-    position: 'absolute', left: -6, width: 10, height: 10,
-    backgroundColor: '#14283E', borderLeftWidth: 1.5, borderBottomWidth: 1.5, borderColor: '#D6A62E',
-    transform: [{ rotate: '45deg' }],
-  },
-  unlockCard: {
-    width: 44, height: 54, borderRadius: 8, backgroundColor: '#12243A',
-    borderWidth: 2, borderColor: '#D6A62E', overflow: 'visible', alignItems: 'center',
-    transform: [{ rotate: '4deg' }],
-    shadowColor: '#FACC15', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 6,
-  },
-  unlockPentagon: {
-    position: 'absolute', top: -6, right: -6, zIndex: 10,
-    width: 18, height: 18, borderRadius: 5,
-    backgroundColor: '#D6A62E', borderWidth: 1.5, borderColor: '#FFF0AE',
+  rankBtnIcon: { fontSize: 12 },
+  rankBtnLabel: { color: '#DFF1FF', fontSize: 8.5, fontWeight: '900', letterSpacing: 0.4 },
+  utilBtnIcon: {
+    width: 36, height: 34, borderRadius: 11,
+    backgroundColor: '#24406B',
+    borderWidth: 3, borderBottomWidth: 5, borderColor: '#0B1220',
     justifyContent: 'center', alignItems: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 6,
   },
-  unlockPentagonIcon: { fontSize: 9, color: '#10233D' },
-  unlockGreenBg: {
-    width: '100%', height: 36, backgroundColor: '#145A3D',
-    borderTopLeftRadius: 5, borderTopRightRadius: 5,
-    justifyContent: 'center', alignItems: 'center',
-  },
-  unlockImg: { width: 30, height: 30 },
-  unlockFooter: {
-    width: '100%', height: 14, backgroundColor: '#091727',
-    borderBottomLeftRadius: 5, borderBottomRightRadius: 5,
-    justifyContent: 'center', alignItems: 'center',
-  },
-  unlockText: { color: '#FFFFFF', fontSize: 7.5, fontWeight: '900' },
+  utilIcon: { fontSize: 14 },
 
-  topActions: { flexDirection: 'row', gap: 8 },
-  utilBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: 'rgba(10, 28, 49, 0.96)',
-    paddingHorizontal: 12, paddingVertical: 8,
-    borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#55A9D1',
-    shadowColor: '#38BDF8', shadowOpacity: 0.2, shadowRadius: 5,
-  },
-  utilIcon: { fontSize: 15 },
-  utilLabel: { fontSize: 12.5 },
-
-  // CENTER HERO CASTLE + LARGER WALKING HEROES
+  // ================= CENTER STAGE =================
   castleStage: {
-    position: 'absolute', left: 0, right: 0, bottom: 26,
-    alignItems: 'center', justifyContent: 'flex-end',
+    position: 'absolute', left: 0, right: 0, bottom: 66,
+    alignItems: 'center', justifyContent: 'flex-end', zIndex: 5,
   },
-  castleShadow: {
-    position: 'absolute', bottom: 4,
-    width: 260, height: 24, borderRadius: 130,
-    backgroundColor: 'rgba(2, 6, 23, 0.42)',
+  castleGlow: {
+    position: 'absolute', alignSelf: 'center', bottom: 22,
+    width: 250, height: 250, borderRadius: 125,
+    backgroundColor: 'rgba(56,189,248,0.08)',
+    borderWidth: 1, borderColor: 'rgba(56,189,248,0.16)',
+  },
+  castleAura: {
+    position: 'absolute', alignSelf: 'center', bottom: 4,
+    width: 430, height: 118, borderRadius: 215,
+    backgroundColor: 'rgba(96,64,30,0.20)',
+    borderWidth: 1.5, borderColor: 'rgba(255,214,140,0.30)',
   },
   castleStack: {
     alignItems: 'center',
-    transform: [{ scale: 1.04 }],
-    marginBottom: 12,
+    marginBottom: 10,
   },
   heroRoofImg: {
     width: 206, height: 85, marginBottom: 0,
@@ -924,161 +1131,166 @@ const RAW_STYLES = {
   heroFloorImg: { width: 230, height: 42 },
   heroHullImg: { width: 220, height: 121, marginTop: -3, zIndex: 2 },
 
-  crewLineup: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginTop: -30, zIndex: 12 },
-  heroSpriteRig: { width: 46, height: 50, alignItems: 'center', zIndex: 2 },
-  heroUpperClip: { width: 46, height: 39, overflow: 'hidden', zIndex: 2 },
-  heroLowerRow: { flexDirection: 'row', width: 46, height: 11, marginTop: -1, zIndex: 1 },
-  heroBootHalf: { width: 23, height: 11, overflow: 'hidden' },
-  lobbyCrewImg: { width: 46, height: 50 },
-  heroBootImgLeft: { marginTop: -39, marginLeft: 0 },
-  heroBootImgRight: { marginTop: -39, marginLeft: -23 },
+  crewLineup: {
+    position: 'absolute', left: 0, right: 0, bottom: 22,
+    flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center',
+    gap: 6, zIndex: 12,
+  },
   heroFootShadow: {
     width: 28, height: 6, borderRadius: 14,
-    backgroundColor: 'rgba(2, 6, 23, 0.45)', marginTop: -3,
+    backgroundColor: 'rgba(2,6,23,0.5)', marginTop: -3,
+  },
+  heroDust: {
+    position: 'absolute', left: '50%', marginLeft: -9, bottom: 1,
+    width: 18, height: 6, borderRadius: 9,
+    backgroundColor: 'rgba(226,199,143,0.9)',
   },
 
-  // RIGHT 3D DOCK (Image 4 cartoon icons)
+  // ================= RIGHT RAIL =================
   rightDock: {
-    position: 'absolute', right: 14, top: '30%',
-    gap: 12, zIndex: 20,
+    position: 'absolute', right: 12, bottom: 152,
+    gap: 10, zIndex: 25,
   },
-  dockBtn: {
-    width: 78, height: 68,
-    backgroundColor: '#10233D',
-    borderRadius: 14, borderWidth: 2, borderBottomWidth: 5, borderColor: '#D6A62E',
-    justifyContent: 'center', alignItems: 'center',
-    shadowColor: '#38BDF8', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.28, shadowRadius: 7,
+  sideBtn: {
+    width: 74, height: 76,
+    backgroundColor: '#1C3557',
+    borderRadius: 16, borderWidth: 3, borderBottomWidth: 5,
+    borderColor: '#0B1220',
+    justifyContent: 'center', alignItems: 'center', gap: 1,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.45, shadowRadius: 8,
   },
-  dockCastleIcon: { width: 42, height: 40, marginTop: -2 },
-  dockUnitIcon: { width: 38, height: 36, marginTop: -2 },
-  dockBtnLabel: { fontSize: 11.5, marginTop: 1 },
+  sideIconWrap: { width: 44, height: 32, justifyContent: 'center', alignItems: 'center' },
+  sideCastleIcon: { width: 44, height: 34 },
+  sideUnitIcon: { width: 34, height: 32 },
+  sideLabel: { fontSize: 9, letterSpacing: 0.4 },
+  sideSub: { fontSize: 7, color: '#FFD54A', fontWeight: '900', letterSpacing: 0.3 },
   redBadge: {
-    position: 'absolute', top: -7, left: -7, zIndex: 10,
-    minWidth: 22, height: 22, borderRadius: 11,
-    backgroundColor: '#EF4444', borderWidth: 2, borderColor: '#FFFFFF',
+    position: 'absolute', top: -8, left: -8, zIndex: 10,
+    minWidth: 23, height: 23, borderRadius: 12,
+    backgroundColor: '#EF3B3B', borderWidth: 2.5, borderColor: '#0B1220',
     justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4,
   },
   redBadgeText: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '900' },
 
-  // BOTTOM BAR: Image 3 FORGE + BATTLE
-  bottomBar: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', zIndex: 20 },
-  bottomLeftGroup: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  miniNavBtn: {
-    width: 72, height: 58,
-    backgroundColor: '#10233D',
-    borderRadius: 12, borderWidth: 2, borderBottomWidth: 5, borderColor: '#5A8EAC',
-    justifyContent: 'center', alignItems: 'center', gap: 2,
-  },
-  miniShopBtn: { backgroundColor: '#3A3427', borderColor: '#8E7842', opacity: 0.88 },
-  miniLockIcon: { fontSize: 18 },
-  miniQuestIcon: { fontSize: 18 },
-  miniNavText: { fontSize: 11.5 },
-  questAlertDot: {
-    position: 'absolute', top: -6, right: -6,
-    width: 18, height: 18, borderRadius: 5,
-    backgroundColor: '#FFFFFF', borderWidth: 2, borderColor: '#09090B',
-    justifyContent: 'center', alignItems: 'center',
-  },
-  questAlertText: { color: '#EF4444', fontSize: 11, fontWeight: '900' },
-  rewardPointer: {
-    position: 'absolute', bottom: -7,
-    width: 12, height: 12, backgroundColor: '#172840',
-    borderRightWidth: 2, borderBottomWidth: 2, borderColor: '#D6A62E',
-    transform: [{ rotate: '45deg' }],
-  },
-  forgeWrap: { alignItems: 'flex-start' },
-  forgePreviewBubble: {
-    marginLeft: 42, marginBottom: -6, zIndex: 12,
-    backgroundColor: '#10233D', borderRadius: 9, padding: 4,
-    borderWidth: 2, borderColor: '#FACC15',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.45, shadowRadius: 5,
-  },
-  newStarBadge: {
-    position: 'absolute', top: -8, left: -12, zIndex: 14,
-    backgroundColor: '#FACC15', paddingHorizontal: 5, paddingVertical: 1,
-    borderRadius: 6, borderWidth: 1.5, borderColor: '#09090B',
-  },
-  newStarText: { color: '#09090B', fontSize: 7.5, fontWeight: '900' },
-  forgePreviewImg: { width: 56, height: 28 },
+  // ================= BOTTOM DOCK =================
+  bottomBar: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', zIndex: 30 },
+  bottomLeft: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  pressed: { opacity: 0.95, transform: [{ translateY: 3 }] },
   forgeCard: {
-    width: 215,
-    backgroundColor: 'transparent',
-    paddingHorizontal: 10, paddingVertical: 8,
-    borderRadius: 14, borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#64748B', borderBottomColor: '#09090B',
-    gap: 6,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.45, shadowRadius: 6,
+    flexDirection: 'row', alignItems: 'center', gap: 9,
+    backgroundColor: '#152A47',
+    paddingHorizontal: 8, paddingVertical: 7,
+    borderRadius: 15, borderWidth: 3, borderBottomWidth: 5,
+    borderColor: '#0B1220',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.45, shadowRadius: 7,
   },
-  forgeHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  forgeAnvilBox: {
-    width: 32, height: 28, borderRadius: 8, backgroundColor: 'rgba(15, 23, 42, 0.72)',
-    borderWidth: 1.5, borderColor: '#64748B', justifyContent: 'center', alignItems: 'center',
-  },
-  forgeIcon: { fontSize: 16 },
-  forgeTitle: { fontSize: 14, flex: 1 },
-  forgeLevelBadge: {
-    backgroundColor: 'rgba(15, 23, 42, 0.82)',
-    paddingHorizontal: 7, paddingVertical: 3,
-    borderRadius: 7, borderWidth: 1, borderColor: '#475569',
-  },
-  forgeLvl: { fontSize: 10.5, color: '#E2E8F0' },
-  forgeBarRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  forgeCountBadge: {
-    width: 24, height: 22, borderRadius: 6, backgroundColor: '#FACC15',
-    borderWidth: 1.5, borderColor: '#FEF08A', justifyContent: 'center', alignItems: 'center',
-  },
-  forgeCountText: { fontSize: 11, color: '#0F172A' },
-  forgeTrack: {
-    flex: 1, height: 20, borderRadius: 7, backgroundColor: '#09090B',
-    borderWidth: 2, borderColor: '#09090B', overflow: 'hidden',
+  forgeIconWrap: {
+    width: 38, height: 38, borderRadius: 11,
+    backgroundColor: '#0B1A2E',
+    borderWidth: 2.5, borderColor: '#0B1220',
     justifyContent: 'center', alignItems: 'center',
   },
-  forgeFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
-  forgeBarText: { fontSize: 10.5 },
-  forgeWoodBag: {
-    flexDirection: 'row', alignItems: 'center', gap: 2,
-    backgroundColor: '#53320F', paddingHorizontal: 6, paddingVertical: 2,
-    borderRadius: 7, borderWidth: 1.5, borderColor: '#A16207',
+  forgeIcon: { fontSize: 19 },
+  forgeBody: { gap: 4, minWidth: 100 },
+  forgeHeadRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  forgeTitle: { fontSize: 11.5, letterSpacing: 0.6 },
+  forgeLvlChip: {
+    backgroundColor: '#FFC531', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 6,
+    borderWidth: 1.5, borderColor: '#0B1220',
   },
-  forgeWoodText: { fontSize: 10.5, color: '#FFFFFF' },
+  forgeLvl: { fontSize: 7.5, color: '#2A1B00', fontWeight: '900' },
+  forgeTrack: {
+    height: 9, borderRadius: 5, backgroundColor: '#050B16',
+    borderWidth: 1.5, borderColor: '#0B1220', overflow: 'hidden',
+  },
+  forgeFill: { height: '100%', borderRadius: 4, backgroundColor: '#3BD16F' },
+  forgeFootRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  forgeCta: { color: '#BFE3FF', fontSize: 7.5, fontWeight: '900', letterSpacing: 0.4 },
+  forgeWood: { color: '#FFD54A', fontSize: 8.5, fontWeight: '900' },
+
+  squareBtn: {
+    width: 60, height: 62,
+    borderRadius: 15, borderWidth: 3, borderBottomWidth: 5,
+    borderColor: '#0B1220',
+    justifyContent: 'center', alignItems: 'center', gap: 2,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.45, shadowRadius: 7,
+  },
+  squareBtnBlue: { backgroundColor: '#2D7FD1', borderBottomColor: '#123F6E' },
+  squareBtnGold: { backgroundColor: '#FFC531', borderBottomColor: '#B27A00' },
+  squareIcon: { fontSize: 18 },
+  squareLabel: { color: '#FFFFFF', fontSize: 8.5, fontWeight: '900', letterSpacing: 0.4, textShadowColor: '#0B1220', textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 2 },
+  squareLabelDark: { color: '#2A1B00', fontSize: 8.5, fontWeight: '900', letterSpacing: 0.4 },
+  miniBadge: {
+    position: 'absolute', top: -7, right: -7, zIndex: 10,
+    minWidth: 19, height: 19, borderRadius: 10,
+    backgroundColor: '#EF3B3B', borderWidth: 2, borderColor: '#0B1220',
+    justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3,
+  },
+  miniBadgeText: { color: '#FFFFFF', fontSize: 8.5, fontWeight: '900' },
 
   battleDock: { alignItems: 'flex-end', gap: 6 },
-  rewardStrip: {
-    backgroundColor: '#172840',
-    paddingHorizontal: 14, paddingVertical: 5,
-    borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#D6A62E',
-    alignItems: 'center',
-    shadowColor: '#FACC15', shadowOpacity: 0.2, shadowRadius: 6,
+  winPill: {
+    backgroundColor: 'rgba(6,17,32,0.9)',
+    borderWidth: 2, borderColor: '#0B1220', borderRadius: 999,
+    paddingHorizontal: 11, paddingVertical: 3,
   },
-  rewardStripTitle: { color: '#FACC15', fontSize: 8.5 },
-  rewardStripVal: { fontSize: 11.5, marginTop: 1 },
+  winText: { color: '#FFE79A', fontSize: 8.5, fontWeight: '900', letterSpacing: 0.2 },
   battleBtn: {
-    borderRadius: 15, borderWidth: 2.5, borderBottomWidth: 6, borderColor: '#D6A62E',
-    overflow: 'hidden',
-    shadowColor: '#FACC15', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.42, shadowRadius: 10,
+    borderRadius: 19, borderWidth: 3.5, borderBottomWidth: 7,
+    borderColor: '#0B1220', overflow: 'hidden',
+    shadowColor: '#FFC531', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.55, shadowRadius: 14,
   },
+  battleBtnPressed: { opacity: 0.96, transform: [{ translateY: 4 }] },
   battleBtnGrad: {
-    paddingHorizontal: 56, paddingVertical: 14,
+    paddingHorizontal: 48, paddingVertical: 10,
     justifyContent: 'center', alignItems: 'center',
   },
-  battleBtnText: { color: '#FFFFFF', fontSize: 26, letterSpacing: 1.8 },
+  battleShine: {
+    position: 'absolute', top: 0, left: 0, right: 0, height: '44%',
+    backgroundColor: 'rgba(255,255,255,0.38)',
+    borderTopLeftRadius: 14, borderTopRightRadius: 14,
+  },
+  battleBtnText: {
+    color: '#2A1B00', fontSize: 27, fontWeight: '900', letterSpacing: 2.5,
+    textShadowColor: 'rgba(255,255,255,0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 1,
+  },
+  battleBtnSub: { color: '#5A3B00', fontSize: 7.5, fontWeight: '900', letterSpacing: 1.2, marginTop: -2 },
 
-  // MODALS
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(2, 6, 23, 0.78)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  // ================= MODALS =================
+  modalBackdrop: {
+    flex: 1, backgroundColor: 'rgba(2,6,23,0.82)',
+    justifyContent: 'center', alignItems: 'center', padding: 20,
+  },
   modalCard: {
-    width: '100%', maxWidth: 520, backgroundColor: '#0F172A',
-    borderRadius: 18, padding: 18, borderWidth: 3, borderColor: '#38BDF8',
+    width: '100%', maxWidth: 540, backgroundColor: '#0B1A33',
+    borderRadius: 18, padding: 18, borderWidth: 2, borderBottomWidth: 5,
+    borderColor: '#D6A62E', borderBottomColor: '#6B4E12',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.5, shadowRadius: 14,
   },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  modalTitle: { color: '#38BDF8', fontSize: 15 },
-  modalClose: { width: 32, height: 32, borderRadius: 9, backgroundColor: '#1E293B', justifyContent: 'center', alignItems: 'center' },
+  modalTitle: { color: '#FDE68A', fontSize: 15, letterSpacing: 0.5 },
+  modalClose: {
+    width: 32, height: 32, borderRadius: 9, backgroundColor: '#1E293B',
+    borderWidth: 1, borderColor: '#334155', justifyContent: 'center', alignItems: 'center',
+  },
   modalCloseText: { color: '#F8FAFC', fontSize: 14, fontWeight: '900' },
   crewGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between' },
   crewRosterItem: {
-    width: '23%', backgroundColor: '#1E293B', borderRadius: 12,
+    width: '23%', backgroundColor: '#10233D', borderRadius: 12,
     padding: 8, alignItems: 'center', borderWidth: 1.5, borderColor: '#334155',
   },
   rosterImg: { width: 46, height: 50 },
   rosterName: { color: '#F8FAFC', fontSize: 10.5, fontWeight: '800', marginTop: 4, textAlign: 'center' },
   rosterStat: { color: '#94A3B8', fontSize: 9.5, fontWeight: '700', marginTop: 2 },
   infoBody: { color: '#CBD5E1', fontSize: 12.5, lineHeight: 20, fontWeight: '600' },
+  devBox: {
+    marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(148,163,184,0.25)',
+  },
+  devTitle: { color: '#FACC15', fontSize: 12, marginBottom: 6 },
+  devGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  devBtn: {
+    backgroundColor: '#0f172a', borderWidth: 1.5, borderColor: '#38bdf8',
+    borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6,
+  },
+  devBtnText: { color: '#f8fafc', fontSize: 11, fontWeight: '800' },
 } as const;

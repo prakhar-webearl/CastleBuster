@@ -21,6 +21,28 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
     (function () {
       const ARENAS = ${ARENAS_JSON};
       const HARBOR = ${HARBOR_JSON};
+      const HERO_UNLOCK_LABELS = {
+        scrap_raider: 'SCRAP RAIDER',
+        frost_wastelander: 'FROST WASTELANDER',
+        crystal_breaker: 'CRYSTAL BREAKER',
+        lava_forged: 'LAVA FORGED',
+        wasteland_chief: 'WASTELAND CHIEF',
+        ice_pickaxer: 'ICE PICKAXER',
+        arctic_harpooner: 'ARCTIC HARPOONER',
+        frost_brawler: 'FROST BRAWLER',
+        steam_juggernaut: 'STEAM JUGGERNAUT',
+        drill_miner: 'DRILL MINER',
+        crystal_miner: 'CRYSTAL MINER',
+        sonic_striker: 'SONIC STRIKER',
+        iron_bastion: 'IRON BASTION',
+        plasma_gunner: 'PLASMA GUNNER',
+        amethyst_mage: 'AMETHYST MAGE',
+        scrap_cleaver: 'SCRAP CLEAVER',
+        chain_hooker: 'CHAIN HOOKER',
+        magma_blaster: 'MAGMA BLASTER',
+        forge_hammer: 'FORGE HAMMER',
+        molten_caster: 'MOLTEN CASTER',
+      };
       const SECTION_W = 680;
       const TOTAL_W = ARENAS.length * SECTION_W + 680;
 
@@ -127,9 +149,29 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
 
         const isMadMax = arenaNum >= 29;
         const badgeLabel = isMadMax ? 'MAD MAX' : 'ARENA';
-        const badgeNum = isMadMax ? arenaNum - 28 : arenaNum;
+        const badgeNum = isMadMax ? ((arenaNum - 29) % 10) + 1 : arenaNum;
         drawOutlinedText(badgeLabel, 0, -13, isMadMax ? 9.5 : 11.5, isMadMax ? '#FB923C' : '#FDE68A', '#091727', 3);
         drawOutlinedText(String(badgeNum), 0, 11, 25, '#FFFFFF', '#091727', 4.5);
+        ctx.restore();
+      }
+
+      function drawHeroUnlockBadge(x, y, heroIds) {
+        const labels = heroIds.map((id) => HERO_UNLOCK_LABELS[id]).filter(Boolean);
+        if (!labels.length) return;
+        const isMultiple = labels.length > 1;
+        const badgeHeight = isMultiple ? 40 : 28;
+        ctx.save();
+        ctx.fillStyle = 'rgba(9,23,39,0.94)';
+        ctx.strokeStyle = '#FACC15';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(x - 71, y - 2, 142, badgeHeight, 8);
+        ctx.fill();
+        ctx.stroke();
+        drawOutlinedText(isMultiple ? 'NEW HEROES' : 'NEW HERO', x, y + (isMultiple ? 7 : 6), 8, '#FDE68A', '#091727', 2);
+        labels.forEach((label, index) => {
+          drawOutlinedText(label, x, y + (isMultiple ? 20 + index * 11 : 18), 7.5, '#FFFFFF', '#091727', 2);
+        });
         ctx.restore();
       }
 
@@ -420,7 +462,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           const mod = ((a.id || 1) - 1) % 8;
           const themeCycle = ['jungle', 'desert', 'snow', 'lava', 'jungle', 'crystal', 'desert', 'lava'];
           const madmaxKeys = ['madmax_jungle', 'madmax_snow', 'madmax_crystal', 'madmax_lava'];
-          const themeKey = a.id >= 29 && a.id <= 32 ? madmaxKeys[a.id - 29] : (themeCycle[mod] || 'jungle');
+          const themeKey = a.id >= 29 ? madmaxKeys[Math.min(3, Math.floor((a.id - 29) / 10))] : (themeCycle[mod] || 'jungle');
           const bgImg = bgImgs[themeKey];
           if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
             ctx.save();
@@ -497,10 +539,10 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           ctx.closePath();
           ctx.fill();
 
-          // Custom Mad Max Ground Strip along the road for Arenas 29-32
-          if (a.id >= 29 && a.id <= 32) {
+          // Custom Mad Max Ground Strip along the road for Arenas 29+
+          if (a.id >= 29) {
             const roadKeys = ['road_madmax_jungle', 'road_madmax_snow', 'road_madmax_crystal', 'road_madmax_lava'];
-            const rImg = bgImgs[roadKeys[a.id - 29]];
+            const rImg = bgImgs[roadKeys[Math.min(3, Math.floor((a.id - 29) / 10))]];
             if (rImg && rImg.complete && rImg.naturalWidth > 0) {
               ctx.save();
               ctx.beginPath();
@@ -622,7 +664,20 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           if (i < ARENAS.length) {
             drawProp(a.id, startX + 75 - scrollX, roadYAt(startX + 75, H) - 32);
             drawProp(a.id, startX + 335 - scrollX, roadYAt(startX + 335, H) - 26);
-            drawHexBadge(startX + SECTION_W * 0.5 - scrollX, H * 0.24, a.id);
+            const badgeX = startX + SECTION_W * 0.5 - scrollX;
+            const badgeY = H * 0.24;
+            drawHexBadge(badgeX, badgeY, a.id);
+            if (a.heroUnlocks?.length) {
+              drawHeroUnlockBadge(badgeX, badgeY + 53, a.heroUnlocks);
+            }
+            hitBoxes.push({
+              x: badgeX - 74,
+              y: badgeY - 44,
+              w: 148,
+              h: a.heroUnlocks?.length ? 140 : 92,
+              canClaim: false,
+              arena: a,
+            });
           } else {
             // Buster Harbor Finale Ship
             const hx = startX + 190 - scrollX;

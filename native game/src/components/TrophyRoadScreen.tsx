@@ -11,6 +11,8 @@ import {
   getClaimableRewards,
   getNextMilestone,
 } from '../features/arenas/arenaRules';
+import { getHeroUnlockRequirement } from '../features/units/unitsRules';
+import unitsConfig from '../features/units/unitsConfig.json';
 import { TROPHY_ROAD_HTML } from '../features/arenas/trophyRoadHtml';
 import { ARENA_BACKGROUND_URIS } from '../game/arenaBackgrounds';
 import { THEME } from '../theme/theme';
@@ -101,6 +103,11 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
   const currentArena = getArenaForTrophies(trophies);
   const nextMilestone = getNextMilestone(trophies);
   const claimable = getClaimableRewards(trophies, claimedIds);
+  const infoHeroes = (infoArena?.heroUnlocks ?? []).map((id) => ({
+    id,
+    name: (unitsConfig.units as Record<string, { name: string }>)[id]?.name ?? id,
+    cost: getHeroUnlockRequirement(id).unlockCoins,
+  }));
 
   const sendSync = useCallback(
     (glide = false) => {
@@ -273,11 +280,23 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
               <Text style={styles.infoIcon}>{infoArena.icon}</Text>
               <GameText style={styles.infoTitle}>
                 {infoArena.id >= 29
-                  ? `MAD MAX ${infoArena.id - 28}: ${infoArena.name.replace(/^Mad Max:\s*/i, '')}`
+                  ? `MAD MAX ${((infoArena.id - 29) % 10) + 1}: ${infoArena.name.replace(/^Mad Max:\s*/i, '')}`
                   : `ARENA ${infoArena.id}: ${infoArena.name}`}
               </GameText>
               <GameText style={styles.infoRange}>🏆 {infoArena.trophyStart} – {infoArena.trophyEnd} Trophies</GameText>
               <Text style={styles.infoHint}>{infoArena.unlockHint}</Text>
+              {infoHeroes.map((hero, index) => (
+                <View key={hero.id} style={styles.heroUnlockInfo}>
+                  <Text style={styles.heroUnlockIcon}>⚔️</Text>
+                  <View style={styles.heroUnlockCopy}>
+                    <GameText style={styles.heroUnlockLabel}>
+                      {infoHeroes.length > 1 ? `NEW HERO ${index + 1} OF ${infoHeroes.length}` : 'NEW HERO AVAILABLE'}
+                    </GameText>
+                    <GameText style={styles.heroUnlockName}>{hero.name}</GameText>
+                    <GameText style={styles.heroUnlockCost}>Recruit in Units • 🪙 {hero.cost}</GameText>
+                  </View>
+                </View>
+              ))}
               <TouchableOpacity style={styles.closeBtn} onPress={() => setInfoArena(null)}>
                 <GameText style={styles.closeBtnText}>Got it</GameText>
               </TouchableOpacity>
@@ -442,6 +461,16 @@ const RAW_STYLES = {
   infoTitle: { fontSize: 16, textAlign: 'center' },
   infoRange: { color: THEME.colors.gold, fontSize: 12 },
   infoHint: { color: '#CBD5E1', fontSize: 12, textAlign: 'center', marginVertical: 4 },
+  heroUnlockInfo: {
+    width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: '#0B1728', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8,
+    borderWidth: 1.5, borderColor: '#D6A62E',
+  },
+  heroUnlockIcon: { fontSize: 25 },
+  heroUnlockCopy: { flex: 1, gap: 2 },
+  heroUnlockLabel: { color: '#7DD3FC', fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
+  heroUnlockName: { color: '#FFF3C4', fontSize: 12, fontWeight: '900' },
+  heroUnlockCost: { color: '#FDE68A', fontSize: 9, fontWeight: '800' },
   closeBtn: {
     backgroundColor: '#10233D',
     paddingHorizontal: 22,

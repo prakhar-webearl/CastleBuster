@@ -1,4 +1,4 @@
-export type AmmoType = 'iron_ball' | 'goblin_bomber' | 'archer' | 'wizard' | 'frost_golem' | 'pyro_drake';
+export type AmmoType = 'iron_ball' | 'goblin_bomber' | 'archer' | 'wizard' | 'frost_golem' | 'pyro_drake' | 'scrap_raider' | 'frost_wastelander' | 'crystal_breaker' | 'lava_forged' | 'wasteland_chief' | 'ice_pickaxer' | 'arctic_harpooner' | 'frost_brawler' | 'steam_juggernaut' | 'drill_miner' | 'crystal_miner' | 'sonic_striker' | 'iron_bastion' | 'plasma_gunner' | 'amethyst_mage' | 'scrap_cleaver' | 'chain_hooker' | 'magma_blaster' | 'forge_hammer' | 'molten_caster';
 
 export type GadgetType = 'shield' | 'hull_cannon';
 
@@ -96,6 +96,8 @@ export type RNToWebMessage =
       arenaBgUri?: string;
       playerCastle: CastleCell[];
       playerCrew: CrewMemberSpec[];
+      playerRig?: string;
+      enemyRig?: string;
       ammoConfigs: Record<AmmoType, AmmoConfig>;
       blockStats?: Record<BlockMaterial, { hp: number; weight: number; color: string }>;
       collapseDamagePct?: number;

@@ -9,7 +9,7 @@
       "hill": "#22c55e",
       "ground": "#15803d",
       "road": "#86efac",
-      "icon": "\ud83c\udf34",
+      "icon": "🌴",
       "unlockHint": "Arena 1 Mastery",
       "rewards": [
         {
@@ -44,7 +44,7 @@
       "hill": "#fbbf24",
       "ground": "#facc15",
       "road": "#d97706",
-      "icon": "\ud83c\udf35",
+      "icon": "🌵",
       "unlockHint": "Unlocks Arena 2 Rewards & Slot",
       "rewards": [
         {
@@ -79,7 +79,7 @@
       "hill": "#bae6fd",
       "ground": "#e0f2fe",
       "road": "#7dd3fc",
-      "icon": "\u2744\ufe0f",
+      "icon": "❄️",
       "unlockHint": "Unlocks Arena 3 Rewards & Slot",
       "rewards": [
         {
@@ -114,7 +114,7 @@
       "hill": "#b91c1c",
       "ground": "#7f1d1d",
       "road": "#ef4444",
-      "icon": "\ud83c\udf0b",
+      "icon": "🌋",
       "unlockHint": "Arena 4 Mastery",
       "rewards": [
         {
@@ -149,7 +149,7 @@
       "hill": "#65a30d",
       "ground": "#3f6212",
       "road": "#bef264",
-      "icon": "\ud83c\udfdb\ufe0f",
+      "icon": "🏛️",
       "unlockHint": "Unlocks Arena 5 Rewards & Slot",
       "rewards": [
         {
@@ -184,7 +184,7 @@
       "hill": "#9333ea",
       "ground": "#581c87",
       "road": "#c084fc",
-      "icon": "\ud83d\udc8e",
+      "icon": "💎",
       "unlockHint": "Arena 6 Mastery",
       "rewards": [
         {
@@ -219,7 +219,7 @@
       "hill": "#10b981",
       "ground": "#065f46",
       "road": "#6ee7b7",
-      "icon": "\ud83e\udeb7",
+      "icon": "🪷",
       "unlockHint": "Unlocks Arena 7 Rewards & Slot",
       "rewards": [
         {
@@ -254,7 +254,7 @@
       "hill": "#475569",
       "ground": "#1e293b",
       "road": "#94a3b8",
-      "icon": "\ud83e\udea8",
+      "icon": "🪨",
       "unlockHint": "Arena 8 Mastery",
       "rewards": [
         {
@@ -289,7 +289,7 @@
       "hill": "#22c55e",
       "ground": "#15803d",
       "road": "#86efac",
-      "icon": "\ud83c\udf34",
+      "icon": "🌴",
       "unlockHint": "Arena 9 Mastery",
       "rewards": [
         {
@@ -324,7 +324,7 @@
       "hill": "#f59e0b",
       "ground": "#b45309",
       "road": "#fcd34d",
-      "icon": "\ud83c\udf35",
+      "icon": "🌵",
       "unlockHint": "Arena 10 Mastery",
       "rewards": [
         {
@@ -359,7 +359,7 @@
       "hill": "#7dd3fc",
       "ground": "#0284c7",
       "road": "#e0f2fe",
-      "icon": "\u2744\ufe0f",
+      "icon": "❄️",
       "unlockHint": "Unlocks Arena 11 Rewards & Slot",
       "rewards": [
         {
@@ -394,7 +394,7 @@
       "hill": "#b91c1c",
       "ground": "#7f1d1d",
       "road": "#ef4444",
-      "icon": "\ud83c\udf0b",
+      "icon": "🌋",
       "unlockHint": "Arena 12 Mastery",
       "rewards": [
         {
@@ -429,7 +429,7 @@
       "hill": "#65a30d",
       "ground": "#3f6212",
       "road": "#bef264",
-      "icon": "\ud83c\udfdb\ufe0f",
+      "icon": "🏛️",
       "unlockHint": "Arena 13 Mastery",
       "rewards": [
         {
@@ -464,7 +464,7 @@
       "hill": "#9333ea",
       "ground": "#581c87",
       "road": "#c084fc",
-      "icon": "\ud83d\udc8e",
+      "icon": "💎",
       "unlockHint": "Arena 14 Mastery",
       "rewards": [
         {
@@ -499,7 +499,7 @@
       "hill": "#10b981",
       "ground": "#065f46",
       "road": "#6ee7b7",
-      "icon": "\ud83e\udeb7",
+      "icon": "🪷",
       "unlockHint": "Arena 15 Mastery",
       "rewards": [
         {
@@ -534,7 +534,7 @@
       "hill": "#475569",
       "ground": "#1e293b",
       "road": "#94a3b8",
-      "icon": "\ud83e\udea8",
+      "icon": "🪨",
       "unlockHint": "Unlocks Arena 16 Rewards & Slot",
       "rewards": [
         {
@@ -569,7 +569,7 @@
       "hill": "#22c55e",
       "ground": "#15803d",
       "road": "#86efac",
-      "icon": "\ud83c\udf34",
+      "icon": "🌴",
       "unlockHint": "Arena 17 Mastery",
       "rewards": [
         {
@@ -604,7 +604,7 @@
       "hill": "#f59e0b",
       "ground": "#b45309",
       "road": "#fcd34d",
-      "icon": "\ud83c\udf35",
+      "icon": "🌵",
       "unlockHint": "Arena 18 Mastery",
       "rewards": [
         {
@@ -639,7 +639,7 @@
       "hill": "#7dd3fc",
       "ground": "#0284c7",
       "road": "#e0f2fe",
-      "icon": "\u2744\ufe0f",
+      "icon": "❄️",
       "unlockHint": "Arena 19 Mastery",
       "rewards": [
         {
@@ -674,7 +674,7 @@
       "hill": "#b91c1c",
       "ground": "#7f1d1d",
       "road": "#ef4444",
-      "icon": "\ud83c\udf0b",
+      "icon": "🌋",
       "unlockHint": "Arena 20 Mastery",
       "rewards": [
         {
@@ -709,7 +709,7 @@
       "hill": "#65a30d",
       "ground": "#3f6212",
       "road": "#bef264",
-      "icon": "\ud83c\udfdb\ufe0f",
+      "icon": "🏛️",
       "unlockHint": "Arena 21 Mastery",
       "rewards": [
         {
@@ -744,7 +744,7 @@
       "hill": "#9333ea",
       "ground": "#581c87",
       "road": "#c084fc",
-      "icon": "\ud83d\udc8e",
+      "icon": "💎",
       "unlockHint": "Arena 22 Mastery",
       "rewards": [
         {
@@ -779,7 +779,7 @@
       "hill": "#10b981",
       "ground": "#065f46",
       "road": "#6ee7b7",
-      "icon": "\ud83e\udeb7",
+      "icon": "🪷",
       "unlockHint": "Arena 23 Mastery",
       "rewards": [
         {
@@ -814,7 +814,7 @@
       "hill": "#475569",
       "ground": "#1e293b",
       "road": "#94a3b8",
-      "icon": "\ud83e\udea8",
+      "icon": "🪨",
       "unlockHint": "Arena 24 Mastery",
       "rewards": [
         {
@@ -849,7 +849,7 @@
       "hill": "#22c55e",
       "ground": "#15803d",
       "road": "#86efac",
-      "icon": "\ud83c\udf34",
+      "icon": "🌴",
       "unlockHint": "Arena 25 Mastery",
       "rewards": [
         {
@@ -884,7 +884,7 @@
       "hill": "#f59e0b",
       "ground": "#b45309",
       "road": "#fcd34d",
-      "icon": "\ud83c\udf35",
+      "icon": "🌵",
       "unlockHint": "Arena 26 Mastery",
       "rewards": [
         {
@@ -919,7 +919,7 @@
       "hill": "#7dd3fc",
       "ground": "#0284c7",
       "road": "#e0f2fe",
-      "icon": "\u2744\ufe0f",
+      "icon": "❄️",
       "unlockHint": "Arena 27 Mastery",
       "rewards": [
         {
@@ -954,7 +954,7 @@
       "hill": "#b91c1c",
       "ground": "#7f1d1d",
       "road": "#ef4444",
-      "icon": "\ud83c\udf0b",
+      "icon": "🌋",
       "unlockHint": "Arena 28 Mastery",
       "rewards": [
         {
@@ -982,7 +982,7 @@
     },
     {
       "id": 29,
-      "name": "Mad Max: Rust Jungle",
+      "name": "Mad Max: Rust Jungle 1",
       "trophyStart": 10800,
       "trophyEnd": 11250,
       "sky": "#86efac",
@@ -990,18 +990,388 @@
       "ground": "#365314",
       "road": "#d97706",
       "icon": "🛻",
-      "unlockHint": "Mad Max World • Stage 1",
+      "unlockHint": "Mad Max World • Stage 1 • Scrap Raider available",
+      "heroUnlocks": ["scrap_raider"],
       "rewards": [
-        { "id": "a29_r1", "trophies": 10950, "type": "coins", "amount": 3000, "label": "+3000" },
-        { "id": "a29_r2", "trophies": 11100, "type": "wood", "amount": 1500, "label": "+1500" },
-        { "id": "a29_r3", "trophies": 11250, "type": "gems", "amount": 35, "label": "+35" }
+        {
+          "id": "a29_r1",
+          "trophies": 10950,
+          "type": "coins",
+          "amount": 3000,
+          "label": "+3000"
+        },
+        {
+          "id": "a29_r2",
+          "trophies": 11100,
+          "type": "wood",
+          "amount": 1500,
+          "label": "+1500"
+        },
+        {
+          "id": "a29_r3",
+          "trophies": 11250,
+          "type": "gems",
+          "amount": 35,
+          "label": "+35"
+        }
       ]
     },
     {
       "id": 30,
-      "name": "Mad Max: Frost Dam",
+      "name": "Mad Max: Rust Jungle 2",
       "trophyStart": 11250,
       "trophyEnd": 11700,
+      "sky": "#86efac",
+      "hill": "#65a30d",
+      "ground": "#365314",
+      "road": "#d97706",
+      "icon": "🛻",
+      "unlockHint": "Mad Max World • Stage 2",
+      "rewards": [
+        {
+          "id": "a30_r1",
+          "trophies": 11400,
+          "type": "coins",
+          "amount": 3100,
+          "label": "+3100"
+        },
+        {
+          "id": "a30_r2",
+          "trophies": 11550,
+          "type": "wood",
+          "amount": 1550,
+          "label": "+1550"
+        },
+        {
+          "id": "a30_r3",
+          "trophies": 11700,
+          "type": "gems",
+          "amount": 36,
+          "label": "+36"
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "name": "Mad Max: Rust Jungle 3",
+      "trophyStart": 11700,
+      "trophyEnd": 12150,
+      "sky": "#86efac",
+      "hill": "#65a30d",
+      "ground": "#365314",
+      "road": "#d97706",
+      "icon": "🛻",
+      "unlockHint": "Mad Max World • Stage 3",
+      "rewards": [
+        {
+          "id": "a31_r1",
+          "trophies": 11850,
+          "type": "coins",
+          "amount": 3200,
+          "label": "+3200"
+        },
+        {
+          "id": "a31_r2",
+          "trophies": 12000,
+          "type": "wood",
+          "amount": 1600,
+          "label": "+1600"
+        },
+        {
+          "id": "a31_r3",
+          "trophies": 12150,
+          "type": "gems",
+          "amount": 37,
+          "label": "+37"
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "name": "Mad Max: Rust Jungle 4",
+      "trophyStart": 12150,
+      "trophyEnd": 12600,
+      "sky": "#86efac",
+      "hill": "#65a30d",
+      "ground": "#365314",
+      "road": "#d97706",
+      "icon": "🛻",
+      "unlockHint": "Mad Max World • Stage 4",
+      "rewards": [
+        {
+          "id": "a32_r1",
+          "trophies": 12300,
+          "type": "coins",
+          "amount": 3300,
+          "label": "+3300"
+        },
+        {
+          "id": "a32_r2",
+          "trophies": 12450,
+          "type": "wood",
+          "amount": 1650,
+          "label": "+1650"
+        },
+        {
+          "id": "a32_r3",
+          "trophies": 12600,
+          "type": "gems",
+          "amount": 38,
+          "label": "+38"
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "name": "Mad Max: Rust Jungle 5",
+      "trophyStart": 12600,
+      "trophyEnd": 13050,
+      "sky": "#86efac",
+      "hill": "#65a30d",
+      "ground": "#365314",
+      "road": "#d97706",
+      "icon": "🛻",
+      "unlockHint": "Mad Max World • Stage 5",
+      "rewards": [
+        {
+          "id": "a33_r1",
+          "trophies": 12750,
+          "type": "coins",
+          "amount": 3400,
+          "label": "+3400"
+        },
+        {
+          "id": "a33_r2",
+          "trophies": 12900,
+          "type": "wood",
+          "amount": 1700,
+          "label": "+1700"
+        },
+        {
+          "id": "a33_r3",
+          "trophies": 13050,
+          "type": "gems",
+          "amount": 39,
+          "label": "+39"
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "name": "Mad Max: Rust Jungle 6",
+      "trophyStart": 13050,
+      "trophyEnd": 13500,
+      "sky": "#86efac",
+      "hill": "#65a30d",
+      "ground": "#365314",
+      "road": "#d97706",
+      "icon": "🛻",
+      "unlockHint": "Mad Max World • Stage 6",
+      "rewards": [
+        {
+          "id": "a34_r1",
+          "trophies": 13200,
+          "type": "coins",
+          "amount": 3500,
+          "label": "+3500"
+        },
+        {
+          "id": "a34_r2",
+          "trophies": 13350,
+          "type": "wood",
+          "amount": 1750,
+          "label": "+1750"
+        },
+        {
+          "id": "a34_r3",
+          "trophies": 13500,
+          "type": "gems",
+          "amount": 40,
+          "label": "+40"
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "name": "Mad Max: Rust Jungle 7",
+      "trophyStart": 13500,
+      "trophyEnd": 13950,
+      "sky": "#86efac",
+      "hill": "#65a30d",
+      "ground": "#365314",
+      "road": "#d97706",
+      "icon": "🛻",
+      "unlockHint": "Mad Max World • Stage 7",
+      "rewards": [
+        {
+          "id": "a35_r1",
+          "trophies": 13650,
+          "type": "coins",
+          "amount": 3600,
+          "label": "+3600"
+        },
+        {
+          "id": "a35_r2",
+          "trophies": 13800,
+          "type": "wood",
+          "amount": 1800,
+          "label": "+1800"
+        },
+        {
+          "id": "a35_r3",
+          "trophies": 13950,
+          "type": "gems",
+          "amount": 41,
+          "label": "+41"
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "name": "Mad Max: Rust Jungle 8",
+      "trophyStart": 13950,
+      "trophyEnd": 14400,
+      "sky": "#86efac",
+      "hill": "#65a30d",
+      "ground": "#365314",
+      "road": "#d97706",
+      "icon": "🛻",
+      "unlockHint": "Mad Max World • Stage 8",
+      "rewards": [
+        {
+          "id": "a36_r1",
+          "trophies": 14100,
+          "type": "coins",
+          "amount": 3700,
+          "label": "+3700"
+        },
+        {
+          "id": "a36_r2",
+          "trophies": 14250,
+          "type": "wood",
+          "amount": 1850,
+          "label": "+1850"
+        },
+        {
+          "id": "a36_r3",
+          "trophies": 14400,
+          "type": "gems",
+          "amount": 42,
+          "label": "+42"
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "name": "Mad Max: Rust Jungle 9",
+      "trophyStart": 14400,
+      "trophyEnd": 14850,
+      "sky": "#86efac",
+      "hill": "#65a30d",
+      "ground": "#365314",
+      "road": "#d97706",
+      "icon": "🛻",
+      "unlockHint": "Mad Max World • Stage 9",
+      "rewards": [
+        {
+          "id": "a37_r1",
+          "trophies": 14550,
+          "type": "coins",
+          "amount": 3800,
+          "label": "+3800"
+        },
+        {
+          "id": "a37_r2",
+          "trophies": 14700,
+          "type": "wood",
+          "amount": 1900,
+          "label": "+1900"
+        },
+        {
+          "id": "a37_r3",
+          "trophies": 14850,
+          "type": "gems",
+          "amount": 43,
+          "label": "+43"
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "name": "Mad Max: Rust Jungle 10",
+      "trophyStart": 14850,
+      "trophyEnd": 15300,
+      "sky": "#86efac",
+      "hill": "#65a30d",
+      "ground": "#365314",
+      "road": "#d97706",
+      "icon": "🛻",
+      "unlockHint": "Mad Max World • Stage 10",
+      "rewards": [
+        {
+          "id": "a38_r1",
+          "trophies": 15000,
+          "type": "coins",
+          "amount": 3900,
+          "label": "+3900"
+        },
+        {
+          "id": "a38_r2",
+          "trophies": 15150,
+          "type": "wood",
+          "amount": 1950,
+          "label": "+1950"
+        },
+        {
+          "id": "a38_r3",
+          "trophies": 15300,
+          "type": "gems",
+          "amount": 44,
+          "label": "+44"
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "name": "Mad Max: Frost Dam 1",
+      "trophyStart": 15300,
+      "trophyEnd": 15750,
+      "sky": "#bae6fd",
+      "hill": "#0284c7",
+      "ground": "#1e3a8a",
+      "road": "#7dd3fc",
+      "icon": "🏭",
+      "unlockHint": "Mad Max World • Stage 1 • Frost Wastelander and Ice Pickaxer available",
+      "heroUnlocks": ["frost_wastelander", "ice_pickaxer"],
+      "rewards": [
+        {
+          "id": "a39_r1",
+          "trophies": 15450,
+          "type": "coins",
+          "amount": 3000,
+          "label": "+3000"
+        },
+        {
+          "id": "a39_r2",
+          "trophies": 15600,
+          "type": "wood",
+          "amount": 1500,
+          "label": "+1500"
+        },
+        {
+          "id": "a39_r3",
+          "trophies": 15750,
+          "type": "gems",
+          "amount": 35,
+          "label": "+35"
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "name": "Mad Max: Frost Dam 2",
+      "trophyStart": 15750,
+      "trophyEnd": 16200,
       "sky": "#bae6fd",
       "hill": "#0284c7",
       "ground": "#1e3a8a",
@@ -1009,51 +1379,1030 @@
       "icon": "🏭",
       "unlockHint": "Mad Max World • Stage 2",
       "rewards": [
-        { "id": "a30_r1", "trophies": 11400, "type": "wood", "amount": 1600, "label": "+1600" },
-        { "id": "a30_r2", "trophies": 11550, "type": "unit_card", "amount": 3, "label": "+3 Cards" },
-        { "id": "a30_r3", "trophies": 11700, "type": "coins", "amount": 3400, "label": "+3400" }
+        {
+          "id": "a40_r1",
+          "trophies": 15900,
+          "type": "coins",
+          "amount": 3100,
+          "label": "+3100"
+        },
+        {
+          "id": "a40_r2",
+          "trophies": 16050,
+          "type": "wood",
+          "amount": 1550,
+          "label": "+1550"
+        },
+        {
+          "id": "a40_r3",
+          "trophies": 16200,
+          "type": "gems",
+          "amount": 36,
+          "label": "+36"
+        }
       ]
     },
     {
-      "id": 31,
-      "name": "Mad Max: Crystal Mine",
-      "trophyStart": 11700,
-      "trophyEnd": 12150,
+      "id": 41,
+      "name": "Mad Max: Frost Dam 3",
+      "trophyStart": 16200,
+      "trophyEnd": 16650,
+      "sky": "#bae6fd",
+      "hill": "#0284c7",
+      "ground": "#1e3a8a",
+      "road": "#7dd3fc",
+      "icon": "🏭",
+      "unlockHint": "Mad Max World • Stage 3 • Arctic Harpooner available",
+      "heroUnlocks": ["arctic_harpooner"],
+      "rewards": [
+        {
+          "id": "a41_r1",
+          "trophies": 16350,
+          "type": "coins",
+          "amount": 3200,
+          "label": "+3200"
+        },
+        {
+          "id": "a41_r2",
+          "trophies": 16500,
+          "type": "wood",
+          "amount": 1600,
+          "label": "+1600"
+        },
+        {
+          "id": "a41_r3",
+          "trophies": 16650,
+          "type": "gems",
+          "amount": 37,
+          "label": "+37"
+        }
+      ]
+    },
+    {
+      "id": 42,
+      "name": "Mad Max: Frost Dam 4",
+      "trophyStart": 16650,
+      "trophyEnd": 17100,
+      "sky": "#bae6fd",
+      "hill": "#0284c7",
+      "ground": "#1e3a8a",
+      "road": "#7dd3fc",
+      "icon": "🏭",
+      "unlockHint": "Mad Max World • Stage 4",
+      "rewards": [
+        {
+          "id": "a42_r1",
+          "trophies": 16800,
+          "type": "coins",
+          "amount": 3300,
+          "label": "+3300"
+        },
+        {
+          "id": "a42_r2",
+          "trophies": 16950,
+          "type": "wood",
+          "amount": 1650,
+          "label": "+1650"
+        },
+        {
+          "id": "a42_r3",
+          "trophies": 17100,
+          "type": "gems",
+          "amount": 38,
+          "label": "+38"
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "name": "Mad Max: Frost Dam 5",
+      "trophyStart": 17100,
+      "trophyEnd": 17550,
+      "sky": "#bae6fd",
+      "hill": "#0284c7",
+      "ground": "#1e3a8a",
+      "road": "#7dd3fc",
+      "icon": "🏭",
+      "unlockHint": "Mad Max World • Stage 5 • Frost Brawler available",
+      "heroUnlocks": ["frost_brawler"],
+      "rewards": [
+        {
+          "id": "a43_r1",
+          "trophies": 17250,
+          "type": "coins",
+          "amount": 3400,
+          "label": "+3400"
+        },
+        {
+          "id": "a43_r2",
+          "trophies": 17400,
+          "type": "wood",
+          "amount": 1700,
+          "label": "+1700"
+        },
+        {
+          "id": "a43_r3",
+          "trophies": 17550,
+          "type": "gems",
+          "amount": 39,
+          "label": "+39"
+        }
+      ]
+    },
+    {
+      "id": 44,
+      "name": "Mad Max: Frost Dam 6",
+      "trophyStart": 17550,
+      "trophyEnd": 18000,
+      "sky": "#bae6fd",
+      "hill": "#0284c7",
+      "ground": "#1e3a8a",
+      "road": "#7dd3fc",
+      "icon": "🏭",
+      "unlockHint": "Mad Max World • Stage 6",
+      "rewards": [
+        {
+          "id": "a44_r1",
+          "trophies": 17700,
+          "type": "coins",
+          "amount": 3500,
+          "label": "+3500"
+        },
+        {
+          "id": "a44_r2",
+          "trophies": 17850,
+          "type": "wood",
+          "amount": 1750,
+          "label": "+1750"
+        },
+        {
+          "id": "a44_r3",
+          "trophies": 18000,
+          "type": "gems",
+          "amount": 40,
+          "label": "+40"
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "name": "Mad Max: Frost Dam 7",
+      "trophyStart": 18000,
+      "trophyEnd": 18450,
+      "sky": "#bae6fd",
+      "hill": "#0284c7",
+      "ground": "#1e3a8a",
+      "road": "#7dd3fc",
+      "icon": "🏭",
+      "unlockHint": "Mad Max World • Stage 7 • Steam Juggernaut available",
+      "heroUnlocks": ["steam_juggernaut"],
+      "rewards": [
+        {
+          "id": "a45_r1",
+          "trophies": 18150,
+          "type": "coins",
+          "amount": 3600,
+          "label": "+3600"
+        },
+        {
+          "id": "a45_r2",
+          "trophies": 18300,
+          "type": "wood",
+          "amount": 1800,
+          "label": "+1800"
+        },
+        {
+          "id": "a45_r3",
+          "trophies": 18450,
+          "type": "gems",
+          "amount": 41,
+          "label": "+41"
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "name": "Mad Max: Frost Dam 8",
+      "trophyStart": 18450,
+      "trophyEnd": 18900,
+      "sky": "#bae6fd",
+      "hill": "#0284c7",
+      "ground": "#1e3a8a",
+      "road": "#7dd3fc",
+      "icon": "🏭",
+      "unlockHint": "Mad Max World • Stage 8",
+      "rewards": [
+        {
+          "id": "a46_r1",
+          "trophies": 18600,
+          "type": "coins",
+          "amount": 3700,
+          "label": "+3700"
+        },
+        {
+          "id": "a46_r2",
+          "trophies": 18750,
+          "type": "wood",
+          "amount": 1850,
+          "label": "+1850"
+        },
+        {
+          "id": "a46_r3",
+          "trophies": 18900,
+          "type": "gems",
+          "amount": 42,
+          "label": "+42"
+        }
+      ]
+    },
+    {
+      "id": 47,
+      "name": "Mad Max: Frost Dam 9",
+      "trophyStart": 18900,
+      "trophyEnd": 19350,
+      "sky": "#bae6fd",
+      "hill": "#0284c7",
+      "ground": "#1e3a8a",
+      "road": "#7dd3fc",
+      "icon": "🏭",
+      "unlockHint": "Mad Max World • Stage 9 • Drill Miner available",
+      "heroUnlocks": ["drill_miner"],
+      "rewards": [
+        {
+          "id": "a47_r1",
+          "trophies": 19050,
+          "type": "coins",
+          "amount": 3800,
+          "label": "+3800"
+        },
+        {
+          "id": "a47_r2",
+          "trophies": 19200,
+          "type": "wood",
+          "amount": 1900,
+          "label": "+1900"
+        },
+        {
+          "id": "a47_r3",
+          "trophies": 19350,
+          "type": "gems",
+          "amount": 43,
+          "label": "+43"
+        }
+      ]
+    },
+    {
+      "id": 48,
+      "name": "Mad Max: Frost Dam 10",
+      "trophyStart": 19350,
+      "trophyEnd": 19800,
+      "sky": "#bae6fd",
+      "hill": "#0284c7",
+      "ground": "#1e3a8a",
+      "road": "#7dd3fc",
+      "icon": "🏭",
+      "unlockHint": "Mad Max World • Stage 10",
+      "rewards": [
+        {
+          "id": "a48_r1",
+          "trophies": 19500,
+          "type": "coins",
+          "amount": 3900,
+          "label": "+3900"
+        },
+        {
+          "id": "a48_r2",
+          "trophies": 19650,
+          "type": "wood",
+          "amount": 1950,
+          "label": "+1950"
+        },
+        {
+          "id": "a48_r3",
+          "trophies": 19800,
+          "type": "gems",
+          "amount": 44,
+          "label": "+44"
+        }
+      ]
+    },
+    {
+      "id": 49,
+      "name": "Mad Max: Crystal Mine 1",
+      "trophyStart": 19800,
+      "trophyEnd": 20250,
       "sky": "#e9d5ff",
       "hill": "#9333ea",
       "ground": "#3b0764",
       "road": "#c084fc",
       "icon": "⛏️",
-      "unlockHint": "Mad Max World • Stage 3",
+      "unlockHint": "Mad Max World • Stage 1 • Crystal Breaker and Crystal Miner available",
+      "heroUnlocks": ["crystal_breaker", "crystal_miner"],
       "rewards": [
-        { "id": "a31_r1", "trophies": 11850, "type": "gems", "amount": 40, "label": "+40" },
-        { "id": "a31_r2", "trophies": 12000, "type": "chest", "amount": 1, "label": "Mine Chest" },
-        { "id": "a31_r3", "trophies": 12150, "type": "coins", "amount": 3800, "label": "+3800" }
+        {
+          "id": "a49_r1",
+          "trophies": 19950,
+          "type": "coins",
+          "amount": 3000,
+          "label": "+3000"
+        },
+        {
+          "id": "a49_r2",
+          "trophies": 20100,
+          "type": "wood",
+          "amount": 1500,
+          "label": "+1500"
+        },
+        {
+          "id": "a49_r3",
+          "trophies": 20250,
+          "type": "gems",
+          "amount": 35,
+          "label": "+35"
+        }
       ]
     },
     {
-      "id": 32,
-      "name": "Mad Max: Molten Foundry",
-      "trophyStart": 12150,
-      "trophyEnd": 12600,
+      "id": 50,
+      "name": "Mad Max: Crystal Mine 2",
+      "trophyStart": 20250,
+      "trophyEnd": 20700,
+      "sky": "#e9d5ff",
+      "hill": "#9333ea",
+      "ground": "#3b0764",
+      "road": "#c084fc",
+      "icon": "⛏️",
+      "unlockHint": "Mad Max World • Stage 2",
+      "rewards": [
+        {
+          "id": "a50_r1",
+          "trophies": 20400,
+          "type": "coins",
+          "amount": 3100,
+          "label": "+3100"
+        },
+        {
+          "id": "a50_r2",
+          "trophies": 20550,
+          "type": "wood",
+          "amount": 1550,
+          "label": "+1550"
+        },
+        {
+          "id": "a50_r3",
+          "trophies": 20700,
+          "type": "gems",
+          "amount": 36,
+          "label": "+36"
+        }
+      ]
+    },
+    {
+      "id": 51,
+      "name": "Mad Max: Crystal Mine 3",
+      "trophyStart": 20700,
+      "trophyEnd": 21150,
+      "sky": "#e9d5ff",
+      "hill": "#9333ea",
+      "ground": "#3b0764",
+      "road": "#c084fc",
+      "icon": "⛏️",
+      "unlockHint": "Mad Max World • Stage 3 • Sonic Striker available",
+      "heroUnlocks": ["sonic_striker"],
+      "rewards": [
+        {
+          "id": "a51_r1",
+          "trophies": 20850,
+          "type": "coins",
+          "amount": 3200,
+          "label": "+3200"
+        },
+        {
+          "id": "a51_r2",
+          "trophies": 21000,
+          "type": "wood",
+          "amount": 1600,
+          "label": "+1600"
+        },
+        {
+          "id": "a51_r3",
+          "trophies": 21150,
+          "type": "gems",
+          "amount": 37,
+          "label": "+37"
+        }
+      ]
+    },
+    {
+      "id": 52,
+      "name": "Mad Max: Crystal Mine 4",
+      "trophyStart": 21150,
+      "trophyEnd": 21600,
+      "sky": "#e9d5ff",
+      "hill": "#9333ea",
+      "ground": "#3b0764",
+      "road": "#c084fc",
+      "icon": "⛏️",
+      "unlockHint": "Mad Max World • Stage 4",
+      "rewards": [
+        {
+          "id": "a52_r1",
+          "trophies": 21300,
+          "type": "coins",
+          "amount": 3300,
+          "label": "+3300"
+        },
+        {
+          "id": "a52_r2",
+          "trophies": 21450,
+          "type": "wood",
+          "amount": 1650,
+          "label": "+1650"
+        },
+        {
+          "id": "a52_r3",
+          "trophies": 21600,
+          "type": "gems",
+          "amount": 38,
+          "label": "+38"
+        }
+      ]
+    },
+    {
+      "id": 53,
+      "name": "Mad Max: Crystal Mine 5",
+      "trophyStart": 21600,
+      "trophyEnd": 22050,
+      "sky": "#e9d5ff",
+      "hill": "#9333ea",
+      "ground": "#3b0764",
+      "road": "#c084fc",
+      "icon": "⛏️",
+      "unlockHint": "Mad Max World • Stage 5 • Iron Bastion available",
+      "heroUnlocks": ["iron_bastion"],
+      "rewards": [
+        {
+          "id": "a53_r1",
+          "trophies": 21750,
+          "type": "coins",
+          "amount": 3400,
+          "label": "+3400"
+        },
+        {
+          "id": "a53_r2",
+          "trophies": 21900,
+          "type": "wood",
+          "amount": 1700,
+          "label": "+1700"
+        },
+        {
+          "id": "a53_r3",
+          "trophies": 22050,
+          "type": "gems",
+          "amount": 39,
+          "label": "+39"
+        }
+      ]
+    },
+    {
+      "id": 54,
+      "name": "Mad Max: Crystal Mine 6",
+      "trophyStart": 22050,
+      "trophyEnd": 22500,
+      "sky": "#e9d5ff",
+      "hill": "#9333ea",
+      "ground": "#3b0764",
+      "road": "#c084fc",
+      "icon": "⛏️",
+      "unlockHint": "Mad Max World • Stage 6",
+      "rewards": [
+        {
+          "id": "a54_r1",
+          "trophies": 22200,
+          "type": "coins",
+          "amount": 3500,
+          "label": "+3500"
+        },
+        {
+          "id": "a54_r2",
+          "trophies": 22350,
+          "type": "wood",
+          "amount": 1750,
+          "label": "+1750"
+        },
+        {
+          "id": "a54_r3",
+          "trophies": 22500,
+          "type": "gems",
+          "amount": 40,
+          "label": "+40"
+        }
+      ]
+    },
+    {
+      "id": 55,
+      "name": "Mad Max: Crystal Mine 7",
+      "trophyStart": 22500,
+      "trophyEnd": 22950,
+      "sky": "#e9d5ff",
+      "hill": "#9333ea",
+      "ground": "#3b0764",
+      "road": "#c084fc",
+      "icon": "⛏️",
+      "unlockHint": "Mad Max World • Stage 7 • Plasma Gunner available",
+      "heroUnlocks": ["plasma_gunner"],
+      "rewards": [
+        {
+          "id": "a55_r1",
+          "trophies": 22650,
+          "type": "coins",
+          "amount": 3600,
+          "label": "+3600"
+        },
+        {
+          "id": "a55_r2",
+          "trophies": 22800,
+          "type": "wood",
+          "amount": 1800,
+          "label": "+1800"
+        },
+        {
+          "id": "a55_r3",
+          "trophies": 22950,
+          "type": "gems",
+          "amount": 41,
+          "label": "+41"
+        }
+      ]
+    },
+    {
+      "id": 56,
+      "name": "Mad Max: Crystal Mine 8",
+      "trophyStart": 22950,
+      "trophyEnd": 23400,
+      "sky": "#e9d5ff",
+      "hill": "#9333ea",
+      "ground": "#3b0764",
+      "road": "#c084fc",
+      "icon": "⛏️",
+      "unlockHint": "Mad Max World • Stage 8",
+      "rewards": [
+        {
+          "id": "a56_r1",
+          "trophies": 23100,
+          "type": "coins",
+          "amount": 3700,
+          "label": "+3700"
+        },
+        {
+          "id": "a56_r2",
+          "trophies": 23250,
+          "type": "wood",
+          "amount": 1850,
+          "label": "+1850"
+        },
+        {
+          "id": "a56_r3",
+          "trophies": 23400,
+          "type": "gems",
+          "amount": 42,
+          "label": "+42"
+        }
+      ]
+    },
+    {
+      "id": 57,
+      "name": "Mad Max: Crystal Mine 9",
+      "trophyStart": 23400,
+      "trophyEnd": 23850,
+      "sky": "#e9d5ff",
+      "hill": "#9333ea",
+      "ground": "#3b0764",
+      "road": "#c084fc",
+      "icon": "⛏️",
+      "unlockHint": "Mad Max World • Stage 9 • Amethyst Mage available",
+      "heroUnlocks": ["amethyst_mage"],
+      "rewards": [
+        {
+          "id": "a57_r1",
+          "trophies": 23550,
+          "type": "coins",
+          "amount": 3800,
+          "label": "+3800"
+        },
+        {
+          "id": "a57_r2",
+          "trophies": 23700,
+          "type": "wood",
+          "amount": 1900,
+          "label": "+1900"
+        },
+        {
+          "id": "a57_r3",
+          "trophies": 23850,
+          "type": "gems",
+          "amount": 43,
+          "label": "+43"
+        }
+      ]
+    },
+    {
+      "id": 58,
+      "name": "Mad Max: Crystal Mine 10",
+      "trophyStart": 23850,
+      "trophyEnd": 24300,
+      "sky": "#e9d5ff",
+      "hill": "#9333ea",
+      "ground": "#3b0764",
+      "road": "#c084fc",
+      "icon": "⛏️",
+      "unlockHint": "Mad Max World • Stage 10",
+      "rewards": [
+        {
+          "id": "a58_r1",
+          "trophies": 24000,
+          "type": "coins",
+          "amount": 3900,
+          "label": "+3900"
+        },
+        {
+          "id": "a58_r2",
+          "trophies": 24150,
+          "type": "wood",
+          "amount": 1950,
+          "label": "+1950"
+        },
+        {
+          "id": "a58_r3",
+          "trophies": 24300,
+          "type": "gems",
+          "amount": 44,
+          "label": "+44"
+        }
+      ]
+    },
+    {
+      "id": 59,
+      "name": "Mad Max: Molten Foundry 1",
+      "trophyStart": 24300,
+      "trophyEnd": 24750,
       "sky": "#fdba74",
       "hill": "#c2410c",
       "ground": "#431407",
       "road": "#f97316",
       "icon": "🔥",
-      "unlockHint": "Mad Max World • Final Stage",
+      "unlockHint": "Mad Max World • Stage 1 • Lava Forged and Scrap Cleaver available",
+      "heroUnlocks": ["lava_forged", "scrap_cleaver"],
       "rewards": [
-        { "id": "a32_r1", "trophies": 12300, "type": "power", "amount": 180, "label": "+180" },
-        { "id": "a32_r2", "trophies": 12450, "type": "gems", "amount": 50, "label": "+50" },
-        { "id": "a32_r3", "trophies": 12600, "type": "chest", "amount": 1, "label": "Mad Max Chest" }
+        {
+          "id": "a59_r1",
+          "trophies": 24450,
+          "type": "coins",
+          "amount": 3000,
+          "label": "+3000"
+        },
+        {
+          "id": "a59_r2",
+          "trophies": 24600,
+          "type": "wood",
+          "amount": 1500,
+          "label": "+1500"
+        },
+        {
+          "id": "a59_r3",
+          "trophies": 24750,
+          "type": "gems",
+          "amount": 35,
+          "label": "+35"
+        }
+      ]
+    },
+    {
+      "id": 60,
+      "name": "Mad Max: Molten Foundry 2",
+      "trophyStart": 24750,
+      "trophyEnd": 25200,
+      "sky": "#fdba74",
+      "hill": "#c2410c",
+      "ground": "#431407",
+      "road": "#f97316",
+      "icon": "🔥",
+      "unlockHint": "Mad Max World • Stage 2",
+      "rewards": [
+        {
+          "id": "a60_r1",
+          "trophies": 24900,
+          "type": "coins",
+          "amount": 3100,
+          "label": "+3100"
+        },
+        {
+          "id": "a60_r2",
+          "trophies": 25050,
+          "type": "wood",
+          "amount": 1550,
+          "label": "+1550"
+        },
+        {
+          "id": "a60_r3",
+          "trophies": 25200,
+          "type": "gems",
+          "amount": 36,
+          "label": "+36"
+        }
+      ]
+    },
+    {
+      "id": 61,
+      "name": "Mad Max: Molten Foundry 3",
+      "trophyStart": 25200,
+      "trophyEnd": 25650,
+      "sky": "#fdba74",
+      "hill": "#c2410c",
+      "ground": "#431407",
+      "road": "#f97316",
+      "icon": "🔥",
+      "unlockHint": "Mad Max World • Stage 3 • Chain Hooker available",
+      "heroUnlocks": ["chain_hooker"],
+      "rewards": [
+        {
+          "id": "a61_r1",
+          "trophies": 25350,
+          "type": "coins",
+          "amount": 3200,
+          "label": "+3200"
+        },
+        {
+          "id": "a61_r2",
+          "trophies": 25500,
+          "type": "wood",
+          "amount": 1600,
+          "label": "+1600"
+        },
+        {
+          "id": "a61_r3",
+          "trophies": 25650,
+          "type": "gems",
+          "amount": 37,
+          "label": "+37"
+        }
+      ]
+    },
+    {
+      "id": 62,
+      "name": "Mad Max: Molten Foundry 4",
+      "trophyStart": 25650,
+      "trophyEnd": 26100,
+      "sky": "#fdba74",
+      "hill": "#c2410c",
+      "ground": "#431407",
+      "road": "#f97316",
+      "icon": "🔥",
+      "unlockHint": "Mad Max World • Stage 4",
+      "rewards": [
+        {
+          "id": "a62_r1",
+          "trophies": 25800,
+          "type": "coins",
+          "amount": 3300,
+          "label": "+3300"
+        },
+        {
+          "id": "a62_r2",
+          "trophies": 25950,
+          "type": "wood",
+          "amount": 1650,
+          "label": "+1650"
+        },
+        {
+          "id": "a62_r3",
+          "trophies": 26100,
+          "type": "gems",
+          "amount": 38,
+          "label": "+38"
+        }
+      ]
+    },
+    {
+      "id": 63,
+      "name": "Mad Max: Molten Foundry 5",
+      "trophyStart": 26100,
+      "trophyEnd": 26550,
+      "sky": "#fdba74",
+      "hill": "#c2410c",
+      "ground": "#431407",
+      "road": "#f97316",
+      "icon": "🔥",
+      "unlockHint": "Mad Max World • Stage 5 • Magma Blaster available",
+      "heroUnlocks": ["magma_blaster"],
+      "rewards": [
+        {
+          "id": "a63_r1",
+          "trophies": 26250,
+          "type": "coins",
+          "amount": 3400,
+          "label": "+3400"
+        },
+        {
+          "id": "a63_r2",
+          "trophies": 26400,
+          "type": "wood",
+          "amount": 1700,
+          "label": "+1700"
+        },
+        {
+          "id": "a63_r3",
+          "trophies": 26550,
+          "type": "gems",
+          "amount": 39,
+          "label": "+39"
+        }
+      ]
+    },
+    {
+      "id": 64,
+      "name": "Mad Max: Molten Foundry 6",
+      "trophyStart": 26550,
+      "trophyEnd": 27000,
+      "sky": "#fdba74",
+      "hill": "#c2410c",
+      "ground": "#431407",
+      "road": "#f97316",
+      "icon": "🔥",
+      "unlockHint": "Mad Max World • Stage 6",
+      "rewards": [
+        {
+          "id": "a64_r1",
+          "trophies": 26700,
+          "type": "coins",
+          "amount": 3500,
+          "label": "+3500"
+        },
+        {
+          "id": "a64_r2",
+          "trophies": 26850,
+          "type": "wood",
+          "amount": 1750,
+          "label": "+1750"
+        },
+        {
+          "id": "a64_r3",
+          "trophies": 27000,
+          "type": "gems",
+          "amount": 40,
+          "label": "+40"
+        }
+      ]
+    },
+    {
+      "id": 65,
+      "name": "Mad Max: Molten Foundry 7",
+      "trophyStart": 27000,
+      "trophyEnd": 27450,
+      "sky": "#fdba74",
+      "hill": "#c2410c",
+      "ground": "#431407",
+      "road": "#f97316",
+      "icon": "🔥",
+      "unlockHint": "Mad Max World • Stage 7 • Forge Hammer available",
+      "heroUnlocks": ["forge_hammer"],
+      "rewards": [
+        {
+          "id": "a65_r1",
+          "trophies": 27150,
+          "type": "coins",
+          "amount": 3600,
+          "label": "+3600"
+        },
+        {
+          "id": "a65_r2",
+          "trophies": 27300,
+          "type": "wood",
+          "amount": 1800,
+          "label": "+1800"
+        },
+        {
+          "id": "a65_r3",
+          "trophies": 27450,
+          "type": "gems",
+          "amount": 41,
+          "label": "+41"
+        }
+      ]
+    },
+    {
+      "id": 66,
+      "name": "Mad Max: Molten Foundry 8",
+      "trophyStart": 27450,
+      "trophyEnd": 27900,
+      "sky": "#fdba74",
+      "hill": "#c2410c",
+      "ground": "#431407",
+      "road": "#f97316",
+      "icon": "🔥",
+      "unlockHint": "Mad Max World • Stage 8",
+      "rewards": [
+        {
+          "id": "a66_r1",
+          "trophies": 27600,
+          "type": "coins",
+          "amount": 3700,
+          "label": "+3700"
+        },
+        {
+          "id": "a66_r2",
+          "trophies": 27750,
+          "type": "wood",
+          "amount": 1850,
+          "label": "+1850"
+        },
+        {
+          "id": "a66_r3",
+          "trophies": 27900,
+          "type": "gems",
+          "amount": 42,
+          "label": "+42"
+        }
+      ]
+    },
+    {
+      "id": 67,
+      "name": "Mad Max: Molten Foundry 9",
+      "trophyStart": 27900,
+      "trophyEnd": 28350,
+      "sky": "#fdba74",
+      "hill": "#c2410c",
+      "ground": "#431407",
+      "road": "#f97316",
+      "icon": "🔥",
+      "unlockHint": "Mad Max World • Stage 9 • Molten Caster available",
+      "heroUnlocks": ["molten_caster"],
+      "rewards": [
+        {
+          "id": "a67_r1",
+          "trophies": 28050,
+          "type": "coins",
+          "amount": 3800,
+          "label": "+3800"
+        },
+        {
+          "id": "a67_r2",
+          "trophies": 28200,
+          "type": "wood",
+          "amount": 1900,
+          "label": "+1900"
+        },
+        {
+          "id": "a67_r3",
+          "trophies": 28350,
+          "type": "gems",
+          "amount": 43,
+          "label": "+43"
+        }
+      ]
+    },
+    {
+      "id": 68,
+      "name": "Mad Max: Molten Foundry 10",
+      "trophyStart": 28350,
+      "trophyEnd": 28800,
+      "sky": "#fdba74",
+      "hill": "#c2410c",
+      "ground": "#431407",
+      "road": "#f97316",
+      "icon": "🔥",
+      "unlockHint": "Mad Max World • Stage 10 • Wasteland Chief available",
+      "heroUnlocks": ["wasteland_chief"],
+      "rewards": [
+        {
+          "id": "a68_r1",
+          "trophies": 28500,
+          "type": "coins",
+          "amount": 3900,
+          "label": "+3900"
+        },
+        {
+          "id": "a68_r2",
+          "trophies": 28650,
+          "type": "wood",
+          "amount": 1950,
+          "label": "+1950"
+        },
+        {
+          "id": "a68_r3",
+          "trophies": 28800,
+          "type": "gems",
+          "amount": 44,
+          "label": "+44"
+        }
       ]
     }
   ],
   "harbor": {
     "name": "BUSTER HARBOR",
-    "trophyStart": 12600,
+    "trophyStart": 28800,
     "sky": "#38bdf8",
     "sea": "#0369a1",
-    "icon": "\u26f5"
+    "icon": "⛵"
   }
 }

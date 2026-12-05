@@ -15,6 +15,7 @@ import { VsMatchupBanner } from './src/components/VsMatchupBanner';
 import { ArenaReward, getArenaForTrophies, getClaimableRewards } from './src/features/arenas/arenaRules';
 import castleConfig from './src/features/castle/castleConfig.json';
 import { canBuildSlot, canRemoveBlock, computeCastleStats } from './src/features/castle/castleRules';
+import { getEnemyRigForArena, WarRigId } from './src/features/castle/warRigsConfig';
 import {
   ALL_HERO_IDS,
   buildCrewFromEquipped,
@@ -73,6 +74,26 @@ const INITIAL_BATTLE_STATE: BattleState = {
     wizard: AMMO_CONFIGS.wizard.count,
     frost_golem: AMMO_CONFIGS.frost_golem.count,
     pyro_drake: AMMO_CONFIGS.pyro_drake.count,
+    scrap_raider: AMMO_CONFIGS.scrap_raider.count,
+    frost_wastelander: AMMO_CONFIGS.frost_wastelander.count,
+    crystal_breaker: AMMO_CONFIGS.crystal_breaker.count,
+    lava_forged: AMMO_CONFIGS.lava_forged.count,
+    wasteland_chief: AMMO_CONFIGS.wasteland_chief.count,
+    ice_pickaxer: AMMO_CONFIGS.ice_pickaxer.count,
+    arctic_harpooner: AMMO_CONFIGS.arctic_harpooner.count,
+    frost_brawler: AMMO_CONFIGS.frost_brawler.count,
+    steam_juggernaut: AMMO_CONFIGS.steam_juggernaut.count,
+    drill_miner: AMMO_CONFIGS.drill_miner.count,
+    crystal_miner: AMMO_CONFIGS.crystal_miner.count,
+    sonic_striker: AMMO_CONFIGS.sonic_striker.count,
+    iron_bastion: AMMO_CONFIGS.iron_bastion.count,
+    plasma_gunner: AMMO_CONFIGS.plasma_gunner.count,
+    amethyst_mage: AMMO_CONFIGS.amethyst_mage.count,
+    scrap_cleaver: AMMO_CONFIGS.scrap_cleaver.count,
+    chain_hooker: AMMO_CONFIGS.chain_hooker.count,
+    magma_blaster: AMMO_CONFIGS.magma_blaster.count,
+    forge_hammer: AMMO_CONFIGS.forge_hammer.count,
+    molten_caster: AMMO_CONFIGS.molten_caster.count,
   },
   aimAngleDeg: 26,
   aimPowerPct: 72,
@@ -90,6 +111,7 @@ export default function App() {
   const [wood, setWood] = useState<number>(100);
   const [gems, setGems] = useState<number>(10);
   const [playerCastle, setPlayerCastle] = useState<CastleCell[]>(DEFAULT_PLAYER_CASTLE);
+  const [selectedRig, setSelectedRig] = useState<WarRigId>('castle');
   const [ownedUnits, setOwnedUnits] = useState<OwnedUnit[]>([
     { defId: 'iron_ball', level: 1, cards: 2 },
     { defId: 'goblin_bomber', level: 1, cards: 2 },
@@ -121,7 +143,7 @@ export default function App() {
   ];
   const currentTheme: ArenaPreset['theme'] =
     currentRoadArena.id >= 29
-      ? MADMAX_THEMES[Math.min(MADMAX_THEMES.length - 1, currentRoadArena.id - 29)]
+      ? MADMAX_THEMES[Math.min(MADMAX_THEMES.length - 1, Math.floor((currentRoadArena.id - 29) / 10))]
       : THEME_CYCLE[(currentRoadArena.id - 1) % 8];
   const baseLookupTheme = currentTheme.replace('madmax_', '');
   const basePreset =
@@ -153,6 +175,9 @@ export default function App() {
         if (Array.isArray(saved.playerCastle) && saved.playerCastle.length > 0) {
           setPlayerCastle(saved.playerCastle);
         }
+        if (typeof saved.selectedRig === 'string') {
+          setSelectedRig(saved.selectedRig as WarRigId);
+        }
         if (Array.isArray(saved.ownedUnits) && saved.ownedUnits.length > 0) {
           setOwnedUnits(saved.ownedUnits);
         }
@@ -181,6 +206,7 @@ export default function App() {
       wood,
       gems,
       playerCastle,
+      selectedRig,
       ownedUnits,
       equippedIds,
       claimedRewardIds,
@@ -193,6 +219,7 @@ export default function App() {
     wood,
     gems,
     playerCastle,
+    selectedRig,
     ownedUnits,
     equippedIds,
     claimedRewardIds,
@@ -252,6 +279,26 @@ export default function App() {
           wizard: AMMO_CONFIGS.wizard.count,
           frost_golem: AMMO_CONFIGS.frost_golem.count,
           pyro_drake: AMMO_CONFIGS.pyro_drake.count,
+          scrap_raider: AMMO_CONFIGS.scrap_raider.count,
+          frost_wastelander: AMMO_CONFIGS.frost_wastelander.count,
+          crystal_breaker: AMMO_CONFIGS.crystal_breaker.count,
+          lava_forged: AMMO_CONFIGS.lava_forged.count,
+          wasteland_chief: AMMO_CONFIGS.wasteland_chief.count,
+          ice_pickaxer: AMMO_CONFIGS.ice_pickaxer.count,
+          arctic_harpooner: AMMO_CONFIGS.arctic_harpooner.count,
+          frost_brawler: AMMO_CONFIGS.frost_brawler.count,
+          steam_juggernaut: AMMO_CONFIGS.steam_juggernaut.count,
+          drill_miner: AMMO_CONFIGS.drill_miner.count,
+          crystal_miner: AMMO_CONFIGS.crystal_miner.count,
+          sonic_striker: AMMO_CONFIGS.sonic_striker.count,
+          iron_bastion: AMMO_CONFIGS.iron_bastion.count,
+          plasma_gunner: AMMO_CONFIGS.plasma_gunner.count,
+          amethyst_mage: AMMO_CONFIGS.amethyst_mage.count,
+          scrap_cleaver: AMMO_CONFIGS.scrap_cleaver.count,
+          chain_hooker: AMMO_CONFIGS.chain_hooker.count,
+          magma_blaster: AMMO_CONFIGS.magma_blaster.count,
+          forge_hammer: AMMO_CONFIGS.forge_hammer.count,
+          molten_caster: AMMO_CONFIGS.molten_caster.count,
         },
       });
       setPhase('playing');
@@ -263,6 +310,8 @@ export default function App() {
           arenaBgUri: ARENA_BACKGROUND_URIS[matchArena.theme],
           playerCastle,
           playerCrew: activeCrew,
+          playerRig: selectedRig,
+          enemyRig: getEnemyRigForArena(getArenaForTrophies(trophies).id),
           ammoConfigs: AMMO_CONFIGS,
           blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
           collapseDamagePct: castleConfig.collapseDamagePct,
@@ -270,7 +319,7 @@ export default function App() {
         });
       }
     },
-    [engineReady, equippedIds, ownedUnits, playerCastle, recentResults, sendToEngine, trophies]
+    [engineReady, equippedIds, ownedUnits, playerCastle, recentResults, selectedRig, sendToEngine, trophies]
   );
 
   useEffect(() => {
@@ -281,13 +330,15 @@ export default function App() {
         arenaBgUri: ARENA_BACKGROUND_URIS[activeMatchArena.theme],
         playerCastle,
         playerCrew: buildCrewFromEquipped(ownedUnits, equippedIds),
+        playerRig: selectedRig,
+        enemyRig: getEnemyRigForArena(currentRoadArena.id),
         ammoConfigs: AMMO_CONFIGS,
         blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
         collapseDamagePct: castleConfig.collapseDamagePct,
         speedMultiplier: computeCastleStats(playerCastle).speedMultiplier,
       });
     }
-  }, [activeMatchArena, engineReady, equippedIds, ownedUnits, phase, playerCastle, sendToEngine]);
+  }, [activeMatchArena, currentRoadArena.id, engineReady, equippedIds, ownedUnits, phase, playerCastle, selectedRig, sendToEngine]);
 
   const handleVsDone = useCallback(() => setShowVsBanner(false), []);
 
@@ -330,6 +381,26 @@ export default function App() {
               wizard: 99,
               frost_golem: 99,
               pyro_drake: 99,
+              scrap_raider: 99,
+              frost_wastelander: 99,
+              crystal_breaker: 99,
+              lava_forged: 99,
+              wasteland_chief: 99,
+              ice_pickaxer: 99,
+              arctic_harpooner: 99,
+              frost_brawler: 99,
+              steam_juggernaut: 99,
+              drill_miner: 99,
+              crystal_miner: 99,
+              sonic_striker: 99,
+              iron_bastion: 99,
+              plasma_gunner: 99,
+              amethyst_mage: 99,
+              scrap_cleaver: 99,
+              chain_hooker: 99,
+              magma_blaster: 99,
+              forge_hammer: 99,
+              molten_caster: 99,
             },
           }));
         }
@@ -608,6 +679,7 @@ export default function App() {
           wood={wood}
           gems={gems}
           playerCastle={playerCastle}
+          selectedRig={selectedRig}
           selectedArenaId={selectedArena.id}
           arenaTheme={selectedArena.theme}
           onSelectArena={setSelectedArena}
@@ -639,6 +711,7 @@ export default function App() {
               setWood(100);
               setGems(10);
               setPlayerCastle(DEFAULT_PLAYER_CASTLE);
+              setSelectedRig('castle');
               setOwnedUnits([
                 { defId: 'iron_ball', level: 1, cards: 2 },
                 { defId: 'goblin_bomber', level: 1, cards: 2 },
@@ -765,6 +838,8 @@ export default function App() {
               arenaBgUri: ARENA_BACKGROUND_URIS[activeMatchArena.theme],
               playerCastle,
               playerCrew: buildCrewFromEquipped(ownedUnits, equippedIds),
+              playerRig: selectedRig,
+              enemyRig: getEnemyRigForArena(currentRoadArena.id),
               ammoConfigs: AMMO_CONFIGS,
               blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
               collapseDamagePct: castleConfig.collapseDamagePct,

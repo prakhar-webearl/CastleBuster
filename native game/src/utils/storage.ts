@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { OwnedUnit } from '../features/units/unitsRules';
+import { WarRigId } from '../features/castle/warRigsConfig';
 import { AmmoType, CastleCell } from '../types/game';
 
 export const STORAGE_KEY = 'ironfort_save_v1';
@@ -11,6 +12,7 @@ export interface PersistedGameProgress {
   wood: number;
   gems: number;
   playerCastle: CastleCell[];
+  selectedRig?: WarRigId;
   ownedUnits: OwnedUnit[];
   equippedIds: (AmmoType | null)[];
   claimedRewardIds: string[];
