@@ -979,11 +979,79 @@
           "label": "+2800"
         }
       ]
+    },
+    {
+      "id": 29,
+      "name": "Mad Max: Rust Jungle",
+      "trophyStart": 10800,
+      "trophyEnd": 11250,
+      "sky": "#86efac",
+      "hill": "#65a30d",
+      "ground": "#365314",
+      "road": "#d97706",
+      "icon": "🛻",
+      "unlockHint": "Mad Max World • Stage 1",
+      "rewards": [
+        { "id": "a29_r1", "trophies": 10950, "type": "coins", "amount": 3000, "label": "+3000" },
+        { "id": "a29_r2", "trophies": 11100, "type": "wood", "amount": 1500, "label": "+1500" },
+        { "id": "a29_r3", "trophies": 11250, "type": "gems", "amount": 35, "label": "+35" }
+      ]
+    },
+    {
+      "id": 30,
+      "name": "Mad Max: Frost Dam",
+      "trophyStart": 11250,
+      "trophyEnd": 11700,
+      "sky": "#bae6fd",
+      "hill": "#0284c7",
+      "ground": "#1e3a8a",
+      "road": "#7dd3fc",
+      "icon": "🏭",
+      "unlockHint": "Mad Max World • Stage 2",
+      "rewards": [
+        { "id": "a30_r1", "trophies": 11400, "type": "wood", "amount": 1600, "label": "+1600" },
+        { "id": "a30_r2", "trophies": 11550, "type": "unit_card", "amount": 3, "label": "+3 Cards" },
+        { "id": "a30_r3", "trophies": 11700, "type": "coins", "amount": 3400, "label": "+3400" }
+      ]
+    },
+    {
+      "id": 31,
+      "name": "Mad Max: Crystal Mine",
+      "trophyStart": 11700,
+      "trophyEnd": 12150,
+      "sky": "#e9d5ff",
+      "hill": "#9333ea",
+      "ground": "#3b0764",
+      "road": "#c084fc",
+      "icon": "⛏️",
+      "unlockHint": "Mad Max World • Stage 3",
+      "rewards": [
+        { "id": "a31_r1", "trophies": 11850, "type": "gems", "amount": 40, "label": "+40" },
+        { "id": "a31_r2", "trophies": 12000, "type": "chest", "amount": 1, "label": "Mine Chest" },
+        { "id": "a31_r3", "trophies": 12150, "type": "coins", "amount": 3800, "label": "+3800" }
+      ]
+    },
+    {
+      "id": 32,
+      "name": "Mad Max: Molten Foundry",
+      "trophyStart": 12150,
+      "trophyEnd": 12600,
+      "sky": "#fdba74",
+      "hill": "#c2410c",
+      "ground": "#431407",
+      "road": "#f97316",
+      "icon": "🔥",
+      "unlockHint": "Mad Max World • Final Stage",
+      "rewards": [
+        { "id": "a32_r1", "trophies": 12300, "type": "power", "amount": 180, "label": "+180" },
+        { "id": "a32_r2", "trophies": 12450, "type": "gems", "amount": 50, "label": "+50" },
+        { "id": "a32_r3", "trophies": 12600, "type": "chest", "amount": 1, "label": "Mad Max Chest" }
+      ]
     }
   ],
   "harbor": {
     "name": "BUSTER HARBOR",
-    "trophyStart": 10800,
+    "trophyStart": 12600,
     "sky": "#38bdf8",
     "sea": "#0369a1",
     "icon": "\u26f5"

@@ -1,4 +1,5 @@
 import { GAME_ATLAS_FRAMES, GAME_ATLAS_URI } from './gameAtlas';
+import { ARENA_BACKGROUND_URIS } from './arenaBackgrounds';
 import { EXTRA_CREW_URIS } from './extraCrewSprites';
 import { EXTRA_ROOF_URIS } from './extraRoofSprites';
 import { EXTRA_HULL_URIS } from './extraHullSprites';
@@ -87,6 +88,20 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         im.onload = () => { playerCacheKey = ''; enemyCacheKey = ''; };
         im.src = EXTRA_HULL_DATA[k];
         extraHullImgs[k] = im;
+      }
+      const ROAD_STRIP_URIS = {
+        madmax_jungle: ${JSON.stringify(ARENA_BACKGROUND_URIS.road_madmax_jungle || '')},
+        madmax_snow: ${JSON.stringify(ARENA_BACKGROUND_URIS.road_madmax_snow || '')},
+        madmax_crystal: ${JSON.stringify(ARENA_BACKGROUND_URIS.road_madmax_crystal || '')},
+        madmax_lava: ${JSON.stringify(ARENA_BACKGROUND_URIS.road_madmax_lava || '')},
+      };
+      const roadStripImgs = {};
+      for (const rk in ROAD_STRIP_URIS) {
+        if (!ROAD_STRIP_URIS[rk]) continue;
+        const rim = new Image();
+        rim.onload = () => { if (currentArena && currentArena.theme === rk) paintBackground(currentArena); };
+        rim.src = ROAD_STRIP_URIS[rk];
+        roadStripImgs[rk] = rim;
       }
       const atlasImg = new Image();
       let atlasReady = false;
@@ -316,16 +331,25 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         bgCtx.lineTo(w, h);
         bgCtx.closePath();
 
+        const baseTheme = (arena.theme || 'jungle').replace('madmax_', '');
         const bodyGrad = bgCtx.createLinearGradient(0, 575, 0, h);
-        if (arena.theme === 'jungle') {
+        const rStrip = roadStripImgs[arena.theme];
+        if (rStrip && rStrip.complete && rStrip.naturalWidth > 0) {
+          bgCtx.save();
+          bgCtx.clip();
+          bgCtx.drawImage(rStrip, 0, GROUND_Y - 36, w, h - (GROUND_Y - 36));
+          bgCtx.restore();
+          return;
+        }
+        if (baseTheme === 'jungle') {
           bodyGrad.addColorStop(0, '#3f6212');
           bodyGrad.addColorStop(0.28, '#362312');
           bodyGrad.addColorStop(1, '#1c1209');
-        } else if (arena.theme === 'snow') {
+        } else if (baseTheme === 'snow') {
           bodyGrad.addColorStop(0, '#e2e8f0');
           bodyGrad.addColorStop(0.32, '#475569');
           bodyGrad.addColorStop(1, '#1e293b');
-        } else if (arena.theme === 'crystal') {
+        } else if (baseTheme === 'crystal') {
           bodyGrad.addColorStop(0, '#1e3a8a');
           bodyGrad.addColorStop(0.3, '#0f172a');
           bodyGrad.addColorStop(1, '#020617');
@@ -367,13 +391,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           bgCtx.save();
           bgCtx.translate(x, gy);
           bgCtx.rotate(slope);
-          if (arena.theme === 'jungle') {
+          if (baseTheme === 'jungle') {
             bgCtx.fillStyle = '#84cc16';
             bgCtx.beginPath();
             bgCtx.moveTo(-10, 2); bgCtx.lineTo(-4, -10); bgCtx.lineTo(2, 2);
             bgCtx.lineTo(7, -8); bgCtx.lineTo(12, 2);
             bgCtx.fill();
-          } else if (arena.theme === 'snow') {
+          } else if (baseTheme === 'snow') {
             bgCtx.fillStyle = '#94a3b8';
             bgCtx.beginPath();
             bgCtx.ellipse(0, 22, 18, 9, 0, 0, Math.PI * 2);
@@ -382,7 +406,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             bgCtx.beginPath();
             bgCtx.ellipse(0, 17, 15, 5, 0, Math.PI, Math.PI * 2);
             bgCtx.fill();
-          } else if (arena.theme === 'crystal') {
+          } else if (baseTheme === 'crystal') {
             bgCtx.fillStyle = '#38bdf8';
             bgCtx.beginPath();
             bgCtx.moveTo(-8, 12); bgCtx.lineTo(0, -6); bgCtx.lineTo(8, 12);
@@ -1267,6 +1291,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               const aboveList = blocks
                 .filter((ab) => ab.alive && ab.owner === targetOwner && ab.col === b.col && ab.row > b.row)
                 .sort((x, y) => x.row - y.row);
+              if (aboveList.length > 0) {
+                for (const cu of crewUnits) {
+                  if (!cu.alive && !cu.buried && cu.owner === targetOwner && cu.col === b.col && cu.row === b.row) {
+                    cu.buried = true;
+                  }
+                }
+              }
               for (const above of aboveList) {
                 const oldRow = above.row;
                 above.row = oldRow - 1;
@@ -1277,16 +1308,24 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 const fallDmg = Math.round(above.maxHp * collapseDamagePct);
                 above.hp -= fallDmg;
                 for (const cu of crewUnits) {
-                  if (cu.alive && cu.owner === targetOwner && cu.col === above.col && cu.row === oldRow) {
+                  if (!cu.alive && !cu.buried && cu.owner === targetOwner && cu.col === above.col && cu.row === above.row) {
+                    cu.buried = true;
+                  }
+                }
+                for (const cu of crewUnits) {
+                  if (!cu.buried && cu.owner === targetOwner && cu.col === above.col && cu.row === oldRow) {
                     cu.row = above.row;
                     const cp = crewCellToWorld(ox, cu.col, cu.row, targetOwner);
                     cu.x = cp.x;
                     cu.y = cp.y;
-                    cu.hp -= Math.round(cu.maxHp * collapseDamagePct);
-                    if (cu.hp <= 0) {
-                      cu.hp = 0;
-                      cu.alive = false;
-                      spawnDebris(cu.x, cu.y, '#ef4444', 8, 0, 1);
+                    if (cu.alive) {
+                      cu.hp -= Math.round(cu.maxHp * collapseDamagePct);
+                      if (cu.hp <= 0) {
+                        cu.hp = 0;
+                        cu.alive = false;
+                        cu.diedAt = nowSec;
+                        spawnDebris(cu.x, cu.y, '#94a3b8', 8, 0, 1);
+                      }
                     }
                   }
                 }
@@ -1317,7 +1356,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             if (u.hp <= 0) {
               u.hp = 0;
               u.alive = false;
-              spawnDebris(u.x, u.y, '#ef4444', 8, dirX, dirY);
+              u.diedAt = nowSec;
+              spawnDebris(u.x, u.y, '#94a3b8', 8, dirX, dirY);
+              floatingTexts.push({
+                x: u.x,
+                y: u.y - 34,
+                text: '💀 R.I.P.',
+                color: '#cbd5e1',
+                vy: -28,
+                life: 1.25,
+                maxLife: 1.25,
+                scale: 1.05,
+              });
             }
           }
         }
@@ -2620,7 +2670,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 for (const c of [0, 2]) {
                   const hasWall = blocks.some((b) => b.owner === 'player' && b.col === c && b.row === r && b.alive);
                   if (!hasWall) continue;
-                  const hasCrew = crewUnits.some((u) => u.alive && u.owner === 'player' && u.col === c && u.row === r);
+                  const hasCrew = crewUnits.some((u) => !u.buried && u.owner === 'player' && u.col === c && u.row === r);
                   if (hasCrew) continue;
                   const sx = CREW_ROOM_XS[c];
                   const sy = -hullH - r * floorH - floorH * 0.12 - moveBob;
@@ -2657,9 +2707,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               }
             }
 
-            // Draw wooden room platforms + crew characters INSIDE cutaway rooms!
+            // Draw wooden room platforms + crew characters (or RIP tombstones) INSIDE cutaway rooms!
             for (const u of crewUnits) {
-              if (!u.alive || u.owner !== team) continue;
+              if (u.buried || u.owner !== team) continue;
+              if (!u.alive && crewUnits.some((other) => other.alive && other.owner === team && other.col === u.col && other.row === u.row)) continue;
               const coverWall = blocks.find((b) => b.owner === team && b.col === u.col && b.row === u.row);
               const wallDestroyed = !coverWall || !coverWall.alive || (team === 'enemy' && (!!coverWall.hiddenByHole || !!u.exposedByHole));
               // Player crew is visible during player's turn cutaway OR after its covering wall breaks/erases;
@@ -2669,8 +2720,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
               const ux = CREW_ROOM_XS[u.col] !== undefined ? CREW_ROOM_XS[u.col] : 0;
               const uy = -hullH - u.row * floorH - floorH * 0.12 - moveBob;
-              const isSelected = team === 'player' && u.ammo === selectedAmmo;
-              const isShootingNow = team === 'player' && shootAnimTimer > 0 && u.ammo === lastShooterAmmo;
+              const isSelected = u.alive && team === 'player' && u.ammo === selectedAmmo;
+              const isShootingNow = u.alive && team === 'player' && shootAnimTimer > 0 && u.ammo === lastShooterAmmo;
 
               // Small dark gear mechanism under each wooden shelf (reference style)
               ctx.save();
@@ -2728,6 +2779,101 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               ctx.fillStyle = 'rgba(0,0,0,0.35)';
               ctx.fillRect(ux - 9, uy + 14, 1.5, 7);
               ctx.fillRect(ux + 9, uy + 14, 1.5, 7);
+
+              if (!u.alive) {
+                // Fallen Hero RIP Tombstone + subtle floating soul wisp
+                const age = u.diedAt ? Math.max(0, nowSec - u.diedAt) : 1;
+                const dropScale = age < 0.35 ? 0.7 + 0.3 * Math.sin((age / 0.35) * (Math.PI / 2)) : 1;
+                const tScale = floors.length >= 2 ? 0.78 : 0.92;
+
+                ctx.save();
+                ctx.translate(ux, uy + 14);
+                ctx.scale(tScale * dropScale, tScale * dropScale);
+
+                // Subtle eerie ground glow
+                const auraCol = team === 'player' ? 'rgba(125,211,252,0.22)' : 'rgba(248,113,113,0.22)';
+                ctx.fillStyle = auraCol;
+                ctx.beginPath();
+                ctx.ellipse(0, -2, 16, 5, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Main gravestone slab with rounded arch top
+                const stoneGrad = ctx.createLinearGradient(-12, -32, 12, -2);
+                stoneGrad.addColorStop(0, '#cbd5e1');
+                stoneGrad.addColorStop(0.6, '#94a3b8');
+                stoneGrad.addColorStop(1, '#64748b');
+                ctx.fillStyle = stoneGrad;
+                ctx.strokeStyle = '#09090b';
+                ctx.lineWidth = 2.2;
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                ctx.moveTo(-12, -4);
+                ctx.lineTo(-11, -22);
+                ctx.quadraticCurveTo(-10, -32, 0, -33);
+                ctx.quadraticCurveTo(10, -32, 11, -22);
+                ctx.lineTo(12, -4);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                // Right-side stone bevel shadow
+                ctx.fillStyle = 'rgba(15,23,42,0.22)';
+                ctx.beginPath();
+                ctx.moveTo(2, -32);
+                ctx.quadraticCurveTo(10, -31, 11, -22);
+                ctx.lineTo(12, -4);
+                ctx.lineTo(1, -4);
+                ctx.closePath();
+                ctx.fill();
+
+                // Chipped stone cracks (reference style)
+                ctx.strokeStyle = '#1e293b';
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(-11, -23);
+                ctx.lineTo(-7, -20);
+                ctx.lineTo(-9, -18);
+                ctx.moveTo(11, -13);
+                ctx.lineTo(7, -11);
+                ctx.lineTo(9, -9);
+                ctx.stroke();
+
+                // Stone base plinth
+                ctx.fillStyle = '#94a3b8';
+                ctx.strokeStyle = '#09090b';
+                ctx.lineWidth = 2;
+                roundRectPath(ctx, -15, -5, 30, 6, 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(-13, -4, 26, 1.5);
+
+                // Engraved "RIP" text
+                ctx.font = '900 9.5px system-ui, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = '#e2e8f0';
+                ctx.fillText('RIP', 0.6, -17.4);
+                ctx.fillStyle = '#1e293b';
+                ctx.fillText('RIP', 0, -18);
+
+                // Unique touch: gentle floating spirit wisp & tiny halo above tombstone
+                const wispBob = Math.sin(nowSec * 3.2 + u.col * 1.7) * 3;
+                const wispY = -41 + wispBob;
+                const wispCol = team === 'player' ? 'rgba(186,230,253,0.75)' : 'rgba(254,202,202,0.75)';
+                ctx.fillStyle = wispCol;
+                ctx.beginPath();
+                ctx.arc(0, wispY, 3.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = team === 'player' ? 'rgba(56,189,248,0.8)' : 'rgba(248,113,113,0.8)';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.ellipse(0, wispY - 5, 5, 1.8, 0, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.restore();
+                continue;
+              }
 
               // Draw stylized chibi crew character sprite from atlas standing on the shelf (with throw lunge!)
               const bob = Math.sin(nowSec * 4 + u.col * 2) * 2;
@@ -3378,13 +3524,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
 
         // Ambient Floating Arena Motes (Pollen / Snow / Embers / Crystal Sparkles)
+        const baseAmbientTheme = (currentArena && currentArena.theme ? currentArena.theme : 'jungle').replace('madmax_', '');
         const moteColor =
-          currentArena && currentArena.theme === 'lava' ? '#fb923c' :
-          currentArena && currentArena.theme === 'crystal' ? '#e879f9' :
-          currentArena && currentArena.theme === 'snow' ? '#ffffff' : '#fef08a';
+          baseAmbientTheme === 'lava' ? '#fb923c' :
+          baseAmbientTheme === 'crystal' ? '#e879f9' :
+          baseAmbientTheme === 'snow' ? '#ffffff' : '#fef08a';
         for (const m of ambientMotes) {
           m.x += m.vx * dt;
-          m.y += (currentArena && currentArena.theme === 'snow' ? Math.abs(m.vy) : m.vy) * dt;
+          m.y += (baseAmbientTheme === 'snow' ? Math.abs(m.vy) : m.vy) * dt;
           if (m.y < 60) m.y = GROUND_Y - 30;
           if (m.y > GROUND_Y) m.y = 70;
           if (m.x < 0) m.x = WORLD_W;

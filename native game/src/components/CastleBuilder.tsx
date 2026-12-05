@@ -29,6 +29,10 @@ const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
   snow: require('../../assets/backgrounds/bg_snow.webp'),
   crystal: require('../../assets/backgrounds/bg_crystal.webp'),
   lava: require('../../assets/backgrounds/bg_lava.webp'),
+  madmax_jungle: require('../../assets/backgrounds/bg_madmax_jungle.webp'),
+  madmax_snow: require('../../assets/backgrounds/bg_madmax_snow.webp'),
+  madmax_crystal: require('../../assets/backgrounds/bg_madmax_crystal.webp'),
+  madmax_lava: require('../../assets/backgrounds/bg_madmax_lava.webp'),
 };
 
 const FLOOR_SPRITES: Record<BlockMaterial, any> = {

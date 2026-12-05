@@ -16,6 +16,7 @@ import { ArenaReward, getArenaForTrophies, getClaimableRewards } from './src/fea
 import castleConfig from './src/features/castle/castleConfig.json';
 import { canBuildSlot, canRemoveBlock, computeCastleStats } from './src/features/castle/castleRules';
 import {
+  ALL_HERO_IDS,
   buildCrewFromEquipped,
   canBuyHero,
   canUpgradeUnit,
@@ -112,9 +113,19 @@ export default function App() {
     'desert',
     'lava',
   ];
-  const currentTheme: ArenaPreset['theme'] = THEME_CYCLE[(currentRoadArena.id - 1) % 8];
+  const MADMAX_THEMES: ArenaPreset['theme'][] = [
+    'madmax_jungle',
+    'madmax_snow',
+    'madmax_crystal',
+    'madmax_lava',
+  ];
+  const currentTheme: ArenaPreset['theme'] =
+    currentRoadArena.id >= 29
+      ? MADMAX_THEMES[Math.min(MADMAX_THEMES.length - 1, currentRoadArena.id - 29)]
+      : THEME_CYCLE[(currentRoadArena.id - 1) % 8];
+  const baseLookupTheme = currentTheme.replace('madmax_', '');
   const basePreset =
-    ARENA_PRESETS.find((a) => a.theme === (currentTheme === 'desert' ? 'jungle' : currentTheme)) ??
+    ARENA_PRESETS.find((a) => a.theme === (baseLookupTheme === 'desert' ? 'jungle' : baseLookupTheme)) ??
     ARENA_PRESETS[0];
   const selectedArena: ArenaPreset = {
     ...basePreset,
@@ -607,6 +618,36 @@ export default function App() {
           unitsBadgeCount={countUpgradableUnits(ownedUnits, coins)}
           castleBadgeCount={wood >= 50 && computeCastleStats(playerCastle).builtCount < computeCastleStats(playerCastle).maxBlocks ? 1 : 0}
           roadBadgeCount={getClaimableRewards(trophies, claimedRewardIds).length}
+          onDevAction={(act) => {
+            if (act === 'coins') setCoins((c) => c + 5000);
+            else if (act === 'wood') setWood((w) => w + 5000);
+            else if (act === 'gems') setGems((g) => g + 100);
+            else if (act === 'cards') setOwnedUnits((prev) => prev.map((u) => ({ ...u, cards: u.cards + 10 })));
+            else if (act === 'unlock_all') {
+              setOwnedUnits((prev) => {
+                const next = [...prev];
+                for (const id of ALL_HERO_IDS) {
+                  if (!next.some((u) => u.defId === id)) next.push({ defId: id, level: 1, cards: 5 });
+                }
+                return next;
+              });
+            } else if (act === 'madmax') setTrophies(10850);
+            else if (act === 'trophies_500') setTrophies((t) => t + 500);
+            else if (act === 'reset') {
+              setTrophies(0);
+              setCoins(150);
+              setWood(100);
+              setGems(10);
+              setPlayerCastle(DEFAULT_PLAYER_CASTLE);
+              setOwnedUnits([
+                { defId: 'iron_ball', level: 1, cards: 2 },
+                { defId: 'goblin_bomber', level: 1, cards: 2 },
+              ]);
+              setEquippedIds(['iron_ball', 'goblin_bomber', null, null, null, null]);
+              setClaimedRewardIds([]);
+              setRecentResults([]);
+            }
+          }}
           onStartBattle={() => startMatch(selectedArena)}
         />
         {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}

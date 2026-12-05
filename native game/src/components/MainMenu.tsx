@@ -26,6 +26,10 @@ const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
   snow: require('../../assets/backgrounds/bg_snow.webp'),
   crystal: require('../../assets/backgrounds/bg_crystal.webp'),
   lava: require('../../assets/backgrounds/bg_lava.webp'),
+  madmax_jungle: require('../../assets/backgrounds/bg_madmax_jungle.webp'),
+  madmax_snow: require('../../assets/backgrounds/bg_madmax_snow.webp'),
+  madmax_crystal: require('../../assets/backgrounds/bg_madmax_crystal.webp'),
+  madmax_lava: require('../../assets/backgrounds/bg_madmax_lava.webp'),
 };
 
 const PLAYER_CASTLE_SPRITE = require('../../assets/sprites/player_castle.webp');
@@ -84,6 +88,7 @@ interface MainMenuProps {
   unitsBadgeCount?: number;
   castleBadgeCount?: number;
   roadBadgeCount?: number;
+  onDevAction?: (action: 'coins' | 'wood' | 'gems' | 'cards' | 'unlock_all' | 'madmax' | 'trophies_500' | 'reset') => void;
   onStartBattle: () => void;
 }
 
@@ -102,6 +107,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   unitsBadgeCount = 0,
   castleBadgeCount = 0,
   roadBadgeCount = 0,
+  onDevAction,
   onStartBattle,
 }) => {
   const { s, fs } = useResponsive();
@@ -293,8 +299,18 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       strokeWidth={1.2}
                     />
                   </Svg>
-                  <GameText style={styles.arenaHexTop}>ARENA</GameText>
-                  <GameText style={styles.arenaHexNum}>{roadArena.id}</GameText>
+                  <GameText
+                    style={[
+                      styles.arenaHexTop,
+                      roadArena.id >= 29 ? { fontSize: 7.5, color: '#FB923C' } : {},
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {roadArena.id >= 29 ? 'MAD MAX' : 'ARENA'}
+                  </GameText>
+                  <GameText style={styles.arenaHexNum}>
+                    {roadArena.id >= 29 ? roadArena.id - 28 : roadArena.id}
+                  </GameText>
                 </View>
                 <View style={styles.arenaInfoDot}>
                   <Text style={styles.arenaInfoText}>i</Text>
@@ -705,6 +721,37 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 • Use Shield 🛡️ and Hull Cannon 🧨 gadgets at the right moment to win!{"\n"}
                 • Upgrade your fortress walls in the Forge using Wood 🪵 earned from battles.
               </Text>
+              {onDevAction && (
+                <View style={styles.devBox}>
+                  <GameText style={styles.devTitle}>🛠️ TESTING CHEATS</GameText>
+                  <View style={styles.devGrid}>
+                    <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('coins')}>
+                      <Text style={styles.devBtnText}>+5000 🪙</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('wood')}>
+                      <Text style={styles.devBtnText}>+5000 🪵</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('gems')}>
+                      <Text style={styles.devBtnText}>+100 💎</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('cards')}>
+                      <Text style={styles.devBtnText}>+10 🃏 Cards</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('unlock_all')}>
+                      <Text style={styles.devBtnText}>Unlock 6 Heroes</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.devBtn, { borderColor: '#f97316' }]} onPress={() => onDevAction('madmax')}>
+                      <Text style={[styles.devBtnText, { color: '#fdba74' }]}>Mad Max 🛻</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('trophies_500')}>
+                      <Text style={styles.devBtnText}>+500 🏆</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.devBtn, { borderColor: '#ef4444' }]} onPress={() => onDevAction('reset')}>
+                      <Text style={[styles.devBtnText, { color: '#fca5a5' }]}>Reset Lv.1</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
             </View>
           </View>
         </Modal>
@@ -723,6 +770,16 @@ const RAW_STYLES = {
     borderTopWidth: 2.5,
     borderTopColor: '#D6A62E',
   },
+  devBox: {
+    marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(148,163,184,0.25)',
+  },
+  devTitle: { color: '#facc15', fontSize: 12, marginBottom: 6 },
+  devGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  devBtn: {
+    backgroundColor: '#0f172a', borderWidth: 1.5, borderColor: '#38bdf8',
+    borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6,
+  },
+  devBtnText: { color: '#f8fafc', fontSize: 11, fontWeight: '800' },
   container: { flex: 1, justifyContent: 'space-between', padding: 14 },
 
   // TOP HUD

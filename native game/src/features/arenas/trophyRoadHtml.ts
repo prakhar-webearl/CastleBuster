@@ -125,8 +125,11 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.strokeStyle = 'rgba(125,211,252,0.82)';
         ctx.stroke();
 
-        drawOutlinedText('ARENA', 0, -13, 11.5, '#FDE68A', '#091727', 3);
-        drawOutlinedText(String(arenaNum), 0, 11, 25, '#FFFFFF', '#091727', 4.5);
+        const isMadMax = arenaNum >= 29;
+        const badgeLabel = isMadMax ? 'MAD MAX' : 'ARENA';
+        const badgeNum = isMadMax ? arenaNum - 28 : arenaNum;
+        drawOutlinedText(badgeLabel, 0, -13, isMadMax ? 9.5 : 11.5, isMadMax ? '#FB923C' : '#FDE68A', '#091727', 3);
+        drawOutlinedText(String(badgeNum), 0, 11, 25, '#FFFFFF', '#091727', 4.5);
         ctx.restore();
       }
 
@@ -416,7 +419,8 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           // Real Illustrated Arena Background Image clipped to this section
           const mod = ((a.id || 1) - 1) % 8;
           const themeCycle = ['jungle', 'desert', 'snow', 'lava', 'jungle', 'crystal', 'desert', 'lava'];
-          const themeKey = themeCycle[mod] || 'jungle';
+          const madmaxKeys = ['madmax_jungle', 'madmax_snow', 'madmax_crystal', 'madmax_lava'];
+          const themeKey = a.id >= 29 && a.id <= 32 ? madmaxKeys[a.id - 29] : (themeCycle[mod] || 'jungle');
           const bgImg = bgImgs[themeKey];
           if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
             ctx.save();
@@ -456,7 +460,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           const startX = i * SECTION_W;
           const endX = startX + SECTION_W;
           const sx = startX - scrollX;
-          const a = i < ARENAS.length ? ARENAS[i] : { ground: HARBOR.sea, hill: '#0284C7', road: '#38BDF8', id: 29 };
+          const a = i < ARENAS.length ? ARENAS[i] : { ground: HARBOR.sea, hill: '#0284C7', road: '#38BDF8', id: 33 };
           const mod = (a.id - 1) % 8;
 
           // Themed dark underground backdrop below floating island (no plain black void!)
@@ -492,6 +496,21 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           }
           ctx.closePath();
           ctx.fill();
+
+          // Custom Mad Max Ground Strip along the road for Arenas 29-32
+          if (a.id >= 29 && a.id <= 32) {
+            const roadKeys = ['road_madmax_jungle', 'road_madmax_snow', 'road_madmax_crystal', 'road_madmax_lava'];
+            const rImg = bgImgs[roadKeys[a.id - 29]];
+            if (rImg && rImg.complete && rImg.naturalWidth > 0) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(sx, H * 0.60, SECTION_W + 1, H * 0.34);
+              ctx.clip();
+              ctx.globalAlpha = 0.85;
+              ctx.drawImage(rImg, sx, H * 0.62, SECTION_W + 2, H * 0.28);
+              ctx.restore();
+            }
+          }
 
           // 2-Layer Wavy 3D Cliff Crust (~38px thick, Image 1 style)
           const cliffTop = i === ARENAS.length ? '#0369A1' : (mod === 1 ? '#D97706' : mod === 2 ? '#0284C7' : '#78350F');

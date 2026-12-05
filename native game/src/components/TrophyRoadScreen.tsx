@@ -253,6 +253,12 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
           <TouchableOpacity style={styles.dbgBtn} onPress={() => onDebugTrophies(500)}>
             <GameText style={styles.dbgText}>+500 🏆</GameText>
           </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.dbgBtn, { borderColor: '#f97316' }]}
+            onPress={() => onDebugTrophies(Math.max(450, 10850 - trophies))}
+          >
+            <GameText style={[styles.dbgText, { color: '#fdba74' }]}>Mad Max 🛻</GameText>
+          </TouchableOpacity>
           <TouchableOpacity style={styles.dbgBtn} onPress={() => onDebugTrophies(-200)}>
             <GameText style={styles.dbgText}>-200 🏆</GameText>
           </TouchableOpacity>
@@ -265,7 +271,11 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
           {infoArena && (
             <View style={styles.infoCard}>
               <Text style={styles.infoIcon}>{infoArena.icon}</Text>
-              <GameText style={styles.infoTitle}>ARENA {infoArena.id}: {infoArena.name}</GameText>
+              <GameText style={styles.infoTitle}>
+                {infoArena.id >= 29
+                  ? `MAD MAX ${infoArena.id - 28}: ${infoArena.name.replace(/^Mad Max:\s*/i, '')}`
+                  : `ARENA ${infoArena.id}: ${infoArena.name}`}
+              </GameText>
               <GameText style={styles.infoRange}>🏆 {infoArena.trophyStart} – {infoArena.trophyEnd} Trophies</GameText>
               <Text style={styles.infoHint}>{infoArena.unlockHint}</Text>
               <TouchableOpacity style={styles.closeBtn} onPress={() => setInfoArena(null)}>
