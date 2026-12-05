@@ -27,7 +27,7 @@ export function useResponsive(): ResponsiveMetrics {
     const isSmallPhone = shortSide < 375;
 
     const rawScale = Math.min(longSide / BASE_W, shortSide / BASE_H);
-    const scale = Math.max(0.84, Math.min(1.55, rawScale));
+    const scale = Math.max(0.72, Math.min(1.55, rawScale));
     const fontScale = 1 + (scale - 1) * 0.82;
 
     return {

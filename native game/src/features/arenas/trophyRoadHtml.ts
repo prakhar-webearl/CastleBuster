@@ -100,111 +100,201 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         }
         ctx.closePath();
         const g = ctx.createLinearGradient(0, -r, 0, r);
-        g.addColorStop(0, '#334155');
-        g.addColorStop(1, '#0F172A');
+        g.addColorStop(0, '#243B57');
+        g.addColorStop(0.55, '#14283F');
+        g.addColorStop(1, '#091727');
+        ctx.shadowColor = 'rgba(250,204,21,0.55)';
+        ctx.shadowBlur = 14;
         ctx.fillStyle = g;
         ctx.fill();
-        ctx.lineWidth = 3.5;
-        ctx.strokeStyle = '#09090B';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#D6A62E';
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const ang = (Math.PI / 3) * i - Math.PI / 6;
+          const px = Math.cos(ang) * (r - 5);
+          const py = Math.sin(ang) * (r - 5);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = 'rgba(125,211,252,0.82)';
         ctx.stroke();
 
-        drawOutlinedText('ARENA', 0, -13, 11.5, '#CBD5E1', '#09090B', 3);
-        drawOutlinedText(String(arenaNum), 0, 11, 25, '#FFFFFF', '#09090B', 4.5);
+        drawOutlinedText('ARENA', 0, -13, 11.5, '#FDE68A', '#091727', 3);
+        drawOutlinedText(String(arenaNum), 0, 11, 25, '#FFFFFF', '#091727', 4.5);
         ctx.restore();
       }
 
       function drawRewardArt(type, x, y) {
         ctx.save();
         ctx.translate(x, y);
-        ctx.scale(1.32, 1.32);
+        ctx.scale(1.38, 1.38);
         ctx.lineJoin = 'round';
         ctx.strokeStyle = '#09090B';
         ctx.lineWidth = 2.1;
 
         if (type === 'wood') {
-          // 3D stacked illustrated logs with bark & end-grain rings
           for (const [ox, oy, rot] of [[-5, 5, -0.1], [6, 5, 0.08], [0, -4, 0]]) {
             ctx.save();
             ctx.translate(ox, oy);
             ctx.rotate(rot);
             const g = ctx.createLinearGradient(0, -6, 0, 6);
-            g.addColorStop(0, '#D97706');
-            g.addColorStop(1, '#78350F');
+            g.addColorStop(0, '#F4B45E');
+            g.addColorStop(0.45, '#C77932');
+            g.addColorStop(1, '#713F12');
             ctx.fillStyle = g;
             ctx.beginPath(); ctx.roundRect(-11, -5, 22, 10, 4); ctx.fill(); ctx.stroke();
+            ctx.strokeStyle = 'rgba(255,230,180,0.72)';
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(-5, -2.5); ctx.lineTo(3, -2.5); ctx.stroke();
             ctx.fillStyle = '#FDE68A';
             ctx.beginPath(); ctx.arc(8, 0, 4.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            ctx.strokeStyle = '#B45309'; ctx.lineWidth = 1.2;
+            ctx.strokeStyle = '#92400E'; ctx.lineWidth = 1.2;
             ctx.beginPath(); ctx.arc(8, 0, 2, 0, Math.PI * 2); ctx.stroke();
             ctx.strokeStyle = '#09090B'; ctx.lineWidth = 2.2;
             ctx.restore();
           }
         } else if (type === 'gems') {
-          // 3-crystal faceted gem cluster with specular shine
-          for (const [ox, oy, sc, ang] of [[-7, 3, 0.72, -0.25], [7, 3, 0.72, 0.25], [0, -1, 1.0, 0]]) {
-            ctx.save();
-            ctx.translate(ox, oy);
-            ctx.rotate(ang);
-            ctx.scale(sc, sc);
-            ctx.fillStyle = '#0284C7';
-            ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(10, -4); ctx.lineTo(6, 11); ctx.lineTo(-6, 11); ctx.lineTo(-10, -4); ctx.closePath();
-            ctx.fill(); ctx.stroke();
-            ctx.fillStyle = '#38BDF8';
-            ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(5, -4); ctx.lineTo(0, 8); ctx.lineTo(-5, -4); ctx.closePath(); ctx.fill();
-            ctx.fillStyle = '#E0F2FE';
-            ctx.beginPath(); ctx.moveTo(-1, -11); ctx.lineTo(2, -5); ctx.lineTo(-2, -3); ctx.closePath(); ctx.fill();
-            ctx.restore();
-          }
+          const sapphire = ctx.createLinearGradient(-10, -12, 10, 12);
+          sapphire.addColorStop(0, '#BAE6FD');
+          sapphire.addColorStop(0.38, '#38BDF8');
+          sapphire.addColorStop(1, '#075985');
+          ctx.fillStyle = sapphire;
+          ctx.beginPath();
+          ctx.moveTo(-13, -6); ctx.lineTo(-8, -14); ctx.lineTo(8, -14);
+          ctx.lineTo(13, -6); ctx.lineTo(0, 14); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#E0F2FE';
+          ctx.beginPath(); ctx.moveTo(-8, -14); ctx.lineTo(0, -6); ctx.lineTo(-13, -6); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#7DD3FC';
+          ctx.beginPath(); ctx.moveTo(-8, -14); ctx.lineTo(0, -6); ctx.lineTo(0, 13); ctx.lineTo(-13, -6); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#0EA5E9';
+          ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(13, -6); ctx.lineTo(0, 13); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#0369A1';
+          ctx.beginPath(); ctx.moveTo(13, -6); ctx.lineTo(0, 13); ctx.lineTo(8, -14); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = 'rgba(224,242,254,0.9)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(-8, -13); ctx.lineTo(-3, -9); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(10, -16); ctx.lineTo(10, -12);
+          ctx.moveTo(8, -14); ctx.lineTo(12, -14);
+          ctx.stroke();
         } else if (type === 'coins') {
-          for (const [ox, oy] of [[-5, 3], [4, -3]]) {
-            ctx.fillStyle = '#EAB308';
-            ctx.beginPath(); ctx.arc(ox, oy, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = '#FDE047';
-            ctx.beginPath(); ctx.arc(ox, oy, 7, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#FEF9C3';
-            ctx.beginPath(); ctx.arc(ox - 2, oy - 2, 2.5, 0, Math.PI * 2); ctx.fill();
+          for (const [ox, oy, radius] of [[-7, 4, 8], [6, 3, 9], [0, -5, 9]]) {
+            const coin = ctx.createLinearGradient(ox - radius, oy - radius, ox + radius, oy + radius);
+            coin.addColorStop(0, '#FEF08A');
+            coin.addColorStop(0.48, '#FACC15');
+            coin.addColorStop(1, '#CA8A04');
+            ctx.fillStyle = '#A16207';
+            ctx.beginPath(); ctx.ellipse(ox, oy + 2.5, radius, radius * 0.78, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = coin;
+            ctx.beginPath(); ctx.arc(ox, oy, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.strokeStyle = '#FEF3C7'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.arc(ox, oy, radius - 2.5, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = '#A16207'; ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.moveTo(ox, oy - 4); ctx.lineTo(ox, oy + 4);
+            ctx.moveTo(ox - 2, oy - 2); ctx.lineTo(ox + 2, oy - 2);
+            ctx.moveTo(ox - 2, oy + 2); ctx.lineTo(ox + 2, oy + 2);
+            ctx.stroke();
+            ctx.strokeStyle = '#09090B'; ctx.lineWidth = 2.1;
           }
         } else if (type === 'chest') {
-          // 3D-shaded Arena Chest with metal bands & lock
-          const cg = ctx.createLinearGradient(0, -12, 0, 12);
-          cg.addColorStop(0, '#38BDF8');
-          cg.addColorStop(0.5, '#0284C7');
-          cg.addColorStop(1, '#0369A1');
-          ctx.fillStyle = cg;
-          ctx.beginPath(); ctx.roundRect(-15, -11, 30, 22, 5); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#E2E8F0';
-          ctx.fillRect(-15, -3, 30, 4); ctx.strokeRect(-15, -3, 30, 4);
+          ctx.fillStyle = 'rgba(0,0,0,0.28)';
+          ctx.beginPath(); ctx.ellipse(0, 11, 15, 4, 0, 0, Math.PI * 2); ctx.fill();
+          const wood = ctx.createLinearGradient(0, -13, 0, 12);
+          wood.addColorStop(0, '#D99146');
+          wood.addColorStop(0.5, '#9A4F1C');
+          wood.addColorStop(1, '#5B2C12');
+          ctx.fillStyle = wood;
+          ctx.beginPath();
+          ctx.moveTo(-14, -2); ctx.lineTo(-14, -7);
+          ctx.quadraticCurveTo(-14, -14, -7, -14);
+          ctx.lineTo(7, -14); ctx.quadraticCurveTo(14, -14, 14, -7);
+          ctx.lineTo(14, -2); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.roundRect(-14, -3, 28, 15, 3); ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = '#F3C969'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(-12, -2); ctx.lineTo(12, -2); ctx.stroke();
+          ctx.strokeStyle = '#5B2C12'; ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(-9, 1); ctx.lineTo(-9, 10);
+          ctx.moveTo(9, 1); ctx.lineTo(9, 10);
+          ctx.moveTo(-13, 5); ctx.lineTo(-5, 5);
+          ctx.moveTo(5, 5); ctx.lineTo(13, 5);
+          ctx.stroke();
           ctx.fillStyle = '#FACC15';
-          ctx.beginPath(); ctx.roundRect(-4, -5, 8, 9, 2); ctx.fill(); ctx.stroke();
+          ctx.fillRect(-12, -12, 3, 22);
+          ctx.fillRect(9, -12, 3, 22);
+          ctx.strokeStyle = '#713F12'; ctx.lineWidth = 1.5;
+          ctx.strokeRect(-12, -12, 3, 22);
+          ctx.strokeRect(9, -12, 3, 22);
+          ctx.strokeStyle = '#FEF08A'; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(0, 0, 3.8, Math.PI, 0); ctx.stroke();
+          ctx.fillStyle = '#EAB308';
+          ctx.beginPath(); ctx.roundRect(-4.5, -1, 9, 9, 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#713F12';
+          ctx.beginPath(); ctx.arc(0, 2, 1.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillRect(-0.7, 2, 1.4, 3);
         } else if (type === 'power') {
-          // Blue sword badge + silver blade
-          ctx.fillStyle = '#0284C7';
-          ctx.beginPath(); ctx.roundRect(-13, -13, 26, 26, 7); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#F8FAFC';
-          ctx.beginPath(); ctx.moveTo(-6, 7); ctx.lineTo(6, -8); ctx.lineTo(9, -5); ctx.lineTo(-3, 10); ctx.closePath(); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#FACC15';
-          ctx.fillRect(-7, 5, 8, 3);
-        } else {
-          // Checkered Unlock Unit Card
-          ctx.fillStyle = '#FFFFFF';
-          ctx.beginPath(); ctx.roundRect(-15, -17, 30, 34, 5); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#22C55E';
-          ctx.beginPath(); ctx.roundRect(-12, -14, 24, 20, 3); ctx.fill();
-          ctx.fillStyle = '#4ADE80';
-          ctx.fillRect(-12, -14, 12, 10);
-          ctx.fillRect(0, -4, 12, 10);
-          // Character head silhouette
-          ctx.fillStyle = '#86EFAC';
-          ctx.beginPath(); ctx.arc(0, -5, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#EF4444';
-          ctx.fillRect(-6, -10, 12, 3);
-          // Dark "Unlock" footer bar
+          const powerBadge = ctx.createLinearGradient(0, -14, 0, 14);
+          powerBadge.addColorStop(0, '#38BDF8');
+          powerBadge.addColorStop(1, '#075985');
           ctx.fillStyle = '#0F172A';
-          ctx.fillRect(-12, 6, 24, 8);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.font = 'bold 6px system-ui';
-          ctx.textAlign = 'center';
-          ctx.fillText('Unlock', 0, 12);
+          ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = powerBadge;
+          ctx.beginPath(); ctx.arc(0, 0, 12.5, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#FACC15'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(0, 0, 12.5, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = '#FDE047';
+          ctx.beginPath();
+          ctx.moveTo(2, -10); ctx.lineTo(-6, 1); ctx.lineTo(-1.5, 1);
+          ctx.lineTo(-4, 10); ctx.lineTo(7, -3); ctx.lineTo(2, -3); ctx.closePath();
+          ctx.fill(); ctx.strokeStyle = '#713F12'; ctx.lineWidth = 1.2; ctx.stroke();
+          ctx.strokeStyle = '#FFF7AE'; ctx.lineWidth = 1.1;
+          ctx.beginPath(); ctx.moveTo(1, -7); ctx.lineTo(-3, -1); ctx.stroke();
+        } else if (type === 'unit_card') {
+          const card = ctx.createLinearGradient(0, -19, 0, 19);
+          card.addColorStop(0, '#FDE68A');
+          card.addColorStop(0.55, '#D97706');
+          card.addColorStop(1, '#92400E');
+          ctx.fillStyle = card;
+          ctx.beginPath(); ctx.roundRect(-15, -19, 30, 38, 5); ctx.fill(); ctx.stroke();
+          const art = ctx.createLinearGradient(-10, -15, 10, 5);
+          art.addColorStop(0, '#38BDF8');
+          art.addColorStop(1, '#1E3A8A');
+          ctx.fillStyle = art;
+          ctx.beginPath(); ctx.roundRect(-11, -15, 22, 22, 3); ctx.fill();
+          ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 1.5; ctx.stroke();
+          const armor = ctx.createLinearGradient(-8, -12, 8, 6);
+          armor.addColorStop(0, '#F1F5F9');
+          armor.addColorStop(0.55, '#94A3B8');
+          armor.addColorStop(1, '#475569');
+          ctx.fillStyle = armor;
+          ctx.beginPath();
+          ctx.moveTo(-9, 6); ctx.lineTo(-7, 1); ctx.lineTo(-4, -2);
+          ctx.lineTo(-4, -8); ctx.quadraticCurveTo(0, -14, 4, -8);
+          ctx.lineTo(4, -2); ctx.lineTo(7, 1); ctx.lineTo(9, 6);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#0F172A';
+          ctx.beginPath(); ctx.roundRect(-3.2, -7, 6.4, 3.4, 1.4); ctx.fill();
+          ctx.fillStyle = '#38BDF8';
+          ctx.fillRect(-2, -6, 1.2, 1);
+          ctx.fillRect(0.8, -6, 1.2, 1);
+          ctx.fillStyle = '#EF4444';
+          ctx.beginPath(); ctx.moveTo(-3, -10); ctx.lineTo(0, -16); ctx.lineTo(3, -10); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#0F172A';
+          ctx.beginPath(); ctx.roundRect(-11, 8, 22, 7, 2); ctx.fill();
+          ctx.fillStyle = '#FACC15';
+          for (const sx of [-5, 0, 5]) {
+            ctx.beginPath(); ctx.arc(sx, 11.5, 1.7, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.fillStyle = '#FACC15';
+          ctx.beginPath(); ctx.arc(9, -13, 2.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
         ctx.restore();
       }
@@ -216,17 +306,38 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.strokeStyle = '#09090B';
         ctx.lineWidth = 2.4;
         // Shadow
-        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
         ctx.beginPath(); ctx.ellipse(0, 6, 18, 6, 0, 0, Math.PI * 2); ctx.fill();
-        // Keep body
-        ctx.fillStyle = '#E2E8F0';
+        // Steel body
+        const body = ctx.createLinearGradient(-14, -22, 14, 2);
+        body.addColorStop(0, '#F8FAFC');
+        body.addColorStop(0.55, '#CBD5E1');
+        body.addColorStop(1, '#64748B');
+        ctx.fillStyle = body;
         ctx.beginPath(); ctx.roundRect(-14, -22, 28, 24, 3); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(250,204,21,0.9)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(-11, -18); ctx.lineTo(11, -18); ctx.stroke();
         // Door arch
-        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#09090B';
+        ctx.lineWidth = 2.4;
+        ctx.fillStyle = '#173454';
         ctx.beginPath(); ctx.arc(0, -4, 5, Math.PI, 0); ctx.lineTo(5, 2); ctx.lineTo(-5, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
-        // Blue conical roof
-        ctx.fillStyle = '#2563EB';
+        // Enamel roof with gold trim
+        const roof = ctx.createLinearGradient(-16, -40, 16, -22);
+        roof.addColorStop(0, '#7DD3FC');
+        roof.addColorStop(0.38, '#2563EB');
+        roof.addColorStop(1, '#142B57');
+        ctx.fillStyle = roof;
         ctx.beginPath(); ctx.moveTo(-16, -22); ctx.lineTo(0, -40); ctx.lineTo(16, -22); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#FACC15';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(-14, -23); ctx.lineTo(0, -38); ctx.lineTo(14, -23); ctx.stroke();
+        ctx.strokeStyle = '#09090B';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, -39); ctx.lineTo(0, -47); ctx.stroke();
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath(); ctx.moveTo(0, -47); ctx.lineTo(8, -44); ctx.lineTo(0, -41); ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.restore();
       }
 
@@ -462,7 +573,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
 
           // Curved Winding Road
           ctx.strokeStyle = 'rgba(15,23,42,0.38)';
-          ctx.lineWidth = 24;
+          ctx.lineWidth = 28;
           ctx.lineCap = 'round';
           ctx.beginPath();
           for (let wx = startX; wx <= endX; wx += 16) {
@@ -472,9 +583,21 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           }
           ctx.stroke();
 
-          ctx.strokeStyle = a.road;
-          ctx.lineWidth = 17;
+          ctx.strokeStyle = 'rgba(250,204,21,0.78)';
+          ctx.lineWidth = 21;
           ctx.stroke();
+
+          ctx.strokeStyle = a.road;
+          ctx.lineWidth = 15;
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(255,255,255,0.82)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 11]);
+          ctx.lineDashOffset = -scrollX;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.lineDashOffset = 0;
 
           // Decorations & Hexagon Badge
           if (i < ARENAS.length) {
@@ -501,17 +624,30 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
             const claimed = claimedIds.includes(rw.id);
             const canClaim = reached && !claimed;
 
-            // Diamond Node
+            // Round checkpoint markers keep milestones distinct from gem rewards.
             ctx.save();
             ctx.translate(sx, ry);
-            ctx.rotate(Math.PI / 4);
-            ctx.fillStyle = claimed ? '#FACC15' : reached ? '#4ADE80' : '#A78BFA';
-            ctx.strokeStyle = '#09090B';
-            ctx.lineWidth = 3;
-            ctx.beginPath(); ctx.roundRect(-10, -10, 20, 20, 4); ctx.fill(); ctx.stroke();
+            if (canClaim) {
+              ctx.shadowColor = '#FACC15';
+              ctx.shadowBlur = 12;
+            }
+            ctx.fillStyle = '#0F172A';
+            ctx.strokeStyle = '#D6A62E';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = claimed ? '#FACC15' : reached ? '#4ADE80' : '#94A3B8';
+            ctx.strokeStyle = '#FFF0AE';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#0F172A';
+            ctx.beginPath();
+            ctx.moveTo(0, -4); ctx.lineTo(1.3, -1.3); ctx.lineTo(4, 0);
+            ctx.lineTo(1.3, 1.3); ctx.lineTo(0, 4); ctx.lineTo(-1.3, 1.3);
+            ctx.lineTo(-4, 0); ctx.lineTo(-1.3, -1.3); ctx.closePath(); ctx.fill();
             ctx.restore();
 
-            // Floating reward icon directly above diamond node (no boxy rectangle around icons!)
+            // Floating reward art sits above its checkpoint, with room for its label.
             const by = ry - (rIdx % 2 === 0 ? 64 : 94) + (canClaim ? Math.sin(now * 0.006) * 4 : 0);
             const bw = 68;
             const bh = 62;
@@ -526,24 +662,26 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
               ctx.shadowBlur = 8;
             }
 
-            drawRewardArt(rw.type, sx, by - 8);
+            drawRewardArt(rw.type, sx, by - 14);
             ctx.shadowBlur = 0;
             drawOutlinedText(rw.label, sx, by + 20, 13, '#FFFFFF', '#09090B', 4);
 
             if (canClaim) {
               ctx.fillStyle = '#16A34A';
-              ctx.beginPath(); ctx.roundRect(sx - 24, by - 38, 48, 15, 6); ctx.fill();
+              ctx.beginPath(); ctx.roundRect(sx - 24, by - 60, 48, 15, 6); ctx.fill();
               ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1.5; ctx.stroke();
-              drawOutlinedText('CLAIM', sx, by - 30.5, 8.5, '#FFFFFF', '#09090B', 2);
+              drawOutlinedText('CLAIM', sx, by - 52.5, 8.5, '#FFFFFF', '#09090B', 2);
             } else if (claimed) {
               ctx.fillStyle = '#22C55E';
-              ctx.beginPath(); ctx.arc(sx + 20, by - 22, 10, 0, Math.PI * 2); ctx.fill();
+              ctx.beginPath(); ctx.arc(sx + 20, by - 36, 10, 0, Math.PI * 2); ctx.fill();
               ctx.strokeStyle = '#09090B'; ctx.lineWidth = 2; ctx.stroke();
-              drawOutlinedText('✓', sx + 20, by - 21.5, 11, '#FFFFFF', '#09090B', 2);
+              drawOutlinedText('✓', sx + 20, by - 35.5, 11, '#FFFFFF', '#09090B', 2);
             }
             ctx.restore();
 
-            hitBoxes.push({ x: sx - bw / 2, y: by - bh / 2 - 12, w: bw, h: bh + 22, rw, canClaim, arena: a });
+            const hitTop = by - (canClaim ? 64 : claimed ? 50 : bh / 2 + 12);
+            const hitBottom = by + bh / 2 + 10;
+            hitBoxes.push({ x: sx - bw / 2, y: hitTop, w: bw, h: hitBottom - hitTop, rw, canClaim, arena: a });
           });
         }
 
@@ -557,9 +695,9 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         // 5. Bottom Synced Trophy Progress Bar (with diagonal stripe sheen)
         const barH = 34;
         const barY = H - barH;
-        ctx.fillStyle = '#12161F';
+        ctx.fillStyle = '#091727';
         ctx.fillRect(0, barY, W, barH);
-        ctx.strokeStyle = '#09090B';
+        ctx.strokeStyle = '#D6A62E';
         ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(0, barY); ctx.lineTo(W, barY); ctx.stroke();
 
@@ -600,9 +738,9 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
 
         // Player Trophy Speech Pill above Bottom Bar (Image 1 style)
         const markerX = Math.max(40, Math.min(W - 40, px));
-        ctx.fillStyle = '#1E2532';
-        ctx.strokeStyle = '#09090B';
-        ctx.lineWidth = 2.5;
+        ctx.fillStyle = '#13243A';
+        ctx.strokeStyle = '#D6A62E';
+        ctx.lineWidth = 2;
         ctx.beginPath(); ctx.roundRect(markerX - 32, barY - 38, 64, 24, 7); ctx.fill(); ctx.stroke();
         ctx.beginPath();
         ctx.moveTo(markerX - 6, barY - 14);

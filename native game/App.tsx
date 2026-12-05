@@ -5,6 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { BattleHUD } from './src/components/BattleHUD';
 import { CastleBuilder } from './src/components/CastleBuilder';
+import { LeaderboardScreen } from './src/components/LeaderboardScreen';
 import { MainMenu } from './src/components/MainMenu';
 import { MatchResultModal } from './src/components/MatchResultModal';
 import { SplashScreen } from './src/components/SplashScreen';
@@ -602,12 +603,25 @@ export default function App() {
           onOpenBuilder={() => setPhase('builder')}
           onOpenUnits={() => setPhase('units')}
           onOpenRoad={() => setPhase('road')}
+          onOpenLeaderboard={() => setPhase('leaderboard')}
           unitsBadgeCount={countUpgradableUnits(ownedUnits, coins)}
           castleBadgeCount={wood >= 50 && computeCastleStats(playerCastle).builtCount < computeCastleStats(playerCastle).maxBlocks ? 1 : 0}
           roadBadgeCount={getClaimableRewards(trophies, claimedRewardIds).length}
           onStartBattle={() => startMatch(selectedArena)}
         />
         {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
+      </View>
+    );
+  }
+
+  if (phase === 'leaderboard') {
+    return (
+      <View style={styles.root}>
+        <StatusBar style="light" hidden />
+        <LeaderboardScreen
+          trophies={trophies}
+          onBack={() => setPhase('menu')}
+        />
       </View>
     );
   }

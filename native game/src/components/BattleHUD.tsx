@@ -41,8 +41,11 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
   onToggleZoom,
   onQuit,
 }) => {
-  const { s, fs } = useResponsive();
+  const { s, fs, isSmallPhone } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
+  const smallPhoneCrewDockStyle = useMemo(() => ({ left: s(210), right: s(8) }), [s]);
+  const smallPhoneCrewStackStyle = useMemo(() => ({ gap: s(6) }), [s]);
+  const smallPhoneCrewCardStyle = useMemo(() => ({ width: s(42), height: s(42) }), [s]);
   const isPlayerTurn = state.turn === 'player' && !state.isResolvingShot && !state.winner;
   const fuelPct = Math.max(0, Math.min(100, state.moveFuelPct ?? 100));
   const timerPct = Math.max(0, Math.min(100, (state.turnSecondsLeft / 28) * 100));
@@ -167,7 +170,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
           </View>
         ) : isPlayerTurn && state.round === 1 ? (
           <View style={styles.hintPill} pointerEvents="none">
-            <Text style={styles.hintText}>Drag anywhere to aim & release to fire!</Text>
+            <Text style={styles.hintText}>Tap hero to select; drag to aim & fire!</Text>
           </View>
         ) : (
           <View />
@@ -254,8 +257,11 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
 
       {/* Bottom Character Selector Box (green-checkered cards; hides immediately when aiming starts!) */}
       {isPlayerTurn && !state.isAiming && (
-        <View style={styles.bottomCrewBar} pointerEvents="box-none">
-          <View style={styles.crewStack}>
+        <View
+          style={[styles.bottomCrewBar, isSmallPhone && smallPhoneCrewDockStyle]}
+          pointerEvents="box-none"
+        >
+          <View style={[styles.crewStack, isSmallPhone && smallPhoneCrewStackStyle]}>
             {AMMO_ORDER.map((id) => {
               if (state.aliveCrewAmmos && !state.aliveCrewAmmos.includes(id)) return null;
               const cfg = AMMO_CONFIGS[id];
@@ -268,6 +274,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
                   key={id}
                   style={[
                     styles.crewCard,
+                    isSmallPhone && smallPhoneCrewCardStyle,
                     selected && styles.crewCardSelected,
                     disabled && styles.disabledBtn,
                   ]}
@@ -693,7 +700,7 @@ const RAW_STYLES = {
   },
   crewStack: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 12,
     alignItems: 'center',
   },
   crewCard: {

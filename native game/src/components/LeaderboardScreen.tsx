@@ -1,0 +1,301 @@
+import React, { useMemo } from 'react';
+import { Image, ImageBackground, ScrollView, TouchableOpacity, View } from 'react-native';
+import type { ImageSourcePropType } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { GameText } from './GameText';
+import { scaleStyleSheet, useResponsive } from '../utils/responsive';
+
+interface LeaderboardEntry {
+  id: string;
+  name: string;
+  trophies: number;
+  avatar: ImageSourcePropType;
+  accent: string;
+  isPlayer?: boolean;
+}
+
+const DEMO_PLAYERS: LeaderboardEntry[] = [
+  { id: 'storm-forge', name: 'StormForge', trophies: 14820, avatar: require('../../assets/sprites/crew_iron_ball.webp'), accent: '#38BDF8' },
+  { id: 'ember-queen', name: 'EmberQueen', trophies: 13240, avatar: require('../../assets/sprites/crew_pyro_drake.webp'), accent: '#FB7185' },
+  { id: 'frost-hawk', name: 'FrostHawk', trophies: 11910, avatar: require('../../assets/sprites/crew_frost_golem.webp'), accent: '#7DD3FC' },
+  { id: 'siege-master', name: 'SiegeMaster', trophies: 10880, avatar: require('../../assets/sprites/crew_goblin_bomber.webp'), accent: '#F59E0B' },
+  { id: 'night-arrow', name: 'NightArrow', trophies: 9560, avatar: require('../../assets/sprites/crew_archer.webp'), accent: '#4ADE80' },
+  { id: 'arcane-ace', name: 'ArcaneAce', trophies: 8210, avatar: require('../../assets/sprites/crew_wizard.webp'), accent: '#C084FC' },
+  { id: 'golden-ram', name: 'GoldenRam', trophies: 7040, avatar: require('../../assets/sprites/crew_iron_ball.webp'), accent: '#FACC15' },
+  { id: 'crimson-fang', name: 'CrimsonFang', trophies: 6120, avatar: require('../../assets/sprites/crew_pyro_drake.webp'), accent: '#F87171' },
+  { id: 'stone-wall', name: 'StoneWall', trophies: 4980, avatar: require('../../assets/sprites/crew_frost_golem.webp'), accent: '#94A3B8' },
+];
+
+interface LeaderboardScreenProps {
+  trophies: number;
+  onBack: () => void;
+}
+
+export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, onBack }) => {
+  const { s, fs, width, height } = useResponsive();
+  const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
+  const isLandscape = width > height;
+  const rankings = useMemo(
+    () =>
+      [
+        ...DEMO_PLAYERS,
+        {
+          id: 'commander',
+          name: 'Commander',
+          trophies,
+          avatar: require('../../assets/sprites/crew_iron_ball.webp'),
+          accent: '#38BDF8',
+          isPlayer: true,
+        },
+      ]
+        .sort((a, b) => b.trophies - a.trophies)
+        .slice(0, 10),
+    [trophies]
+  );
+  const podium = rankings.slice(0, 3);
+  const currentRank = rankings.findIndex((entry) => entry.isPlayer) + 1;
+  const listEntries = rankings.slice(3).filter((entry) => !entry.isPlayer);
+  const podiumOrder = [podium[1], podium[0], podium[2]];
+
+  return (
+    <ImageBackground
+      source={require('../../assets/backgrounds/bg_lava.webp')}
+      style={styles.background}
+      resizeMode="cover"
+      blurRadius={3}
+    >
+      <LinearGradient
+        colors={['rgba(5, 12, 27, 0.78)', 'rgba(5, 12, 27, 0.94)']}
+        style={styles.root}
+      >
+        <View style={styles.header}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={onBack}
+            activeOpacity={0.82}
+            accessibilityRole="button"
+            accessibilityLabel="Back to home"
+          >
+            <LinearGradient colors={['#38BDF8', '#075985']} style={styles.backButtonFill}>
+              <GameText style={styles.backText}>‹</GameText>
+            </LinearGradient>
+          </TouchableOpacity>
+          <View style={styles.headerCopy}>
+            <GameText style={styles.title}>HALL OF CHAMPIONS</GameText>
+            <GameText style={styles.subtitle}>TOP COMMANDERS • BY TROPHIES</GameText>
+          </View>
+          <LinearGradient colors={['#FACC15', '#A16207']} style={styles.demoBadge}>
+            <GameText style={styles.demoBadgeText}>DEMO DATA</GameText>
+          </LinearGradient>
+        </View>
+
+        <View style={[styles.content, { flexDirection: isLandscape ? 'row' : 'column' }]}>
+          <LinearGradient
+            colors={['rgba(37, 55, 78, 0.97)', 'rgba(11, 22, 39, 0.97)']}
+            style={[styles.panel, styles.podiumPanel, !isLandscape && styles.podiumPanelTall]}
+          >
+            <View style={styles.panelHeader}>
+              <View>
+                <GameText style={styles.panelTitle}>SEASON 01 · CHAMPIONS</GameText>
+                <GameText style={styles.panelSubtitle}>THE STRONGEST COMMANDERS</GameText>
+              </View>
+              <View style={styles.trophyMark}>
+                <GameText style={styles.trophyMarkText}>🏆</GameText>
+              </View>
+            </View>
+
+            <View style={styles.podiumRow}>
+              {podiumOrder.map((entry) => {
+                const rank = rankings.findIndex((item) => item.id === entry.id) + 1;
+                return (
+                  <View key={entry.id} style={styles.podiumSlot}>
+                    <View style={[styles.avatarFrame, { borderColor: entry.accent }, rank === 1 && styles.winnerAvatarFrame]}>
+                      <Image
+                        source={entry.avatar}
+                        style={[styles.avatar, rank === 1 && styles.winnerAvatar]}
+                        resizeMode="contain"
+                      />
+                      {rank === 1 && <GameText style={styles.championCrown}>👑</GameText>}
+                      <View style={[styles.rankBadge, rank === 1 && styles.rankBadgeFirst]}>
+                        <GameText style={styles.rankBadgeText}>{rank}</GameText>
+                      </View>
+                    </View>
+                    <GameText style={styles.podiumName} numberOfLines={1}>{entry.name}</GameText>
+                    <GameText style={styles.podiumScore} numberOfLines={1}>🏆 {entry.trophies.toLocaleString()}</GameText>
+                    <LinearGradient
+                      colors={rank === 1 ? ['#FACC15', '#92400E'] : rank === 2 ? ['#CBD5E1', '#475569'] : ['#FB923C', '#7C2D12']}
+                      style={[
+                        styles.podiumStand,
+                        rank === 1 ? styles.podiumStandFirst : rank === 2 ? styles.podiumStandSecond : styles.podiumStandThird,
+                      ]}
+                    >
+                      <GameText style={styles.podiumStandText}>#{rank}</GameText>
+                    </LinearGradient>
+                  </View>
+                );
+              })}
+            </View>
+          </LinearGradient>
+
+          <LinearGradient
+            colors={['rgba(22, 42, 64, 0.98)', 'rgba(8, 18, 33, 0.98)']}
+            style={[styles.panel, styles.rankingPanel]}
+          >
+            <View style={styles.listHeader}>
+              <GameText style={styles.panelTitle}>RANKINGS</GameText>
+              <GameText style={styles.columnTitle}>TROPHIES</GameText>
+            </View>
+            <ScrollView style={styles.listScroll} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
+              {listEntries.map((entry) => {
+                const rank = rankings.findIndex((item) => item.id === entry.id) + 1;
+                return (
+                  <LinearGradient
+                    key={entry.id}
+                    colors={['rgba(51, 65, 85, 0.92)', 'rgba(24, 39, 58, 0.96)']}
+                    style={styles.listRow}
+                  >
+                    <GameText style={styles.listRank}>#{rank}</GameText>
+                    <View style={[styles.listAvatarFrame, { borderColor: entry.accent }]}>
+                      <Image source={entry.avatar} style={styles.listAvatar} resizeMode="contain" />
+                    </View>
+                    <GameText style={styles.listName} numberOfLines={1}>{entry.name}</GameText>
+                    <GameText style={styles.listScore} numberOfLines={1}>{entry.trophies.toLocaleString()}</GameText>
+                  </LinearGradient>
+                );
+              })}
+            </ScrollView>
+          </LinearGradient>
+        </View>
+
+        {currentRank > 3 && (
+          <LinearGradient colors={['#0E7490', '#12304A']} style={styles.playerRank}>
+            <View style={styles.playerRankBadge}>
+              <GameText style={styles.playerRankNumber}>#{currentRank}</GameText>
+            </View>
+            <View style={styles.playerAvatarFrame}>
+              <Image source={require('../../assets/sprites/crew_iron_ball.webp')} style={styles.playerAvatar} resizeMode="contain" />
+            </View>
+            <View style={styles.playerRankCopy}>
+              <GameText style={styles.playerRankLabel}>YOUR POSITION · SAMPLE BOARD</GameText>
+              <GameText style={styles.playerName}>Commander</GameText>
+            </View>
+            <GameText style={styles.playerScore}>🏆 {trophies.toLocaleString()}</GameText>
+          </LinearGradient>
+        )}
+
+        <GameText style={styles.disclaimer}>SAMPLE RANKINGS · ONLINE LEADERBOARD NOT CONNECTED</GameText>
+      </LinearGradient>
+    </ImageBackground>
+  );
+};
+
+const RAW_STYLES = {
+  background: { flex: 1 },
+  root: { flex: 1, backgroundColor: 'rgba(5, 12, 27, 0.18)', paddingHorizontal: 14, paddingTop: 12, paddingBottom: 8, gap: 8 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46 },
+  backButton: {
+    width: 42, height: 42, borderRadius: 12, backgroundColor: '#0F172A',
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#7DD3FC', overflow: 'hidden',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  backButtonFill: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center' },
+  backText: { fontSize: 26, lineHeight: 28, color: '#F8FAFC' },
+  headerCopy: { flex: 1, gap: 1 },
+  title: { fontSize: 20, letterSpacing: 1.35, color: '#F8FAFC' },
+  subtitle: { color: '#7DD3FC', fontSize: 9, letterSpacing: 0.8 },
+  demoBadge: {
+    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9,
+    borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#FEF08A',
+    shadowColor: '#FACC15', shadowOpacity: 0.35, shadowRadius: 7,
+  },
+  demoBadgeText: { color: '#FFF7AE', fontSize: 9.5 },
+  content: { flex: 1, gap: 9, minHeight: 0 },
+  panel: {
+    backgroundColor: '#111C2D', borderRadius: 16, borderWidth: 2, borderBottomWidth: 4,
+    borderColor: '#475569', padding: 10, minHeight: 0, overflow: 'hidden',
+    shadowColor: '#000000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.42, shadowRadius: 8,
+  },
+  podiumPanel: { flex: 1.05, borderColor: '#D6A62E', shadowColor: '#FACC15', shadowOpacity: 0.18 },
+  podiumPanelTall: { flex: 0.9, minHeight: 165 },
+  panelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 },
+  panelTitle: { color: '#FDE68A', fontSize: 11.5, letterSpacing: 0.85 },
+  panelSubtitle: { color: '#A7BDD4', fontSize: 8.5, marginTop: 2, letterSpacing: 0.4 },
+  trophyMark: {
+    width: 32, height: 32, borderRadius: 10, backgroundColor: '#713F12',
+    borderWidth: 1.5, borderColor: '#FACC15', alignItems: 'center', justifyContent: 'center',
+  },
+  trophyMarkText: { fontSize: 17 },
+  podiumRow: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around', gap: 6, paddingTop: 8 },
+  podiumSlot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4, minWidth: 0 },
+  avatarFrame: {
+    width: 48, height: 48, borderRadius: 14, backgroundColor: '#172A40',
+    borderWidth: 2.5, justifyContent: 'center', alignItems: 'center', position: 'relative',
+    shadowColor: '#38BDF8', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.4, shadowRadius: 8,
+  },
+  winnerAvatarFrame: { width: 58, height: 58, borderRadius: 17, backgroundColor: '#3A2D12', borderColor: '#FACC15', shadowColor: '#FACC15', shadowOpacity: 0.75, shadowRadius: 12 },
+  avatar: { width: 43, height: 43 },
+  winnerAvatar: { width: 52, height: 52 },
+  championCrown: { position: 'absolute', top: -15, right: -12, fontSize: 17 },
+  rankBadge: {
+    position: 'absolute', top: -7, left: -7, width: 21, height: 21, borderRadius: 11,
+    backgroundColor: '#475569', borderWidth: 2, borderColor: '#E2E8F0',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  rankBadgeFirst: { backgroundColor: '#EAB308', borderColor: '#FEF08A' },
+  rankBadgeText: { fontSize: 10, color: '#FFFFFF' },
+  podiumName: { width: '100%', color: '#F8FAFC', fontSize: 10, textAlign: 'center' },
+  podiumScore: { color: '#FDE68A', fontSize: 9.5, textAlign: 'center' },
+  podiumStand: {
+    width: '100%', borderTopLeftRadius: 9, borderTopRightRadius: 9,
+    borderWidth: 1.5, borderBottomWidth: 0, alignItems: 'center', justifyContent: 'center',
+  },
+  podiumStandFirst: { height: 42, backgroundColor: '#A16207', borderColor: '#FDE68A' },
+  podiumStandSecond: { height: 32, backgroundColor: '#475569', borderColor: '#CBD5E1' },
+  podiumStandThird: { height: 27, backgroundColor: '#7C2D12', borderColor: '#FDBA74' },
+  podiumStandText: { color: '#FFFFFF', fontSize: 13 },
+  rankingPanel: { flex: 1, borderColor: '#38BDF8', shadowColor: '#0EA5E9', shadowOpacity: 0.16 },
+  listHeader: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingBottom: 7, borderBottomWidth: 1.5, borderBottomColor: '#46627D',
+  },
+  columnTitle: { color: '#A7BDD4', fontSize: 8.5, letterSpacing: 0.7 },
+  listScroll: { flex: 1, minHeight: 0 },
+  listContent: { paddingTop: 7, paddingBottom: 2, gap: 5 },
+  listRow: {
+    minHeight: 37, flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9,
+    backgroundColor: '#1A2739', borderWidth: 1, borderBottomWidth: 2, borderColor: '#3A5068',
+  },
+  listRank: { width: 25, color: '#CBD5E1', fontSize: 10.5 },
+  listAvatarFrame: {
+    width: 30, height: 30, borderRadius: 9, backgroundColor: '#0F172A',
+    borderWidth: 1.5, justifyContent: 'center', alignItems: 'center', shadowColor: '#38BDF8', shadowOpacity: 0.28, shadowRadius: 5,
+  },
+  listAvatar: { width: 26, height: 26 },
+  listName: { flex: 1, color: '#F8FAFC', fontSize: 10.5 },
+  listScore: { color: '#FDE68A', fontSize: 10, marginLeft: 4 },
+  playerRank: {
+    minHeight: 45, flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
+    backgroundColor: '#14283B', borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#7DD3FC',
+    shadowColor: '#0EA5E9', shadowOpacity: 0.4, shadowRadius: 8,
+  },
+  playerRankBadge: {
+    minWidth: 30, height: 27, paddingHorizontal: 4, borderRadius: 8,
+    backgroundColor: '#075985', borderWidth: 1, borderColor: '#7DD3FC', alignItems: 'center', justifyContent: 'center',
+  },
+  playerRankNumber: { color: '#BAE6FD', fontSize: 11 },
+  playerAvatarFrame: {
+    width: 32, height: 32, borderRadius: 9, backgroundColor: '#1D4ED8',
+    borderWidth: 1.5, borderColor: '#38BDF8', alignItems: 'center', justifyContent: 'center',
+  },
+  playerAvatar: { width: 28, height: 28 },
+  playerRankCopy: { flex: 1 },
+  playerRankLabel: { color: '#93C5FD', fontSize: 8 },
+  playerName: { color: '#FFFFFF', fontSize: 11 },
+  playerScore: { color: '#FDE68A', fontSize: 10 },
+  disclaimer: {
+    color: '#CBD5E1', fontSize: 8, textAlign: 'center',
+    backgroundColor: 'rgba(2, 6, 23, 0.72)', paddingVertical: 3, borderRadius: 7,
+  },
+} as const;

@@ -247,22 +247,27 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         resizeMode="cover"
         blurRadius={2}
       />
-      <View style={styles.bgScrim} pointerEvents="none" />
+      <LinearGradient
+        colors={['rgba(5, 12, 27, 0.34)', 'rgba(5, 12, 27, 0.08)', 'rgba(5, 12, 27, 0.2)']}
+        locations={[0, 0.56, 1]}
+        style={styles.bgScrim}
+        pointerEvents="none"
+      />
 
       <View style={styles.container}>
 
         {/* Top Resource Bar (Coins, Wood, Gems) + Debug + Home */}
         <View style={styles.topBar}>
           <View style={styles.resRow}>
-            <View style={styles.resPill}>
+            <LinearGradient colors={['#34445E', '#0C172A']} style={[styles.resPill, styles.resPillGold]}>
               <Text style={styles.resText}>🪙 {coins}</Text>
-            </View>
-            <View style={styles.resPill}>
+            </LinearGradient>
+            <LinearGradient colors={['#34445E', '#0C172A']} style={[styles.resPill, styles.resPillWood]}>
               <Text style={styles.resText}>🪵 {wood}</Text>
-            </View>
-            <View style={styles.resPill}>
+            </LinearGradient>
+            <LinearGradient colors={['#34445E', '#0C172A']} style={[styles.resPill, styles.resPillGems]}>
               <Text style={[styles.resText, { color: '#38bdf8' }]}>💎 {gems}</Text>
-            </View>
+            </LinearGradient>
           </View>
 
           <View style={styles.topRightRow}>
@@ -271,15 +276,31 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               onPress={() => setShowDebug((v) => !v)}
               activeOpacity={0.85}
             >
-              <Text style={styles.debugToggleText}>🛠️</Text>
+              <LinearGradient colors={['#34445E', '#111C2E']} style={styles.iconButtonFill}>
+                <Text style={styles.debugToggleText}>🛠️</Text>
+              </LinearGradient>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.homeBtn} onPress={onBack} activeOpacity={0.85}>
-              <Svg width={20} height={20} viewBox="0 0 24 24">
-                <Path
-                  d="M3 10.5L12 3L21 10.5V20C21 20.55 20.55 21 20 21H15V15H9V21H4C3.45 21 3 20.55 3 20V10.5Z"
-                  fill="#FFFFFF"
-                />
-              </Svg>
+            <TouchableOpacity
+              style={styles.homeBtn}
+              onPress={onBack}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Return to home"
+            >
+              <LinearGradient colors={['#34445E', '#111C2E']} style={styles.iconButtonFill}>
+                <Svg width={22} height={22} viewBox="0 0 24 24">
+                  <Path
+                    d="M3 10.5 12 3l9 7.5-1.6 1.8-1.4-1.1V20H6V11.2l-1.4 1.1L3 10.5Z"
+                    fill="#F8FAFC"
+                    stroke="#FACC15"
+                    strokeWidth={1.2}
+                    strokeLinejoin="round"
+                  />
+                  <Rect x={7} y={12} width={2.2} height={2.2} rx={0.4} fill="#38BDF8" />
+                  <Rect x={14.8} y={12} width={2.2} height={2.2} rx={0.4} fill="#38BDF8" />
+                  <Path d="M10 20v-4a2 2 0 0 1 4 0v4" fill="#17253D" stroke="#D9A441" strokeWidth={0.8} />
+                </Svg>
+              </LinearGradient>
             </TouchableOpacity>
           </View>
         </View>
@@ -306,13 +327,13 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         <View style={styles.bodyRow}>
           {/* Left Info Panel (Royal Blue Gaming Theme) */}
           <LinearGradient
-            colors={['#1D4ED8', '#1E3A8A', '#172554']}
+            colors={['rgba(27, 48, 78, 0.98)', 'rgba(10, 22, 40, 0.98)', 'rgba(6, 14, 29, 0.98)']}
             start={{ x: 0, y: 0 }}
             end={{ x: 0, y: 1 }}
             style={styles.leftPanel}
           >
             <LinearGradient
-              colors={['#2563EB', '#1D4ED8']}
+              colors={['#2B527C', '#183450', '#10233A']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.levelBanner}
@@ -481,14 +502,14 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           {/* Right Side: Worker Card + Locked Arena Milestones */}
           <View style={styles.rightCol}>
             <LinearGradient
-              colors={['#DBEAFE', '#93C5FD']}
+              colors={['#2A4565', '#10223A']}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
               style={styles.workerCard}
             >
               <BuilderIcon size={28} />
               <LinearGradient
-                colors={['#F97316', '#C2410C']}
+                colors={['#F5B72F', '#A85B12']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 0, y: 1 }}
                 style={styles.workerHammer}
@@ -505,7 +526,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             ].map((ar) => (
               <LinearGradient
                 key={ar.label}
-                colors={ar.unlocked ? ['#22C55E', '#15803D'] : ['#2563EB', '#1E3A8A']}
+                colors={ar.unlocked ? ['#22C55E', '#14532D'] : ['#244F7C', '#10233F']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 0, y: 1 }}
                 style={[styles.arenaLockCard, ar.unlocked && styles.arenaUnlocked]}
@@ -524,12 +545,12 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         {/* Bottom Tabs: Building | Upgrading | Foundations */}
         <View style={styles.bottomTabs}>
           <TouchableOpacity
-            style={styles.tabBtn}
+            style={[styles.tabBtn, tab === 'building' && styles.tabBtnActive]}
             onPress={() => setTab('building')}
             activeOpacity={0.85}
           >
             <LinearGradient
-              colors={tab === 'building' ? ['#FDE047', '#EAB308'] : ['#0284C7', '#0369A1']}
+              colors={tab === 'building' ? ['#FFE58A', '#D18B12', '#8A4B0B'] : ['#2C5E83', '#173A5B', '#0D2137']}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
               style={styles.tabGradient}
@@ -539,12 +560,12 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.tabBtn}
+            style={[styles.tabBtn, tab === 'upgrading' && styles.tabBtnActive]}
             onPress={() => setTab('upgrading')}
             activeOpacity={0.85}
           >
             <LinearGradient
-              colors={tab === 'upgrading' ? ['#FDE047', '#EAB308'] : ['#0284C7', '#0369A1']}
+              colors={tab === 'upgrading' ? ['#FFE58A', '#D18B12', '#8A4B0B'] : ['#2C5E83', '#173A5B', '#0D2137']}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
               style={styles.tabGradient}
@@ -555,7 +576,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.tabBtn}
+            style={[styles.tabBtn, tab === 'foundations' && styles.tabBtnActive]}
             onPress={() => {
               setTab('foundations');
               showToast(`Hull Capacity: ${castleConfig.foundationCapacity} • Weight: ${stats.totalWeight}`);
@@ -563,7 +584,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             activeOpacity={0.85}
           >
             <LinearGradient
-              colors={tab === 'foundations' ? ['#FDE047', '#EAB308'] : ['#1E40AF', '#1E3A8A']}
+              colors={tab === 'foundations' ? ['#FFE58A', '#D18B12', '#8A4B0B'] : ['#2C5E83', '#173A5B', '#0D2137']}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
               style={styles.tabGradient}
@@ -757,28 +778,46 @@ const RAW_STYLES = {
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  resRow: { flexDirection: 'row', gap: 8 },
+  resRow: { flexDirection: 'row', gap: 7 },
   resPill: {
-    backgroundColor: '#09090b',
-    paddingHorizontal: 11,
+    paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#334155',
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.4,
+    shadowRadius: 4,
   },
+  resPillGold: { borderColor: '#B9872E' },
+  resPillWood: { borderColor: '#A56B35' },
+  resPillGems: { borderColor: '#4FB4D2' },
   resText: { color: '#ffffff', fontSize: 12, fontWeight: '900' },
   topRightRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   debugToggleBtn: {
-    width: 36, height: 36, borderRadius: 10,
-    backgroundColor: 'rgba(15,23,42,0.8)',
-    borderWidth: 1.5, borderColor: '#64748b',
+    width: 38, height: 38, borderRadius: 11,
+    backgroundColor: '#0B1728',
+    borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#5D7690',
+    overflow: 'hidden',
     justifyContent: 'center', alignItems: 'center',
+    shadowColor: '#38BDF8', shadowOpacity: 0.2, shadowRadius: 5,
   },
   debugToggleText: { fontSize: 16 },
+  iconButtonFill: {
+    flex: 1,
+    width: '100%',
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   homeBtn: {
-    width: 48, height: 38, backgroundColor: '#1E2532',
-    borderRadius: 11, borderWidth: 2.5, borderBottomWidth: 5, borderColor: '#09090B',
+    width: 46, height: 38, backgroundColor: '#0B1728',
+    borderRadius: 11, borderWidth: 2, borderBottomWidth: 4, borderColor: '#D6A62E',
+    overflow: 'hidden',
     justifyContent: 'center', alignItems: 'center',
+    shadowColor: '#FACC15', shadowOpacity: 0.3, shadowRadius: 6,
   },
   homeText: { fontSize: 18 },
   debugBar: {
@@ -807,35 +846,40 @@ const RAW_STYLES = {
     width: 160,
     borderRadius: 16,
     padding: 9,
-    borderWidth: 2.5,
+    borderWidth: 2,
     borderBottomWidth: 6,
-    borderColor: '#09090b',
+    borderColor: '#B9872E',
     gap: 6,
     elevation: 8,
+    shadowColor: '#FACC15',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 9,
   },
   levelBanner: {
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderWidth: 2,
-    borderColor: '#60A5FA',
+    borderBottomWidth: 3,
+    borderColor: '#65BDE8',
   },
-  castleTitle: { color: '#ffffff', fontSize: 16, fontWeight: '900', letterSpacing: 0.5 },
-  levelText: { color: '#facc15', fontSize: 11, fontWeight: '900' },
+  castleTitle: { color: '#F8FAFC', fontSize: 16, fontWeight: '900', letterSpacing: 1.1 },
+  levelText: { color: '#FCD34D', fontSize: 11, fontWeight: '900' },
   statCard: {
-    backgroundColor: '#0F294A',
+    backgroundColor: 'rgba(7, 18, 35, 0.9)',
     borderRadius: 9,
     paddingHorizontal: 9,
     paddingVertical: 5,
-    borderWidth: 1.5,
-    borderColor: '#3B82F6',
+    borderWidth: 1,
+    borderColor: '#41627D',
   },
-  statTitle: { color: '#93C5FD', fontSize: 8, fontWeight: '900', letterSpacing: 0.4 },
+  statTitle: { color: '#F4CB67', fontSize: 8, fontWeight: '900', letterSpacing: 0.7 },
   statValRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
   statValue: { color: '#ffffff', fontSize: 12, fontWeight: '900' },
-  statDot: { color: '#93C5FD', fontSize: 11, fontWeight: '900' },
+  statDot: { color: '#7DD3FC', fontSize: 11, fontWeight: '900' },
   hintRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5, marginTop: 1 },
-  hintFooter: { flex: 1, color: '#DBEAFE', fontSize: 8.5, fontWeight: '800', lineHeight: 11 },
+  hintFooter: { flex: 1, color: '#D6E4F0', fontSize: 8.5, fontWeight: '800', lineHeight: 11 },
   centerStage: {
     flex: 1,
     alignItems: 'center',
@@ -843,12 +887,16 @@ const RAW_STYLES = {
     paddingBottom: 14,
   },
   groundShadow: {
-    width: 150,
+    width: 180,
     height: 18,
     borderRadius: 9,
-    backgroundColor: 'rgba(9, 9, 11, 0.38)',
+    backgroundColor: 'rgba(56, 189, 248, 0.2)',
     marginTop: -10,
     zIndex: -1,
+    shadowColor: '#38BDF8',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 12,
   },
   verticalStack: {
     alignItems: 'center',
@@ -857,11 +905,13 @@ const RAW_STYLES = {
   addFloorSlot: {
     width: 140,
     height: 28,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    backgroundColor: 'rgba(9, 21, 38, 0.86)',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 12,
-    borderRadius: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(250, 204, 21, 0.45)',
     zIndex: 10,
   },
   topRoofImg: {
@@ -1036,10 +1086,10 @@ const RAW_STYLES = {
   },
   tierBadgeText: { color: '#fef08a', fontSize: 8.5, fontWeight: '900' },
   corner: { position: 'absolute', width: 10, height: 10, borderColor: '#ffffff' },
-  cTL: { top: 0, left: 0, borderTopWidth: 2.5, borderLeftWidth: 2.5 },
-  cTR: { top: 0, right: 0, borderTopWidth: 2.5, borderRightWidth: 2.5 },
-  cBL: { bottom: 0, left: 0, borderBottomWidth: 2.5, borderLeftWidth: 2.5 },
-  cBR: { bottom: 0, right: 0, borderBottomWidth: 2.5, borderRightWidth: 2.5 },
+  cTL: { top: 0, left: 0, borderTopWidth: 2, borderLeftWidth: 2 },
+  cTR: { top: 0, right: 0, borderTopWidth: 2, borderRightWidth: 2 },
+  cBL: { bottom: 0, left: 0, borderBottomWidth: 2, borderLeftWidth: 2 },
+  cBR: { bottom: 0, right: 0, borderBottomWidth: 2, borderRightWidth: 2 },
   costText: {
     color: '#ffffff',
     fontSize: 11,
@@ -1060,10 +1110,13 @@ const RAW_STYLES = {
     gap: 5,
     padding: 5,
     borderRadius: 12,
-    borderWidth: 2.5,
-    borderBottomWidth: 5,
-    borderColor: '#09090b',
-    elevation: 6,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: '#D6A62E',
+    elevation: 8,
+    shadowColor: '#38BDF8',
+    shadowOpacity: 0.3,
+    shadowRadius: 7,
   },
   workerEmoji: { fontSize: 22 },
   workerHammer: {
@@ -1071,35 +1124,58 @@ const RAW_STYLES = {
     paddingVertical: 3,
     borderRadius: 7,
     borderWidth: 1.5,
-    borderColor: '#09090b',
+    borderColor: '#6E3A0E',
     alignItems: 'center',
   },
-  workerLvl: { color: '#ffffff', fontSize: 8.5, fontWeight: '900' },
+  workerLvl: { color: '#FFF7D6', fontSize: 8.5, fontWeight: '900' },
   arenaLockCard: {
     width: 86,
     paddingVertical: 6,
     borderRadius: 12,
-    borderWidth: 2.5,
-    borderBottomWidth: 5,
-    borderColor: '#09090b',
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: '#76BCE1',
     alignItems: 'center',
     gap: 2,
     elevation: 5,
+    shadowColor: '#38BDF8',
+    shadowOpacity: 0.28,
+    shadowRadius: 6,
   },
   arenaUnlocked: {
-    borderColor: '#09090b',
+    borderColor: '#86EFAC',
   },
   arenaLockIcon: { fontSize: 13 },
   arenaLockText: { color: '#ffffff', fontSize: 10, fontWeight: '900', marginTop: 1 },
-  bottomTabs: { flexDirection: 'row', justifyContent: 'center', gap: 12 },
+  bottomTabs: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 17,
+    backgroundColor: 'rgba(7, 17, 31, 0.82)',
+    borderWidth: 1,
+    borderColor: 'rgba(125, 211, 252, 0.45)',
+    shadowColor: '#38BDF8',
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+  },
   tabBtn: {
     minWidth: 122,
     borderRadius: 12,
-    borderWidth: 2.5,
-    borderBottomWidth: 6,
-    borderColor: '#09090b',
+    borderWidth: 2,
+    borderBottomWidth: 5,
+    borderColor: '#45647C',
     overflow: 'visible',
     elevation: 6,
+  },
+  tabBtnActive: {
+    borderColor: '#FCD34D',
+    shadowColor: '#FACC15',
+    shadowOpacity: 0.38,
+    shadowRadius: 7,
   },
   tabGradient: {
     paddingHorizontal: 18,
@@ -1113,7 +1189,15 @@ const RAW_STYLES = {
     alignItems: 'center',
     gap: 6,
   },
-  tabText: { color: '#ffffff', fontSize: 13.5, fontWeight: '900', letterSpacing: 0.3 },
+  tabText: {
+    color: '#ffffff',
+    fontSize: 13.5,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    textShadowColor: 'rgba(0, 0, 0, 0.65)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+  },
   redDot: {
     position: 'absolute',
     top: -5, right: -5,

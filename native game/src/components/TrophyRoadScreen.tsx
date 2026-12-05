@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Circle, Ellipse, Path, Polygon, Rect } from 'react-native-svg';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import {
@@ -35,6 +37,46 @@ const REWARD_LABEL: Record<ArenaReward['type'], string> = {
   unit_card: '🃏',
   chest: '📦',
   power: '⚔️',
+};
+
+type ArenaResourceType = 'coins' | 'wood' | 'gems';
+
+const ArenaResourceIcon: React.FC<{ type: ArenaResourceType }> = ({ type }) => {
+  if (type === 'coins') {
+    return (
+      <Svg width={18} height={18} viewBox="0 0 24 24">
+        <Ellipse cx={9} cy={16} rx={6.5} ry={4.5} fill="#B45309" stroke="#422006" strokeWidth={1.5} />
+        <Ellipse cx={9} cy={14.5} rx={6.5} ry={4.5} fill="#FACC15" stroke="#713F12" strokeWidth={1.5} />
+        <Circle cx={15} cy={9} r={7} fill="#EAB308" stroke="#713F12" strokeWidth={1.5} />
+        <Circle cx={15} cy={9} r={4.8} fill="#FDE68A" stroke="#FEF3C7" strokeWidth={1} />
+        <Path d="M15 5.7v6.6M17 7h-3a1.3 1.3 0 0 0 0 2.6h2a1.3 1.3 0 0 1 0 2.6h-3" fill="none" stroke="#A16207" strokeWidth={1.1} strokeLinecap="round" />
+      </Svg>
+    );
+  }
+
+  if (type === 'wood') {
+    return (
+      <Svg width={18} height={18} viewBox="0 0 24 24">
+        <Rect x={7} y={4} width={14} height={8} rx={4} fill="#9A4F1C" stroke="#422006" strokeWidth={1.5} />
+        <Ellipse cx={8} cy={8} rx={3.5} ry={4} fill="#F4C27A" stroke="#713F12" strokeWidth={1.2} />
+        <Ellipse cx={8} cy={8} rx={1.7} ry={2.2} fill="#C47A38" stroke="#8A451A" strokeWidth={0.8} />
+        <Rect x={3} y={12} width={15} height={8} rx={4} fill="#B76526" stroke="#422006" strokeWidth={1.5} />
+        <Ellipse cx={4.5} cy={16} rx={3.4} ry={4} fill="#F4C27A" stroke="#713F12" strokeWidth={1.2} />
+        <Ellipse cx={4.5} cy={16} rx={1.6} ry={2.1} fill="#C47A38" stroke="#8A451A" strokeWidth={0.8} />
+        <Path d="M9 14h6" stroke="#E9A45B" strokeWidth={1} strokeLinecap="round" />
+      </Svg>
+    );
+  }
+
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24">
+      <Polygon points="12,2 20,8 17,21 7,21 4,8" fill="#0284C7" stroke="#082F49" strokeWidth={1.5} strokeLinejoin="round" />
+      <Polygon points="12,2 12,20 7,21 4,8" fill="#38BDF8" />
+      <Polygon points="12,2 20,8 14,10" fill="#BAE6FD" />
+      <Polygon points="12,2 14,10 12,20" fill="#0EA5E9" />
+      <Path d="M4 8h16" stroke="#E0F2FE" strokeWidth={1} />
+    </Svg>
+  );
 };
 
 export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
@@ -136,13 +178,29 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
         />
       )}
 
+      <LinearGradient
+        colors={['rgba(5, 12, 27, 0.78)', 'rgba(5, 12, 27, 0.34)', 'rgba(5, 12, 27, 0)']}
+        locations={[0, 0.58, 1]}
+        style={styles.topHudScrim}
+        pointerEvents="none"
+      />
+
       {/* Top Floating HUD matching reference: Resources Top-Left, Claim All + 3D Home Top-Right */}
       <View style={styles.topHud} pointerEvents="box-none">
         <View style={styles.topLeftGroup} pointerEvents="box-none">
           <View style={styles.resRow}>
-            <View style={styles.resPill}><GameText style={styles.resText}>🪙 {coins}</GameText></View>
-            <View style={styles.resPill}><GameText style={styles.resText}>🪵 {wood}</GameText></View>
-            <View style={styles.resPill}><GameText style={[styles.resText, { color: '#38BDF8' }]}>💎 {gems}</GameText></View>
+            <View style={styles.resPill}>
+              <ArenaResourceIcon type="coins" />
+              <GameText style={styles.resText}>{coins}</GameText>
+            </View>
+            <View style={styles.resPill}>
+              <ArenaResourceIcon type="wood" />
+              <GameText style={styles.resText}>{wood}</GameText>
+            </View>
+            <View style={styles.resPill}>
+              <ArenaResourceIcon type="gems" />
+              <GameText style={[styles.resText, { color: '#BAE6FD' }]}>{gems}</GameText>
+            </View>
           </View>
         </View>
 
@@ -153,14 +211,35 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
               onPress={() => onClaimAll(claimable)}
               activeOpacity={0.85}
             >
-              <GameText style={styles.claimAllText}>🎁 Claim All ({claimable.length})</GameText>
+              <LinearGradient
+                colors={['#DDBB52', '#A86C1E']}
+                style={styles.claimAllGradient}
+              >
+                <GameText style={styles.claimAllText}>🎁 Claim All ({claimable.length})</GameText>
+              </LinearGradient>
             </TouchableOpacity>
           )}
           <TouchableOpacity style={styles.dbgIconBtn} onPress={() => setShowDebug((v) => !v)}>
             <Text style={{ fontSize: 15 }}>🛠️</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.homeBtn} onPress={onBack} activeOpacity={0.85}>
-            <Text style={{ fontSize: 17 }}>🏠</Text>
+          <TouchableOpacity
+            style={styles.homeBtn}
+            onPress={onBack}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Return to home"
+          >
+            <Svg width={23} height={23} viewBox="0 0 24 24">
+              <Path
+                d="M3.2 10.6 12 3.4l8.8 7.2v8.2a1.2 1.2 0 0 1-1.2 1.2h-5v-6.2H9.4V20h-5a1.2 1.2 0 0 1-1.2-1.2z"
+                fill="#173454"
+                stroke="#FACC15"
+                strokeWidth={1.7}
+                strokeLinejoin="round"
+              />
+              <Path d="M10 20v-4h4v4" fill="#D6A62E" stroke="#FFF0AE" strokeWidth={1} />
+              <Path d="M6.5 11h2M15.5 11h2" stroke="#7DD3FC" strokeWidth={1.1} strokeLinecap="round" />
+            </Svg>
           </TouchableOpacity>
         </View>
       </View>
@@ -203,6 +282,14 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
 const RAW_STYLES = {
   root: { flex: 1, backgroundColor: THEME.colors.navy },
   webview: { flex: 1, backgroundColor: THEME.colors.navy },
+  topHudScrim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 94,
+    zIndex: 2,
+  },
   topHud: {
     position: 'absolute',
     top: 10,
@@ -211,16 +298,24 @@ const RAW_STYLES = {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    zIndex: 3,
   },
   topLeftGroup: { gap: 6 },
-  resRow: { flexDirection: 'row', gap: 6 },
+  resRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   resPill: {
-    backgroundColor: THEME.colors.panelBorder,
+    backgroundColor: 'rgba(8, 20, 36, 0.96)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#334155',
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: '#B9872E',
+    shadowColor: '#FACC15',
+    shadowOpacity: 0.2,
+    shadowRadius: 5,
   },
   resText: { fontSize: 11 },
   arenaHudRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -249,45 +344,56 @@ const RAW_STYLES = {
   },
   hudFill: { height: '100%', backgroundColor: THEME.colors.gold },
   nextRewardCard: {
-    backgroundColor: THEME.colors.cream,
+    backgroundColor: '#13243A',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 9,
-    borderWidth: 2.5,
-    borderColor: THEME.colors.panelBorder,
+    borderWidth: 1.5,
+    borderColor: '#D6A62E',
     alignItems: 'center',
   },
   nextIcon: { fontSize: 14 },
-  nextText: { color: THEME.colors.panelBorder, fontSize: 8.5, textShadowRadius: 0 },
-  topRightGroup: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  nextText: { color: '#FDE68A', fontSize: 8.5, textShadowRadius: 0 },
+  topRightGroup: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   claimAllBtn: {
-    backgroundColor: THEME.colors.successDark,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
     borderRadius: 10,
-    borderWidth: 2,
-    borderColor: THEME.colors.cream,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: '#FDE68A',
+    overflow: 'hidden',
+    shadowColor: '#FACC15',
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
   },
-  claimAllText: { fontSize: 11 },
+  claimAllGradient: { paddingHorizontal: 10, paddingVertical: 6 },
+  claimAllText: { fontSize: 10.5, color: '#172033' },
   dbgIconBtn: {
     width: 34,
     height: 34,
     borderRadius: 9,
-    backgroundColor: 'rgba(18, 22, 31, 0.88)',
+    backgroundColor: 'rgba(10, 28, 49, 0.96)',
     borderWidth: 1.5,
-    borderColor: '#64748B',
+    borderBottomWidth: 3,
+    borderColor: '#55A9D1',
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: '#38BDF8',
+    shadowOpacity: 0.25,
+    shadowRadius: 5,
   },
   homeBtn: {
-    width: 40,
-    height: 34,
+    width: 38,
+    height: 36,
     borderRadius: 9,
-    backgroundColor: THEME.colors.panelDark,
-    borderWidth: 2,
-    borderColor: THEME.colors.cream,
+    backgroundColor: '#10233D',
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: '#D6A62E',
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: '#FACC15',
+    shadowOpacity: 0.22,
+    shadowRadius: 5,
   },
   debugRow: {
     position: 'absolute',
@@ -297,12 +403,13 @@ const RAW_STYLES = {
     gap: 6,
   },
   dbgBtn: {
-    backgroundColor: THEME.colors.panelBorder,
+    backgroundColor: '#10233D',
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: THEME.colors.gold,
+    borderBottomWidth: 3,
+    borderColor: '#D6A62E',
   },
   dbgText: { color: '#FEF08A', fontSize: 10 },
   modalBackdrop: {
@@ -318,7 +425,7 @@ const RAW_STYLES = {
     padding: 20,
     alignItems: 'center',
     borderWidth: 3,
-    borderColor: THEME.colors.primary,
+    borderColor: THEME.colors.gold,
     gap: 6,
   },
   infoIcon: { fontSize: 38 },
@@ -326,12 +433,12 @@ const RAW_STYLES = {
   infoRange: { color: THEME.colors.gold, fontSize: 12 },
   infoHint: { color: '#CBD5E1', fontSize: 12, textAlign: 'center', marginVertical: 4 },
   closeBtn: {
-    backgroundColor: THEME.colors.primaryDark,
+    backgroundColor: '#10233D',
     paddingHorizontal: 22,
     paddingVertical: 8,
     borderRadius: 10,
     borderWidth: 2,
-    borderColor: THEME.colors.panelBorder,
+    borderColor: THEME.colors.gold,
     marginTop: 6,
   },
   closeBtnText: { fontSize: 13 },

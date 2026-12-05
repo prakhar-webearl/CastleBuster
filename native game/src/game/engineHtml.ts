@@ -146,12 +146,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const WORLD_W = 1280;
       const WORLD_H = 720;
       const GROUND_Y = 610;
+      const CAMERA_FOCUS_Y = GROUND_Y - 255;
       const HULL_H = 56;
       const TREAD_H = 44;
       const HULL_TOP_Y = GROUND_Y - TREAD_H - HULL_H + 10;
       const CELL_SIZE = 92;
       const PLAYER_CX = 255;
       const ENEMY_CX = 955;
+      const CREW_ROOM_XS = [-68, 0, 68];
       const MIN_PLAYER_X = 185;
       const MAX_PLAYER_X = 435;
       const GRAVITY = 980; // px/s^2 in virtual world
@@ -198,7 +200,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const scaleY = h / WORLD_H;
         viewScale = Math.max(scaleX, scaleY * 0.92);
         viewOffsetX = (w - WORLD_W * viewScale) * 0.5;
-        viewOffsetY = h - WORLD_H * viewScale;
+        const verticalCrop = Math.max(0, WORLD_H * viewScale - h);
+        viewOffsetY = h - WORLD_H * viewScale + Math.min(verticalCrop * 0.45, 60);
       }
       window.addEventListener('resize', resize);
       resize();
@@ -208,7 +211,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const vy = (sy - viewOffsetY) / viewScale;
         return {
           x: (vx - WORLD_W * 0.5) / camZoom + camX,
-          y: (vy - GROUND_Y) / camZoom + GROUND_Y,
+          y: (vy - CAMERA_FOCUS_Y) / camZoom + CAMERA_FOCUS_Y,
         };
       }
 
@@ -460,7 +463,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         return pts;
       }
 
-      function stampCraterIntoLayers(targetOwner, compX, compY, r, dirX, dirY, mat, shardCount, cutThrough) {
+      function stampCraterIntoLayers(targetOwner, compX, compY, r, dirX, dirY, shardCount, cutThrough) {
         const isPlayer = targetOwner === 'player';
         const comp = isPlayer ? playerComp : enemyComp;
         const holeCtx = isPlayer ? playerHoleCtx : enemyHoleCtx;
@@ -490,13 +493,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           decalCtx.arc(compX, compY, r * 0.95, 0, Math.PI * 2);
           decalCtx.fill();
 
-          // Outer charred rim + material-colored broken edge (clipped to upper castle walls so boat hull stays clean!)
+          // Soft charred edge, clipped to upper castle walls so boat hull stays clean.
           if (compY < hullTopY) {
             decalCtx.save();
             decalCtx.beginPath();
             decalCtx.rect(0, 0, comp.width, hullTopY - 2);
             decalCtx.clip();
-            decalCtx.fillStyle = 'rgba(12, 10, 9, 0.68)';
+            decalCtx.fillStyle = 'rgba(12, 10, 9, 0.48)';
+            decalCtx.shadowColor = 'rgba(12, 10, 9, 0.55)';
+            decalCtx.shadowBlur = 3;
             decalCtx.beginPath();
             for (let k = 0; k < pts.length; k++) {
               const px = compX + (pts[k].x - compX) * 1.14;
@@ -506,13 +511,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             }
             decalCtx.closePath();
             decalCtx.fill();
-
-            decalCtx.strokeStyle =
-              mat === 'reinforced' ? 'rgba(148, 163, 184, 0.85)'
-              : mat === 'stone' ? 'rgba(120, 113, 108, 0.85)'
-              : 'rgba(146, 64, 14, 0.85)';
-            decalCtx.lineWidth = 2.6;
-            decalCtx.stroke();
+            decalCtx.shadowBlur = 0;
             decalCtx.restore();
           }
 
@@ -693,7 +692,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const compX = comp.width / 2 + (b.x - cx) + (Math.random() - 0.5) * 16;
         const compY = comp.height - 6 + (b.y - gy) + (Math.random() - 0.5) * 12;
         const r = (0.52 + Math.random() * 0.16) * Math.max(cellW, floorH * 1.4);
-        stampCraterIntoLayers(b.owner, compX, compY, r, dirX, dirY, b.material || 'wood', 18, true);
+        stampCraterIntoLayers(b.owner, compX, compY, r, dirX, dirY, 18, true);
 
         // Secondary dust cloud & mini-bursts
         trails.push({
@@ -815,6 +814,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let resolveTimer = 0;
       let postImpactTimer = 0;
       let winner = null;
+      let winnerRevealTimer = 0;
       let blocksDestroyed = 0;
       let playerShieldActive = false;
       let enemyShieldActive = false;
@@ -833,6 +833,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       // Aiming
       let isAiming = false;
+      let aimGesturePending = false;
       let aimCurr = { x: 0, y: 0 };
       let aimHadDragged = false;
       let aimCancelActive = false;
@@ -889,8 +890,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const { hullH, floorH } = getCastleDrawSize(team);
         const gy = getGroundY(originX);
         const slope = getGroundSlope(originX);
-        const roomXs = team === 'player' ? [-56, 0, 56] : [-56, 0, 56];
-        const lx = roomXs[col] !== undefined ? roomXs[col] : 0;
+        const lx = CREW_ROOM_XS[col] !== undefined ? CREW_ROOM_XS[col] : 0;
         const ly = -hullH - row * floorH - floorH * 0.12;
         const cos = Math.cos(slope);
         const sin = Math.sin(slope);
@@ -1003,6 +1003,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         isResolvingShot = false;
         resolveTimer = 0;
         winner = null;
+        winnerRevealTimer = 0;
         blocksDestroyed = 0;
         playerShieldActive = false;
         enemyShieldActive = false;
@@ -1149,10 +1150,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const compY = comp.height - 6 + (y - gy);
           const hullTopY = comp.height - hullH + 8;
           const craterR = 22 * dmgScale + 10;
-          stampCraterIntoLayers(targetOwner, compX, compY, craterR, dirX, dirY, hitMat, 14, compY < hullTopY);
+          stampCraterIntoLayers(targetOwner, compX, compY, craterR, dirX, dirY, 14, compY < hullTopY);
         }
 
-        // 2. Multi-stage explosion (80ms flash + 250ms shockwave + additive fire burst + 900ms smoke)
+        // 2. Multi-stage explosion with a softened burst and broken shockwave arcs.
         explosions.push({
           x,
           y,
@@ -1160,6 +1161,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           age: 0,
           maxR: 62 * dmgScale,
           scale: dmgScale,
+          rotation: Math.random() * Math.PI * 2,
         });
 
         // 3. Material-specific directional sparks & dust (Step 4)
@@ -1472,11 +1474,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // End the match ONLY when all crew units of one side are eliminated (fallback to blocks if no crew exist)
         const hasPlayerCrew = crewUnits.some((u) => u.owner === 'player');
         const hasEnemyCrew = crewUnits.some((u) => u.owner === 'enemy');
-        if (!winner && (blocks.length > 0 || crewUnits.length > 0)) {
+        if (!winner && !isResolvingShot && (blocks.length > 0 || crewUnits.length > 0)) {
           const enemyDefeated = hasEnemyCrew ? eCrewAlive === 0 : (blocks.length > 0 && eBlocksAlive === 0);
           const playerDefeated = hasPlayerCrew ? pCrewAlive === 0 : (blocks.length > 0 && pBlocksAlive === 0);
-          if (enemyDefeated && !playerDefeated) winner = 'player';
-          else if (playerDefeated) winner = 'enemy';
+          if (enemyDefeated && !playerDefeated) {
+            winner = 'player';
+            winnerRevealTimer = 1.5;
+          } else if (playerDefeated) {
+            winner = 'enemy';
+            winnerRevealTimer = 1.5;
+          }
         }
 
         const playerHpPercent = winner === 'enemy' ? 0 : (pMax > 0 ? Math.round((pHp / pMax) * 100) : 0);
@@ -1499,11 +1506,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           turn,
           round,
           turnSecondsLeft: Math.max(0, Math.ceil(turnTimer)),
-          isResolvingShot,
+          isResolvingShot: isResolvingShot || winnerRevealTimer > 0,
           selectedAmmo,
           aliveCrewAmmos,
           moveFuelPct: Math.round(moveFuel * 100),
-          winner,
+          winner: winnerRevealTimer > 0 ? null : winner,
         });
       }
 
@@ -1513,12 +1520,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (turn !== 'player' || isResolvingShot || winner) return;
         const wPos = screenToWorld(e.clientX, e.clientY);
 
-        // Pick the single closest living crew character within a tight body hitbox so lower-row heroes never steal upper-row taps
+        // Pick the closest living hero within a forgiving hitbox; nearest-center wins where hitboxes overlap.
         let bestHero = null;
         let bestDist = Infinity;
         for (const u of crewUnits) {
           if (!u.alive || u.owner !== 'player') continue;
-          if (Math.abs(wPos.x - u.x) < 24 && wPos.y >= u.y - 34 && wPos.y <= u.y + 16) {
+          if (Math.abs(wPos.x - u.x) < 30 && wPos.y >= u.y - 36 && wPos.y <= u.y + 20) {
             const d = Math.hypot(wPos.x - u.x, wPos.y - (u.y - 8));
             if (d < bestDist) {
               bestDist = d;
@@ -1534,7 +1541,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           selectedAmmo = pickFallbackPlayerAmmo();
         }
 
-        isAiming = true;
+        isAiming = false;
+        aimGesturePending = true;
         dragDist = 0;
         dragStart.x = e.clientX;
         dragStart.y = e.clientY;
@@ -1542,23 +1550,31 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         aimCurr.y = e.clientY;
         aimHadDragged = false;
         aimCancelActive = false;
-        postToRN({
-          type: 'AIM_UPDATE',
-          angleDeg: Math.round((aimAngleRad * 180) / Math.PI),
-          powerPct: Math.round(aimPower * 100),
-          isAiming: true,
-        });
       });
 
       canvas.addEventListener('pointermove', (e) => {
-        if (!isAiming) return;
+        if (!aimGesturePending) return;
         aimCurr.x = e.clientX;
         aimCurr.y = e.clientY;
         const dx = dragStart.x - e.clientX;
         const dy = e.clientY - dragStart.y;
         dragDist = Math.hypot(dx, dy);
-        if (dragDist >= 16) aimHadDragged = true;
+        if (dragDist < 16) {
+          if (aimHadDragged) {
+            aimCancelActive = true;
+            isAiming = false;
+            postToRN({
+              type: 'AIM_UPDATE',
+              angleDeg: Math.round((aimAngleRad * 180) / Math.PI),
+              powerPct: Math.round(aimPower * 100),
+              isAiming: false,
+            });
+          }
+          return;
+        }
+        aimHadDragged = true;
         aimCancelActive = aimHadDragged && dragDist <= 30;
+        isAiming = !aimCancelActive;
         if (dragDist > 8 && !aimCancelActive) {
           const useDx = Math.abs(dx) > 5 ? Math.abs(dx) : 40;
           const useDy = dy > -10 ? dy + 35 : Math.abs(dy) + 25;
@@ -1574,27 +1590,41 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       });
 
       function releaseAim() {
-        if (!isAiming) return;
+        if (!aimGesturePending) return;
         const wasCancelled = aimCancelActive;
+        const shouldFire = isAiming && aimHadDragged && dragDist > 30 && !wasCancelled;
+        const hadDragged = aimHadDragged;
+        aimGesturePending = false;
         isAiming = false;
         aimCancelActive = false;
         aimHadDragged = false;
-        postToRN({
-          type: 'AIM_UPDATE',
-          angleDeg: Math.round((aimAngleRad * 180) / Math.PI),
-          powerPct: Math.round(aimPower * 100),
-          isAiming: false,
-        });
-        // Cancel if released on the X button at first touch, or if tap was too short
-        if (!wasCancelled && dragDist >= 12 && turn === 'player' && !isResolvingShot && !winner) {
+        if (hadDragged) {
+          postToRN({
+            type: 'AIM_UPDATE',
+            angleDeg: Math.round((aimAngleRad * 180) / Math.PI),
+            powerPct: Math.round(aimPower * 100),
+            isAiming: false,
+          });
+        }
+        if (shouldFire && turn === 'player' && !isResolvingShot && !winner) {
           fireProjectile('player', selectedAmmo, aimAngleRad, aimPower);
         }
       }
       canvas.addEventListener('pointerup', releaseAim);
       canvas.addEventListener('pointercancel', () => {
+        const hadDragged = aimHadDragged;
+        aimGesturePending = false;
         isAiming = false;
         aimCancelActive = false;
         aimHadDragged = false;
+        if (hadDragged) {
+          postToRN({
+            type: 'AIM_UPDATE',
+            angleDeg: Math.round((aimAngleRad * 180) / Math.PI),
+            powerPct: Math.round(aimPower * 100),
+            isAiming: false,
+          });
+        }
       });
 
       function handleRNMessage(raw) {
@@ -1910,6 +1940,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const dt = Math.min(0.033, (now - lastTime) / 1000);
         const nowSec = now / 1000;
         lastTime = now;
+        if (winner && winnerRevealTimer > 0) {
+          winnerRevealTimer = Math.max(0, winnerRevealTimer - dt);
+          if (winnerRevealTimer === 0) syncStateToRN();
+        }
 
         frameCount++;
         if (now - lastFpsTime >= 1000) {
@@ -2088,6 +2122,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   const pPct = pMax > 0 ? pHp / pMax : 0;
                   const ePct = eMax > 0 ? eHp / eMax : 0;
                   winner = pPct >= ePct ? 'player' : 'enemy';
+                  winnerRevealTimer = 1.5;
                   syncStateToRN();
                   return;
                 }
@@ -2107,11 +2142,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
         // Camera Flow:
         // 1. Intro (introTimer > 0): Wide 1.0x showing both boats rolling in (no blackout!)
-        // 2. Player turn (idle/choosing): Focus on player's boat (1.15x)
-        // 3. Player aiming (isAiming): Zoom out to 1.0x so BOTH boats are visible to aim!
+        // 2. Player turn (idle/choosing): Focus on player's boat for hero selection.
+        // 3. Player aiming (dragging): Zoom out so BOTH boats are visible to aim!
         // 4. Firing: Follow projectile toward target!
         let targetCamX = WORLD_W * 0.5;
-        let targetCamZoom = 1.0;
+        let targetCamZoom = 0.92;
         if (!forceOverview && introTimer <= 0) {
           if (winner) {
             // Position player's castle on the left half for the split-screen result view
@@ -2167,9 +2202,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           } else if (isResolvingShot) {
             targetCamX = turn === 'player' ? ENEMY_CX - 220 : PLAYER_CX + 220;
             targetCamZoom = 1.06;
-          } else if (turn === 'player' && !isAiming) {
-            targetCamX = playerX + 160;
-            targetCamZoom = 1.32;
+          } else if (turn === 'player' && moveDir !== 0) {
+            targetCamZoom = 0.92;
+          } else if (turn === 'player' && (!isAiming || !aimHadDragged)) {
+            targetCamX = playerX + 60;
+            targetCamZoom = 2.0;
           }
         }
         camZoom += (targetCamZoom - camZoom) * Math.min(1, dt * 5.5);
@@ -2187,10 +2224,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         ctx.translate(viewOffsetX + sx, viewOffsetY + sy);
         ctx.scale(viewScale, viewScale);
 
-        // Apply dynamic camera zoom & pan around ground horizon
-        ctx.translate(WORLD_W * 0.5, GROUND_Y);
+        // Apply dynamic camera zoom & pan with a slightly raised view of the battlefield
+        ctx.translate(WORLD_W * 0.5, CAMERA_FOCUS_Y);
         ctx.scale(camZoom, camZoom);
-        ctx.translate(-camX, -GROUND_Y);
+        ctx.translate(-camX, -CAMERA_FOCUS_Y);
 
         // 1. Background (extended edges so screen shake never shows gaps)
         ctx.drawImage(bgCanvas, 0, 0);
@@ -2372,18 +2409,25 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 const dy = oy + (2 - b.row) * cellH;
                 if (b.alive && b.hp < b.maxHp) {
                   const dmgRatio = 1 - b.hp / b.maxHp;
-                  cctx.fillStyle = 'rgba(15, 23, 42, ' + (0.38 * dmgRatio).toFixed(2) + ')';
-                  cctx.fillRect(dx, dy, cellW, cellH);
+                  const scorch = cctx.createRadialGradient(
+                    dx + cellW * 0.52, dy + cellH * 0.52, 1,
+                    dx + cellW * 0.52, dy + cellH * 0.52, Math.max(cellW, cellH) * 0.72
+                  );
+                  scorch.addColorStop(0, 'rgba(15, 23, 42, ' + (0.2 + 0.24 * dmgRatio).toFixed(2) + ')');
+                  scorch.addColorStop(0.58, 'rgba(15, 23, 42, ' + (0.1 * dmgRatio).toFixed(2) + ')');
+                  scorch.addColorStop(1, 'rgba(15, 23, 42, 0)');
+                  cctx.fillStyle = scorch;
+                  cctx.fillRect(dx - 5, dy - 5, cellW + 10, cellH + 10);
                   // Draw cracks on damaged blocks (70% -> 10% HP)
                   if (dmgRatio > 0.25) {
                     cctx.strokeStyle = 'rgba(15, 23, 42, 0.78)';
                     cctx.lineWidth = 2;
                     cctx.beginPath();
-                    cctx.moveTo(dx + cellW * 0.2, dy + cellH * 0.2);
-                    cctx.lineTo(dx + cellW * 0.5, dy + cellH * 0.48);
-                    cctx.lineTo(dx + cellW * 0.78, dy + cellH * 0.76);
-                    cctx.moveTo(dx + cellW * 0.5, dy + cellH * 0.48);
-                    cctx.lineTo(dx + cellW * 0.28, dy + cellH * 0.8);
+                    cctx.moveTo(dx + cellW * 0.18, dy + cellH * (0.22 + (b.col % 2) * 0.12));
+                    cctx.lineTo(dx + cellW * 0.44, dy + cellH * 0.49);
+                    cctx.lineTo(dx + cellW * 0.7, dy + cellH * (0.62 + (b.row % 2) * 0.12));
+                    cctx.moveTo(dx + cellW * 0.44, dy + cellH * 0.49);
+                    cctx.lineTo(dx + cellW * (0.24 + (b.row % 2) * 0.12), dy + cellH * 0.78);
                     cctx.stroke();
                   }
                 }
@@ -2572,14 +2616,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
             // Draw empty wooden shelves + gears ONLY for built floors (2 shelves per floor, matching UnitsScreen!)
             if (showCutaway) {
-              const roomXs = [-56, 0, 56];
               for (let r = 0; r < floors.length; r++) {
                 for (const c of [0, 2]) {
                   const hasWall = blocks.some((b) => b.owner === 'player' && b.col === c && b.row === r && b.alive);
                   if (!hasWall) continue;
                   const hasCrew = crewUnits.some((u) => u.alive && u.owner === 'player' && u.col === c && u.row === r);
                   if (hasCrew) continue;
-                  const sx = roomXs[c];
+                  const sx = CREW_ROOM_XS[c];
                   const sy = -hullH - r * floorH - floorH * 0.12 - moveBob;
                   ctx.save();
                   ctx.translate(sx, sy + 20);
@@ -2624,8 +2667,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               if (team === 'player' && !showCutaway && !wallDestroyed) continue;
               if (team === 'enemy' && !wallDestroyed) continue;
 
-              const roomXs = [-56, 0, 56];
-              const ux = roomXs[u.col] !== undefined ? roomXs[u.col] : 0;
+              const ux = CREW_ROOM_XS[u.col] !== undefined ? CREW_ROOM_XS[u.col] : 0;
               const uy = -hullH - u.row * floorH - floorH * 0.12 - moveBob;
               const isSelected = team === 'player' && u.ammo === selectedAmmo;
               const isShootingNow = team === 'player' && shootAnimTimer > 0 && u.ammo === lastShooterAmmo;
@@ -2692,7 +2734,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               const lunge = isShootingNow ? Math.sin((shootAnimTimer / 0.42) * Math.PI) * 14 : 0;
               const tilt = isShootingNow ? Math.sin((shootAnimTimer / 0.42) * Math.PI) * 0.28 : 0;
               const crewKey = 'crew_' + u.ammo;
-              const spriteSize = floors.length >= 2 ? 36 : 44;
+              const spriteSize = floors.length >= 2 ? 32 : 40;
               if ((atlasReady && ATLAS_FRAMES[crewKey]) || (extraCrewImgs[crewKey] && extraCrewImgs[crewKey].complete)) {
                 ctx.save();
                 ctx.translate(ux + lunge, uy + 15 + bob);
@@ -2857,50 +2899,88 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         drawCastleSprite(playerX - introOffset + playerRecoilX, playerRock + bodyTilt, 'player', playerShieldActive);
         drawCastleSprite(enemyX + introOffset + enemyRecoilX, enemyRock, 'enemy', enemyShieldActive);
 
-        // Grounded roaring fires anchored right on the defeated boat deck (never floating in mid-air!)
+        // Uneven deck fires with low smoke to make the wreck feel attached to the boat.
         if (winner === 'enemy') {
           const baseDeckY = getGroundY(playerX) - 138;
-          const fireSpots = [-68, -22, 26, 70];
+          const fireSpots = [
+            { x: -58, w: 56, h: 24, phase: 0.4 },
+            { x: 2, w: 42, h: 17, phase: 2.2 },
+            { x: 58, w: 66, h: 29, phase: 4.1 },
+          ];
           ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalCompositeOperation = 'source-over';
+          const bed = ctx.createLinearGradient(0, baseDeckY, 0, baseDeckY - 30);
+          bed.addColorStop(0, 'rgba(153, 27, 27, 0.72)');
+          bed.addColorStop(0.52, 'rgba(234, 88, 12, 0.58)');
+          bed.addColorStop(1, 'rgba(251, 146, 60, 0)');
+          ctx.fillStyle = bed;
+          ctx.beginPath();
+          ctx.moveTo(playerX - 88, baseDeckY + 2);
+          ctx.quadraticCurveTo(playerX - 75, baseDeckY - 10, playerX - 59, baseDeckY - 7);
+          ctx.quadraticCurveTo(playerX - 38, baseDeckY - 20, playerX - 21, baseDeckY - 9);
+          ctx.quadraticCurveTo(playerX + 1, baseDeckY - 14, playerX + 17, baseDeckY - 8);
+          ctx.quadraticCurveTo(playerX + 39, baseDeckY - 25, playerX + 54, baseDeckY - 10);
+          ctx.quadraticCurveTo(playerX + 72, baseDeckY - 15, playerX + 88, baseDeckY + 2);
+          ctx.closePath();
+          ctx.fill();
+
           for (let fi = 0; fi < fireSpots.length; fi++) {
-            const fx = playerX + fireSpots[fi];
-            const fy = baseDeckY + (fi % 2) * 4;
-            // Warm glow on the deck
-            const gl = ctx.createRadialGradient(fx, fy - 6, 4, fx, fy - 6, 44);
-            gl.addColorStop(0, 'rgba(249, 115, 22, 0.55)');
+            const fire = fireSpots[fi];
+            const flicker = Math.sin(nowSec * (9 + fi * 1.7) + fire.phase);
+            const fx = playerX + fire.x + Math.sin(nowSec * 3.2 + fire.phase) * 3;
+            const fy = baseDeckY + (fi % 2) * 3;
+            const flameH = fire.h * (0.76 + (flicker + 1) * 0.2);
+            const flameW = fire.w * (0.88 + Math.cos(nowSec * 7 + fire.phase) * 0.12);
+
+            const gl = ctx.createRadialGradient(fx, fy - 4, 2, fx, fy - 4, flameW * 1.5);
+            gl.addColorStop(0, 'rgba(249, 115, 22, 0.35)');
+            gl.addColorStop(0.6, 'rgba(220, 38, 38, 0.13)');
             gl.addColorStop(1, 'rgba(220, 38, 38, 0)');
             ctx.fillStyle = gl;
             ctx.beginPath();
-            ctx.arc(fx, fy - 6, 44, 0, Math.PI * 2);
+            ctx.ellipse(fx, fy - 3, flameW * 1.5, 14, 0, 0, Math.PI * 2);
             ctx.fill();
 
-            // 3 anchored flickering flame tongues per fire spot
-            for (let t = -1; t <= 1; t++) {
-              const phase = nowSec * (13 + fi * 2 + Math.abs(t) * 3) + fi * 1.7 + t;
-              const sway = Math.sin(phase) * 7;
-              const fw = (t === 0 ? 18 : 13) + Math.sin(phase * 1.3) * 2;
-              const fh = (t === 0 ? 44 : 30) + Math.cos(phase * 1.1) * 8;
-              const ox = fx + t * 10;
-              const fg = ctx.createLinearGradient(ox, fy, ox + sway, fy - fh);
-              fg.addColorStop(0, '#dc2626');
-              fg.addColorStop(0.45, '#f97316');
-              fg.addColorStop(0.85, '#fde047');
-              fg.addColorStop(1, 'rgba(254, 240, 138, 0)');
+            ctx.fillStyle = 'rgba(35, 18, 14, 0.52)';
+            ctx.beginPath();
+            ctx.ellipse(fx, fy + 1, flameW * 0.62, 4, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            for (let puff = 0; puff < 2; puff++) {
+              const smokeProgress = (nowSec * 0.22 + fi * 0.31 + puff * 0.5) % 1;
+              const smokeX = fx + Math.sin(nowSec * 1.8 + fi + puff) * (5 + smokeProgress * 12);
+              const smokeY = fy - 16 - smokeProgress * 96;
+              const smokeR = 14 + smokeProgress * 28;
+              const smoke = ctx.createRadialGradient(smokeX, smokeY, 1, smokeX, smokeY, smokeR);
+              smoke.addColorStop(0, 'rgba(42, 38, 37, 0.78)');
+              smoke.addColorStop(0.65, 'rgba(51, 65, 85, 0.4)');
+              smoke.addColorStop(1, 'rgba(51, 65, 85, 0)');
+              ctx.globalAlpha = (1 - smokeProgress) * 0.95;
+              ctx.fillStyle = smoke;
+              ctx.beginPath();
+              ctx.ellipse(smokeX, smokeY, smokeR * 0.8, smokeR * 1.25, 0, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+
+            {
+              const phase = nowSec * (10 + fi * 2.4) + fire.phase;
+              const sway = Math.sin(phase) * 5 + Math.sin(phase * 2.3) * 2;
+              const width = flameW;
+              const height = flameH;
+              const ox = fx;
+              const fg = ctx.createLinearGradient(ox, fy, ox + sway, fy - height);
+              fg.addColorStop(0, 'rgba(153, 27, 27, 0.82)');
+              fg.addColorStop(0.38, 'rgba(234, 88, 12, 0.88)');
+              fg.addColorStop(0.76, 'rgba(251, 146, 60, 0.76)');
+              fg.addColorStop(1, 'rgba(253, 186, 116, 0)');
               ctx.fillStyle = fg;
               ctx.beginPath();
-              ctx.moveTo(ox, fy + 4);
-              ctx.bezierCurveTo(ox - fw, fy - fh * 0.15, ox - fw * 0.55, fy - fh * 0.6, ox + sway, fy - fh);
-              ctx.bezierCurveTo(ox + fw * 0.55, fy - fh * 0.6, ox + fw, fy - fh * 0.15, ox, fy + 4);
-              ctx.closePath();
-              ctx.fill();
-
-              // Bright inner core
-              ctx.fillStyle = 'rgba(254, 249, 195, 0.8)';
-              ctx.beginPath();
-              ctx.moveTo(ox, fy + 2);
-              ctx.bezierCurveTo(ox - fw * 0.45, fy - fh * 0.1, ox - fw * 0.25, fy - fh * 0.35, ox + sway * 0.5, fy - fh * 0.55);
-              ctx.bezierCurveTo(ox + fw * 0.25, fy - fh * 0.35, ox + fw * 0.45, fy - fh * 0.1, ox, fy + 2);
+              ctx.moveTo(ox - width * 0.58, fy + 2);
+              ctx.quadraticCurveTo(ox - width * 0.82, fy - height * 0.12, ox - width * 0.36 + sway * 0.15, fy - height * 0.38);
+              ctx.quadraticCurveTo(ox - width * 0.54, fy - height * 0.64, ox + sway, fy - height);
+              ctx.quadraticCurveTo(ox + width * 0.08 + sway, fy - height * 0.66, ox + width * 0.28, fy - height * 0.38);
+              ctx.quadraticCurveTo(ox + width * 0.76, fy - height * 0.22, ox + width * 0.52, fy + 2);
               ctx.closePath();
               ctx.fill();
             }
@@ -3214,9 +3294,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.restore();
         }
 
-        // 9. Multi-Stage Realistic Impact Blast (80ms Flash + 250ms Shockwave + Additive Fire + 900ms Smoke)
+        // 9. Multi-stage impact flash, fire, broken shockwave arcs and dispersing smoke.
         for (let i = explosions.length - 1; i >= 0; i--) {
           const ex = explosions[i];
+          const rotation = ex.rotation || 0;
           ex.age = (ex.age || 0) + dt;
           ex.life = Math.max(0, 1 - ex.age / 0.9);
           if (ex.life <= 0) { explosions.splice(i, 1); continue; }
@@ -3224,52 +3305,74 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const r = (0.4 + prog * 0.8) * ex.maxR;
 
           ctx.save();
-          // Stage 5: Slow rising grey smoke puffs (10px -> 40px over 900ms)
+          // Stage 5: Soft, irregular smoke that disperses above the impact.
           ctx.globalAlpha = Math.max(0, (1 - prog) * 0.58);
-          ctx.fillStyle = '#334155';
-          for (let p = 0; p < 5; p++) {
-            const ang = (p * Math.PI * 2) / 5 + prog * 1.2;
-            const sr = (10 + prog * 30) * (ex.scale || 1);
+          for (let p = 0; p < 4; p++) {
+            const ang = (p * Math.PI * 2) / 4 + rotation + prog * 0.8;
+            const drift = Math.sin(nowSec * 2.4 + p * 1.7 + rotation) * (3 + prog * 9);
+            const sx = ex.x + Math.cos(ang) * r * 0.3 + drift;
+            const sy = ex.y + Math.sin(ang) * r * 0.18 - prog * 30;
+            const sr = (8 + prog * 22) * (ex.scale || 1) * (0.8 + (p % 3) * 0.1);
+            const sg = ctx.createRadialGradient(sx, sy, 1, sx, sy, sr);
+            sg.addColorStop(0, 'rgba(30, 30, 32, 0.7)');
+            sg.addColorStop(0.58, 'rgba(51, 65, 85, 0.32)');
+            sg.addColorStop(1, 'rgba(51, 65, 85, 0)');
+            ctx.fillStyle = sg;
             ctx.beginPath();
-            ctx.arc(ex.x + Math.cos(ang) * r * 0.42, ex.y + Math.sin(ang) * r * 0.32 - prog * 38, sr, 0, Math.PI * 2);
+            ctx.ellipse(sx, sy, sr * 0.85, sr * 1.2, 0, 0, Math.PI * 2);
             ctx.fill();
           }
 
-          // Stage 3: Additive glowing fire burst (first 380ms)
+          // Stage 3: Uneven fire burst, kept close to the struck surface.
           if (ex.age < 0.38) {
             const fProg = ex.age / 0.38;
-            ctx.globalCompositeOperation = 'lighter';
-            ctx.globalAlpha = (1 - fProg) * 0.95;
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.globalAlpha = (1 - fProg) * 0.78;
             const fb = ctx.createRadialGradient(ex.x, ex.y, r * 0.05, ex.x, ex.y, r * 0.9);
             fb.addColorStop(0, '#ffffff');
             fb.addColorStop(0.3, '#fde047');
             fb.addColorStop(0.68, '#f97316');
             fb.addColorStop(1, 'rgba(185, 28, 28, 0)');
             ctx.fillStyle = fb;
-            ctx.beginPath(); ctx.arc(ex.x, ex.y, r * 0.9, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath();
+            const burstPoints = 12;
+            for (let p = 0; p < burstPoints; p++) {
+              const a = (p / burstPoints) * Math.PI * 2 + rotation;
+              const irregularity = 0.78 + Math.sin(p * 2.3 + rotation) * 0.13 + Math.cos(p * 4.1) * 0.06;
+              const bx = ex.x + Math.cos(a) * r * 0.9 * irregularity;
+              const by = ex.y + Math.sin(a) * r * 0.72 * irregularity;
+              if (p === 0) ctx.moveTo(bx, by);
+              else ctx.lineTo(bx, by);
+            }
+            ctx.closePath();
+            ctx.fill();
           }
 
           // Stage 1: Crisp 80ms white-yellow impact flash (0.5x -> 1.5x)
           if (ex.age < 0.085) {
             const flProg = ex.age / 0.085;
             ctx.globalCompositeOperation = 'lighter';
-            ctx.globalAlpha = 1 - flProg;
-            ctx.fillStyle = '#fef9c3';
+            ctx.globalAlpha = 0.72 * (1 - flProg);
+            ctx.fillStyle = '#fde68a';
             ctx.beginPath();
-            ctx.arc(ex.x, ex.y, ex.maxR * (0.5 + flProg * 1.0), 0, Math.PI * 2);
+            ctx.ellipse(ex.x, ex.y, ex.maxR * (0.48 + flProg * 0.82), ex.maxR * (0.36 + flProg * 0.65), rotation, 0, Math.PI * 2);
             ctx.fill();
           }
 
-          // Stage 2: Thin expanding shockwave ring (250ms, opacity 0.8 -> 0)
+          // Stage 2: Broken arcs instead of a clean circular ring.
           if (ex.age < 0.25) {
             const swProg = ex.age / 0.25;
             ctx.globalCompositeOperation = 'source-over';
-            ctx.globalAlpha = 0.8 * (1 - swProg);
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 3.5 * (1 - swProg * 0.5);
-            ctx.beginPath();
-            ctx.arc(ex.x, ex.y, ex.maxR * (0.35 + swProg * 1.35), 0, Math.PI * 2);
-            ctx.stroke();
+            ctx.globalAlpha = 0.34 * (1 - swProg);
+            ctx.strokeStyle = '#fed7aa';
+            ctx.lineWidth = 2.2 * (1 - swProg * 0.5);
+            const ringR = ex.maxR * (0.4 + swProg * 1.15);
+            for (let arc = 0; arc < 3; arc++) {
+              const start = rotation + arc * (Math.PI * 2 / 3) + swProg * 0.25;
+              ctx.beginPath();
+              ctx.arc(ex.x, ex.y, ringR, start, start + 0.42 + arc * 0.06);
+              ctx.stroke();
+            }
           }
           ctx.restore();
         }

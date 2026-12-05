@@ -6,7 +6,7 @@ export type BlockMaterial = 'wood' | 'stone' | 'reinforced' | 'roof';
 
 export type TurnOwner = 'player' | 'enemy';
 
-export type GamePhase = 'menu' | 'builder' | 'units' | 'road' | 'playing' | 'gameover';
+export type GamePhase = 'menu' | 'builder' | 'units' | 'road' | 'leaderboard' | 'playing' | 'gameover';
 
 export interface AmmoConfig {
   id: AmmoType;

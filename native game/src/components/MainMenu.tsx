@@ -80,6 +80,7 @@ interface MainMenuProps {
   onOpenBuilder: () => void;
   onOpenUnits: () => void;
   onOpenRoad: () => void;
+  onOpenLeaderboard: () => void;
   unitsBadgeCount?: number;
   castleBadgeCount?: number;
   roadBadgeCount?: number;
@@ -97,6 +98,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onOpenBuilder,
   onOpenUnits,
   onOpenRoad,
+  onOpenLeaderboard,
   unitsBadgeCount = 0,
   castleBadgeCount = 0,
   roadBadgeCount = 0,
@@ -217,6 +219,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         resizeMode="cover"
         blurRadius={4}
       />
+      <LinearGradient
+        colors={['rgba(5, 12, 27, 0.26)', 'rgba(5, 12, 27, 0.02)', 'rgba(5, 12, 27, 0.2)']}
+        locations={[0, 0.55, 1]}
+        style={styles.bgScrim}
+        pointerEvents="none"
+      />
       {/* Bottom dirt ground strip matching reference Images 3-5 */}
       <View style={styles.dirtStrip} pointerEvents="none" />
 
@@ -224,7 +232,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         {/* TOP HUD BAR */}
         <Animated.View style={[styles.topBar, { opacity: hudEntrance, transform: [{ translateY: topSlideY }] }]}>
           {/* Top-Left Player Profile Card */}
-          <View style={styles.profileCard}>
+          <TouchableOpacity
+            style={styles.profileCard}
+            onPress={onOpenLeaderboard}
+            activeOpacity={0.86}
+            accessibilityRole="button"
+            accessibilityLabel="Open leaderboard"
+          >
             <View style={styles.avatarBox}>
               <Image source={CREW_SPRITES.iron_ball} style={styles.avatarImg} resizeMode="contain" />
             </View>
@@ -235,7 +249,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 <GameText style={styles.trophyInline}>🏆 {trophies}</GameText>
               </View>
             </View>
-          </View>
+          </TouchableOpacity>
 
           {/* Top-Center: Resource Pills + Image-5 Style Floating Arena Progress */}
           <View style={styles.centerTopCol} pointerEvents="box-none">
@@ -268,15 +282,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   <Svg width={54} height={58} viewBox="0 0 54 58" style={{ position: 'absolute' }}>
                     <Polygon
                       points="27,2 51,15 51,43 27,56 3,43 3,15"
-                      fill="#1E2532"
-                      stroke="#09090B"
-                      strokeWidth={3.5}
+                      fill="#13243A"
+                      stroke="#D6A62E"
+                      strokeWidth={3}
                     />
                     <Polygon
                       points="27,5 48,17 48,41 27,53 6,41 6,17"
                       fill="none"
-                      stroke="#475569"
-                      strokeWidth={1.4}
+                      stroke="#7DD3FC"
+                      strokeWidth={1.2}
                     />
                   </Svg>
                   <GameText style={styles.arenaHexTop}>ARENA</GameText>
@@ -560,13 +574,18 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 />
               </View>
 
-              <View style={styles.forgeCard}>
+              <LinearGradient
+                colors={['#26364B', '#172235', '#111827']}
+                style={styles.forgeCard}
+              >
                 <View style={styles.forgeHeaderRow}>
                   <View style={styles.forgeAnvilBox}>
                     <Text style={styles.forgeIcon}>⚒️</Text>
                   </View>
                   <GameText style={styles.forgeTitle}>FORGE</GameText>
-                  <GameText style={styles.forgeLvl}>Lvl. {castleStats.level}:</GameText>
+                  <View style={styles.forgeLevelBadge}>
+                    <GameText style={styles.forgeLvl}>LVL {castleStats.level}</GameText>
+                  </View>
                 </View>
 
                 <View style={styles.forgeBarRow}>
@@ -574,7 +593,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     <GameText style={styles.forgeCountText}>{castleStats.builtCount}</GameText>
                   </View>
                   <View style={styles.forgeTrack}>
-                    <View style={[styles.forgeFill, { width: `${Math.round((castleStats.builtCount / 3) * 100)}%` }]} />
+                    <LinearGradient
+                      colors={['#38BDF8', '#0EA5E9', '#0369A1']}
+                      style={[styles.forgeFill, { width: `${Math.round((castleStats.builtCount / 3) * 100)}%` }]}
+                    />
                     <GameText style={styles.forgeBarText}>{castleStats.builtCount}/3</GameText>
                   </View>
                   <View style={styles.forgeWoodBag}>
@@ -582,7 +604,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     <GameText style={styles.forgeWoodText}>{wood}</GameText>
                   </View>
                 </View>
-              </View>
+              </LinearGradient>
             </Pressable>
 
             {/* Locked SHOP & ROAD buttons matching Image 2 */}
@@ -694,11 +716,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 const RAW_STYLES = {
   outerRoot: { flex: 1, backgroundColor: '#020617' },
   bgImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
+  bgScrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   dirtStrip: {
     position: 'absolute', left: 0, right: 0, bottom: 0, height: 18,
-    backgroundColor: '#5C3A21',
+    backgroundColor: '#3F2B1D',
     borderTopWidth: 2.5,
-    borderTopColor: '#3B2314',
+    borderTopColor: '#D6A62E',
   },
   container: { flex: 1, justifyContent: 'space-between', padding: 14 },
 
@@ -706,10 +729,10 @@ const RAW_STYLES = {
   topBar: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', zIndex: 20 },
   profileCard: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: 'rgba(13, 39, 77, 0.92)',
+    backgroundColor: 'rgba(9, 23, 42, 0.96)',
     paddingHorizontal: 10, paddingVertical: 6,
-    borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#38BDF8',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 5,
+    borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#D6A62E',
+    shadowColor: '#38BDF8', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.26, shadowRadius: 7,
   },
   avatarBox: {
     width: 42, height: 42, borderRadius: 10, backgroundColor: '#1D4ED8',
@@ -725,9 +748,10 @@ const RAW_STYLES = {
   resRow: { flexDirection: 'row', gap: 8 },
   resPill: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: 'rgba(13, 39, 77, 0.92)',
+    backgroundColor: 'rgba(8, 20, 36, 0.96)',
     paddingHorizontal: 14, paddingVertical: 5,
-    borderRadius: 14, borderWidth: 1.5, borderBottomWidth: 3, borderColor: 'rgba(56, 189, 248, 0.5)',
+    borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#B9872E',
+    shadowColor: '#FACC15', shadowOpacity: 0.2, shadowRadius: 5,
   },
   resIcon: { fontSize: 15 },
   resVal: { fontSize: 15 },
@@ -752,23 +776,24 @@ const RAW_STYLES = {
   arenaInfoDot: {
     position: 'absolute', bottom: -3, left: -3,
     width: 17, height: 17, borderRadius: 9,
-    backgroundColor: '#E0F2FE', borderWidth: 2, borderColor: '#09090B',
+    backgroundColor: '#10233D', borderWidth: 1.5, borderColor: '#FACC15',
     justifyContent: 'center', alignItems: 'center',
   },
-  arenaInfoText: { color: '#09090B', fontSize: 9.5, fontWeight: '900' },
+  arenaInfoText: { color: '#FDE68A', fontSize: 9.5, fontWeight: '900' },
 
   barSection: { alignItems: 'center', zIndex: 2 },
   trophyTab: {
-    backgroundColor: '#1E2532', paddingHorizontal: 12, paddingVertical: 2,
+    backgroundColor: '#10233D', paddingHorizontal: 12, paddingVertical: 2,
     borderTopLeftRadius: 8, borderTopRightRadius: 8,
-    borderWidth: 2, borderBottomWidth: 0, borderColor: '#09090B',
+    borderWidth: 1.5, borderBottomWidth: 0, borderColor: '#D6A62E',
     marginBottom: -2,
   },
   progressTrophy: { color: '#FFFFFF', fontSize: 13 },
   progressTrack: {
     width: 156, height: 22, borderTopRightRadius: 8, borderBottomRightRadius: 8,
-    backgroundColor: '#12161F', borderWidth: 2.5, borderBottomWidth: 4, borderColor: '#09090B',
+    backgroundColor: '#091727', borderWidth: 2, borderBottomWidth: 4, borderColor: '#D6A62E',
     overflow: 'hidden',
+    shadowColor: '#FACC15', shadowOpacity: 0.22, shadowRadius: 5,
   },
   progressFill: { height: '100%', backgroundColor: '#FACC15' },
   progressHighlight: { height: 6, backgroundColor: '#FEF08A', opacity: 0.7 },
@@ -776,30 +801,30 @@ const RAW_STYLES = {
   unlockBubble: { marginLeft: 8, alignItems: 'center', justifyContent: 'center' },
   unlockBubblePointer: {
     position: 'absolute', left: -6, width: 10, height: 10,
-    backgroundColor: '#FFFFFF', borderLeftWidth: 2, borderBottomWidth: 2, borderColor: '#09090B',
+    backgroundColor: '#14283E', borderLeftWidth: 1.5, borderBottomWidth: 1.5, borderColor: '#D6A62E',
     transform: [{ rotate: '45deg' }],
   },
   unlockCard: {
-    width: 44, height: 54, borderRadius: 8, backgroundColor: '#FFFFFF',
-    borderWidth: 2.5, borderColor: '#09090B', overflow: 'visible', alignItems: 'center',
+    width: 44, height: 54, borderRadius: 8, backgroundColor: '#12243A',
+    borderWidth: 2, borderColor: '#D6A62E', overflow: 'visible', alignItems: 'center',
     transform: [{ rotate: '4deg' }],
-    shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.45, shadowRadius: 4,
+    shadowColor: '#FACC15', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 6,
   },
   unlockPentagon: {
     position: 'absolute', top: -6, right: -6, zIndex: 10,
     width: 18, height: 18, borderRadius: 5,
-    backgroundColor: '#38BDF8', borderWidth: 2, borderColor: '#09090B',
+    backgroundColor: '#D6A62E', borderWidth: 1.5, borderColor: '#FFF0AE',
     justifyContent: 'center', alignItems: 'center',
   },
-  unlockPentagonIcon: { fontSize: 9, color: '#FFFFFF' },
+  unlockPentagonIcon: { fontSize: 9, color: '#10233D' },
   unlockGreenBg: {
-    width: '100%', height: 36, backgroundColor: '#22C55E',
+    width: '100%', height: 36, backgroundColor: '#145A3D',
     borderTopLeftRadius: 5, borderTopRightRadius: 5,
     justifyContent: 'center', alignItems: 'center',
   },
   unlockImg: { width: 30, height: 30 },
   unlockFooter: {
-    width: '100%', height: 14, backgroundColor: '#0F172A',
+    width: '100%', height: 14, backgroundColor: '#091727',
     borderBottomLeftRadius: 5, borderBottomRightRadius: 5,
     justifyContent: 'center', alignItems: 'center',
   },
@@ -808,9 +833,10 @@ const RAW_STYLES = {
   topActions: { flexDirection: 'row', gap: 8 },
   utilBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: 'rgba(19, 59, 116, 0.92)',
+    backgroundColor: 'rgba(10, 28, 49, 0.96)',
     paddingHorizontal: 12, paddingVertical: 8,
-    borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: 'rgba(56, 189, 248, 0.55)',
+    borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#55A9D1',
+    shadowColor: '#38BDF8', shadowOpacity: 0.2, shadowRadius: 5,
   },
   utilIcon: { fontSize: 15 },
   utilLabel: { fontSize: 12.5 },
@@ -827,8 +853,8 @@ const RAW_STYLES = {
   },
   castleStack: {
     alignItems: 'center',
-    transform: [{ scale: 1.22 }],
-    marginBottom: 18,
+    transform: [{ scale: 1.04 }],
+    marginBottom: 12,
   },
   heroRoofImg: {
     width: 206, height: 85, marginBottom: 0,
@@ -861,10 +887,10 @@ const RAW_STYLES = {
   },
   dockBtn: {
     width: 78, height: 68,
-    backgroundColor: '#1E2532',
-    borderRadius: 14, borderWidth: 2.5, borderBottomWidth: 6, borderColor: '#09090B',
+    backgroundColor: '#10233D',
+    borderRadius: 14, borderWidth: 2, borderBottomWidth: 5, borderColor: '#D6A62E',
     justifyContent: 'center', alignItems: 'center',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.45, shadowRadius: 6,
+    shadowColor: '#38BDF8', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.28, shadowRadius: 7,
   },
   dockCastleIcon: { width: 42, height: 40, marginTop: -2 },
   dockUnitIcon: { width: 38, height: 36, marginTop: -2 },
@@ -882,11 +908,11 @@ const RAW_STYLES = {
   bottomLeftGroup: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   miniNavBtn: {
     width: 72, height: 58,
-    backgroundColor: '#1E2532',
-    borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 5, borderColor: '#09090B',
+    backgroundColor: '#10233D',
+    borderRadius: 12, borderWidth: 2, borderBottomWidth: 5, borderColor: '#5A8EAC',
     justifyContent: 'center', alignItems: 'center', gap: 2,
   },
-  miniShopBtn: { backgroundColor: '#715A23', opacity: 0.85 },
+  miniShopBtn: { backgroundColor: '#3A3427', borderColor: '#8E7842', opacity: 0.88 },
   miniLockIcon: { fontSize: 18 },
   miniQuestIcon: { fontSize: 18 },
   miniNavText: { fontSize: 11.5 },
@@ -899,17 +925,16 @@ const RAW_STYLES = {
   questAlertText: { color: '#EF4444', fontSize: 11, fontWeight: '900' },
   rewardPointer: {
     position: 'absolute', bottom: -7,
-    width: 12, height: 12, backgroundColor: '#5B21B6',
-    borderRightWidth: 2.5, borderBottomWidth: 2.5, borderColor: '#09090B',
+    width: 12, height: 12, backgroundColor: '#172840',
+    borderRightWidth: 2, borderBottomWidth: 2, borderColor: '#D6A62E',
     transform: [{ rotate: '45deg' }],
   },
   forgeWrap: { alignItems: 'flex-start' },
   forgePreviewBubble: {
     marginLeft: 42, marginBottom: -6, zIndex: 12,
-    backgroundColor: '#FFFFFF', borderRadius: 8, padding: 3,
-    borderWidth: 2, borderColor: '#09090B',
-    transform: [{ rotate: '-3deg' }],
-    shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.4, shadowRadius: 4,
+    backgroundColor: '#10233D', borderRadius: 9, padding: 4,
+    borderWidth: 2, borderColor: '#FACC15',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.45, shadowRadius: 5,
   },
   newStarBadge: {
     position: 'absolute', top: -8, left: -12, zIndex: 14,
@@ -917,56 +942,62 @@ const RAW_STYLES = {
     borderRadius: 6, borderWidth: 1.5, borderColor: '#09090B',
   },
   newStarText: { color: '#09090B', fontSize: 7.5, fontWeight: '900' },
-  forgePreviewImg: { width: 52, height: 26 },
+  forgePreviewImg: { width: 56, height: 28 },
   forgeCard: {
     width: 215,
-    backgroundColor: '#1E2532',
+    backgroundColor: 'transparent',
     paddingHorizontal: 10, paddingVertical: 8,
-    borderRadius: 14, borderWidth: 2.5, borderBottomWidth: 6, borderColor: '#09090B',
+    borderRadius: 14, borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#64748B', borderBottomColor: '#09090B',
     gap: 6,
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.45, shadowRadius: 6,
   },
-  forgeHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  forgeHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   forgeAnvilBox: {
-    width: 30, height: 26, borderRadius: 7, backgroundColor: '#334155',
-    borderWidth: 1.5, borderColor: '#09090B', justifyContent: 'center', alignItems: 'center',
+    width: 32, height: 28, borderRadius: 8, backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    borderWidth: 1.5, borderColor: '#64748B', justifyContent: 'center', alignItems: 'center',
   },
   forgeIcon: { fontSize: 16 },
-  forgeTitle: { fontSize: 14 },
-  forgeLvl: { fontSize: 12, color: '#CBD5E1' },
+  forgeTitle: { fontSize: 14, flex: 1 },
+  forgeLevelBadge: {
+    backgroundColor: 'rgba(15, 23, 42, 0.82)',
+    paddingHorizontal: 7, paddingVertical: 3,
+    borderRadius: 7, borderWidth: 1, borderColor: '#475569',
+  },
+  forgeLvl: { fontSize: 10.5, color: '#E2E8F0' },
   forgeBarRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   forgeCountBadge: {
     width: 24, height: 22, borderRadius: 6, backgroundColor: '#FACC15',
-    borderWidth: 2, borderColor: '#09090B', justifyContent: 'center', alignItems: 'center',
+    borderWidth: 1.5, borderColor: '#FEF08A', justifyContent: 'center', alignItems: 'center',
   },
-  forgeCountText: { fontSize: 11, color: '#FFFFFF' },
+  forgeCountText: { fontSize: 11, color: '#0F172A' },
   forgeTrack: {
     flex: 1, height: 20, borderRadius: 7, backgroundColor: '#09090B',
     borderWidth: 2, borderColor: '#09090B', overflow: 'hidden',
     justifyContent: 'center', alignItems: 'center',
   },
-  forgeFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#0EA5E9' },
+  forgeFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   forgeBarText: { fontSize: 10.5 },
   forgeWoodBag: {
     flexDirection: 'row', alignItems: 'center', gap: 2,
-    backgroundColor: '#78350F', paddingHorizontal: 6, paddingVertical: 2,
-    borderRadius: 7, borderWidth: 2, borderColor: '#09090B',
+    backgroundColor: '#53320F', paddingHorizontal: 6, paddingVertical: 2,
+    borderRadius: 7, borderWidth: 1.5, borderColor: '#A16207',
   },
   forgeWoodText: { fontSize: 10.5, color: '#FFFFFF' },
 
   battleDock: { alignItems: 'flex-end', gap: 6 },
   rewardStrip: {
-    backgroundColor: '#5B21B6',
+    backgroundColor: '#172840',
     paddingHorizontal: 14, paddingVertical: 5,
-    borderRadius: 11, borderWidth: 2.5, borderBottomWidth: 4, borderColor: '#09090B',
+    borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#D6A62E',
     alignItems: 'center',
+    shadowColor: '#FACC15', shadowOpacity: 0.2, shadowRadius: 6,
   },
   rewardStripTitle: { color: '#FACC15', fontSize: 8.5 },
   rewardStripVal: { fontSize: 11.5, marginTop: 1 },
   battleBtn: {
-    borderRadius: 15, borderWidth: 3, borderBottomWidth: 7, borderColor: '#09090B',
+    borderRadius: 15, borderWidth: 2.5, borderBottomWidth: 6, borderColor: '#D6A62E',
     overflow: 'hidden',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.55, shadowRadius: 10,
+    shadowColor: '#FACC15', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.42, shadowRadius: 10,
   },
   battleBtnGrad: {
     paddingHorizontal: 56, paddingVertical: 14,
