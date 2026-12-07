@@ -14,7 +14,7 @@ import Svg, { Polygon } from 'react-native-svg';
 import { getArenaForTrophies, getNextMilestone } from '../features/arenas/arenaRules';
 import { ALL_HERO_IDS, getHeroUnlockRequirement } from '../features/units/unitsRules';
 import { computeCastleStats } from '../features/castle/castleRules';
-import { getWarRigDef, WarRigId } from '../features/castle/warRigsConfig';
+import { WAR_RIG_PLAYER_FLIP, WAR_RIG_SPRITE, WarRigId } from '../features/castle/warRigsConfig';
 import { AMMO_CONFIGS, ARENA_PRESETS } from '../game/castleLayouts';
 import { AmmoType, ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
@@ -562,8 +562,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               </View>
 
               {roadBadgeCount > 0 ? (
-                <View style={styles.arenaRewardChip}>
-                  <Text style={styles.arenaRewardClaim}>CLAIM</Text>
+                <View style={[styles.arenaRewardChip, { flexShrink: 0 }]}>
+                  <Text style={styles.arenaRewardClaim} numberOfLines={1}>CLAIM</Text>
                 </View>
               ) : (
                 <View style={styles.arenaRewardChip}>
@@ -601,20 +601,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           />
 
           <View style={[styles.castleStack, { transform: [{ scale: castleStackScale }] }]}>
-            {selectedRig !== 'castle' ? (() => {
-              const rigDef = getWarRigDef(selectedRig);
-              return rigDef.sprite ? (
-                <Image
-                  source={rigDef.sprite}
-                  style={{
-                    width: 240,
-                    height: 165,
-                    transform: [{ scaleX: rigDef.playerFlip ? -1 : 1 }],
-                  }}
-                  resizeMode="contain"
-                />
-              ) : null;
-            })() : (
+            {selectedRig !== 'castle' ? (
+              <Image
+                source={WAR_RIG_SPRITE}
+                style={{
+                  width: 295,
+                  height: 200,
+                  transform: [{ scaleX: WAR_RIG_PLAYER_FLIP ? -1 : 1 }],
+                }}
+                resizeMode="contain"
+              />
+            ) : (
               <>
                 {(() => {
                   const topFloor = [2, 1, 0].map((r) => playerCastle.find((c) => c.row === r)).find(Boolean);

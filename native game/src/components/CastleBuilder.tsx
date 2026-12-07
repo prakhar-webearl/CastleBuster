@@ -6,7 +6,13 @@ import { GameText } from './GameText';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import castleConfig from '../features/castle/castleConfig.json';
 import { canRemoveBlock, computeCastleStats } from '../features/castle/castleRules';
-import { getWarRigDef, WAR_RIGS, WarRigId } from '../features/castle/warRigsConfig';
+import {
+  getWarRigLevelDef,
+  MAX_WAR_RIG_LEVEL,
+  WAR_RIG_PLAYER_FLIP,
+  WAR_RIG_SPRITE,
+  WarRigId,
+} from '../features/castle/warRigsConfig';
 import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 
 const HULL_SPRITES: Record<BlockMaterial, any> = {
@@ -49,7 +55,9 @@ interface CastleBuilderProps {
   arenaIndex?: number;
   castle: CastleCell[];
   selectedRig?: WarRigId;
+  warRigLevel?: number;
   onSelectRig?: (rig: WarRigId) => void;
+  onUpgradeWarRig?: () => void;
   onBuildBlock: (col: number, row: number, defId: string) => void;
   onFinishWithGems: (col: number, row: number, gemCost: number) => void;
   onRemoveCell: (col: number, row: number) => void;
@@ -198,7 +206,9 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   arenaIndex = 1,
   castle,
   selectedRig = 'castle',
+  warRigLevel = 1,
   onSelectRig,
+  onUpgradeWarRig,
   onBuildBlock,
   onFinishWithGems,
   onRemoveCell,
@@ -214,28 +224,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const [inspectTarget, setInspectTarget] = useState<CastleCell | null>(null);
   const [showDebug, setShowDebug] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [rigIdx, setRigIdx] = useState<number>(() => Math.max(0, WAR_RIGS.findIndex((r) => r.id === selectedRig)));
   const [popScale] = useState(() => new Animated.Value(1));
-
-  useEffect(() => {
-    const idx = WAR_RIGS.findIndex((r) => r.id === selectedRig);
-    if (idx >= 0) setRigIdx(idx);
-  }, [selectedRig]);
-
-  const rigSwipeResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, gs) => Math.abs(gs.dx) > 18 && Math.abs(gs.dx) > Math.abs(gs.dy),
-        onPanResponderRelease: (_, gs) => {
-          if (gs.dx < -30) {
-            setRigIdx((i) => (i + 1) % WAR_RIGS.length);
-          } else if (gs.dx > 30) {
-            setRigIdx((i) => (i - 1 + WAR_RIGS.length) % WAR_RIGS.length);
-          }
-        },
-      }),
-    []
-  );
 
   // Pop-in squash-and-stretch animation whenever castle blocks change
   useEffect(() => {
@@ -416,113 +405,134 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             </LinearGradient>
           </View>
 
-          {/* Center: castle stack, ghost build bays, or swipeable war rigs */}
+          {/* Center: castle stack, ghost build bays, or Royal Castle vs War Rig */}
           <View style={[styles.centerStage, tab === 'rigs' && { justifyContent: 'center', zIndex: 20 }]}>
             {tab === 'rigs' ? (
               (() => {
-                const rig = WAR_RIGS[rigIdx] ?? WAR_RIGS[0];
-                const unlocked = arenaIndex >= rig.unlockArena + 1;
-                const equipped = selectedRig === rig.id;
-                const mmWorld = rig.unlockArena >= 28 ? Math.floor((rig.unlockArena - 28) / 10) + 1 : 0;
-                const mmStage = rig.unlockArena >= 28 ? ((rig.unlockArena - 28) % 10) + 1 : 0;
-                const unlockTxt = rig.unlockArena === 0 ? 'Starter' : `Mad Max ${mmWorld}.${mmStage}`;
+                const rigDef = getWarRigLevelDef(warRigLevel);
+                const nextDef = warRigLevel < MAX_WAR_RIG_LEVEL ? getWarRigLevelDef(warRigLevel + 1) : null;
+                const rigUnlocked = arenaIndex >= 29;
+                const nextArenaOk = nextDef ? arenaIndex >= nextDef.unlockArena + 1 : false;
+                const canAffordNext = nextDef ? coins >= nextDef.coinCost && wood >= nextDef.woodCost : false;
+                const mmWorld = nextDef ? Math.floor((nextDef.unlockArena - 28) / 10) + 1 : 0;
+                const mmStage = nextDef ? ((nextDef.unlockArena - 28) % 10) + 1 : 0;
+                const nextUnlockTxt = nextDef ? `Mad Max ${mmWorld}.${mmStage}` : 'MAX';
                 return (
-                  <View style={styles.rigCarouselWrap} {...rigSwipeResponder.panHandlers}>
-                    {/* Dots + Counter */}
-                    <View style={styles.rigDotsRow}>
-                      {WAR_RIGS.map((r, idx) => (
-                        <TouchableOpacity
-                          key={r.id}
-                          onPress={() => setRigIdx(idx)}
-                          style={[
-                            styles.rigDot,
-                            idx === rigIdx && styles.rigDotActive,
-                            selectedRig === r.id && styles.rigDotEquipped,
-                          ]}
-                        />
-                      ))}
-                    </View>
-
-                    {/* Arrow + Rig Preview + Arrow */}
-                    <View style={styles.rigStageRow}>
-                      <TouchableOpacity
-                        style={styles.rigArrowBtn}
-                        onPress={() => setRigIdx((i) => (i - 1 + WAR_RIGS.length) % WAR_RIGS.length)}
-                        activeOpacity={0.8}
-                      >
-                        <GameText style={styles.rigArrowTxt}>◀</GameText>
-                      </TouchableOpacity>
-
-                      <View style={styles.rigPreviewBox}>
-                        {rig.sprite ? (
-                          <Image
-                            source={rig.sprite}
-                            style={[
-                              styles.rigCarouselImg,
-                              rig.playerFlip && { transform: [{ scaleX: -1 }] },
-                              !unlocked && { opacity: 0.55 },
-                            ]}
-                            resizeMode="contain"
-                          />
-                        ) : (
-                          <Image source={HULL_SPRITES.wood} style={styles.rigCarouselImg} resizeMode="contain" />
-                        )}
-                      </View>
-
-                      <TouchableOpacity
-                        style={styles.rigArrowBtn}
-                        onPress={() => setRigIdx((i) => (i + 1) % WAR_RIGS.length)}
-                        activeOpacity={0.8}
-                      >
-                        <GameText style={styles.rigArrowTxt}>▶</GameText>
-                      </TouchableOpacity>
-                    </View>
-
-                    {/* Info + Big Equip Button */}
-                    <View style={styles.rigFooterCard}>
+                  <View style={styles.rigCarouselWrap}>
+                    {/* 1. Royal Castle Card */}
+                    <View style={[styles.rigFooterCard, selectedRig === 'castle' && styles.rigCardEquipped]}>
+                      <Image source={HULL_SPRITES.wood} style={{ width: 64, height: 44 }} resizeMode="contain" />
                       <View style={{ flex: 1 }}>
-                        <GameText style={styles.rigName} numberOfLines={1}>
-                          {rig.name} ({rigIdx + 1}/{WAR_RIGS.length})
-                        </GameText>
-                        <Text style={styles.rigSub} numberOfLines={1}>
-                          {rig.themeLabel} {rig.hpBonusPct > 0 ? `• +${rig.hpBonusPct}% Armor` : '• Custom Floors'}
-                        </Text>
+                        <GameText style={styles.rigName} numberOfLines={1}>Royal Castle</GameText>
+                        <Text style={styles.rigSub} numberOfLines={1}>Classic • Custom Modular Floors</Text>
                       </View>
                       <TouchableOpacity
                         activeOpacity={0.82}
                         onPress={() => {
-                          if (!unlocked) {
-                            showToast(`🔒 Reach ${unlockTxt} (Arena ${rig.unlockArena + 1}) to unlock ${rig.name}!`);
-                            return;
-                          }
-                          onSelectRig?.(rig.id);
-                          showToast(`✅ Equipped ${rig.name}!`);
+                          onSelectRig?.('castle');
+                          showToast('✅ Equipped Royal Castle!');
                         }}
-                        style={[
-                          styles.rigBigCta,
-                          equipped ? styles.rigCtaEquipped : unlocked ? styles.rigCtaOpen : styles.rigCtaLocked,
-                        ]}
+                        style={[styles.rigBigCta, selectedRig === 'castle' ? styles.rigCtaEquipped : styles.rigCtaOpen]}
                       >
-                        <GameText style={equipped ? [styles.rigCtaTxt, styles.rigCtaTxtDark] : styles.rigCtaTxt}>
-                          {equipped ? '✓ EQUIPPED' : unlocked ? 'EQUIP' : `🔒 ${unlockTxt}`}
+                        <GameText style={selectedRig === 'castle' ? [styles.rigCtaTxt, styles.rigCtaTxtDark] : styles.rigCtaTxt}>
+                          {selectedRig === 'castle' ? '✓ EQUIPPED' : 'EQUIP'}
                         </GameText>
                       </TouchableOpacity>
+                    </View>
+
+                    {/* 2. Single Upgradeable Mad Max War Rig (8 Levels across 4 Themes) */}
+                    <View style={[styles.rigFooterCard, { flexDirection: 'column', alignItems: 'stretch', gap: 8 }, selectedRig === 'war_rig' && styles.rigCardEquipped]}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <Image
+                          source={WAR_RIG_SPRITE}
+                          style={[
+                            { width: 92, height: 60 },
+                            WAR_RIG_PLAYER_FLIP && { transform: [{ scaleX: -1 }] },
+                            !rigUnlocked && { opacity: 0.5 },
+                          ]}
+                          resizeMode="contain"
+                        />
+                        <View style={{ flex: 1 }}>
+                          <GameText style={styles.rigName} numberOfLines={1}>
+                            {rigDef.name} (Lvl {warRigLevel}/{MAX_WAR_RIG_LEVEL})
+                          </GameText>
+                          <Text style={styles.rigSub} numberOfLines={1}>
+                            {rigDef.themeLabel} • +{rigDef.hpBonusPct}% Armor
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          activeOpacity={0.82}
+                          onPress={() => {
+                            if (!rigUnlocked) {
+                              showToast('🔒 Reach Mad Max 1.1 (Arena 29) to unlock War Tanker!');
+                              return;
+                            }
+                            onSelectRig?.('war_rig');
+                            showToast(`✅ Equipped ${rigDef.name}!`);
+                          }}
+                          style={[
+                            styles.rigBigCta,
+                            selectedRig === 'war_rig' ? styles.rigCtaEquipped : rigUnlocked ? styles.rigCtaOpen : styles.rigCtaLocked,
+                          ]}
+                        >
+                          <GameText style={selectedRig === 'war_rig' ? [styles.rigCtaTxt, styles.rigCtaTxtDark] : styles.rigCtaTxt}>
+                            {selectedRig === 'war_rig' ? '✓ EQUIPPED' : rigUnlocked ? 'EQUIP' : '🔒 Mad Max 1.1'}
+                          </GameText>
+                        </TouchableOpacity>
+                      </View>
+
+                      {nextDef ? (
+                        <TouchableOpacity
+                          activeOpacity={0.85}
+                          onPress={() => {
+                            if (!nextArenaOk) {
+                              showToast(`🔒 Reach ${nextUnlockTxt} (Arena ${nextDef.unlockArena + 1}) for Lvl ${nextDef.level}!`);
+                              return;
+                            }
+                            if (!canAffordNext) {
+                              showToast(`Need 🪙${nextDef.coinCost} & 🪵${nextDef.woodCost} to upgrade!`);
+                              return;
+                            }
+                            onUpgradeWarRig?.();
+                            showToast(`⬆️ Upgraded to ${nextDef.name} (+${nextDef.hpBonusPct}% Armor)!`);
+                          }}
+                          style={{
+                            backgroundColor: nextArenaOk && canAffordNext ? '#16A34A' : '#1E293B',
+                            borderRadius: 9,
+                            paddingVertical: 7,
+                            paddingHorizontal: 10,
+                            borderWidth: 1.5,
+                            borderColor: '#0A0704',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <GameText style={{ color: '#F8FAFC', fontSize: 10, fontWeight: '900' }}>
+                            {nextArenaOk
+                              ? `⬆ UPGRADE LVL ${nextDef.level} (+${nextDef.hpBonusPct}% Armor) • 🪙${nextDef.coinCost} 🪵${nextDef.woodCost}`
+                              : `🔒 LVL ${nextDef.level} unlocks at ${nextUnlockTxt} (Arena ${nextDef.unlockArena + 1})`}
+                          </GameText>
+                        </TouchableOpacity>
+                      ) : (
+                        <View style={{ alignItems: 'center', paddingVertical: 4 }}>
+                          <GameText style={{ color: '#FACC15', fontSize: 10, fontWeight: '900' }}>
+                            ⭐ MAX LEVEL REACHED (+60% Armor)
+                          </GameText>
+                        </View>
+                      )}
                     </View>
                   </View>
                 );
               })()
             ) : selectedRig !== 'castle' ? (
               (() => {
-                const rigDef = getWarRigDef(selectedRig);
+                const rigDef = getWarRigLevelDef(warRigLevel);
                 return (
                   <Animated.View style={[styles.verticalStack, { transform: [{ scale: popScale }] }]}>
-                    {rigDef.sprite && (
-                      <Image
-                        source={rigDef.sprite}
-                        style={[styles.rigPreviewImg, rigDef.playerFlip && { transform: [{ scaleX: -1 }] }]}
-                        resizeMode="contain"
-                      />
-                    )}
+                    <Image
+                      source={WAR_RIG_SPRITE}
+                      style={[styles.rigPreviewImg, WAR_RIG_PLAYER_FLIP && { transform: [{ scaleX: -1 }] }]}
+                      resizeMode="contain"
+                    />
                     <TouchableOpacity onPress={() => setTab('rigs')} style={styles.rigSwitchPill}>
                       <GameText style={styles.rigSwitchTxt}>
                         🚜 {rigDef.name} (+{rigDef.hpBonusPct}% Armor) • Tap to Switch

@@ -13,6 +13,7 @@ export interface PersistedGameProgress {
   gems: number;
   playerCastle: CastleCell[];
   selectedRig?: WarRigId;
+  warRigLevel?: number;
   ownedUnits: OwnedUnit[];
   equippedIds: (AmmoType | null)[];
   claimedRewardIds: string[];

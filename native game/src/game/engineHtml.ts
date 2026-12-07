@@ -102,7 +102,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         im.src = EXTRA_RIG_DATA[k];
         extraRigImgs[k] = im;
       }
+      if (extraRigImgs.rig_jungle_2) {
+        extraRigImgs.war_rig = extraRigImgs.rig_jungle_2;
+      }
       const RIG_PLAYER_FLIP = {
+        war_rig: true,
         rig_jungle_1: true,
         rig_jungle_2: true,
         rig_snow_1: true,
