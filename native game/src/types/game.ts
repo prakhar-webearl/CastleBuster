@@ -113,6 +113,7 @@ export type RNToWebMessage =
 
 export type WebToRNMessage =
   | { type: 'ENGINE_READY' }
+  | { type: 'SFX'; name: import('../audio/sfx').SfxName }
   | { type: 'AIM_UPDATE'; angleDeg: number; powerPct: number; isAiming: boolean }
   | { type: 'CREW_SELECTED'; ammo: AmmoType }
   | { type: 'SHOT_FIRED'; owner: TurnOwner; ammo: AmmoType }

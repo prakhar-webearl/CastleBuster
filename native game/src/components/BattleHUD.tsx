@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from './SoundTouchable';
 import Svg, { Polygon, Rect } from 'react-native-svg';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
@@ -45,6 +46,8 @@ interface BattleHUDProps {
   onMoveBoat: (dir: -1 | 0 | 1) => void;
   onToggleZoom: () => void;
   onQuit: () => void;
+  sfxMuted?: boolean;
+  onToggleSfx?: () => void;
 }
 
 const AMMO_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard', 'frost_golem', 'pyro_drake'];
@@ -60,6 +63,8 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
   onMoveBoat,
   onToggleZoom,
   onQuit,
+  sfxMuted = false,
+  onToggleSfx,
 }) => {
   const { s, fs, isSmallPhone } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
@@ -177,6 +182,9 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
           <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
             <TouchableOpacity style={styles.exitBtn} onPress={onQuit} activeOpacity={0.8}>
               <Text style={styles.exitText}>✕</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.exitBtn} onPress={onToggleSfx} activeOpacity={0.8}>
+              <Text style={styles.sfxText}>{sfxMuted ? '🔇' : '🔊'}</Text>
             </TouchableOpacity>
             <Text style={styles.fpsText}>{state.fps} FPS</Text>
           </View>
@@ -558,6 +566,10 @@ const RAW_STYLES = {
     color: '#fff',
     fontSize: 14,
     fontWeight: '900',
+  },
+  sfxText: {
+    fontSize: 15,
+    textAlign: 'center',
   },
   fpsText: {
     color: '#cbd5e1',

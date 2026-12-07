@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Animated, Image, Modal, PanResponder, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Image, Modal, PanResponder, ScrollView, Text, View } from 'react-native';
+import { TouchableOpacity } from './SoundTouchable';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { GameText } from './GameText';
@@ -526,6 +527,12 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             ) : selectedRig !== 'castle' ? (
               (() => {
                 const rigDef = getWarRigLevelDef(warRigLevel);
+                const nextDef = warRigLevel < MAX_WAR_RIG_LEVEL ? getWarRigLevelDef(warRigLevel + 1) : null;
+                const nextArenaOk = nextDef ? arenaIndex >= nextDef.unlockArena + 1 : false;
+                const canAffordNext = nextDef ? coins >= nextDef.coinCost && wood >= nextDef.woodCost : false;
+                const mmWorld = nextDef ? Math.floor((nextDef.unlockArena - 28) / 10) + 1 : 0;
+                const mmStage = nextDef ? ((nextDef.unlockArena - 28) % 10) + 1 : 0;
+                const nextUnlockTxt = nextDef ? `Mad Max ${mmWorld}.${mmStage}` : 'MAX';
                 return (
                   <Animated.View style={[styles.verticalStack, { transform: [{ scale: popScale }] }]}>
                     <Image
@@ -533,6 +540,42 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                       style={[styles.rigPreviewImg, WAR_RIG_PLAYER_FLIP && { transform: [{ scaleX: -1 }] }]}
                       resizeMode="contain"
                     />
+                    {nextDef ? (
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        onPress={() => {
+                          if (!nextArenaOk) {
+                            showToast(`🔒 Reach ${nextUnlockTxt} (Arena ${nextDef.unlockArena + 1}) for Lvl ${nextDef.level}!`);
+                            return;
+                          }
+                          if (!canAffordNext) {
+                            showToast(`Need 🪙${nextDef.coinCost} & 🪵${nextDef.woodCost} to upgrade!`);
+                            return;
+                          }
+                          onUpgradeWarRig?.();
+                          showToast(`⬆️ Upgraded to ${nextDef.name} (+${nextDef.hpBonusPct}% Armor)!`);
+                        }}
+                        style={{
+                          marginBottom: 4,
+                          backgroundColor: nextArenaOk && canAffordNext ? '#16A34A' : '#1E293B',
+                          paddingHorizontal: 14,
+                          paddingVertical: 7,
+                          borderRadius: 10,
+                          borderWidth: 2,
+                          borderColor: '#0A0704',
+                        }}
+                      >
+                        <GameText style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>
+                          {nextArenaOk
+                            ? `⬆ UPGRADE LVL ${nextDef.level} (+${nextDef.hpBonusPct}% Armor) • 🪙${nextDef.coinCost} 🪵${nextDef.woodCost}`
+                            : `🔒 LVL ${nextDef.level} unlocks at ${nextUnlockTxt}`}
+                        </GameText>
+                      </TouchableOpacity>
+                    ) : (
+                      <GameText style={{ color: '#FACC15', fontSize: 10, fontWeight: '900', marginBottom: 4 }}>
+                        ⭐ MAX LEVEL (+60% Armor)
+                      </GameText>
+                    )}
                     <TouchableOpacity onPress={() => setTab('rigs')} style={styles.rigSwitchPill}>
                       <GameText style={styles.rigSwitchTxt}>
                         🚜 {rigDef.name} (+{rigDef.hpBonusPct}% Armor) • Tap to Switch
@@ -809,7 +852,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         )}
 
         {/* Build sheet */}
-        <Modal visible={!!buildTarget} transparent animationType="fade" onRequestClose={() => setBuildTarget(null)}>
+        <Modal visible={!!buildTarget} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setBuildTarget(null)}>
           <View style={styles.modalBackdrop}>
             <View style={styles.sheetCard}>
               <View style={styles.sheetHeader}>
@@ -879,7 +922,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         </Modal>
 
         {/* Inspect / upgrade / remove */}
-        <Modal visible={!!inspectTarget} transparent animationType="fade" onRequestClose={() => setInspectTarget(null)}>
+        <Modal visible={!!inspectTarget} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setInspectTarget(null)}>
           <View style={styles.modalBackdrop}>
             {inspectTarget && (
               <View style={styles.inspectCard}>

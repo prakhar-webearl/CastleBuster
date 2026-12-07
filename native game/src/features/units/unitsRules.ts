@@ -99,6 +99,10 @@ export function getHeroUnlockRequirement(defId: AmmoType): { unlockArena: number
   };
 }
 
+export function isCastleOnlyHero(defId: AmmoType): boolean {
+  return getHeroUnlockRequirement(defId).unlockArena < 28;
+}
+
 export function canBuyHero(
   defId: AmmoType,
   ownedUnits: OwnedUnit[],

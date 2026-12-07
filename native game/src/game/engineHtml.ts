@@ -33,6 +33,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const canvas = document.getElementById('game');
       const ctx = canvas.getContext('2d');
 
+      // Sound playback lives in the native layer (bundled WAV assets), so UI
+      // clicks and battle events share one mixed sound set. The engine only
+      // reports events; 'silent: true' means this hit makes no sound.
+
+      function sfx(name) {
+        postToRN({ type: 'SFX', name: name });
+      }
+
       // Offscreen composite canvases for clean source-atop jagged destruction
       const playerComp = document.createElement('canvas');
       playerComp.width = 360; playerComp.height = 460;
@@ -1205,8 +1213,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
       }
 
-      function triggerImpact({ x, y, dirX, dirY, damage, targetOwner, castleHit }) {
+      function triggerImpact({ x, y, dirX, dirY, damage, targetOwner, castleHit, silent }) {
         const dmgScale = Math.max(0.65, Math.min(1.65, damage / 60));
+        if (!silent) sfx('explosion');
 
         // 1. Stamp persistent crater + scorch + real-texture shards into offscreen damage layers
         let hitMat = 'wood';
@@ -1315,14 +1324,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (targetOwner === 'player' && playerShieldActive) {
           playerShieldActive = false;
           floatingTexts.push({ x: hitX, y: hitY - 30, text: 'SHIELDED!', color: '#38bdf8', life: 1.1 });
-          triggerImpact({ x: hitX, y: hitY, dirX, dirY, damage: 40, targetOwner, castleHit: false });
+          // A shield eats the impact, so it gets its own clank instead.
+          sfx('shield');
           syncStateToRN();
           return;
         }
         if (targetOwner === 'enemy' && enemyShieldActive) {
           enemyShieldActive = false;
           floatingTexts.push({ x: hitX, y: hitY - 30, text: 'SHIELDED!', color: '#38bdf8', life: 1.1 });
-          triggerImpact({ x: hitX, y: hitY, dirX, dirY, damage: 40, targetOwner, castleHit: false });
+          sfx('shield');
           syncStateToRN();
           return;
         }
@@ -1444,6 +1454,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           targetOwner,
           castleHit,
         });
+        // The impact is the hit sound; a block that actually breaks adds
+        // its own shard crack so the two never overlap.
+        if (destroyedNow > 0) sfx('crack');
 
         impactFlash = 0.22;
         if (totalDmg > 0) {
@@ -2319,7 +2332,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             targetCamZoom = 0.92;
           } else if (turn === 'player' && (!isAiming || !aimHadDragged)) {
             targetCamX = playerX + 60;
-            targetCamZoom = 2.0;
+            targetCamZoom = playerRig !== 'castle' ? 1.32 : 2.0;
           }
         }
         camZoom += (targetCamZoom - camZoom) * Math.min(1, dt * 5.5);
@@ -2441,7 +2454,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 cctx.clearRect(0, 0, comp.width, comp.height);
                 cctx.globalCompositeOperation = 'source-over';
 
-                const rigW = 345;
+                const rigW = 295;
                 const rigH = rigW * (rigImg.naturalHeight / rigImg.naturalWidth);
                 const rx = (comp.width - rigW) / 2;
                 const ry = comp.height - rigH;
@@ -2915,9 +2928,38 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               ctx.fillRect(ux + 9, uy + 14, 1.5, 7);
 
               if (!u.alive) {
+                const age = u.diedAt ? Math.max(0, nowSec - u.diedAt) : 2;
+                if (age < 1.35) {
+                  // Full hero knock-out / fall-down animation before RIP tombstone
+                  const fallT = Math.min(1, age / 0.45);
+                  const ease = 1 - Math.pow(1 - fallT, 2);
+                  const arcY = age < 0.45 ? -Math.sin(fallT * Math.PI) * 14 : 0;
+                  const impactBounce = age >= 0.45 && age < 0.7 ? -Math.abs(Math.sin(((age - 0.45) / 0.25) * Math.PI)) * 4 : 0;
+                  const fadeAlpha = age > 0.95 ? Math.max(0, 1 - (age - 0.95) / 0.4) : 1;
+                  const crewKey = 'crew_' + u.ammo;
+                  const spriteSize = floors.length >= 2 ? 32 : 40;
+                  if ((atlasReady && ATLAS_FRAMES[crewKey]) || (extraCrewImgs[crewKey] && extraCrewImgs[crewKey].complete)) {
+                    ctx.save();
+                    ctx.globalAlpha = fadeAlpha;
+                    ctx.translate(ux, uy + 15 + ease * 6 + arcY + impactBounce);
+                    if (team === 'enemy') ctx.scale(-1, 1);
+                    ctx.rotate(-ease * (Math.PI / 2));
+                    if (ATLAS_FRAMES[crewKey]) {
+                      drawAtlas(ctx, crewKey, -spriteSize / 2, -spriteSize, spriteSize, spriteSize);
+                    } else {
+                      const img = extraCrewImgs[crewKey];
+                      const aspect = img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1;
+                      const drawW = spriteSize * aspect;
+                      ctx.drawImage(img, -drawW / 2, -spriteSize, drawW, spriteSize);
+                    }
+                    ctx.restore();
+                  }
+                  continue;
+                }
+
                 // Fallen Hero RIP Tombstone + subtle floating soul wisp
-                const age = u.diedAt ? Math.max(0, nowSec - u.diedAt) : 1;
-                const dropScale = age < 0.35 ? 0.7 + 0.3 * Math.sin((age / 0.35) * (Math.PI / 2)) : 1;
+                const ripAge = age - 1.35;
+                const dropScale = ripAge < 0.35 ? 0.7 + 0.3 * Math.sin((ripAge / 0.35) * (Math.PI / 2)) : 1;
                 const tScale = floors.length >= 2 ? 0.78 : 0.92;
 
                 ctx.save();
@@ -3023,7 +3065,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 if (ATLAS_FRAMES[crewKey]) {
                   drawAtlas(ctx, crewKey, -spriteSize / 2, -spriteSize, spriteSize, spriteSize);
                 } else {
-                  ctx.drawImage(extraCrewImgs[crewKey], -spriteSize / 2, -spriteSize, spriteSize, spriteSize);
+                  const img = extraCrewImgs[crewKey];
+                  const aspect = img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1;
+                  const drawW = spriteSize * aspect;
+                  ctx.drawImage(img, -drawW / 2, -spriteSize, drawW, spriteSize);
                 }
 
                 // Live Rotating Weapon in Hand while Selected / Aiming!

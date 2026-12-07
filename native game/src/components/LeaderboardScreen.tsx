@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { Image, ImageBackground, ScrollView, TouchableOpacity, View } from 'react-native';
+import { Image, ImageBackground, ScrollView, View } from 'react-native';
+import { TouchableOpacity } from './SoundTouchable';
 import type { ImageSourcePropType } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { GameText } from './GameText';

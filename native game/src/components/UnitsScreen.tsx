@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Image, Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Image, Modal, ScrollView, Text, View } from 'react-native';
+import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
@@ -245,78 +246,71 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   // arena-locked placeholders in the reference layout.
   const teaserHeroes = ALL_HERO_IDS.filter((id) => !ownedUnits.some((u) => u.defId === id)).slice(0, 2);
 
+  const isUnitSelected = Boolean(selectedUnitId && selectedDef && selectedStats);
+
   return (
     <View style={styles.root}>
-      {/* ================= LEFT: UNIT SHEET / CASTLE CUTAWAY ================= */}
-      <View style={styles.leftPane}>
-        <Image
-          source={ARENA_BACKGROUNDS[arenaTheme] || BG_JUNGLE}
-          style={styles.leftBg}
-          resizeMode="cover"
-        />
-        <LinearGradient
-          colors={['rgba(26,34,86,0.86)', 'rgba(30,20,62,0.9)', 'rgba(18,14,42,0.94)']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.leftTint}
-          pointerEvents="none"
-        />
-
-        <View style={styles.leftTopBar}>
-          {selectedUnitId ? (
-            <TouchableOpacity
-              style={styles.backBtn}
-              onPress={closeDetail}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel="Back to crew"
-            >
-              <GameText style={styles.backIcon}>←</GameText>
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.leftTitlePill}>
-              <GameText style={styles.leftTitleText}>CREW</GameText>
+      {isUnitSelected && selectedUnitId && selectedDef && selectedStats ? (
+        <>
+          {/* ================= LEFT (30%): BIG CHARACTER SHOWCASE ================= */}
+          <View style={styles.showcasePane}>
+            <View style={styles.leftTopBar}>
+              <TouchableOpacity
+                style={styles.backBtn}
+                onPress={closeDetail}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Back to crew"
+              >
+                <GameText style={styles.backIcon}>←</GameText>
+              </TouchableOpacity>
             </View>
-          )}
-          <View style={styles.pillRow}>
-            <View style={styles.pill}>
-              <Text style={styles.pillIcon}>🪙</Text>
-              <GameText style={styles.pillText}>{coins}</GameText>
-            </View>
-            <View style={styles.pill}>
-              <Text style={styles.pillIcon}>🃏</Text>
-              <GameText style={styles.pillText}>{totalCards}</GameText>
+            <View style={styles.showcaseStage}>
+              <Image
+                source={CREW_PORTRAITS[selectedUnitId]}
+                style={styles.showcaseSprite}
+                resizeMode="contain"
+              />
             </View>
           </View>
-        </View>
 
-        {selectedUnitId && selectedDef && selectedStats ? (
-          <ScrollView
-            style={styles.detailScroll}
-            contentContainerStyle={styles.detailContent}
-            showsVerticalScrollIndicator={false}
-          >
-            {/* Name banner */}
-            <View style={styles.banner}>
-              <View style={[styles.bannerSlash, { backgroundColor: selectedRarity.color }]} />
-              <View style={styles.bannerBody}>
-                <GameText style={[styles.bannerRarity, { color: selectedRarity.color }]}>
-                  {selectedRarity.label} • {ROLE_LABEL[String(selectedDef.role ?? 'melee')] ?? 'CREW'}
-                </GameText>
-                <GameText style={styles.bannerName} numberOfLines={1}>
-                  {selectedDef.name}
-                </GameText>
-                <GameText style={styles.bannerLevel}>
-                  {selectedOwned ? `Lvl. ${selectedOwned.level}` : 'Not unlocked'}
-                </GameText>
+          {/* ================= MIDDLE (30%): UNIT DETAILS ================= */}
+          <View style={styles.detailPane}>
+            <View style={styles.leftTopBar}>
+              <View style={styles.pillRow}>
+                <View style={styles.pill}>
+                  <Text style={styles.pillIcon}>🪙</Text>
+                  <GameText style={styles.pillText}>{coins}</GameText>
+                </View>
+                <View style={styles.pill}>
+                  <Text style={styles.pillIcon}>🃏</Text>
+                  <GameText style={styles.pillText}>{totalCards}</GameText>
+                </View>
               </View>
             </View>
 
-            {/* Sprite + stat bars */}
-            <View style={styles.heroRow}>
-              <View style={styles.heroSpriteWrap}>
-                <Image source={CREW_PORTRAITS[selectedUnitId]} style={styles.heroSprite} resizeMode="contain" />
+            <ScrollView
+              style={styles.detailScroll}
+              contentContainerStyle={styles.detailContent}
+              showsVerticalScrollIndicator={false}
+            >
+              {/* Name banner */}
+              <View style={styles.banner}>
+                <View style={[styles.bannerSlash, { backgroundColor: selectedRarity.color }]} />
+                <View style={styles.bannerBody}>
+                  <GameText style={[styles.bannerRarity, { color: selectedRarity.color }]}>
+                    {selectedRarity.label} • {ROLE_LABEL[String(selectedDef.role ?? 'melee')] ?? 'CREW'}
+                  </GameText>
+                  <GameText style={styles.bannerName} numberOfLines={1}>
+                    {selectedDef.name}
+                  </GameText>
+                  <GameText style={styles.bannerLevel}>
+                    {selectedOwned ? `Lvl. ${selectedOwned.level}` : 'Not unlocked'}
+                  </GameText>
+                </View>
               </View>
+
+              {/* Stat bars */}
               <View style={styles.statCol}>
                 <View style={styles.statRow}>
                   <View style={styles.statLabelRow}>
@@ -354,7 +348,6 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                   </GameText>
                 </View>
               </View>
-            </View>
 
             {/* Card progress */}
             <View style={styles.cardBar}>
@@ -480,7 +473,44 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
               ) : null
             ) : null}
           </ScrollView>
-        ) : (
+          {noticeMsg && (
+            <View pointerEvents="none" style={styles.noticeOverlay}>
+              <View style={styles.noticePill}>
+                <GameText style={styles.noticeText}>{noticeMsg}</GameText>
+              </View>
+            </View>
+          )}
+        </View>
+        </>
+      ) : (
+        <View style={styles.leftPane}>
+          <Image
+            source={ARENA_BACKGROUNDS[arenaTheme] || BG_JUNGLE}
+            style={styles.leftBg}
+            resizeMode="cover"
+          />
+          <LinearGradient
+            colors={['rgba(26,34,86,0.86)', 'rgba(30,20,62,0.9)', 'rgba(18,14,42,0.94)']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.leftTint}
+            pointerEvents="none"
+          />
+          <View style={styles.leftTopBar}>
+            <View style={styles.leftTitlePill}>
+              <GameText style={styles.leftTitleText}>CREW</GameText>
+            </View>
+            <View style={styles.pillRow}>
+              <View style={styles.pill}>
+                <Text style={styles.pillIcon}>🪙</Text>
+                <GameText style={styles.pillText}>{coins}</GameText>
+              </View>
+              <View style={styles.pill}>
+                <Text style={styles.pillIcon}>🃏</Text>
+                <GameText style={styles.pillText}>{totalCards}</GameText>
+              </View>
+            </View>
+          </View>
           <View style={styles.realBoatWrap}>
             <Image source={TOP_ROOF_SPRITES[topMaterial]} style={styles.realTopRoof} resizeMode="contain" />
             <LinearGradient
@@ -506,26 +536,25 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
             </LinearGradient>
             <Image source={HULL_SPRITES[bottomMaterial]} style={styles.realHullTracks} resizeMode="contain" />
           </View>
-        )}
-
-        {noticeMsg && (
-          <View pointerEvents="none" style={styles.noticeOverlay}>
-            <View style={styles.noticePill}>
-              <GameText style={styles.noticeText}>{noticeMsg}</GameText>
+          {noticeMsg && (
+            <View pointerEvents="none" style={styles.noticeOverlay}>
+              <View style={styles.noticePill}>
+                <GameText style={styles.noticeText}>{noticeMsg}</GameText>
+              </View>
             </View>
-          </View>
-        )}
-      </View>
+          )}
+        </View>
+      )}
 
       {/* ================= RIGHT: EQUIPPED + COLLECTION ================= */}
       <LinearGradient
-        colors={['#4B5BC4', '#2F3C97', '#1B2456']}
+        colors={['#16224A', '#0E1733', '#090F22']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={styles.rightPanel}
+        style={[styles.rightPanel, isUnitSelected && styles.rightPanelCompact]}
       >
         <View style={styles.rightHeader}>
-          <GameText style={styles.rightTitle}>Equipped</GameText>
+          <GameText style={[styles.rightTitle, { color: '#FACC15', letterSpacing: 0.8 }]}>⚔️ EQUIPPED CREW</GameText>
           <TouchableOpacity
             style={styles.homeBtn}
             onPress={onBack}
@@ -634,7 +663,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
             </GameText>
           </LinearGradient>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.collRow}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.collRow, { flexWrap: 'wrap', paddingBottom: 14 }]}>
             {ALL_HERO_IDS.map((heroId) => {
               const u = ownedUnits.find((o) => o.defId === heroId);
               const isEq = equippedIds.includes(heroId);
@@ -693,6 +722,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
       <Modal
         visible={showUpgradeModal && !!selectedOwned && !!selectedNextStats && !!selectedCost}
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={() => setShowUpgradeModal(false)}
       >
@@ -807,6 +838,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
       <Modal
         visible={pickingSlotIdx !== null}
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={() => setPickingSlotIdx(null)}
       >
@@ -850,7 +883,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
       </Modal>
 
       {/* ================= CARD INVENTORY ================= */}
-      <Modal visible={showCardsModal} transparent animationType="fade" onRequestClose={() => setShowCardsModal(false)}>
+      <Modal visible={showCardsModal} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setShowCardsModal(false)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { maxHeight: cardsModalMaxHeight }]}>
             <View style={styles.modalHeader}>
@@ -905,6 +938,22 @@ const RAW_STYLES = {
 
   // ================= LEFT PANE =================
   leftPane: { flex: 0.46, overflow: 'hidden', paddingHorizontal: 10, paddingTop: 8, paddingBottom: 6 },
+  showcasePane: {
+    flex: 0.30, overflow: 'hidden', paddingHorizontal: 10, paddingTop: 8, paddingBottom: 8,
+    backgroundColor: '#0B1024', borderRightWidth: 2, borderRightColor: '#0B0F18',
+  },
+  showcaseStage: {
+    flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 8,
+  },
+  showcaseGlow: {
+    position: 'absolute', width: '78%', aspectRatio: 1, borderRadius: 999,
+    backgroundColor: 'rgba(10, 14, 34, 0.55)', borderWidth: 2, opacity: 0.75,
+  },
+  showcaseSprite: { width: '92%', height: '92%' },
+  detailPane: {
+    flex: 0.30, overflow: 'hidden', paddingHorizontal: 10, paddingTop: 8, paddingBottom: 6,
+    backgroundColor: '#121836', borderRightWidth: 2, borderRightColor: '#0B0F18',
+  },
   leftBg: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
   leftTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
 
@@ -1052,6 +1101,7 @@ const RAW_STYLES = {
 
   // ================= RIGHT PANE =================
   rightPanel: { flex: 0.54, paddingHorizontal: 12, paddingVertical: 8 },
+  rightPanelCompact: { flex: 0.40, paddingHorizontal: 10, paddingVertical: 8 },
   rightHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   rightTitle: { color: '#FFFFFF', fontSize: 20, letterSpacing: 0.3 },
   homeBtn: {

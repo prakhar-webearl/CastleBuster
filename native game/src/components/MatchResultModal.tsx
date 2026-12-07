@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Image, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, TurnOwner } from '../types/game';
@@ -131,7 +132,7 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
     outputRange: ['0deg', '-18deg'],
   });
 
-  const shownTrophies = isVictory ? `+${trophyReward}` : '-10';
+  const shownTrophies = isVictory ? `+${trophyReward}` : `${trophyReward}`;
   const baseCoins = isVictory ? coinReward : 15;
   const baseWood = isVictory ? woodReward : 5;
   const shownCoins = doubled ? baseCoins * 2 : baseCoins;

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Circle, Ellipse, Path, Polygon, Rect } from 'react-native-svg';
+import Svg, { Circle, Ellipse, G, Path, Polygon, Rect } from 'react-native-svg';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import {
@@ -46,7 +47,7 @@ type ArenaResourceType = 'coins' | 'wood' | 'gems';
 const ArenaResourceIcon: React.FC<{ type: ArenaResourceType }> = ({ type }) => {
   if (type === 'coins') {
     return (
-      <Svg width={18} height={18} viewBox="0 0 24 24">
+      <Svg width={21} height={21} viewBox="0 0 24 24">
         <Ellipse cx={9} cy={16} rx={6.5} ry={4.5} fill="#B45309" stroke="#422006" strokeWidth={1.5} />
         <Ellipse cx={9} cy={14.5} rx={6.5} ry={4.5} fill="#FACC15" stroke="#713F12" strokeWidth={1.5} />
         <Circle cx={15} cy={9} r={7} fill="#EAB308" stroke="#713F12" strokeWidth={1.5} />
@@ -58,7 +59,7 @@ const ArenaResourceIcon: React.FC<{ type: ArenaResourceType }> = ({ type }) => {
 
   if (type === 'wood') {
     return (
-      <Svg width={18} height={18} viewBox="0 0 24 24">
+      <Svg width={21} height={21} viewBox="0 0 24 24">
         <Rect x={7} y={4} width={14} height={8} rx={4} fill="#9A4F1C" stroke="#422006" strokeWidth={1.5} />
         <Ellipse cx={8} cy={8} rx={3.5} ry={4} fill="#F4C27A" stroke="#713F12" strokeWidth={1.2} />
         <Ellipse cx={8} cy={8} rx={1.7} ry={2.2} fill="#C47A38" stroke="#8A451A" strokeWidth={0.8} />
@@ -131,6 +132,46 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
     if (roadReady) sendSync(false);
   }, [roadReady, sendSync]);
 
+  const [claimPopup, setClaimPopup] = useState<{
+    coins: number;
+    wood: number;
+    gems: number;
+    cards: number;
+  } | null>(null);
+  const popAnim = useRef(new Animated.Value(0)).current;
+
+  const showClaimSummary = useCallback(
+    (rewards: ArenaReward[]) => {
+      if (rewards.length === 0) return;
+      let c = 0;
+      let w = 0;
+      let g = 0;
+      let cards = 0;
+      for (const rw of rewards) {
+        if (rw.type === 'coins') c += rw.amount;
+        else if (rw.type === 'wood') w += rw.amount;
+        else if (rw.type === 'gems') g += rw.amount;
+        else if (rw.type === 'unit_card') cards += 2;
+        else if (rw.type === 'chest') {
+          cards += 3;
+          c += 150;
+        } else if (rw.type === 'power') {
+          c += rw.amount * 5;
+        }
+      }
+      if (c === 0 && w === 0 && g === 0 && cards === 0) return;
+      setClaimPopup({ coins: c, wood: w, gems: g, cards });
+      popAnim.setValue(0.6);
+      Animated.spring(popAnim, {
+        toValue: 1,
+        friction: 6,
+        tension: 120,
+        useNativeDriver: true,
+      }).start();
+    },
+    [popAnim]
+  );
+
   const handleMessage = useCallback(
     (raw: string) => {
       try {
@@ -140,12 +181,13 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
           sendSync(true);
         } else if (msg.type === 'CLAIM_REWARD' && msg.reward) {
           onClaimReward(msg.reward);
+          showClaimSummary([msg.reward]);
         } else if (msg.type === 'ARENA_INFO' && msg.arena) {
           setInfoArena(msg.arena);
         }
       } catch {}
     },
-    [onClaimReward, sendSync]
+    [onClaimReward, sendSync, showClaimSummary]
   );
 
   useEffect(() => {
@@ -198,36 +240,131 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
           <View style={styles.resRow}>
             <View style={styles.resPill}>
               <ArenaResourceIcon type="coins" />
-              <GameText style={styles.resText}>{coins}</GameText>
+              <GameText style={[styles.resText, { color: '#FDE047' }]}>{coins}</GameText>
             </View>
             <View style={styles.resPill}>
               <ArenaResourceIcon type="wood" />
-              <GameText style={styles.resText}>{wood}</GameText>
+              <GameText style={[styles.resText, { color: '#FDBA74' }]}>{wood}</GameText>
             </View>
             <View style={styles.resPill}>
               <ArenaResourceIcon type="gems" />
-              <GameText style={[styles.resText, { color: '#BAE6FD' }]}>{gems}</GameText>
+              <GameText style={[styles.resText, { color: '#7DD3FC' }]}>{gems}</GameText>
             </View>
           </View>
         </View>
+
+        <Modal
+          visible={!!claimPopup}
+          transparent
+          statusBarTranslucent
+          navigationBarTranslucent
+          animationType="fade"
+          onRequestClose={() => setClaimPopup(null)}
+        >
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: 'rgba(2, 6, 23, 0.72)',
+              justifyContent: 'center',
+              alignItems: 'center',
+              padding: 24,
+            }}
+          >
+            <Animated.View
+              style={{
+                width: '100%',
+                maxWidth: 340,
+                backgroundColor: '#0F172A',
+                borderRadius: 20,
+                borderWidth: 2,
+                borderColor: '#FACC15',
+                padding: 20,
+                alignItems: 'center',
+                transform: [{ scale: popAnim }],
+              }}
+            >
+              <GameText style={{ color: '#FACC15', fontSize: 18, fontWeight: '900', marginBottom: 14 }}>
+                🎉 REWARD CLAIMED!
+              </GameText>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginBottom: 18 }}>
+                {claimPopup && claimPopup.coins > 0 && (
+                  <View style={{ backgroundColor: '#1E293B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#FDE047' }}>
+                    <GameText style={{ color: '#FDE047', fontSize: 15, fontWeight: '800' }}>🪙 +{claimPopup.coins}</GameText>
+                  </View>
+                )}
+                {claimPopup && claimPopup.wood > 0 && (
+                  <View style={{ backgroundColor: '#1E293B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#FDBA74' }}>
+                    <GameText style={{ color: '#FDBA74', fontSize: 15, fontWeight: '800' }}>🪵 +{claimPopup.wood}</GameText>
+                  </View>
+                )}
+                {claimPopup && claimPopup.gems > 0 && (
+                  <View style={{ backgroundColor: '#1E293B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#7DD3FC' }}>
+                    <GameText style={{ color: '#7DD3FC', fontSize: 15, fontWeight: '800' }}>💎 +{claimPopup.gems}</GameText>
+                  </View>
+                )}
+                {claimPopup && claimPopup.cards > 0 && (
+                  <View style={{ backgroundColor: '#1E293B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#C4B5FD' }}>
+                    <GameText style={{ color: '#C4B5FD', fontSize: 15, fontWeight: '800' }}>🃏 +{claimPopup.cards} Cards</GameText>
+                  </View>
+                )}
+              </View>
+              <TouchableOpacity
+                onPress={() => setClaimPopup(null)}
+                activeOpacity={0.85}
+                style={{
+                  backgroundColor: '#22C55E',
+                  borderRadius: 12,
+                  paddingHorizontal: 28,
+                  paddingVertical: 10,
+                }}
+              >
+                <GameText style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '900' }}>AWESOME!</GameText>
+              </TouchableOpacity>
+            </Animated.View>
+          </View>
+        </Modal>
 
         <View style={styles.topRightGroup} pointerEvents="box-none">
           {claimable.length > 0 && (
             <TouchableOpacity
               style={styles.claimAllBtn}
-              onPress={() => onClaimAll(claimable)}
+              onPress={() => {
+                onClaimAll(claimable);
+                showClaimSummary(claimable);
+              }}
               activeOpacity={0.85}
             >
               <LinearGradient
-                colors={['#DDBB52', '#A86C1E']}
+                colors={['#FFDE6B', '#E9A81C']}
                 style={styles.claimAllGradient}
               >
                 <GameText style={styles.claimAllText}>🎁 Claim All ({claimable.length})</GameText>
               </LinearGradient>
             </TouchableOpacity>
           )}
-          <TouchableOpacity style={styles.dbgIconBtn} onPress={() => setShowDebug((v) => !v)}>
-            <Text style={{ fontSize: 15 }}>🛠️</Text>
+          <TouchableOpacity
+            style={styles.dbgIconBtn}
+            onPress={() => setShowDebug((v) => !v)}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Toggle developer controls"
+          >
+            <Svg width={24} height={24} viewBox="0 0 24 24">
+              <G fill="#8AD8F6">
+                <Rect x={10.15} y={1.6} width={3.7} height={20.8} rx={1.3} />
+                <G rotation={45} origin="12, 12">
+                  <Rect x={10.15} y={1.6} width={3.7} height={20.8} rx={1.3} />
+                </G>
+                <G rotation={90} origin="12, 12">
+                  <Rect x={10.15} y={1.6} width={3.7} height={20.8} rx={1.3} />
+                </G>
+                <G rotation={135} origin="12, 12">
+                  <Rect x={10.15} y={1.6} width={3.7} height={20.8} rx={1.3} />
+                </G>
+                <Circle cx={12} cy={12} r={6.5} />
+              </G>
+              <Circle cx={12} cy={12} r={2.7} fill="#0A1C31" />
+            </Svg>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.homeBtn}
@@ -236,16 +373,29 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Return to home"
           >
-            <Svg width={23} height={23} viewBox="0 0 24 24">
+            <Svg width={26} height={26} viewBox="0 0 24 24">
               <Path
-                d="M3.2 10.6 12 3.4l8.8 7.2v8.2a1.2 1.2 0 0 1-1.2 1.2h-5v-6.2H9.4V20h-5a1.2 1.2 0 0 1-1.2-1.2z"
-                fill="#173454"
-                stroke="#FACC15"
-                strokeWidth={1.7}
+                d="M4.1 11.05 12 3.6l7.9 7.45V19a1.6 1.6 0 0 1-1.6 1.6H5.7A1.6 1.6 0 0 1 4.1 19z"
+                fill="#F4F8FD"
+                stroke="#08121F"
+                strokeWidth={1.5}
                 strokeLinejoin="round"
               />
-              <Path d="M10 20v-4h4v4" fill="#D6A62E" stroke="#FFF0AE" strokeWidth={1} />
-              <Path d="M6.5 11h2M15.5 11h2" stroke="#7DD3FC" strokeWidth={1.1} strokeLinecap="round" />
+              <Path
+                d="M2.5 11.4 12 3l9.5 8.4"
+                fill="none"
+                stroke="#FACC15"
+                strokeWidth={2.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <Path
+                d="M9.9 20.6v-5.1a2.1 2.1 0 0 1 4.2 0v5.1z"
+                fill="#1D3557"
+                stroke="#08121F"
+                strokeWidth={1.2}
+                strokeLinejoin="round"
+              />
             </Svg>
           </TouchableOpacity>
         </View>
@@ -273,7 +423,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
       )}
 
       {/* Arena Info Modal */}
-      <Modal visible={!!infoArena} transparent animationType="fade" onRequestClose={() => setInfoArena(null)}>
+      <Modal visible={!!infoArena} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setInfoArena(null)}>
         <View style={styles.modalBackdrop}>
           {infoArena && (
             <View style={styles.infoCard}>
@@ -316,7 +466,7 @@ const RAW_STYLES = {
     top: 0,
     left: 0,
     right: 0,
-    height: 76,
+    height: 92,
     zIndex: 2,
   },
   topHud: {
@@ -335,10 +485,10 @@ const RAW_STYLES = {
     backgroundColor: 'rgba(8, 20, 36, 0.96)',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 11,
     borderWidth: 1.5,
     borderBottomWidth: 3,
     borderColor: '#B9872E',
@@ -346,7 +496,7 @@ const RAW_STYLES = {
     shadowOpacity: 0.2,
     shadowRadius: 5,
   },
-  resText: { fontSize: 11 },
+  resText: { fontSize: 15 },
   arenaHudRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   hudHex: {
     width: 48,
@@ -385,21 +535,26 @@ const RAW_STYLES = {
   nextText: { color: '#FDE68A', fontSize: 8.5, textShadowRadius: 0 },
   topRightGroup: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   claimAllBtn: {
-    borderRadius: 10,
-    borderWidth: 1.5,
+    borderRadius: 11,
+    borderWidth: 2,
     borderBottomWidth: 3,
-    borderColor: '#FDE68A',
+    borderColor: '#FFF0B8',
+    borderBottomColor: '#B9791A',
     overflow: 'hidden',
-    shadowColor: '#FACC15',
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
   },
-  claimAllGradient: { paddingHorizontal: 10, paddingVertical: 6 },
-  claimAllText: { fontSize: 10.5, color: '#172033' },
+  claimAllGradient: { paddingHorizontal: 14, paddingVertical: 8 },
+  claimAllText: {
+    fontSize: 13.5,
+    color: '#1C1302',
+    letterSpacing: 0.2,
+    textShadowColor: 'transparent',
+    textShadowRadius: 0,
+    textShadowOffset: { width: 0, height: 0 },
+  },
   dbgIconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
+    width: 40,
+    height: 40,
+    borderRadius: 11,
     backgroundColor: 'rgba(10, 28, 49, 0.96)',
     borderWidth: 1.5,
     borderBottomWidth: 3,
@@ -411,9 +566,9 @@ const RAW_STYLES = {
     shadowRadius: 5,
   },
   homeBtn: {
-    width: 38,
-    height: 36,
-    borderRadius: 9,
+    width: 44,
+    height: 42,
+    borderRadius: 11,
     backgroundColor: '#10233D',
     borderWidth: 1.5,
     borderBottomWidth: 3,
@@ -426,21 +581,21 @@ const RAW_STYLES = {
   },
   debugRow: {
     position: 'absolute',
-    top: 52,
+    top: 64,
     right: 14,
     flexDirection: 'row',
     gap: 6,
   },
   dbgBtn: {
     backgroundColor: '#10233D',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 8,
     borderWidth: 1.5,
     borderBottomWidth: 3,
     borderColor: '#D6A62E',
   },
-  dbgText: { color: '#FEF08A', fontSize: 10 },
+  dbgText: { color: '#FEF08A', fontSize: 12 },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(2, 6, 23, 0.72)',
