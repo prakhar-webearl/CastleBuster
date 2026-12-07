@@ -1,7 +1,7 @@
 import { getArenaForTrophies } from '../features/arenas/arenaRules';
 import { getUnitStatsForLevel } from '../features/units/unitsRules';
 import unitsConfig from '../features/units/unitsConfig.json';
-import { BlockMaterial, CastleCell, CrewMemberSpec } from '../types/game';
+import { AmmoType, BlockMaterial, CastleCell, CrewMemberSpec } from '../types/game';
 import { computePower } from './computePower';
 import {
   ADAPTIVE_TUNING,
@@ -20,7 +20,15 @@ export interface GeneratedOpponent {
   playerPower: number;
   bucket: BucketConfig;
   aiAccuracy: number;
+  enemyHpMult: number;
 }
+
+const MADMAX_THEME_CREWS: Record<number, AmmoType[]> = {
+  1: ['scrap_raider', 'frost_wastelander', 'goblin_bomber', 'iron_ball'],
+  2: ['ice_pickaxer', 'arctic_harpooner', 'frost_brawler', 'steam_juggernaut', 'drill_miner'],
+  3: ['crystal_miner', 'sonic_striker', 'iron_bastion', 'plasma_gunner', 'amethyst_mage'],
+  4: ['scrap_cleaver', 'chain_hooker', 'magma_blaster', 'forge_hammer', 'molten_caster'],
+};
 
 function getConsecutiveStreak(recentResults: ('win' | 'loss')[]): {
   wins: number;
@@ -100,16 +108,49 @@ export function generateOpponentMatch(params: {
   const targetRatio = bucket.minRatio + Math.random() * (bucket.maxRatio - bucket.minRatio);
   const targetPower = playerPower * targetRatio;
 
-  // Scale enemy crew level/HP/damage from arena & difficulty bucket (capped at maxLevel)
+  // Scale enemy crew level/HP/damage from arena & difficulty bucket (capped at maxLevel for base stats)
   const arenaId = getArenaForTrophies(playerTrophies).id;
+  const isMadMax = arenaId >= 29;
+  const mmWorld = isMadMax ? Math.min(4, Math.floor((arenaId - 29) / 10) + 1) : 0;
+  const mmStage = isMadMax ? ((arenaId - 29) % 10) + 1 : 0;
+  const madMaxHeroMult = isMadMax ? 1 + mmWorld * 0.22 + mmStage * 0.045 : 1;
+  const enemyHpMult = isMadMax ? Number((1 + mmWorld * 0.25 + mmStage * 0.06).toFixed(2)) : 1;
+  const scaledTargetPower = isMadMax ? targetPower * (1 + mmWorld * 0.12 + mmStage * 0.025) : targetPower;
+
   const arenaBaseLvl = Math.ceil(arenaId / 2);
   const bucketOffset =
     bucket.id === 'weaker' ? -1 : bucket.id === 'stronger' ? 1 : bucket.id === 'boss' ? 2 : 0;
   const maxLvl = unitsConfig.maxLevel ?? 5;
   const enemyLevel = Math.max(1, Math.min(maxLvl, arenaBaseLvl + bucketOffset));
-  const scaledEnemyCrew: CrewMemberSpec[] = baseEnemyCrew.map((u) => {
+
+  const themePool = isMadMax ? MADMAX_THEME_CREWS[mmWorld] : null;
+  const crewSlots = isMadMax ? (mmStage >= 6 ? Math.min(5, themePool?.length ?? 4) : Math.min(4, themePool?.length ?? 4)) : baseEnemyCrew.length;
+  const slotCoords: Array<{ col: number; row: number }> = [
+    { col: 0, row: 0 },
+    { col: 2, row: 0 },
+    { col: 0, row: 1 },
+    { col: 2, row: 1 },
+    { col: 0, row: 2 },
+  ];
+
+  const sourceCrew: CrewMemberSpec[] = isMadMax && themePool
+    ? Array.from({ length: crewSlots }, (_, idx) => ({
+        id: `mm_e${idx + 1}`,
+        ammo: themePool[idx % themePool.length],
+        col: slotCoords[idx].col,
+        row: slotCoords[idx].row,
+        hp: 150,
+      }))
+    : baseEnemyCrew;
+
+  const scaledEnemyCrew: CrewMemberSpec[] = sourceCrew.map((u) => {
     const st = getUnitStatsForLevel(u.ammo, enemyLevel);
-    return { ...u, level: enemyLevel, hp: st.hp, damage: st.damage };
+    return {
+      ...u,
+      level: isMadMax ? enemyLevel + mmWorld : enemyLevel,
+      hp: Math.round(st.hp * madMaxHeroMult),
+      damage: Math.round(st.damage * madMaxHeroMult),
+    };
   });
 
   // Candidate modular castles (1 to 3 floors, combinations of wood/stone/reinforced)
@@ -129,7 +170,7 @@ export function generateOpponentMatch(params: {
         candidate.push({ col: 1, row: r, material: mats[mIdx], hasWindow: mats[mIdx] === 'stone' });
       }
       const p = computePower(candidate, scaledEnemyCrew);
-      const diff = Math.abs(p - targetPower);
+      const diff = Math.abs(p - scaledTargetPower);
       if (diff < bestDiff) {
         bestDiff = diff;
         bestCastle = candidate;
@@ -151,5 +192,6 @@ export function generateOpponentMatch(params: {
     playerPower,
     bucket,
     aiAccuracy: bucket.aiAccuracy,
+    enemyHpMult,
   };
 }

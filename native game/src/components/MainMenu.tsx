@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -186,7 +186,7 @@ const HERO_RIG_PARTS: Record<string, HeroRigParts> = {
 // and phase offset, so the crew spreads out instead of marching in lockstep.
 // Everything is sampled into keyframes so the loop seam is invisible.
 const TAU = Math.PI * 2;
-const CASTLE_STACK_SCALES = { one: 0.9, two: 0.72, three: 0.56 };
+const CASTLE_STACK_SCALES = { one: 0.82, two: 0.66, three: 0.52 };
 const PHASE_STEPS = 481;
 const PHASE_RANGE = Array.from({ length: PHASE_STEPS }, (_, i) => i / (PHASE_STEPS - 1));
 
@@ -257,10 +257,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   // One walk clock per hero so cadence/duration never sync up. Kept in state
   // (not a ref) because the values are read while rendering the interpolations.
   const [heroClocks] = useState(() => CREW_ORDER.map(() => new Animated.Value(0)));
-  const badgePulse = useRef(new Animated.Value(1)).current;
-  const battlePulse = useRef(new Animated.Value(1)).current;
-  const hudEntrance = useRef(new Animated.Value(0)).current;
-  const glowPulse = useRef(new Animated.Value(0)).current;
+  const [badgePulse] = useState(() => new Animated.Value(1));
+  const [battlePulse] = useState(() => new Animated.Value(1));
+  const [hudEntrance] = useState(() => new Animated.Value(0));
+  const [glowPulse] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     Animated.spring(hudEntrance, {
@@ -310,8 +310,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     };
   }, [badgePulse, battlePulse, glowPulse, heroClocks, hudEntrance]);
 
-  const heroH = s(50);
-  const heroSlotW = s(44);
+  const heroH = s(64);
+  const heroSlotW = s(56);
   const crewGap = s(6);
   // The crew patrols the fortress platform and never walks past its rim, which
   // keeps every hero clear of the screen edge and of the bottom buttons.
@@ -404,9 +404,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         legRRotate: interp(deg((f) => f.legRAngle)),
         legRLift: interp(num((f) => f.legRLift)),
         shadowScale: interp(num((f) => f.shadow)),
-        dustOpacity: interp(num((f) => f.dust * 0.26)),
-        dustScale: interp(num((f) => 0.55 + f.dust * 0.75)),
-        dustLift: interp(num((f) => -f.dust * s(2.5))),
         bodyScale: HERO_BODY_SCALE[i] * (backLane ? 0.9 : 1),
       };
     });
@@ -512,15 +509,21 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           <View style={styles.topCenter} pointerEvents="box-none">
             <View style={styles.resRow}>
               <View style={[styles.resPill, styles.resPillCoins]}>
-                <Text style={styles.resIcon}>🪙</Text>
+                <View style={[styles.resIconDisc, styles.resDiscCoins]}>
+                  <Text style={styles.resIcon}>🪙</Text>
+                </View>
                 <GameText style={styles.resVal}>{coins}</GameText>
               </View>
               <View style={[styles.resPill, styles.resPillWood]}>
-                <Text style={styles.resIcon}>🪵</Text>
+                <View style={[styles.resIconDisc, styles.resDiscWood]}>
+                  <Text style={styles.resIcon}>🪵</Text>
+                </View>
                 <GameText style={styles.resVal}>{wood}</GameText>
               </View>
               <View style={[styles.resPill, styles.resPillGems]}>
-                <Text style={styles.resIcon}>💎</Text>
+                <View style={[styles.resIconDisc, styles.resDiscGems]}>
+                  <Text style={styles.resIcon}>💎</Text>
+                </View>
                 <GameText style={styles.resVal}>{gems}</GameText>
               </View>
             </View>
@@ -596,7 +599,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               { opacity: glowOpacity, transform: [{ scale: glowScale }] },
             ]}
           />
-          <View style={styles.castleAura} />
 
           <View style={[styles.castleStack, { transform: [{ scale: castleStackScale }] }]}>
             {selectedRig !== 'castle' ? (() => {
@@ -666,7 +668,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     >
                       <Image source={CREW_SPRITES[motion.id]} style={{ width: heroSlotW, height: heroH }} resizeMode="contain" />
                     </Animated.View>
-                    <View style={[styles.heroFootShadow, { width: Math.max(16, heroSlotW * 0.6) }]} />
                   </Animated.View>
                 );
               }
@@ -758,25 +759,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     </Animated.View>
                   </Animated.View>
 
-                  <Animated.View
-                    style={[
-                      styles.heroFootShadow,
-                      {
-                        width: Math.max(16, drawW * 0.62 * motion.bodyScale),
-                        transform: [{ scaleX: motion.shadowScale }],
-                      },
-                    ]}
-                  />
-
-                  <Animated.View
-                    style={[
-                      styles.heroDust,
-                      {
-                        opacity: motion.dustOpacity,
-                        transform: [{ scale: motion.dustScale }, { translateY: motion.dustLift }],
-                      },
-                    ]}
-                  />
                 </Animated.View>
               );
             })}
@@ -1020,28 +1002,36 @@ const RAW_STYLES = {
   playerTrophyVal: { fontSize: 10.5, color: '#FFE79A' },
 
   topCenter: { flex: 1, alignItems: 'center', gap: 6, paddingHorizontal: 6 },
-  resRow: { flexDirection: 'row', gap: 8 },
+  resRow: { flexDirection: 'row', gap: 6 },
   resPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    paddingHorizontal: 10, paddingVertical: 3,
-    borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 4,
-    borderColor: '#0B1220',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 4,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingLeft: 3, paddingRight: 11, paddingVertical: 3,
+    borderRadius: 999, borderWidth: 2.5, borderBottomWidth: 3.5,
+    backgroundColor: 'rgba(9, 18, 32, 0.94)', borderColor: '#0B1220', borderBottomColor: '#050A14',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.4, shadowRadius: 5,
   },
-  resPillCoins: { backgroundColor: '#FFC531', borderBottomColor: '#B27A00' },
-  resPillWood: { backgroundColor: '#C97F3A', borderBottomColor: '#7A4413' },
-  resPillGems: { backgroundColor: '#3FBBF5', borderBottomColor: '#116A99' },
-  resIcon: { fontSize: 12 },
-  resVal: { fontSize: 11.5, color: '#FFFFFF' },
+  resPillCoins: { borderColor: '#8A5C00', borderBottomColor: '#4A3100' },
+  resPillWood: { borderColor: '#6E3E12', borderBottomColor: '#3D2108' },
+  resPillGems: { borderColor: '#116A99', borderBottomColor: '#082F49' },
+  resIconDisc: {
+    width: 21, height: 21, borderRadius: 11,
+    justifyContent: 'center', alignItems: 'center',
+    borderWidth: 1.5, borderColor: 'rgba(5, 10, 20, 0.85)',
+  },
+  resDiscCoins: { backgroundColor: '#FFC531' },
+  resDiscWood: { backgroundColor: '#C97F3A' },
+  resDiscGems: { backgroundColor: '#3FBBF5' },
+  resIcon: { fontSize: 11, lineHeight: 14 },
+  resVal: { fontSize: 12.5, color: '#FFFFFF', letterSpacing: 0.2 },
 
   arenaBar: {
-    flexDirection: 'row', alignItems: 'center', gap: 7,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
     backgroundColor: '#12233D',
-    paddingLeft: 5, paddingRight: 7, paddingVertical: 4,
-    borderRadius: 15, borderWidth: 3, borderBottomWidth: 5,
+    paddingLeft: 4, paddingRight: 6, paddingVertical: 3,
+    borderRadius: 14, borderWidth: 3, borderBottomWidth: 4,
     borderColor: '#0B1220',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.4, shadowRadius: 7,
-    minWidth: 258,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 6,
+    minWidth: 214,
   },
   roadBadge: {
     position: 'absolute', top: -9, right: -9, zIndex: 15,
@@ -1101,20 +1091,13 @@ const RAW_STYLES = {
 
   // ================= CENTER STAGE =================
   castleStage: {
-    position: 'absolute', left: 0, right: 0, bottom: 66,
+    position: 'absolute', left: 0, right: 0, bottom: 58,
     alignItems: 'center', justifyContent: 'flex-end', zIndex: 5,
   },
   castleGlow: {
-    position: 'absolute', alignSelf: 'center', bottom: 22,
+    position: 'absolute', alignSelf: 'center', bottom: 18,
     width: 250, height: 250, borderRadius: 125,
-    backgroundColor: 'rgba(56,189,248,0.08)',
-    borderWidth: 1, borderColor: 'rgba(56,189,248,0.16)',
-  },
-  castleAura: {
-    position: 'absolute', alignSelf: 'center', bottom: 4,
-    width: 430, height: 118, borderRadius: 215,
-    backgroundColor: 'rgba(96,64,30,0.20)',
-    borderWidth: 1.5, borderColor: 'rgba(255,214,140,0.30)',
+    backgroundColor: 'rgba(56,189,248,0.07)',
   },
   castleStack: {
     alignItems: 'center',
@@ -1132,18 +1115,13 @@ const RAW_STYLES = {
   heroHullImg: { width: 220, height: 121, marginTop: -3, zIndex: 2 },
 
   crewLineup: {
-    position: 'absolute', left: 0, right: 0, bottom: 22,
+    position: 'absolute', left: 0, right: 0, bottom: 10,
     flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center',
     gap: 6, zIndex: 12,
   },
   heroFootShadow: {
     width: 28, height: 6, borderRadius: 14,
     backgroundColor: 'rgba(2,6,23,0.5)', marginTop: -3,
-  },
-  heroDust: {
-    position: 'absolute', left: '50%', marginLeft: -9, bottom: 1,
-    width: 18, height: 6, borderRadius: 9,
-    backgroundColor: 'rgba(226,199,143,0.9)',
   },
 
   // ================= RIGHT RAIL =================
@@ -1200,13 +1178,13 @@ const RAW_STYLES = {
   },
   forgeLvl: { fontSize: 7.5, color: '#2A1B00', fontWeight: '900' },
   forgeTrack: {
-    height: 9, borderRadius: 5, backgroundColor: '#050B16',
+    height: 10, borderRadius: 6, backgroundColor: '#050B16',
     borderWidth: 1.5, borderColor: '#0B1220', overflow: 'hidden',
   },
-  forgeFill: { height: '100%', borderRadius: 4, backgroundColor: '#3BD16F' },
+  forgeFill: { height: '100%', borderRadius: 5, backgroundColor: '#3BD16F' },
   forgeFootRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  forgeCta: { color: '#BFE3FF', fontSize: 7.5, fontWeight: '900', letterSpacing: 0.4 },
-  forgeWood: { color: '#FFD54A', fontSize: 8.5, fontWeight: '900' },
+  forgeCta: { color: '#BFE3FF', fontSize: 8, fontWeight: '900', letterSpacing: 0.4 },
+  forgeWood: { color: '#FFD54A', fontSize: 9.5, fontWeight: '900' },
 
   squareBtn: {
     width: 60, height: 62,
@@ -1230,11 +1208,12 @@ const RAW_STYLES = {
 
   battleDock: { alignItems: 'flex-end', gap: 6 },
   winPill: {
-    backgroundColor: 'rgba(6,17,32,0.9)',
-    borderWidth: 2, borderColor: '#0B1220', borderRadius: 999,
-    paddingHorizontal: 11, paddingVertical: 3,
+    backgroundColor: 'rgba(8, 18, 32, 0.94)',
+    borderWidth: 2, borderColor: '#4A3100', borderRadius: 999,
+    paddingHorizontal: 12, paddingVertical: 4,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.35, shadowRadius: 4,
   },
-  winText: { color: '#FFE79A', fontSize: 8.5, fontWeight: '900', letterSpacing: 0.2 },
+  winText: { color: '#FFE79A', fontSize: 9.5, fontWeight: '900', letterSpacing: 0.25 },
   battleBtn: {
     borderRadius: 19, borderWidth: 3.5, borderBottomWidth: 7,
     borderColor: '#0B1220', overflow: 'hidden',

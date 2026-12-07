@@ -15,7 +15,7 @@ import { VsMatchupBanner } from './src/components/VsMatchupBanner';
 import { ArenaReward, getArenaForTrophies, getClaimableRewards } from './src/features/arenas/arenaRules';
 import castleConfig from './src/features/castle/castleConfig.json';
 import { canBuildSlot, canRemoveBlock, computeCastleStats } from './src/features/castle/castleRules';
-import { getEnemyRigForArena, WarRigId } from './src/features/castle/warRigsConfig';
+import { getEnemyRigForArena, getWarRigDef, WarRigId } from './src/features/castle/warRigsConfig';
 import {
   ALL_HERO_IDS,
   buildCrewFromEquipped,
@@ -264,6 +264,7 @@ export default function App() {
         enemyCrew: opp.crew,
         aiAccuracy: opp.aiAccuracy,
         difficultyBucket: opp.bucket.id,
+        enemyHpMult: opp.enemyHpMult,
       };
 
       setMatchedOpponent(opp);
@@ -312,6 +313,7 @@ export default function App() {
           playerCrew: activeCrew,
           playerRig: selectedRig,
           enemyRig: getEnemyRigForArena(getArenaForTrophies(trophies).id),
+          playerRigHpMult: 1 + getWarRigDef(selectedRig).hpBonusPct / 100,
           ammoConfigs: AMMO_CONFIGS,
           blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
           collapseDamagePct: castleConfig.collapseDamagePct,
@@ -332,6 +334,7 @@ export default function App() {
         playerCrew: buildCrewFromEquipped(ownedUnits, equippedIds),
         playerRig: selectedRig,
         enemyRig: getEnemyRigForArena(currentRoadArena.id),
+        playerRigHpMult: 1 + getWarRigDef(selectedRig).hpBonusPct / 100,
         ammoConfigs: AMMO_CONFIGS,
         blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
         collapseDamagePct: castleConfig.collapseDamagePct,
@@ -795,6 +798,8 @@ export default function App() {
           arenaTheme={selectedArena.theme}
           arenaIndex={getArenaForTrophies(trophies).id}
           castle={playerCastle}
+          selectedRig={selectedRig}
+          onSelectRig={setSelectedRig}
           onBuildBlock={handleBuildBlock}
           onFinishWithGems={handleFinishBuildWithGems}
           onRemoveCell={handleRemoveCell}
@@ -840,6 +845,7 @@ export default function App() {
               playerCrew: buildCrewFromEquipped(ownedUnits, equippedIds),
               playerRig: selectedRig,
               enemyRig: getEnemyRigForArena(currentRoadArena.id),
+              playerRigHpMult: 1 + getWarRigDef(selectedRig).hpBonusPct / 100,
               ammoConfigs: AMMO_CONFIGS,
               blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
               collapseDamagePct: castleConfig.collapseDamagePct,

@@ -186,8 +186,8 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
       )}
 
       <LinearGradient
-        colors={['rgba(5, 12, 27, 0.78)', 'rgba(5, 12, 27, 0.34)', 'rgba(5, 12, 27, 0)']}
-        locations={[0, 0.58, 1]}
+        colors={['rgba(5, 12, 27, 0.42)', 'rgba(5, 12, 27, 0.12)', 'rgba(5, 12, 27, 0)']}
+        locations={[0, 0.6, 1]}
         style={styles.topHudScrim}
         pointerEvents="none"
       />
@@ -316,7 +316,7 @@ const RAW_STYLES = {
     top: 0,
     left: 0,
     right: 0,
-    height: 94,
+    height: 76,
     zIndex: 2,
   },
   topHud: {

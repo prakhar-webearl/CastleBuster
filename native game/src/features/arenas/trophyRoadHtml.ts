@@ -11,7 +11,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
   <title>Trophy Road</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
-    html, body { width: 100%; height: 100%; overflow: hidden; background: #12161F; touch-action: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0b1220; touch-action: none; }
     canvas { display: block; width: 100%; height: 100%; }
   </style>
 </head>
@@ -43,14 +43,29 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         forge_hammer: 'FORGE HAMMER',
         molten_caster: 'MOLTEN CASTER',
       };
+
       const SECTION_W = 680;
       const TOTAL_W = ARENAS.length * SECTION_W + 680;
+      const THEME_CYCLE = ['jungle', 'desert', 'snow', 'lava', 'jungle', 'crystal', 'desert', 'lava'];
+      const MADMAX_KEYS = ['madmax_jungle', 'madmax_snow', 'madmax_crystal', 'madmax_lava'];
+
+      // Chunky 3D palettes: dirt band under the grass + deep underground shadow.
+      const THEMES = [
+        { dirt: '#9C6734', dirtDark: '#5E3A18', under: '#07251B' },
+        { dirt: '#DB9C3E', dirtDark: '#9A621A', under: '#2B1B08' },
+        { dirt: '#A9BFD2', dirtDark: '#6C87A1', under: '#092434' },
+        { dirt: '#9E332A', dirtDark: '#5E1912', under: '#170607' },
+        { dirt: '#9C6734', dirtDark: '#5E3A18', under: '#07251B' },
+        { dirt: '#6B49BD', dirtDark: '#3C2670', under: '#120B26' },
+        { dirt: '#DB9C3E', dirtDark: '#9A621A', under: '#2B1B08' },
+        { dirt: '#9E332A', dirtDark: '#5E1912', under: '#170607' },
+      ];
 
       const canvas = document.getElementById('road');
       const ctx = canvas.getContext('2d');
       const bgImgs = {};
 
-      let trophies = 1300;
+      let trophies = 0;
       let claimedIds = [];
       let scrollX = 0;
       let targetScrollX = null;
@@ -72,8 +87,8 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
 
       function resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = window.innerWidth * dpr;
-        canvas.height = window.innerHeight * dpr;
+        canvas.width = Math.round(window.innerWidth * dpr);
+        canvas.height = Math.round(window.innerHeight * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
       window.addEventListener('resize', resize);
@@ -91,27 +106,87 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         return ARENAS.length * SECTION_W;
       }
 
-      function roadYAt(wx, H) {
-        const base = H * 0.72;
-        return base + Math.sin(wx * 0.0085) * (H * 0.045) + Math.cos(wx * 0.004) * (H * 0.02);
+      function themeOf(a) {
+        const id = a && a.id ? a.id : 33;
+        const mod = (((id - 1) % 8) + 8) % 8;
+        const key = id >= 29 ? MADMAX_KEYS[Math.min(3, Math.floor((id - 29) / 10))] : THEME_CYCLE[mod];
+        return { mod: mod, theme: THEMES[mod], bgKey: key };
       }
 
-      function drawOutlinedText(txt, x, y, size, fill = '#FFFFFF', stroke = '#09090B', lw = 4) {
+      // ---------- Terrain curves: continuous in world space so the hills never break ----------
+      function hash01(n) {
+        const v = Math.sin(n * 12.9898) * 43758.5453;
+        return v - Math.floor(v);
+      }
+      function mixHex(hex, target, t) {
+        const parse = (h) => {
+          const s = String(h).replace('#', '');
+          const full = s.length === 3 ? s[0] + s[0] + s[1] + s[1] + s[2] + s[2] : s;
+          return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
+        };
+        const A = parse(hex);
+        const B = parse(target);
+        const c = A.map((v, i) => Math.round(v + (B[i] - v) * t));
+        return 'rgb(' + c[0] + ', ' + c[1] + ', ' + c[2] + ')';
+      }
+
+      function roadYAt(wx, H) {
+        return H * 0.615 + Math.sin(wx * 0.0085) * H * 0.045 + Math.sin(wx * 0.0034 + 1.4) * H * 0.022;
+      }
+      function ridgeYAt(wx, H) {
+        const n =
+          Math.sin(wx * 0.0072) * 0.6 +
+          Math.sin(wx * 0.0031 + 2.1) * 0.35 +
+          Math.sin(wx * 0.0016 + 0.6) * 0.4;
+        return H * 0.42 - n * H * 0.1;
+      }
+      function cliffYAt(wx, H) {
+        return Math.max(ridgeYAt(wx, H) + 66, roadYAt(wx, H) + 26 + Math.sin(wx * 0.013) * 5);
+      }
+      function cliffBottomYAt(wx, H) {
+        return cliffYAt(wx, H) + 40 + Math.sin(wx * 0.0075 + 0.9) * 6;
+      }
+
+      function traceCurve(fn, startX, endX, H, step) {
+        for (let wx = startX; wx <= endX; wx += step) {
+          const px = wx - scrollX;
+          const py = fn(wx, H);
+          if (wx === startX) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        const ex = endX - scrollX;
+        ctx.lineTo(ex, fn(endX, H));
+      }
+
+      // ---------- Text helpers ----------
+      function drawOutlinedText(txt, x, y, size, fill, stroke, lw) {
         ctx.font = '900 ' + size + 'px system-ui, -apple-system, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.lineJoin = 'round';
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = lw;
-        ctx.strokeText(txt, x, y);
-        ctx.fillStyle = fill;
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = lw || 3;
+          ctx.strokeText(txt, x, y);
+        }
+        ctx.fillStyle = fill || '#FFFFFF';
         ctx.fillText(txt, x, y);
       }
 
-      function drawHexBadge(x, y, arenaNum) {
+      function drawPlainText(txt, x, y, size, fill) {
+        ctx.font = '900 ' + size + 'px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = fill || '#16202E';
+        ctx.fillText(txt, x, y);
+      }
+
+      // ---------- Arena hexagon badge (black plaque, white type) ----------
+      function drawArenaBadge(x, y, arenaNum) {
+        const r = 33;
         ctx.save();
         ctx.translate(x, y);
-        const r = 40;
+
         ctx.beginPath();
         for (let i = 0; i < 6; i++) {
           const ang = (Math.PI / 3) * i - Math.PI / 6;
@@ -121,37 +196,39 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           else ctx.lineTo(px, py);
         }
         ctx.closePath();
+        ctx.shadowColor = 'rgba(4, 8, 16, 0.45)';
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 3;
         const g = ctx.createLinearGradient(0, -r, 0, r);
-        g.addColorStop(0, '#243B57');
-        g.addColorStop(0.55, '#14283F');
-        g.addColorStop(1, '#091727');
-        ctx.shadowColor = 'rgba(250,204,21,0.55)';
-        ctx.shadowBlur = 14;
+        g.addColorStop(0, '#3A4050');
+        g.addColorStop(0.45, '#1E232E');
+        g.addColorStop(1, '#0C1017');
         ctx.fillStyle = g;
         ctx.fill();
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#D6A62E';
-        ctx.stroke();
         ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#090C12';
+        ctx.stroke();
 
         ctx.beginPath();
         for (let i = 0; i < 6; i++) {
           const ang = (Math.PI / 3) * i - Math.PI / 6;
-          const px = Math.cos(ang) * (r - 5);
-          const py = Math.sin(ang) * (r - 5);
+          const px = Math.cos(ang) * (r - 4);
+          const py = Math.sin(ang) * (r - 4);
           if (i === 0) ctx.moveTo(px, py);
           else ctx.lineTo(px, py);
         }
         ctx.closePath();
-        ctx.lineWidth = 1.2;
-        ctx.strokeStyle = 'rgba(125,211,252,0.82)';
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
         ctx.stroke();
 
         const isMadMax = arenaNum >= 29;
         const badgeLabel = isMadMax ? 'MAD MAX' : 'ARENA';
         const badgeNum = isMadMax ? ((arenaNum - 29) % 10) + 1 : arenaNum;
-        drawOutlinedText(badgeLabel, 0, -13, isMadMax ? 9.5 : 11.5, isMadMax ? '#FB923C' : '#FDE68A', '#091727', 3);
-        drawOutlinedText(String(badgeNum), 0, 11, 25, '#FFFFFF', '#091727', 4.5);
+        drawPlainText(badgeLabel, 0, -12, isMadMax ? 8.5 : 10.5, isMadMax ? '#FDBA74' : '#E8EEF6');
+        drawPlainText(String(badgeNum), 0, 10, 26, '#FFFFFF');
         ctx.restore();
       }
 
@@ -159,78 +236,109 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         const labels = heroIds.map((id) => HERO_UNLOCK_LABELS[id]).filter(Boolean);
         if (!labels.length) return;
         const isMultiple = labels.length > 1;
-        const badgeHeight = isMultiple ? 40 : 28;
         ctx.save();
-        ctx.fillStyle = 'rgba(9,23,39,0.94)';
-        ctx.strokeStyle = '#FACC15';
+        ctx.fillStyle = 'rgba(9, 14, 24, 0.92)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.roundRect(x - 71, y - 2, 142, badgeHeight, 8);
+        ctx.roundRect(x - 74, y - 2, 148, isMultiple ? 40 : 28, 9);
         ctx.fill();
         ctx.stroke();
-        drawOutlinedText(isMultiple ? 'NEW HEROES' : 'NEW HERO', x, y + (isMultiple ? 7 : 6), 8, '#FDE68A', '#091727', 2);
+        drawPlainText(isMultiple ? 'NEW HEROES' : 'NEW HERO', x, y + (isMultiple ? 7 : 6), 8, '#F5C542');
         labels.forEach((label, index) => {
-          drawOutlinedText(label, x, y + (isMultiple ? 20 + index * 11 : 18), 7.5, '#FFFFFF', '#091727', 2);
+          drawPlainText(label, x, y + (isMultiple ? 20 + index * 11 : 19), 7.5, '#FFFFFF');
         });
         ctx.restore();
       }
 
-      function drawRewardArt(type, x, y) {
+      // ---------- Reward art ----------
+      function drawRewardArt(type, x, y, s) {
         ctx.save();
         ctx.translate(x, y);
-        ctx.scale(1.38, 1.38);
+        ctx.scale(s, s);
         ctx.lineJoin = 'round';
         ctx.strokeStyle = '#09090B';
         ctx.lineWidth = 2.1;
 
         if (type === 'wood') {
-          for (const [ox, oy, rot] of [[-5, 5, -0.1], [6, 5, 0.08], [0, -4, 0]]) {
+          const logs = [[-3, 5, -0.08], [3, -3, 0.06]];
+          for (const lg of logs) {
             ctx.save();
-            ctx.translate(ox, oy);
-            ctx.rotate(rot);
+            ctx.translate(lg[0], lg[1]);
+            ctx.rotate(lg[2]);
             const g = ctx.createLinearGradient(0, -6, 0, 6);
-            g.addColorStop(0, '#F4B45E');
-            g.addColorStop(0.45, '#C77932');
-            g.addColorStop(1, '#713F12');
+            g.addColorStop(0, '#F7C078');
+            g.addColorStop(0.45, '#CB7F35');
+            g.addColorStop(1, '#7C4416');
             ctx.fillStyle = g;
-            ctx.beginPath(); ctx.roundRect(-11, -5, 22, 10, 4); ctx.fill(); ctx.stroke();
-            ctx.strokeStyle = 'rgba(255,230,180,0.72)';
+            ctx.beginPath(); ctx.roundRect(-12, -5.5, 23, 11, 3); ctx.fill(); ctx.stroke();
+            ctx.strokeStyle = 'rgba(90, 48, 16, 0.6)';
             ctx.lineWidth = 1;
-            ctx.beginPath(); ctx.moveTo(-5, -2.5); ctx.lineTo(3, -2.5); ctx.stroke();
-            ctx.fillStyle = '#FDE68A';
-            ctx.beginPath(); ctx.arc(8, 0, 4.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            ctx.strokeStyle = '#92400E'; ctx.lineWidth = 1.2;
-            ctx.beginPath(); ctx.arc(8, 0, 2, 0, Math.PI * 2); ctx.stroke();
-            ctx.strokeStyle = '#09090B'; ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(-6, -2.6); ctx.lineTo(5, -2.6);
+            ctx.moveTo(-7, 1.6); ctx.lineTo(4, 1.6);
+            ctx.stroke();
+            ctx.fillStyle = '#F2C089';
+            ctx.beginPath(); ctx.ellipse(11, 0, 4.6, 5.4, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#8A451A'; ctx.lineWidth = 1.1;
+            ctx.beginPath(); ctx.ellipse(11, 0, 4.6, 5.4, 0, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(11, 0, 2.3, 2.8, 0, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = '#09090B'; ctx.lineWidth = 2.1;
             ctx.restore();
           }
         } else if (type === 'gems') {
-          const sapphire = ctx.createLinearGradient(-10, -12, 10, 12);
-          sapphire.addColorStop(0, '#BAE6FD');
-          sapphire.addColorStop(0.38, '#38BDF8');
-          sapphire.addColorStop(1, '#075985');
-          ctx.fillStyle = sapphire;
+          const shards = [[-8, 6.5, 15, -0.24], [1, 8, 22, 0], [9, 6, 14, 0.26]];
+          for (const sh of shards) {
+            ctx.save();
+            ctx.translate(sh[0], 1);
+            ctx.rotate(sh[3]);
+            const w = sh[1], hh = sh[2];
+            ctx.fillStyle = '#0EA5E9';
+            ctx.beginPath();
+            ctx.moveTo(0, -hh * 0.5);
+            ctx.lineTo(w, -hh * 0.1);
+            ctx.lineTo(w * 0.76, hh * 0.34);
+            ctx.lineTo(0, hh * 0.5);
+            ctx.lineTo(-w * 0.76, hh * 0.34);
+            ctx.lineTo(-w, -hh * 0.1);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#082F49';
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+            ctx.fillStyle = '#7DD3FC';
+            ctx.beginPath();
+            ctx.moveTo(0, -hh * 0.5);
+            ctx.lineTo(0, hh * 0.5);
+            ctx.lineTo(-w * 0.76, hh * 0.34);
+            ctx.lineTo(-w, -hh * 0.1);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#BAE6FD';
+            ctx.beginPath();
+            ctx.moveTo(0, -hh * 0.5);
+            ctx.lineTo(-w * 0.56, -hh * 0.2);
+            ctx.lineTo(0, -hh * 0.08);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(224,242,254,0.9)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(-w * 0.5, -hh * 0.3);
+            ctx.lineTo(-w * 0.22, -hh * 0.36);
+            ctx.stroke();
+            ctx.restore();
+          }
+          ctx.strokeStyle = '#E0F2FE';
+          ctx.lineWidth = 1.4;
           ctx.beginPath();
-          ctx.moveTo(-13, -6); ctx.lineTo(-8, -14); ctx.lineTo(8, -14);
-          ctx.lineTo(13, -6); ctx.lineTo(0, 14); ctx.closePath();
-          ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#E0F2FE';
-          ctx.beginPath(); ctx.moveTo(-8, -14); ctx.lineTo(0, -6); ctx.lineTo(-13, -6); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = '#7DD3FC';
-          ctx.beginPath(); ctx.moveTo(-8, -14); ctx.lineTo(0, -6); ctx.lineTo(0, 13); ctx.lineTo(-13, -6); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = '#0EA5E9';
-          ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(13, -6); ctx.lineTo(0, 13); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = '#0369A1';
-          ctx.beginPath(); ctx.moveTo(13, -6); ctx.lineTo(0, 13); ctx.lineTo(8, -14); ctx.closePath(); ctx.fill();
-          ctx.strokeStyle = 'rgba(224,242,254,0.9)';
-          ctx.lineWidth = 1.2;
-          ctx.beginPath(); ctx.moveTo(-8, -13); ctx.lineTo(-3, -9); ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(10, -16); ctx.lineTo(10, -12);
-          ctx.moveTo(8, -14); ctx.lineTo(12, -14);
+          ctx.moveTo(13, -15); ctx.lineTo(13, -9);
+          ctx.moveTo(10, -12); ctx.lineTo(16, -12);
           ctx.stroke();
         } else if (type === 'coins') {
-          for (const [ox, oy, radius] of [[-7, 4, 8], [6, 3, 9], [0, -5, 9]]) {
+          const coins = [[-7, 4, 8], [6, 3, 9], [0, -5, 9]];
+          for (const coinItem of coins) {
+            const ox = coinItem[0], oy = coinItem[1], radius = coinItem[2];
             const coin = ctx.createLinearGradient(ox - radius, oy - radius, ox + radius, oy + radius);
             coin.addColorStop(0, '#FEF08A');
             coin.addColorStop(0.48, '#FACC15');
@@ -250,58 +358,72 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
             ctx.strokeStyle = '#09090B'; ctx.lineWidth = 2.1;
           }
         } else if (type === 'chest') {
-          ctx.fillStyle = 'rgba(0,0,0,0.28)';
-          ctx.beginPath(); ctx.ellipse(0, 11, 15, 4, 0, 0, Math.PI * 2); ctx.fill();
-          const wood = ctx.createLinearGradient(0, -13, 0, 12);
-          wood.addColorStop(0, '#D99146');
-          wood.addColorStop(0.5, '#9A4F1C');
-          wood.addColorStop(1, '#5B2C12');
-          ctx.fillStyle = wood;
+          ctx.fillStyle = 'rgba(0,0,0,0.16)';
+          ctx.beginPath(); ctx.ellipse(0, 12, 16, 4, 0, 0, Math.PI * 2); ctx.fill();
+          const body = ctx.createLinearGradient(0, -3, 0, 12);
+          body.addColorStop(0, '#E2A257');
+          body.addColorStop(0.55, '#A25A22');
+          body.addColorStop(1, '#5B2C12');
+          ctx.fillStyle = body;
+          ctx.beginPath(); ctx.roundRect(-15, -2, 30, 14, 3); ctx.fill(); ctx.stroke();
+          const lid = ctx.createLinearGradient(0, -15, 0, 0);
+          lid.addColorStop(0, '#F0B76C');
+          lid.addColorStop(1, '#9A4F1C');
+          ctx.fillStyle = lid;
           ctx.beginPath();
-          ctx.moveTo(-14, -2); ctx.lineTo(-14, -7);
-          ctx.quadraticCurveTo(-14, -14, -7, -14);
-          ctx.lineTo(7, -14); ctx.quadraticCurveTo(14, -14, 14, -7);
-          ctx.lineTo(14, -2); ctx.closePath(); ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.roundRect(-14, -3, 28, 15, 3); ctx.fill(); ctx.stroke();
-          ctx.strokeStyle = '#F3C969'; ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.moveTo(-12, -2); ctx.lineTo(12, -2); ctx.stroke();
-          ctx.strokeStyle = '#5B2C12'; ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(-9, 1); ctx.lineTo(-9, 10);
-          ctx.moveTo(9, 1); ctx.lineTo(9, 10);
-          ctx.moveTo(-13, 5); ctx.lineTo(-5, 5);
-          ctx.moveTo(5, 5); ctx.lineTo(13, 5);
-          ctx.stroke();
+          ctx.moveTo(-15, -1); ctx.lineTo(-15, -7);
+          ctx.quadraticCurveTo(-15, -15, -6, -15);
+          ctx.lineTo(6, -15);
+          ctx.quadraticCurveTo(15, -15, 15, -7);
+          ctx.lineTo(15, -1);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
           ctx.fillStyle = '#FACC15';
-          ctx.fillRect(-12, -12, 3, 22);
-          ctx.fillRect(9, -12, 3, 22);
-          ctx.strokeStyle = '#713F12'; ctx.lineWidth = 1.5;
-          ctx.strokeRect(-12, -12, 3, 22);
-          ctx.strokeRect(9, -12, 3, 22);
-          ctx.strokeStyle = '#FEF08A'; ctx.lineWidth = 2.2;
-          ctx.beginPath(); ctx.arc(0, 0, 3.8, Math.PI, 0); ctx.stroke();
-          ctx.fillStyle = '#EAB308';
-          ctx.beginPath(); ctx.roundRect(-4.5, -1, 9, 9, 2); ctx.fill(); ctx.stroke();
+          ctx.fillRect(-12, -15, 3.5, 27);
+          ctx.fillRect(8.5, -15, 3.5, 27);
+          ctx.strokeStyle = '#713F12'; ctx.lineWidth = 1.2;
+          ctx.strokeRect(-12, -15, 3.5, 27);
+          ctx.strokeRect(8.5, -15, 3.5, 27);
+          ctx.fillStyle = 'rgba(255, 246, 190, 0.6)';
+          ctx.fillRect(-11.2, -14, 1.2, 25);
+          ctx.fillRect(9.3, -14, 1.2, 25);
+          ctx.fillStyle = '#FDE68A';
+          ctx.beginPath(); ctx.roundRect(-4.6, -6, 9.2, 10, 2.5); ctx.fill();
+          ctx.strokeStyle = '#713F12'; ctx.lineWidth = 1.4; ctx.stroke();
           ctx.fillStyle = '#713F12';
-          ctx.beginPath(); ctx.arc(0, 2, 1.2, 0, Math.PI * 2); ctx.fill();
-          ctx.fillRect(-0.7, 2, 1.4, 3);
+          ctx.beginPath(); ctx.arc(0, -1.5, 1.3, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(-11, -11); ctx.quadraticCurveTo(-9, -13.5, -5, -13.5); ctx.stroke();
         } else if (type === 'power') {
-          const powerBadge = ctx.createLinearGradient(0, -14, 0, 14);
-          powerBadge.addColorStop(0, '#38BDF8');
-          powerBadge.addColorStop(1, '#075985');
-          ctx.fillStyle = '#0F172A';
-          ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = powerBadge;
-          ctx.beginPath(); ctx.arc(0, 0, 12.5, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = '#FACC15'; ctx.lineWidth = 1.6;
-          ctx.beginPath(); ctx.arc(0, 0, 12.5, 0, Math.PI * 2); ctx.stroke();
-          ctx.fillStyle = '#FDE047';
+          const badge = ctx.createLinearGradient(0, -13, 0, 13);
+          badge.addColorStop(0, '#38BDF8');
+          badge.addColorStop(0.55, '#1D6FE0');
+          badge.addColorStop(1, '#123A82');
+          ctx.beginPath(); ctx.roundRect(-13, -13, 26, 26, 7);
+          ctx.fillStyle = badge;
+          ctx.fill();
+          ctx.strokeStyle = '#0B1B3A';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+          ctx.beginPath(); ctx.roundRect(-10.5, -10.5, 21, 21, 5);
+          ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.fillStyle = '#EAF2FB';
+          ctx.strokeStyle = '#0B1B3A';
+          ctx.lineWidth = 1.2;
           ctx.beginPath();
-          ctx.moveTo(2, -10); ctx.lineTo(-6, 1); ctx.lineTo(-1.5, 1);
-          ctx.lineTo(-4, 10); ctx.lineTo(7, -3); ctx.lineTo(2, -3); ctx.closePath();
-          ctx.fill(); ctx.strokeStyle = '#713F12'; ctx.lineWidth = 1.2; ctx.stroke();
-          ctx.strokeStyle = '#FFF7AE'; ctx.lineWidth = 1.1;
-          ctx.beginPath(); ctx.moveTo(1, -7); ctx.lineTo(-3, -1); ctx.stroke();
+          ctx.moveTo(0, -9); ctx.lineTo(3.2, -5.5); ctx.lineTo(3.2, 3);
+          ctx.lineTo(-3.2, 3); ctx.lineTo(-3.2, -5.5);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#FACC15';
+          ctx.beginPath(); ctx.roundRect(-7.5, 3, 15, 3.4, 1.6); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#8A5A2B';
+          ctx.beginPath(); ctx.roundRect(-1.9, 6.2, 3.8, 5.5, 1.4); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#FACC15';
+          ctx.beginPath(); ctx.arc(0, 12.2, 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         } else if (type === 'unit_card') {
           const card = ctx.createLinearGradient(0, -19, 0, 19);
           card.addColorStop(0, '#FDE68A');
@@ -313,7 +435,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           art.addColorStop(0, '#38BDF8');
           art.addColorStop(1, '#1E3A8A');
           ctx.fillStyle = art;
-          ctx.beginPath(); ctx.roundRect(-11, -15, 22, 22, 3); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(-11, -15, 22, 26, 3); ctx.fill();
           ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 1.5; ctx.stroke();
           const armor = ctx.createLinearGradient(-8, -12, 8, 6);
           armor.addColorStop(0, '#F1F5F9');
@@ -332,15 +454,152 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           ctx.fillRect(0.8, -6, 1.2, 1);
           ctx.fillStyle = '#EF4444';
           ctx.beginPath(); ctx.moveTo(-3, -10); ctx.lineTo(0, -16); ctx.lineTo(3, -10); ctx.closePath(); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#0F172A';
-          ctx.beginPath(); ctx.roundRect(-11, 8, 22, 7, 2); ctx.fill();
           ctx.fillStyle = '#FACC15';
-          for (const sx of [-5, 0, 5]) {
-            ctx.beginPath(); ctx.arc(sx, 11.5, 1.7, 0, Math.PI * 2); ctx.fill();
+          for (const sx of [-6, 0, 6]) {
+            ctx.beginPath(); ctx.arc(sx, 13, 1.8, 0, Math.PI * 2); ctx.fill();
           }
-          ctx.fillStyle = '#FACC15';
-          ctx.beginPath(); ctx.arc(9, -13, 2.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
+        ctx.restore();
+      }
+
+      // ---------- CR-style white reward card with a speech-bubble tail ----------
+      function drawRewardCard(cx, tipY, rw, state, now) {
+        const isUnit = rw.type === 'unit_card';
+        const isChest = rw.type === 'chest';
+        const w = isUnit ? 62 : 58;
+        const h = isUnit ? 70 : 58;
+        const left = cx - w / 2;
+        const top = tipY - 13 - h;
+        const rad = 13;
+        const pulse = state === 'claim' ? 1 + Math.sin(now * 0.006) * 0.03 : 1;
+
+        ctx.save();
+        if (state === 'claimed') ctx.globalAlpha = 0.88;
+        ctx.translate(cx, tipY);
+        ctx.scale(pulse, pulse);
+        ctx.translate(-cx, -tipY);
+
+        if (state === 'claim') {
+          ctx.shadowColor = 'rgba(250, 204, 21, 0.85)';
+          ctx.shadowBlur = 16;
+        } else {
+          ctx.shadowColor = 'rgba(4, 10, 20, 0.35)';
+          ctx.shadowBlur = 8;
+          ctx.shadowOffsetY = 4;
+        }
+
+        // bubble tail
+        ctx.beginPath();
+        ctx.moveTo(cx - 10, top + h - 14);
+        ctx.lineTo(cx + 10, top + h - 14);
+        ctx.lineTo(cx, tipY);
+        ctx.closePath();
+        ctx.fillStyle = '#E9EFF6';
+        ctx.strokeStyle = '#16202E';
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+
+        // card body
+        const g = ctx.createLinearGradient(0, top, 0, top + h);
+        g.addColorStop(0, '#FFFFFF');
+        g.addColorStop(0.55, '#F3F7FB');
+        g.addColorStop(1, '#D9E4EF');
+        ctx.beginPath();
+        ctx.roundRect(left, top, w, h, rad);
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.strokeStyle = '#16202E';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.roundRect(left + 4, top + 4, w - 8, h - 8, rad - 4);
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // content
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(left + 2, top + 2, w - 4, h - 4, rad - 2);
+        ctx.clip();
+
+        if (isUnit) {
+          drawRewardArt('unit_card', cx, top + 26, 0.72);
+          ctx.fillStyle = '#16202E';
+          ctx.beginPath();
+          ctx.roundRect(left + 7, top + h - 20, w - 14, 14, 6);
+          ctx.fill();
+          drawPlainText('UNLOCK', cx, top + h - 12.5, 8.5, '#FFFFFF');
+        } else if (isChest) {
+          drawRewardArt('chest', cx, top + h / 2 + 1, 0.92);
+        } else {
+          drawRewardArt(rw.type, cx, top + 20, 0.84);
+          let num = String(rw.amount);
+          if (rw.type === 'power') num = '+' + rw.amount;
+          drawPlainText(num, cx, top + h - 12, num.length > 3 ? 13 : 16, '#16202E');
+        }
+        ctx.restore();
+
+        // state badge
+        if (state === 'claim' || state === 'claimed') {
+          const bx = left + w - 5;
+          const by = top + 5;
+          ctx.beginPath();
+          ctx.arc(bx, by, 11, 0, Math.PI * 2);
+          ctx.fillStyle = state === 'claim' ? '#22C55E' : '#15803D';
+          ctx.fill();
+          ctx.strokeStyle = '#0B1220';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2.6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(bx - 4.5, by);
+          ctx.lineTo(bx - 1, by + 4);
+          ctx.lineTo(bx + 5, by - 4);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        return { x: left - 6, y: top - 6, w: w + 12, h: tipY - top + 12 };
+      }
+
+      // ---------- Road checkpoint pip ----------
+      function drawPip(sx, sy, state) {
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(Math.PI / 4);
+        const size = 8;
+        if (state === 'claim') {
+          ctx.shadowColor = 'rgba(250, 204, 21, 0.9)';
+          ctx.shadowBlur = 12;
+        }
+        const g = ctx.createLinearGradient(-size, -size, size, size);
+        if (state === 'claim') {
+          g.addColorStop(0, '#FFE9A3');
+          g.addColorStop(1, '#E0A21C');
+        } else if (state === 'claimed') {
+          g.addColorStop(0, '#93A7BC');
+          g.addColorStop(1, '#5A6D82');
+        } else {
+          g.addColorStop(0, '#B4C1D0');
+          g.addColorStop(1, '#6D7D90');
+        }
+        ctx.beginPath();
+        ctx.roundRect(-size, -size, size * 2, size * 2, 4);
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#0B1220';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
         ctx.restore();
       }
 
@@ -350,10 +609,8 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.lineJoin = 'round';
         ctx.strokeStyle = '#09090B';
         ctx.lineWidth = 2.4;
-        // Shadow
-        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
         ctx.beginPath(); ctx.ellipse(0, 6, 18, 6, 0, 0, Math.PI * 2); ctx.fill();
-        // Steel body
         const body = ctx.createLinearGradient(-14, -22, 14, 2);
         body.addColorStop(0, '#F8FAFC');
         body.addColorStop(0.55, '#CBD5E1');
@@ -363,12 +620,10 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.strokeStyle = 'rgba(250,204,21,0.9)';
         ctx.lineWidth = 1.2;
         ctx.beginPath(); ctx.moveTo(-11, -18); ctx.lineTo(11, -18); ctx.stroke();
-        // Door arch
         ctx.strokeStyle = '#09090B';
         ctx.lineWidth = 2.4;
         ctx.fillStyle = '#173454';
         ctx.beginPath(); ctx.arc(0, -4, 5, Math.PI, 0); ctx.lineTo(5, 2); ctx.lineTo(-5, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
-        // Enamel roof with gold trim
         const roof = ctx.createLinearGradient(-16, -40, 16, -22);
         roof.addColorStop(0, '#7DD3FC');
         roof.addColorStop(0.38, '#2563EB');
@@ -386,41 +641,468 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.restore();
       }
 
-      function drawProp(arenaId, x, y) {
-        const mod = (arenaId - 1) % 8;
+      function groundShadow(w) {
+        ctx.fillStyle = 'rgba(8, 18, 10, 0.2)';
+        ctx.beginPath();
+        ctx.ellipse(0, 2, w, w * 0.32, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function drawPine(snow) {
+        const OUT = '#16301C';
+        const dark = snow ? '#9FC4DA' : '#1E6B33';
+        const mid = snow ? '#D8EEF9' : '#2F8B46';
+        const light = snow ? '#FFFFFF' : '#55B267';
+        groundShadow(18);
+        ctx.fillStyle = '#6B4A21';
+        ctx.strokeStyle = '#2A1B0C';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(-4, -15, 8, 16, 2);
+        ctx.fill();
+        ctx.stroke();
+        const tiers = [[26, -10, -28], [21, -20, -38], [16, -30, -48], [10, -38, -56]];
+        for (const t of tiers) {
+          const w = t[0], by = t[1], ty = t[2];
+          ctx.beginPath();
+          ctx.moveTo(-w, by);
+          ctx.quadraticCurveTo(-w * 0.5, (by + ty) * 0.5, 0, ty);
+          ctx.quadraticCurveTo(w * 0.5, (by + ty) * 0.5, w, by);
+          ctx.quadraticCurveTo(0, by + 3.5, -w, by);
+          ctx.closePath();
+          ctx.fillStyle = dark;
+          ctx.fill();
+          ctx.strokeStyle = OUT;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.save();
+          ctx.clip();
+          ctx.fillStyle = mid;
+          ctx.beginPath();
+          ctx.ellipse(-w * 0.24, by - 5, w * 0.8, (by - ty) * 0.85, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = light;
+          ctx.beginPath();
+          ctx.ellipse(-w * 0.5, by - 7, w * 0.34, (by - ty) * 0.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawBroadleaf(base, mid, light) {
+        groundShadow(17);
+        ctx.fillStyle = '#7A5227';
+        ctx.strokeStyle = '#22160A';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-4, 0); ctx.lineTo(-2.6, -19); ctx.lineTo(2.6, -19); ctx.lineTo(4, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, -15); ctx.lineTo(-9, -21);
+        ctx.moveTo(0, -17); ctx.lineTo(9, -23);
+        ctx.stroke();
+        const blobs = [[0, -31, 17], [-13, -25, 12], [13, -25, 12], [-7, -37, 12], [8, -37, 12]];
+        ctx.fillStyle = '#16301C';
+        for (const b of blobs) {
+          ctx.beginPath(); ctx.arc(b[0] + 1.6, b[1] + 2, b[2], 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = base;
+        for (const b of blobs) {
+          ctx.beginPath(); ctx.arc(b[0], b[1], b[2] - 1.6, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = mid;
+        for (const b of blobs) {
+          ctx.beginPath(); ctx.arc(b[0] - 3, b[1] - 3, (b[2] - 1.6) * 0.78, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = light;
+        for (const b of [blobs[0], blobs[3], blobs[4]]) {
+          ctx.beginPath(); ctx.arc(b[0] - 5, b[1] - 8, b[2] * 0.38, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      function drawBush(base, mid, light, dry) {
+        groundShadow(12);
+        const blobs = [[-8, -7, 8], [0, -11, 10], [8, -6, 7]];
+        ctx.fillStyle = dry ? '#3A2A16' : '#16301C';
+        for (const b of blobs) {
+          ctx.beginPath(); ctx.arc(b[0] + 1.2, b[1] + 1.6, b[2], 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = base;
+        for (const b of blobs) {
+          ctx.beginPath(); ctx.arc(b[0], b[1], b[2] - 1.4, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = mid;
+        for (const b of blobs) {
+          ctx.beginPath(); ctx.arc(b[0] - 2, b[1] - 2, (b[2] - 1.4) * 0.8, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = light;
+        ctx.beginPath(); ctx.arc(-4, -14, 3.6, 0, Math.PI * 2); ctx.fill();
+      }
+
+      function drawRock() {
+        groundShadow(13);
+        ctx.beginPath();
+        ctx.moveTo(-12, 1); ctx.lineTo(-9, -9); ctx.lineTo(-2, -14);
+        ctx.lineTo(6, -12); ctx.lineTo(12, -2); ctx.lineTo(8, 1);
+        ctx.closePath();
+        const g = ctx.createLinearGradient(-10, -14, 10, 2);
+        g.addColorStop(0, '#C2CED9');
+        g.addColorStop(0.55, '#8A9AA9');
+        g.addColorStop(1, '#5B6B79');
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.strokeStyle = '#25313C';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(-8, -8); ctx.lineTo(-1, -12); ctx.lineTo(4, -10); ctx.stroke();
+      }
+
+      function drawCactus(base, mid) {
+        groundShadow(11);
+        ctx.fillStyle = base;
+        ctx.strokeStyle = '#12401F';
+        ctx.lineWidth = 1.7;
+        ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.roundRect(-5, -30, 10, 31, 5); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(-14, -22, 7, 12, 3.5); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(-14, -22, 9, 7, 3.5); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(7, -18, 7, 10, 3.5); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(5, -18, 9, 7, 3.5); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = mid;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-1.7, -27); ctx.lineTo(-1.7, -2);
+        ctx.moveTo(1.7, -27); ctx.lineTo(1.7, -2);
+        ctx.stroke();
+      }
+
+      function drawDeadTree() {
+        groundShadow(12);
+        ctx.fillStyle = '#5A4023';
+        ctx.strokeStyle = '#2A1B0C';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-4, 0); ctx.lineTo(-2.5, -26); ctx.lineTo(2.5, -26); ctx.lineTo(4, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 3.4;
+        ctx.beginPath(); ctx.moveTo(0, -20); ctx.quadraticCurveTo(-6, -26, -12, -30); ctx.stroke();
+        ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(1, -24); ctx.quadraticCurveTo(6, -30, 11, -33); ctx.stroke();
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-8, -27); ctx.lineTo(-11, -34);
+        ctx.moveTo(-9, -28); ctx.lineTo(-14, -32);
+        ctx.moveTo(7, -31); ctx.lineTo(9, -38);
+        ctx.moveTo(9, -30); ctx.lineTo(14, -35);
+        ctx.stroke();
+      }
+
+      function drawGrave() {
+        groundShadow(10);
+        ctx.fillStyle = '#8C8FA6';
+        ctx.strokeStyle = '#2B2A3C';
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.moveTo(-8, 0);
+        ctx.lineTo(-8, -16);
+        ctx.quadraticCurveTo(-8, -24, 0, -24);
+        ctx.quadraticCurveTo(8, -24, 8, -16);
+        ctx.lineTo(8, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.beginPath();
+        ctx.moveTo(-6, -2); ctx.lineTo(-6, -16);
+        ctx.quadraticCurveTo(-6, -22, 0, -22);
+        ctx.lineTo(0, -2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#4A4A63';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -18); ctx.lineTo(0, -9);
+        ctx.moveTo(-4, -15); ctx.lineTo(4, -15);
+        ctx.stroke();
+      }
+
+      function drawCrystalProp() {
+        groundShadow(12);
+        const shards = [[-7, 6, 18, -0.3], [1, 7, 26, -0.05], [8, 5, 16, 0.28]];
+        for (const sh of shards) {
+          ctx.save();
+          ctx.translate(sh[0], 0);
+          ctx.rotate(sh[3]);
+          const w = sh[1], hh = sh[2];
+          ctx.beginPath();
+          ctx.moveTo(0, -hh);
+          ctx.lineTo(w, -hh * 0.45);
+          ctx.lineTo(w * 0.6, 0);
+          ctx.lineTo(-w * 0.6, 0);
+          ctx.lineTo(-w, -hh * 0.45);
+          ctx.closePath();
+          ctx.fillStyle = '#7C3AED';
+          ctx.fill();
+          ctx.strokeStyle = '#2B1058';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.fillStyle = '#A78BFA';
+          ctx.beginPath(); ctx.moveTo(0, -hh); ctx.lineTo(-w * 0.55, -hh * 0.4); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.6)';
+          ctx.beginPath(); ctx.moveTo(0, -hh); ctx.lineTo(-w * 0.2, -hh * 0.78); ctx.lineTo(0, -hh * 0.64); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function propPlan(arenaId) {
+        const mod = (((arenaId - 1) % 8) + 8) % 8;
+        if (mod === 0) return ['broadleaf', 'bush', 'pine', 'broadleaf'];
+        if (mod === 1) return ['cactus', 'rock', 'deadbush', 'cactus'];
+        if (mod === 2) return ['snowpine', 'rock', 'snowpine', 'bush'];
+        if (mod === 3) return ['dead', 'rock', 'grave', 'dead'];
+        if (mod === 4) return ['pine', 'bush', 'broadleaf', 'pine'];
+        if (mod === 5) return ['crystal', 'dead', 'crystal', 'bush'];
+        if (mod === 6) return ['cactus', 'rock', 'cactus', 'rock'];
+        return ['grave', 'dead', 'rock', 'dead'];
+      }
+
+      function drawProp(kind, x, y, s, a) {
+        const leafBase = a.ground || '#15803D';
+        const leafMid = a.hill || '#22C55E';
+        const leafLight = mixHex(leafMid, '#FFFFFF', 0.34);
         ctx.save();
         ctx.translate(x, y);
-        // Ground shadow
-        ctx.fillStyle = 'rgba(0,0,0,0.22)';
-        ctx.beginPath(); ctx.ellipse(0, 4, 18, 5, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#09090B';
-        ctx.lineWidth = 2.2;
+        ctx.scale(s, s);
+        if (kind === 'pine' || kind === 'snowpine') drawPine(kind === 'snowpine');
+        else if (kind === 'broadleaf') drawBroadleaf(leafBase, leafMid, leafLight);
+        else if (kind === 'bush') drawBush(leafBase, leafMid, leafLight, false);
+        else if (kind === 'deadbush') drawBush('#6B5A3A', '#8A7548', '#A89060', true);
+        else if (kind === 'rock') drawRock();
+        else if (kind === 'cactus') drawCactus(leafBase, leafMid);
+        else if (kind === 'grave') drawGrave();
+        else if (kind === 'crystal') drawCrystalProp();
+        else drawDeadTree();
+        ctx.restore();
+      }
 
-        if (mod === 1) {
-          // Desert Cactus
-          ctx.fillStyle = '#22C55E';
-          ctx.beginPath(); ctx.roundRect(-5, -34, 10, 34, 5); ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.roundRect(-14, -24, 10, 7, 3); ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.roundRect(4, -20, 10, 7, 3); ctx.fill(); ctx.stroke();
-        } else if (mod === 3) {
-          // Volcano Dead Tree / Rock
-          ctx.fillStyle = '#451A03';
-          ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(-2, -30); ctx.lineTo(2, -30); ctx.lineTo(4, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(-1, -22); ctx.lineTo(-12, -32); ctx.moveTo(1, -18); ctx.lineTo(11, -28); ctx.stroke();
-        } else if (mod === 4 || mod === 7) {
-          // Ancient Ruins Column
-          ctx.fillStyle = '#CBD5E1';
-          ctx.fillRect(-7, -28, 14, 28); ctx.strokeRect(-7, -28, 14, 28);
-          ctx.fillRect(-10, -32, 20, 5); ctx.strokeRect(-10, -32, 20, 5);
-        } else {
-          // Pine / Snowy Pine Tree
-          ctx.fillStyle = '#78350F';
-          ctx.fillRect(-3.5, -10, 7, 10); ctx.strokeRect(-3.5, -10, 7, 10);
-          ctx.fillStyle = mod === 2 ? '#BAE6FD' : '#15803D';
-          for (const [w, ty] of [[18, -10], [14, -22], [10, -33]]) {
-            ctx.beginPath(); ctx.moveTo(-w, ty); ctx.lineTo(0, ty - 16); ctx.lineTo(w, ty); ctx.closePath();
-            ctx.fill(); ctx.stroke();
+      // ---------- Backdrop ----------
+      function drawBackdrop(sx, a, H, themeInfo) {
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, a.sky || '#7DD3FC');
+        sky.addColorStop(0.6, a.sky || '#7DD3FC');
+        sky.addColorStop(1, '#EAF3FB');
+        ctx.fillStyle = sky;
+        ctx.fillRect(sx - 1, 0, SECTION_W + 2, H);
+
+        const img = bgImgs[themeInfo.bgKey];
+        if (img && img.complete && img.naturalWidth > 0) {
+          const aspect = img.naturalWidth / img.naturalHeight;
+          let dH = H;
+          let dW = dH * aspect;
+          if (dW < SECTION_W) {
+            dW = SECTION_W;
+            dH = dW / aspect;
           }
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(sx, 0, SECTION_W + 1, H);
+          ctx.clip();
+          ctx.drawImage(img, sx + (SECTION_W - dW) / 2, (H - dH) / 2, dW, dH);
+          ctx.restore();
+        }
+
+        // soft horizon haze so the painting melts into the hills
+        const haze = ctx.createLinearGradient(0, H * 0.2, 0, H * 0.62);
+        haze.addColorStop(0, 'rgba(255,255,255,0)');
+        haze.addColorStop(1, 'rgba(255,255,255,0.14)');
+        ctx.fillStyle = haze;
+        ctx.fillRect(sx, 0, SECTION_W + 1, H);
+      }
+
+      // ---------- Terrain: one continuous land mass per arena band ----------
+      function drawTerrain(sx, startX, endX, a, H, theme) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(sx - 0.5, 0, SECTION_W + 1, H);
+        ctx.clip();
+
+        // underground shadow below the cliff
+        ctx.beginPath();
+        ctx.moveTo(sx - 1, H);
+        for (let wx = startX; wx <= endX; wx += 12) {
+          ctx.lineTo(wx - scrollX, cliffBottomYAt(wx, H));
+        }
+        ctx.lineTo(endX - scrollX, cliffBottomYAt(endX, H));
+        ctx.lineTo(sx + SECTION_W + 1, H);
+        ctx.closePath();
+        ctx.fillStyle = theme.under;
+        ctx.fill();
+
+        // grass mass (ridge top -> cliff lip)
+        const grassPath = () => {
+          ctx.beginPath();
+          traceCurve(ridgeYAt, startX, endX, H, 10);
+          ctx.lineTo(endX - scrollX, cliffYAt(endX, H));
+          for (let wx = endX; wx >= startX; wx -= 10) {
+            ctx.lineTo(wx - scrollX, cliffYAt(wx, H));
+          }
+          ctx.closePath();
+        };
+        grassPath();
+        ctx.fillStyle = a.hill || a.ground;
+        ctx.fill();
+
+        ctx.save();
+        grassPath();
+        ctx.clip();
+
+        // sunlit band under the ridge
+        ctx.beginPath();
+        traceCurve(ridgeYAt, startX, endX, H, 10);
+        ctx.strokeStyle = mixHex(a.hill || a.ground, '#FFFFFF', 0.32);
+        ctx.lineWidth = 13;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        // grass speckles
+        for (let wx = startX + 8; wx < endX; wx += 30) {
+          const r1 = hash01(wx * 0.37);
+          const r2 = hash01(wx * 0.71 + 2);
+          const top = ridgeYAt(wx, H) + 24;
+          const bottom = cliffYAt(wx, H) - 14;
+          if (bottom <= top) continue;
+          const gy = top + r1 * (bottom - top);
+          ctx.fillStyle = r2 > 0.48 ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.14)';
+          ctx.beginPath();
+          ctx.ellipse(wx - scrollX, gy, 2.6, 1.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // darker grass shade hugging the cliff lip for depth
+        ctx.beginPath();
+        traceCurve(cliffYAt, startX, endX, H, 12);
+        ctx.strokeStyle = a.ground;
+        ctx.lineWidth = 16;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        // dirt band
+        ctx.beginPath();
+        traceCurve(cliffYAt, startX, endX, H, 10);
+        ctx.lineTo(endX - scrollX, cliffBottomYAt(endX, H));
+        for (let wx = endX; wx >= startX; wx -= 10) {
+          ctx.lineTo(wx - scrollX, cliffBottomYAt(wx, H));
+        }
+        ctx.closePath();
+        ctx.fillStyle = theme.dirt;
+        ctx.fill();
+
+        // pebbles in the dirt band
+        for (let wx = startX + 14; wx < endX; wx += 26) {
+          const r = hash01(wx * 0.53);
+          const y1 = cliffYAt(wx, H);
+          const y2 = cliffBottomYAt(wx, H);
+          if (y2 - y1 < 16) continue;
+          const py = y1 + 9 + r * (y2 - y1 - 16);
+          ctx.globalAlpha = 0.55;
+          ctx.fillStyle = r > 0.6 ? mixHex(theme.dirt, '#FFFFFF', 0.22) : theme.dirtDark;
+          ctx.beginPath();
+          ctx.ellipse(wx - scrollX, py, 1.8 + r * 2.2, 1.2 + r, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+
+        // dirt band lower edge
+        ctx.beginPath();
+        traceCurve(cliffBottomYAt, startX, endX, H, 10);
+        ctx.strokeStyle = theme.dirtDark;
+        ctx.lineWidth = 12;
+        ctx.stroke();
+
+        // crisp rim light on the ridge
+        ctx.beginPath();
+        traceCurve(ridgeYAt, startX, endX, H, 10);
+        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawTuft(x, y, s, a) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(s, s);
+        ctx.strokeStyle = mixHex(a.ground || '#15803D', '#0B1A10', 0.3);
+        ctx.lineWidth = 1.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-1.4, 0); ctx.quadraticCurveTo(-4.5, -6, -6.5, -10);
+        ctx.moveTo(0, 0); ctx.quadraticCurveTo(0, -7, 1, -12);
+        ctx.moveTo(1.4, 0); ctx.quadraticCurveTo(4.5, -6, 7, -9);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawRoad(sx, startX, endX, a, H) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(sx - 0.5, 0, SECTION_W + 1, H);
+        ctx.clip();
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        const roadColor = a.road || '#86EFAC';
+
+        ctx.beginPath();
+        traceCurve(roadYAt, startX, endX, H, 14);
+        ctx.strokeStyle = 'rgba(12, 24, 14, 0.16)';
+        ctx.lineWidth = 33;
+        ctx.stroke();
+
+        ctx.beginPath();
+        traceCurve(roadYAt, startX, endX, H, 14);
+        ctx.strokeStyle = mixHex(roadColor, '#20301E', 0.42);
+        ctx.lineWidth = 27;
+        ctx.stroke();
+
+        ctx.beginPath();
+        traceCurve(roadYAt, startX, endX, H, 14);
+        ctx.strokeStyle = roadColor;
+        ctx.lineWidth = 22;
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(0, -4);
+        ctx.beginPath();
+        traceCurve(roadYAt, startX, endX, H, 14);
+        ctx.strokeStyle = mixHex(roadColor, '#FFFFFF', 0.5);
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 7;
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.beginPath();
+        traceCurve(roadYAt, startX, endX, H, 14);
+        ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([8, 14]);
+        ctx.lineDashOffset = -scrollX;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+
+        for (let wx = startX + 16; wx < endX; wx += 56) {
+          const r = hash01(wx * 0.13);
+          const side = r > 0.5 ? 1 : -1;
+          drawTuft(wx - scrollX + (11 + r * 9) * side, roadYAt(wx, H) + (15 + r * 4) * side, 0.9, a);
         }
         ctx.restore();
       }
@@ -448,349 +1130,133 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         const firstIdx = Math.max(0, Math.floor(scrollX / SECTION_W) - 1);
         const lastIdx = Math.min(ARENAS.length, Math.ceil((scrollX + W) / SECTION_W) + 1);
 
-        // 1. Sky + Clouds + Far Parallax Mountains
+        const arenaAt = (i) => (
+          i < ARENAS.length
+            ? ARENAS[i]
+            : { id: 33, sky: '#7DD3FC', hill: '#0284C7', ground: '#0369A1', road: '#38BDF8' }
+        );
+
+        // 1. backdrop paintings
         for (let i = firstIdx; i <= lastIdx; i++) {
-          const sx = i * SECTION_W - scrollX;
-          const a = i < ARENAS.length ? ARENAS[i] : { sky: HARBOR.sky, hill: '#0284C7', ground: HARBOR.sea, road: '#38BDF8', id: 29 };
-          const skyGrad = ctx.createLinearGradient(0, 0, 0, H * 0.72);
-          skyGrad.addColorStop(0, a.sky);
-          skyGrad.addColorStop(1, '#F8FAFC');
-          ctx.fillStyle = skyGrad;
-          ctx.fillRect(sx - 2, 0, SECTION_W + 4, H);
-
-          // Real Illustrated Arena Background Image clipped to this section
-          const mod = ((a.id || 1) - 1) % 8;
-          const themeCycle = ['jungle', 'desert', 'snow', 'lava', 'jungle', 'crystal', 'desert', 'lava'];
-          const madmaxKeys = ['madmax_jungle', 'madmax_snow', 'madmax_crystal', 'madmax_lava'];
-          const themeKey = a.id >= 29 ? madmaxKeys[Math.min(3, Math.floor((a.id - 29) / 10))] : (themeCycle[mod] || 'jungle');
-          const bgImg = bgImgs[themeKey];
-          if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(sx, 0, SECTION_W + 1, H * 0.66);
-            ctx.clip();
-            ctx.globalAlpha = 0.72;
-            const imgAspect = bgImg.naturalWidth / bgImg.naturalHeight;
-            const boxH = H * 0.66;
-            const drawW = Math.max(SECTION_W + 4, boxH * imgAspect);
-            const drawH = drawW / imgAspect;
-            ctx.drawImage(bgImg, sx + (SECTION_W - drawW) * 0.5, (boxH - drawH) * 0.5, drawW, drawH);
-            ctx.restore();
-          }
-
-          // Soft Clouds
-          ctx.fillStyle = 'rgba(255,255,255,0.45)';
-          const cx = sx + 120 - (scrollX * 0.12) % 80;
-          ctx.beginPath(); ctx.ellipse(cx, H * 0.22, 48, 16, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.ellipse(cx + 180, H * 0.16, 36, 12, 0, 0, Math.PI * 2); ctx.fill();
-
-          // Back Mountain Layer (soft atmospheric depth)
-          ctx.fillStyle = a.hill;
-          ctx.globalAlpha = 0.48;
-          ctx.beginPath();
-          ctx.moveTo(sx - 20, H * 0.78);
-          ctx.quadraticCurveTo(sx + SECTION_W * 0.35, H * 0.28, sx + SECTION_W * 0.72, H * 0.46);
-          ctx.quadraticCurveTo(sx + SECTION_W * 0.9, H * 0.32, sx + SECTION_W + 20, H * 0.5);
-          ctx.lineTo(sx + SECTION_W + 20, H * 0.78);
-          ctx.closePath();
-          ctx.fill();
-          ctx.globalAlpha = 1;
+          const a = arenaAt(i);
+          drawBackdrop(i * SECTION_W - scrollX, a, H, themeOf(a));
         }
 
-        // 2. Island Surface + 2-Layer 3D Cliff Crust + Themed Underground Silhouettes (matching Image 1!)
+        // 2. terrain
+        for (let i = firstIdx; i <= lastIdx; i++) {
+          const a = arenaAt(i);
+          const info = themeOf(a);
+          drawTerrain(i * SECTION_W - scrollX, i * SECTION_W, (i + 1) * SECTION_W, a, H, info.theme);
+        }
+
+        // 3. road + props + badges
         for (let i = firstIdx; i <= lastIdx; i++) {
           const startX = i * SECTION_W;
           const endX = startX + SECTION_W;
-          const sx = startX - scrollX;
-          const a = i < ARENAS.length ? ARENAS[i] : { ground: HARBOR.sea, hill: '#0284C7', road: '#38BDF8', id: 33 };
-          const mod = (a.id - 1) % 8;
+          const a = arenaAt(i);
+          drawRoad(startX - scrollX, startX, endX, a, H);
 
-          // Themed dark underground backdrop below floating island (no plain black void!)
-          const underColor = mod === 1 ? '#1E1306' : mod === 2 ? '#081C2E' : mod === 3 ? '#1F0A0A' : '#061A14';
-          ctx.fillStyle = underColor;
-          ctx.fillRect(sx - 1, H * 0.65, SECTION_W + 2, H * 0.35);
-          // Subtle silhouette trees/cacti in the underground shadow
-          ctx.fillStyle = 'rgba(255,255,255,0.04)';
-          for (let ux = startX + 80; ux < endX - 40; ux += 170) {
-            const upx = ux - scrollX;
-            if (mod === 1) {
-              ctx.fillRect(upx - 4, H - 78, 8, 44);
-              ctx.fillRect(upx - 14, H - 64, 10, 6);
-              ctx.fillRect(upx + 4, H - 58, 10, 6);
-            } else {
-              ctx.beginPath();
-              ctx.moveTo(upx - 18, H - 34);
-              ctx.lineTo(upx, H - 84);
-              ctx.lineTo(upx + 18, H - 34);
-              ctx.closePath();
-              ctx.fill();
-            }
+          // props sit on the grass, clear of the reward lanes
+          const plan = propPlan(a.id);
+          const spots = [0.06, 0.2, 0.37, 0.52, 0.68, 0.83, 0.95];
+          for (let p = 0; p < spots.length; p++) {
+            const kind = plan[p % plan.length];
+            const wx = startX + spots[p] * SECTION_W + Math.sin(startX * 0.01 + p * 2.3) * 16;
+            const propY = Math.min(
+              roadYAt(wx, H) - 26,
+              Math.max(ridgeYAt(wx, H) + 30, roadYAt(wx, H) - 64)
+            );
+            drawProp(kind, wx - scrollX, propY, 0.95 + hash01(startX + p * 37) * 0.5, a);
           }
 
-          // Solid Rolling Foreground Hills forming the 3D Island Upper Slope
-          ctx.fillStyle = a.ground;
-          ctx.beginPath();
-          ctx.moveTo(sx, roadYAt(startX, H) + 28);
-          ctx.quadraticCurveTo(sx + SECTION_W * 0.26, H * 0.34, sx + SECTION_W * 0.56, H * 0.52);
-          ctx.quadraticCurveTo(sx + SECTION_W * 0.82, H * 0.36, sx + SECTION_W, roadYAt(endX, H) + 28);
-          for (let wx = endX; wx >= startX; wx -= 20) {
-            ctx.lineTo(wx - scrollX, roadYAt(wx, H) + 28);
-          }
-          ctx.closePath();
-          ctx.fill();
-
-          // Custom Mad Max Ground Strip along the road for Arenas 29+
-          if (a.id >= 29) {
-            const roadKeys = ['road_madmax_jungle', 'road_madmax_snow', 'road_madmax_crystal', 'road_madmax_lava'];
-            const rImg = bgImgs[roadKeys[Math.min(3, Math.floor((a.id - 29) / 10))]];
-            if (rImg && rImg.complete && rImg.naturalWidth > 0) {
-              ctx.save();
-              ctx.beginPath();
-              ctx.rect(sx, H * 0.60, SECTION_W + 1, H * 0.34);
-              ctx.clip();
-              ctx.globalAlpha = 0.85;
-              ctx.drawImage(rImg, sx, H * 0.62, SECTION_W + 2, H * 0.28);
-              ctx.restore();
-            }
-          }
-
-          // 2-Layer Wavy 3D Cliff Crust (~38px thick, Image 1 style)
-          const cliffTop = i === ARENAS.length ? '#0369A1' : (mod === 1 ? '#D97706' : mod === 2 ? '#0284C7' : '#78350F');
-          const cliffBot = i === ARENAS.length ? '#0C4A6E' : (mod === 1 ? '#92400E' : mod === 2 ? '#0369A1' : '#451A03');
-
-          // Lower darker strata with wavy bottom edge
-          ctx.fillStyle = cliffBot;
-          ctx.beginPath();
-          for (let wx = startX; wx <= endX; wx += 20) {
-            const px = wx - scrollX;
-            const py = roadYAt(wx, H) + 26;
-            if (wx === startX) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
-          for (let wx = endX; wx >= startX; wx -= 20) {
-            const wave = Math.sin(wx * 0.04) * 5;
-            ctx.lineTo(wx - scrollX, roadYAt(wx, H) + 60 + wave);
-          }
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = '#09090B';
-          ctx.lineWidth = 3;
-          ctx.stroke();
-
-          // Upper lighter cliff band
-          ctx.fillStyle = cliffTop;
-          ctx.beginPath();
-          for (let wx = startX; wx <= endX; wx += 20) {
-            const px = wx - scrollX;
-            const py = roadYAt(wx, H) + 26;
-            if (wx === startX) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
-          for (let wx = endX; wx >= startX; wx -= 20) {
-            const wave = Math.cos(wx * 0.05) * 3;
-            ctx.lineTo(wx - scrollX, roadYAt(wx, H) + 43 + wave);
-          }
-          ctx.closePath();
-          ctx.fill();
-
-          // Hanging Icicles in Ice Arena (mod === 2)
-          if (mod === 2) {
-            ctx.fillStyle = '#7DD3FC';
-            for (let ix = startX + 45; ix < endX - 20; ix += 85) {
-              const px = ix - scrollX;
-              const py = roadYAt(ix, H) + 52;
-              ctx.beginPath();
-              ctx.moveTo(px - 8, py);
-              ctx.lineTo(px, py + 22);
-              ctx.lineTo(px + 8, py);
-              ctx.closePath();
-              ctx.fill();
-              ctx.stroke();
-            }
-          }
-
-          // Top terrain fill
-          ctx.fillStyle = a.ground;
-          ctx.beginPath();
-          for (let wx = startX; wx <= endX; wx += 20) {
-            const px = wx - scrollX;
-            const py = roadYAt(wx, H) - 34;
-            if (wx === startX) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
-          for (let wx = endX; wx >= startX; wx -= 20) {
-            ctx.lineTo(wx - scrollX, roadYAt(wx, H) + 28);
-          }
-          ctx.closePath();
-          ctx.fill();
-
-          // Island top rim & cliff lip lines
-          ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          for (let wx = startX; wx <= endX; wx += 20) {
-            const px = wx - scrollX;
-            const py = roadYAt(wx, H) + 28;
-            if (wx === startX) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
-          ctx.stroke();
-
-          // Curved Winding Road
-          ctx.strokeStyle = 'rgba(15,23,42,0.38)';
-          ctx.lineWidth = 28;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          for (let wx = startX; wx <= endX; wx += 16) {
-            const px = wx - scrollX;
-            const py = roadYAt(wx, H);
-            if (wx === startX) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-          }
-          ctx.stroke();
-
-          ctx.strokeStyle = 'rgba(250,204,21,0.78)';
-          ctx.lineWidth = 21;
-          ctx.stroke();
-
-          ctx.strokeStyle = a.road;
-          ctx.lineWidth = 15;
-          ctx.stroke();
-
-          ctx.strokeStyle = 'rgba(255,255,255,0.82)';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([6, 11]);
-          ctx.lineDashOffset = -scrollX;
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.lineDashOffset = 0;
-
-          // Decorations & Hexagon Badge
           if (i < ARENAS.length) {
-            drawProp(a.id, startX + 75 - scrollX, roadYAt(startX + 75, H) - 32);
-            drawProp(a.id, startX + 335 - scrollX, roadYAt(startX + 335, H) - 26);
             const badgeX = startX + SECTION_W * 0.5 - scrollX;
-            const badgeY = H * 0.24;
-            drawHexBadge(badgeX, badgeY, a.id);
-            if (a.heroUnlocks?.length) {
-              drawHeroUnlockBadge(badgeX, badgeY + 53, a.heroUnlocks);
+            const badgeY = H * 0.21;
+            drawArenaBadge(badgeX, badgeY, a.id);
+            if (a.heroUnlocks && a.heroUnlocks.length) {
+              drawHeroUnlockBadge(badgeX, badgeY + 46, a.heroUnlocks);
             }
             hitBoxes.push({
-              x: badgeX - 74,
-              y: badgeY - 44,
-              w: 148,
-              h: a.heroUnlocks?.length ? 140 : 92,
+              x: badgeX - 76,
+              y: badgeY - 40,
+              w: 152,
+              h: a.heroUnlocks && a.heroUnlocks.length ? 128 : 82,
               canClaim: false,
               arena: a,
             });
           } else {
-            // Buster Harbor Finale Ship
-            const hx = startX + 190 - scrollX;
-            const hy = roadYAt(startX + 190, H) - 18;
-            drawOutlinedText('⛵ BUSTER HARBOR', hx, hy - 55, 22, '#FFFFFF', '#09090B', 5);
-            drawOutlinedText(HARBOR.trophyStart + '+ 🏆', hx, hy - 25, 14, '#FDE047', '#09090B', 3);
+            const hx = startX + 220 - scrollX;
+            const hy = roadYAt(startX + 220, H);
+            drawOutlinedText('⛵ BUSTER HARBOR', hx, hy - 64, 22, '#FFFFFF', '#091727', 5);
+            drawOutlinedText(HARBOR.trophyStart + '+ 🏆', hx, hy - 38, 14, '#FDE047', '#091727', 3);
           }
         }
 
-        // 3. Milestone Diamond Nodes + Zigzag Speech-Bubble Reward Cards
+        // 4. player position marker (cards draw over it)
+        const worldPx = trophyToX(trophies);
+        const px = worldPx - scrollX;
+        const py = roadYAt(worldPx, H);
+        if (px > -60 && px < W + 60) {
+          drawPlayerCastle(Math.max(24, Math.min(W - 24, px)), py - 4);
+        }
+
+        // 5. reward pips + cards
         for (let i = firstIdx; i < Math.min(ARENAS.length, lastIdx + 1); i++) {
           const a = ARENAS[i];
           a.rewards.forEach((rw, rIdx) => {
             const wx = trophyToX(rw.trophies);
             const sx = wx - scrollX;
+            if (sx < -90 || sx > W + 90) return;
             const ry = roadYAt(wx, H);
             const reached = trophies >= rw.trophies;
             const claimed = claimedIds.includes(rw.id);
-            const canClaim = reached && !claimed;
+            const state = claimed ? 'claimed' : reached ? 'claim' : 'locked';
 
-            // Round checkpoint markers keep milestones distinct from gem rewards.
-            ctx.save();
-            ctx.translate(sx, ry);
-            if (canClaim) {
-              ctx.shadowColor = '#FACC15';
-              ctx.shadowBlur = 12;
-            }
-            ctx.fillStyle = '#0F172A';
-            ctx.strokeStyle = '#D6A62E';
-            ctx.lineWidth = 2;
-            ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            ctx.shadowBlur = 0;
-            ctx.fillStyle = claimed ? '#FACC15' : reached ? '#4ADE80' : '#94A3B8';
-            ctx.strokeStyle = '#FFF0AE';
-            ctx.lineWidth = 1.2;
-            ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-            ctx.fillStyle = '#0F172A';
-            ctx.beginPath();
-            ctx.moveTo(0, -4); ctx.lineTo(1.3, -1.3); ctx.lineTo(4, 0);
-            ctx.lineTo(1.3, 1.3); ctx.lineTo(0, 4); ctx.lineTo(-1.3, 1.3);
-            ctx.lineTo(-4, 0); ctx.lineTo(-1.3, -1.3); ctx.closePath(); ctx.fill();
-            ctx.restore();
+            drawPip(sx, ry, state);
 
-            // Floating reward art sits above its checkpoint, with room for its label.
-            const by = ry - (rIdx % 2 === 0 ? 64 : 94) + (canClaim ? Math.sin(now * 0.006) * 4 : 0);
-            const bw = 68;
-            const bh = 62;
+            const lift = rIdx % 2 === 0 ? 0 : 22;
+            const tipY = ry - 16 - (state === 'claim' ? Math.sin(now * 0.006) * 3 : 0) - lift;
+            const box = drawRewardCard(sx, tipY, rw, state, now);
 
-            ctx.save();
-            if (claimed) ctx.globalAlpha = 0.7;
-            if (canClaim) {
-              ctx.shadowColor = '#22C55E';
-              ctx.shadowBlur = 18;
-            } else {
-              ctx.shadowColor = 'rgba(0,0,0,0.45)';
-              ctx.shadowBlur = 8;
-            }
-
-            drawRewardArt(rw.type, sx, by - 14);
-            ctx.shadowBlur = 0;
-            drawOutlinedText(rw.label, sx, by + 20, 13, '#FFFFFF', '#09090B', 4);
-
-            if (canClaim) {
-              ctx.fillStyle = '#16A34A';
-              ctx.beginPath(); ctx.roundRect(sx - 24, by - 60, 48, 15, 6); ctx.fill();
-              ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1.5; ctx.stroke();
-              drawOutlinedText('CLAIM', sx, by - 52.5, 8.5, '#FFFFFF', '#09090B', 2);
-            } else if (claimed) {
-              ctx.fillStyle = '#22C55E';
-              ctx.beginPath(); ctx.arc(sx + 20, by - 36, 10, 0, Math.PI * 2); ctx.fill();
-              ctx.strokeStyle = '#09090B'; ctx.lineWidth = 2; ctx.stroke();
-              drawOutlinedText('✓', sx + 20, by - 35.5, 11, '#FFFFFF', '#09090B', 2);
-            }
-            ctx.restore();
-
-            const hitTop = by - (canClaim ? 64 : claimed ? 50 : bh / 2 + 12);
-            const hitBottom = by + bh / 2 + 10;
-            hitBoxes.push({ x: sx - bw / 2, y: hitTop, w: bw, h: hitBottom - hitTop, rw, canClaim, arena: a });
+            // label ribbon under unclaimed? keep cards clean like the reference
+            hitBoxes.push({
+              x: box.x,
+              y: box.y,
+              w: box.w,
+              h: box.h,
+              rw: rw,
+              canClaim: state === 'claim',
+              arena: a,
+            });
           });
         }
 
-        // 4. Player Current Position Castle Marker
-        const px = trophyToX(trophies) - scrollX;
-        const py = roadYAt(trophyToX(trophies), H);
-        if (px > -60 && px < W + 60) {
-          drawPlayerCastle(px, py - 6);
-        }
-
-        // 5. Bottom Synced Trophy Progress Bar (with diagonal stripe sheen)
-        const barH = 34;
+        // 6. bottom progress bar
+        const barH = 36;
         const barY = H - barH;
-        ctx.fillStyle = '#091727';
+        ctx.fillStyle = '#0A1220';
         ctx.fillRect(0, barY, W, barH);
-        ctx.strokeStyle = '#D6A62E';
-        ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(0, barY); ctx.lineTo(W, barY); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fillRect(0, barY, W, 2);
 
         const fillW = Math.max(0, Math.min(W, px));
         if (fillW > 0) {
           const fg = ctx.createLinearGradient(0, barY, 0, H);
-          fg.addColorStop(0, '#FDE047');
-          fg.addColorStop(1, '#EAB308');
+          fg.addColorStop(0, '#FFD75A');
+          fg.addColorStop(0.55, '#F3BE2B');
+          fg.addColorStop(1, '#D79A12');
           ctx.fillStyle = fg;
           ctx.fillRect(0, barY + 2, fillW, barH - 2);
-          // Subtle diagonal sheen stripes
           ctx.save();
-          ctx.beginPath(); ctx.rect(0, barY + 2, fillW, barH - 2); ctx.clip();
-          ctx.fillStyle = 'rgba(255,255,255,0.16)';
-          for (let sx = -barH; sx < fillW + barH; sx += 26) {
+          ctx.beginPath();
+          ctx.rect(0, barY + 2, fillW, barH - 2);
+          ctx.clip();
+          ctx.fillStyle = 'rgba(255,255,255,0.14)';
+          for (let sx = -barH; sx < fillW + barH; sx += 30) {
             ctx.beginPath();
             ctx.moveTo(sx, barY + 2);
-            ctx.lineTo(sx + 13, barY + 2);
-            ctx.lineTo(sx + 2, H);
+            ctx.lineTo(sx + 14, barY + 2);
+            ctx.lineTo(sx + 3, H);
             ctx.lineTo(sx - 11, H);
             ctx.closePath();
             ctx.fill();
@@ -798,31 +1264,38 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           ctx.restore();
         }
 
-        // Milestone Tick Lines & Bold Numbers on Top Edge of Bottom Bar (Image 1 style)
         for (let i = firstIdx; i < Math.min(ARENAS.length, lastIdx + 1); i++) {
           for (const rw of ARENAS[i].rewards) {
             const tx = trophyToX(rw.trophies) - scrollX;
-            if (tx < -30 || tx > W + 30) continue;
-            ctx.strokeStyle = '#09090B';
+            if (tx < -40 || tx > W + 40) continue;
+            ctx.strokeStyle = 'rgba(6, 10, 18, 0.85)';
             ctx.lineWidth = 2.5;
-            ctx.beginPath(); ctx.moveTo(tx, barY); ctx.lineTo(tx, H); ctx.stroke();
-            drawOutlinedText(String(rw.trophies), tx, barY - 4, 12.5, '#FFFFFF', '#09090B', 3.5);
+            ctx.beginPath();
+            ctx.moveTo(tx, barY);
+            ctx.lineTo(tx, H);
+            ctx.stroke();
+            drawOutlinedText(String(rw.trophies), tx, barY - 8, 13, '#FFFFFF', '#060A12', 4.5);
           }
         }
 
-        // Player Trophy Speech Pill above Bottom Bar (Image 1 style)
-        const markerX = Math.max(40, Math.min(W - 40, px));
-        ctx.fillStyle = '#13243A';
-        ctx.strokeStyle = '#D6A62E';
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.roundRect(markerX - 32, barY - 38, 64, 24, 7); ctx.fill(); ctx.stroke();
+        const markerX = Math.max(44, Math.min(W - 44, px));
         ctx.beginPath();
-        ctx.moveTo(markerX - 6, barY - 14);
-        ctx.lineTo(markerX + 6, barY - 14);
-        ctx.lineTo(markerX, barY - 7);
+        ctx.roundRect(markerX - 38, barY - 42, 76, 26, 8);
+        ctx.fillStyle = '#101A2B';
+        ctx.fill();
+        ctx.strokeStyle = '#E9B949';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(markerX - 7, barY - 16);
+        ctx.lineTo(markerX + 7, barY - 16);
+        ctx.lineTo(markerX, barY - 8);
         ctx.closePath();
-        ctx.fill(); ctx.stroke();
-        drawOutlinedText('🏆 ' + trophies, markerX, barY - 26, 12, '#FFFFFF', '#09090B', 3);
+        ctx.fillStyle = '#101A2B';
+        ctx.fill();
+        ctx.strokeStyle = '#E9B949';
+        ctx.stroke();
+        drawOutlinedText('🏆 ' + trophies, markerX, barY - 29, 13, '#FFFFFF', '#060A12', 3);
       }
       requestAnimationFrame(render);
 
@@ -864,11 +1337,11 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
             trophies = msg.trophies;
             claimedIds = msg.claimedIds || [];
             if (msg.bgUris) {
-              for (const [k, uri] of Object.entries(msg.bgUris)) {
-                if (uri && !bgImgs[k]) {
+              for (const entry of Object.entries(msg.bgUris)) {
+                if (entry[1] && !bgImgs[entry[0]]) {
                   const im = new Image();
-                  im.src = uri;
-                  bgImgs[k] = im;
+                  im.src = entry[1];
+                  bgImgs[entry[0]] = im;
                 }
               }
             }
@@ -876,7 +1349,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
               targetScrollX = Math.max(0, trophyToX(trophies) - window.innerWidth * 0.45);
             }
           }
-        } catch {}
+        } catch (err) {}
       }
       window.addEventListener('message', (e) => handleMsg(e.data));
       document.addEventListener('message', (e) => handleMsg(e.data));

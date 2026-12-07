@@ -59,6 +59,7 @@ export interface ArenaPreset {
   groundTrim: string;
   aiAccuracy: number;
   difficultyBucket?: 'weaker' | 'equal' | 'stronger' | 'boss';
+  enemyHpMult?: number;
   enemyName: string;
   enemyTrophies: number;
   enemyCastle: CastleCell[];
@@ -98,6 +99,7 @@ export type RNToWebMessage =
       playerCrew: CrewMemberSpec[];
       playerRig?: string;
       enemyRig?: string;
+      playerRigHpMult?: number;
       ammoConfigs: Record<AmmoType, AmmoConfig>;
       blockStats?: Record<BlockMaterial, { hp: number; weight: number; color: string }>;
       collapseDamagePct?: number;

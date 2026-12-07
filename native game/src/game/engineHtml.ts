@@ -94,10 +94,22 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const extraRigImgs = {};
       for (const k in EXTRA_RIG_DATA) {
         const im = new Image();
+        im.onload = () => {
+          playerCacheKey = '';
+          enemyCacheKey = '';
+          syncCastlePositions();
+        };
         im.src = EXTRA_RIG_DATA[k];
         extraRigImgs[k] = im;
       }
-      const RIG_PLAYER_FLIP = { rig_snow_2: true, rig_crystal_2: true, rig_lava_2: true };
+      const RIG_PLAYER_FLIP = {
+        rig_jungle_1: true,
+        rig_jungle_2: true,
+        rig_snow_1: true,
+        rig_snow_2: true,
+        rig_crystal_2: true,
+        rig_lava_2: true,
+      };
       let playerRig = 'castle';
       let enemyRig = 'castle';
       const ROAD_STRIP_URIS = {
@@ -499,8 +511,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         return pts;
       }
 
+      function isTeamWarRig(team) {
+        const rig = team === 'player' ? playerRig : enemyRig;
+        const im = rig && rig !== 'castle' ? extraRigImgs[rig] : null;
+        return !!(im && im.complete && im.naturalWidth > 0);
+      }
+
       function stampCraterIntoLayers(targetOwner, compX, compY, r, dirX, dirY, shardCount, cutThrough) {
         const isPlayer = targetOwner === 'player';
+        const isRig = isTeamWarRig(targetOwner);
         const comp = isPlayer ? playerComp : enemyComp;
         const holeCtx = isPlayer ? playerHoleCtx : enemyHoleCtx;
         const decalCtx = isPlayer ? playerDecalCtx : enemyDecalCtx;
@@ -508,6 +527,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const gy = getGroundY(cx);
         const { hullH } = getCastleDrawSize(targetOwner);
         const hullTopY = comp.height - hullH + 8;
+        const cutLimitY = isRig ? comp.height - 42 : hullTopY;
 
         const pts = makeCraterPts(compX, compY, r, Math.atan2(dirY, dirX), 18);
         spawnTextureShards(comp, pts, compX, compY, cx, gy, dirX, dirY, shardCount);
@@ -515,27 +535,27 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // Bake scorch, broken material rim, and radiating fractures once into persistent decalLayer (O(1))
         // Clip above the tank tracks so blasts never paint over the treads/gears
         if (decalCtx) {
-          const trackTopY = comp.height - 72;
+          const trackTopY = isRig ? comp.height - 38 : comp.height - 72;
           decalCtx.save();
           decalCtx.beginPath();
           decalCtx.rect(0, 0, comp.width, trackTopY);
           decalCtx.clip();
           const sg = decalCtx.createRadialGradient(compX, compY, r * 0.15, compX, compY, r * 0.95);
-          sg.addColorStop(0, 'rgba(9, 9, 11, 0.72)');
-          sg.addColorStop(0.55, 'rgba(28, 25, 23, 0.36)');
+          sg.addColorStop(0, 'rgba(9, 9, 11, 0.78)');
+          sg.addColorStop(0.55, 'rgba(28, 25, 23, 0.42)');
           sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
           decalCtx.fillStyle = sg;
           decalCtx.beginPath();
           decalCtx.arc(compX, compY, r * 0.95, 0, Math.PI * 2);
           decalCtx.fill();
 
-          // Soft charred edge, clipped to upper castle walls so boat hull stays clean.
-          if (compY < hullTopY) {
+          // Soft charred edge, clipped to upper walls / rig body
+          if (compY < cutLimitY) {
             decalCtx.save();
             decalCtx.beginPath();
-            decalCtx.rect(0, 0, comp.width, hullTopY - 2);
+            decalCtx.rect(0, 0, comp.width, cutLimitY - 2);
             decalCtx.clip();
-            decalCtx.fillStyle = 'rgba(12, 10, 9, 0.48)';
+            decalCtx.fillStyle = 'rgba(12, 10, 9, 0.52)';
             decalCtx.shadowColor = 'rgba(12, 10, 9, 0.55)';
             decalCtx.shadowBlur = 3;
             decalCtx.beginPath();
@@ -573,8 +593,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           decalCtx.restore();
         }
 
-        // Bake through-hole permanently into persistent holeMask (never cut below hullTopY!)
-        if (cutThrough && holeCtx && compY < hullTopY) {
+        // Bake through-hole permanently into persistent holeMask
+        if (cutThrough && holeCtx && compY < cutLimitY) {
           holeCtx.save();
           holeCtx.fillStyle = '#000000';
           holeCtx.beginPath();
@@ -586,8 +606,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           holeCtx.fill();
           holeCtx.restore();
 
-          // Prune any disconnected floating islands (e.g. roof tips) using 1/4-scale flood fill from the hull
-          pruneFloatingIslands(targetOwner);
+          // Prune any disconnected floating islands only for modular castle walls
+          if (!isRig) pruneFloatingIslands(targetOwner);
         }
 
         if (isPlayer) playerDamageVersion++;
@@ -720,15 +740,17 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       function destroyBlockVisual(b, dirX, dirY) {
         if (!b) return;
-        const isPlayer = b.owner === 'player';
-        const comp = isPlayer ? playerComp : enemyComp;
-        const cx = isPlayer ? playerX : enemyX;
-        const gy = getGroundY(cx);
-        const { cellW, floorH } = getCastleDrawSize(b.owner);
-        const compX = comp.width / 2 + (b.x - cx) + (Math.random() - 0.5) * 16;
-        const compY = comp.height - 6 + (b.y - gy) + (Math.random() - 0.5) * 12;
-        const r = (0.52 + Math.random() * 0.16) * Math.max(cellW, floorH * 1.4);
-        stampCraterIntoLayers(b.owner, compX, compY, r, dirX, dirY, 18, true);
+        if (!isTeamWarRig(b.owner)) {
+          const isPlayer = b.owner === 'player';
+          const comp = isPlayer ? playerComp : enemyComp;
+          const cx = isPlayer ? playerX : enemyX;
+          const gy = getGroundY(cx);
+          const { cellW, floorH } = getCastleDrawSize(b.owner);
+          const compX = comp.width / 2 + (b.x - cx) + (Math.random() - 0.5) * 16;
+          const compY = comp.height - 6 + (b.y - gy) + (Math.random() - 0.5) * 12;
+          const r = (0.52 + Math.random() * 0.16) * Math.max(cellW, floorH * 1.4);
+          stampCraterIntoLayers(b.owner, compX, compY, r, dirX, dirY, 18, true);
+        }
 
         // Secondary dust cloud & mini-bursts
         trails.push({
@@ -897,6 +919,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
 
       function getCastleDrawSize(team) {
+        if (isTeamWarRig(team)) {
+          const rig = team === 'player' ? playerRig : enemyRig;
+          const rigImg = extraRigImgs[rig];
+          const drawW = 345;
+          const rigH = drawW * (rigImg.naturalHeight / rigImg.naturalWidth);
+          const hullH = 52;
+          const upperH = Math.max(120, rigH - hullH);
+          const floorH = upperH / 3;
+          return { drawW, drawH: rigH, upperH, hullH, floorH, topH: 26, cellW: drawW / 3, cellH: upperH / 3 };
+        }
         const drawW = 330;
         const floors = getCastleFloors(team);
         const hullF = ATLAS_FRAMES.hull_and_tracks;
@@ -993,10 +1025,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
       }
 
-      function initMatch(arena, playerCastle, playerCrew, ammos, speedMult = 1.0, arenaBgUri = '', blockStats = null, collapsePct = 0.5, playerRigArg = 'castle', enemyRigArg = 'castle') {
+      function initMatch(arena, playerCastle, playerCrew, ammos, speedMult = 1.0, arenaBgUri = '', blockStats = null, collapsePct = 0.5, playerRigArg = 'castle', enemyRigArg = 'castle', playerRigHpMultArg = 1.0) {
         disposeMatch();
         playerRig = playerRigArg || 'castle';
         enemyRig = enemyRigArg || 'castle';
+        const playerHpMult = Math.max(1.0, Number(playerRigHpMultArg) || 1.0);
+        const enemyHpMult = Math.max(1.0, Number(arena && arena.enemyHpMult) || 1.0);
         if (blockStats) BLOCK_STATS = blockStats;
         if (typeof collapsePct === 'number') collapseDamagePct = collapsePct;
         currentArena = arena;
@@ -1069,8 +1103,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 hasWindow: !!(found && found.hasWindow),
                 x: p.x, y: p.y,
                 w: 108, h: 74,
-                hp: BLOCK_STATS[mat].hp,
-                maxHp: BLOCK_STATS[mat].hp,
+                hp: Math.round(BLOCK_STATS[mat].hp * (owner === 'player' ? playerHpMult : enemyHpMult)),
+                maxHp: Math.round(BLOCK_STATS[mat].hp * (owner === 'player' ? playerHpMult : enemyHpMult)),
                 alive: true,
               });
             }
@@ -1186,9 +1220,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const comp = targetOwner === 'player' ? playerComp : enemyComp;
           const compX = comp.width / 2 + (x - cx);
           const compY = comp.height - 6 + (y - gy);
+          const isRig = isTeamWarRig(targetOwner);
           const hullTopY = comp.height - hullH + 8;
-          const craterR = 22 * dmgScale + 10;
-          stampCraterIntoLayers(targetOwner, compX, compY, craterR, dirX, dirY, 14, compY < hullTopY);
+          const cutLimitY = isRig ? comp.height - 42 : hullTopY;
+          const craterR = (isRig ? 24 : 22) * dmgScale + (isRig ? 12 : 10);
+          stampCraterIntoLayers(targetOwner, compX, compY, craterR, dirX, dirY, 16, compY < cutLimitY);
+          if (isRig) {
+            const cList = targetOwner === 'player' ? playerCraters : enemyCraters;
+            cList.push({ lx: x - cx, ly: y - gy });
+            if (cList.length > 8) cList.shift();
+          }
         }
 
         // 2. Multi-stage explosion with a softened burst and broken shockwave arcs.
@@ -1283,6 +1324,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
 
         const blastPx = Math.max(85, cfg.blastRadius * 52);
+        const shooterOwner = targetOwner === 'enemy' ? 'player' : 'enemy';
+        const shooterUnit = crewUnits.find((c) => c.alive && c.owner === shooterOwner && c.ammo === cfg.id)
+          || crewUnits.find((c) => c.owner === shooterOwner && c.ammo === cfg.id);
+        const baseDmg = shooterUnit && shooterUnit.damage ? shooterUnit.damage : cfg.damage;
         const dmgMult = targetOwner === 'enemy' ? getMoveBonus() : 1.0;
         let totalDmg = 0;
         let destroyedNow = 0;
@@ -1293,7 +1338,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const dist = Math.hypot(b.x - hitX, b.y - hitY);
           if (dist <= blastPx) {
             castleHit = true;
-            const dmg = Math.round(cfg.damage * dmgMult * (1 - 0.4 * (dist / blastPx)));
+            const dmg = Math.round(baseDmg * dmgMult * (1 - 0.4 * (dist / blastPx)));
             b.hp -= dmg;
             totalDmg += dmg;
             if (b.hp <= 0) {
@@ -1364,7 +1409,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const dist = Math.hypot(u.x - hitX, u.y - hitY);
           if (dist <= blastPx * 0.95) {
             castleHit = true;
-            const crewDmg = Math.round(cfg.damage * 0.72);
+            const crewDmg = Math.round(baseDmg * dmgMult * 0.72);
             u.hp -= crewDmg;
             totalDmg += crewDmg;
             if (u.hp <= 0) {
@@ -1694,7 +1739,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function handleRNMessage(raw) {
         try {
           const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
-          if (msg.type === 'INIT_MATCH') initMatch(msg.arena, msg.playerCastle, msg.playerCrew, msg.ammoConfigs, msg.speedMultiplier, msg.arenaBgUri, msg.blockStats, msg.collapseDamagePct, msg.playerRig, msg.enemyRig);
+          if (msg.type === 'INIT_MATCH') initMatch(msg.arena, msg.playerCastle, msg.playerCrew, msg.ammoConfigs, msg.speedMultiplier, msg.arenaBgUri, msg.blockStats, msg.collapseDamagePct, msg.playerRig, msg.enemyRig, msg.playerRigHpMult);
           else if (msg.type === 'SELECT_AMMO') {
             if (hasPlayerAmmo(msg.ammo)) selectedAmmo = msg.ammo;
           }
@@ -2379,20 +2424,70 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               : 0;
 
             if (isWarRig) {
-              const rigW = 345;
-              const rigH = rigW * (rigImg.naturalHeight / rigImg.naturalWidth);
-              const flipX = (team === 'player' && RIG_PLAYER_FLIP[activeRig]) || (team === 'enemy' && !RIG_PLAYER_FLIP[activeRig]);
-              ctx.save();
-              ctx.translate(0, 6 - moveBob);
-              if (flipX) ctx.scale(-1, 1);
-              ctx.drawImage(rigImg, -rigW / 2, -rigH, rigW, rigH);
+              const teamBlocks = blocks.filter((b) => b.owner === team);
+              const damageVersion = team === 'player' ? playerDamageVersion : enemyDamageVersion;
               const hitFlash = team === 'player' ? playerHitFlash : enemyHitFlash;
-              if (hitFlash > 0) {
-                ctx.globalAlpha = Math.min(0.45, hitFlash * 2.2);
-                ctx.fillStyle = '#fef08a';
-                ctx.fillRect(-rigW / 2, -rigH, rigW, rigH);
+              const cacheSig = 'rig|' + activeRig + '|' + (hitFlash > 0 ? 1 : 0) + '|' + damageVersion + '|' + teamBlocks.map((b) => (b.alive ? Math.round(b.hp) : 0)).join(',');
+              const prevSig = team === 'player' ? playerCacheKey : enemyCacheKey;
+
+              if (cacheSig !== prevSig) {
+                if (team === 'player') playerCacheKey = cacheSig;
+                else enemyCacheKey = cacheSig;
+
+                cctx.clearRect(0, 0, comp.width, comp.height);
+                cctx.globalCompositeOperation = 'source-over';
+
+                const rigW = 345;
+                const rigH = rigW * (rigImg.naturalHeight / rigImg.naturalWidth);
+                const rx = (comp.width - rigW) / 2;
+                const ry = comp.height - rigH;
+                const flipX = (team === 'player' && RIG_PLAYER_FLIP[activeRig]) || (team === 'enemy' && !RIG_PLAYER_FLIP[activeRig]);
+
+                cctx.save();
+                if (flipX) {
+                  cctx.translate(comp.width, 0);
+                  cctx.scale(-1, 1);
+                }
+                cctx.drawImage(rigImg, rx, ry, rigW, rigH);
+                cctx.restore();
+
+                // Scorch marks, cracks, and craters from decalLayer
+                const decalLayer = team === 'player' ? playerDecalLayer : enemyDecalLayer;
+                cctx.globalCompositeOperation = 'source-atop';
+                cctx.drawImage(decalLayer, 0, 0);
+
+                // Jagged blast holes carved by hits
+                const holeMask = team === 'player' ? playerHoleMask : enemyHoleMask;
+                cctx.globalCompositeOperation = 'destination-out';
+                cctx.drawImage(holeMask, 0, 0);
+
+                // Hit flash tint strictly on rig pixels
+                if (hitFlash > 0) {
+                  cctx.globalCompositeOperation = 'source-atop';
+                  cctx.fillStyle = 'rgba(254, 240, 138, ' + Math.min(0.48, hitFlash * 2.2).toFixed(2) + ')';
+                  cctx.fillRect(0, 0, comp.width, comp.height);
+                }
+                cctx.globalCompositeOperation = 'source-over';
               }
-              ctx.restore();
+
+              ctx.drawImage(comp, -comp.width / 2, -comp.height + 6 - moveBob);
+
+              // Realistic rising smoke & embers from blasted craters on the War Rig
+              const cList = team === 'player' ? playerCraters : enemyCraters;
+              for (let ci = 0; ci < cList.length; ci++) {
+                const cr = cList[ci];
+                const tSm = (nowSec * 1.4 + ci * 0.43) % 1;
+                const sx = cr.lx + Math.sin(nowSec * 3 + ci) * 5;
+                const sy = cr.ly - tSm * 34 - moveBob;
+                const sr = 6 + tSm * 13;
+                ctx.save();
+                ctx.globalAlpha = (1 - tSm) * 0.48;
+                ctx.fillStyle = tSm < 0.25 ? '#fb923c' : '#334155';
+                ctx.beginPath();
+                ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
             } else {
             // Cache static castle composition unless block HP, alive state, decals, hitFlash, or cutaway mode changed
             const teamBlocks = blocks.filter((b) => b.owner === team);

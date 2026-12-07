@@ -34,7 +34,7 @@ export const WAR_RIGS: WarRigDef[] = [
     themeLabel: 'Rust Jungle',
     unlockArena: 28,
     hpBonusPct: 10,
-    playerFlip: false,
+    playerFlip: true,
     sprite: require('../../../assets/sprites/rigs/rig_jungle_1.png'),
   },
   {
@@ -43,7 +43,7 @@ export const WAR_RIGS: WarRigDef[] = [
     themeLabel: 'Rust Jungle',
     unlockArena: 33,
     hpBonusPct: 16,
-    playerFlip: false,
+    playerFlip: true,
     sprite: require('../../../assets/sprites/rigs/rig_jungle_2.png'),
   },
   {
@@ -52,7 +52,7 @@ export const WAR_RIGS: WarRigDef[] = [
     themeLabel: 'Frost Dam',
     unlockArena: 38,
     hpBonusPct: 22,
-    playerFlip: false,
+    playerFlip: true,
     sprite: require('../../../assets/sprites/rigs/rig_snow_1.png'),
   },
   {
