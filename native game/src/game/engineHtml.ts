@@ -1430,6 +1430,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               u.hp = 0;
               u.alive = false;
               u.diedAt = nowSec;
+              screenShake = Math.max(screenShake, 7);
+              spawnDebris(u.x, u.y, '#f97316', 14, dirX, dirY);
+              spawnDebris(u.x, u.y, '#facc15', 10, -dirX, -1);
               spawnDebris(u.x, u.y, '#94a3b8', 8, dirX, dirY);
               floatingTexts.push({
                 x: u.x,
@@ -2454,7 +2457,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 cctx.clearRect(0, 0, comp.width, comp.height);
                 cctx.globalCompositeOperation = 'source-over';
 
-                const rigW = 295;
+                const rigW = 420;
                 const rigH = rigW * (rigImg.naturalHeight / rigImg.naturalWidth);
                 const rx = (comp.width - rigW) / 2;
                 const ry = comp.height - rigH;
@@ -2937,7 +2940,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   const impactBounce = age >= 0.45 && age < 0.7 ? -Math.abs(Math.sin(((age - 0.45) / 0.25) * Math.PI)) * 4 : 0;
                   const fadeAlpha = age > 0.95 ? Math.max(0, 1 - (age - 0.95) / 0.4) : 1;
                   const crewKey = 'crew_' + u.ammo;
-                  const spriteSize = floors.length >= 2 ? 32 : 40;
+                  const spriteSize = floors.length >= 2 ? 40 : 48;
                   if ((atlasReady && ATLAS_FRAMES[crewKey]) || (extraCrewImgs[crewKey] && extraCrewImgs[crewKey].complete)) {
                     ctx.save();
                     ctx.globalAlpha = fadeAlpha;
@@ -3056,7 +3059,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               const lunge = isShootingNow ? Math.sin((shootAnimTimer / 0.42) * Math.PI) * 14 : 0;
               const tilt = isShootingNow ? Math.sin((shootAnimTimer / 0.42) * Math.PI) * 0.28 : 0;
               const crewKey = 'crew_' + u.ammo;
-              const spriteSize = floors.length >= 2 ? 32 : 40;
+              const spriteSize = floors.length >= 2 ? 40 : 48;
               if ((atlasReady && ATLAS_FRAMES[crewKey]) || (extraCrewImgs[crewKey] && extraCrewImgs[crewKey].complete)) {
                 ctx.save();
                 ctx.translate(ux + lunge, uy + 15 + bob);

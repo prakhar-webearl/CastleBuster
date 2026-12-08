@@ -16,15 +16,15 @@ interface LeaderboardEntry {
 }
 
 const DEMO_PLAYERS: LeaderboardEntry[] = [
-  { id: 'storm-forge', name: 'StormForge', trophies: 14820, avatar: require('../../assets/sprites/crew_iron_ball.webp'), accent: '#38BDF8' },
-  { id: 'ember-queen', name: 'EmberQueen', trophies: 13240, avatar: require('../../assets/sprites/crew_pyro_drake.webp'), accent: '#FB7185' },
-  { id: 'frost-hawk', name: 'FrostHawk', trophies: 11910, avatar: require('../../assets/sprites/crew_frost_golem.webp'), accent: '#7DD3FC' },
-  { id: 'siege-master', name: 'SiegeMaster', trophies: 10880, avatar: require('../../assets/sprites/crew_goblin_bomber.webp'), accent: '#F59E0B' },
-  { id: 'night-arrow', name: 'NightArrow', trophies: 9560, avatar: require('../../assets/sprites/crew_archer.webp'), accent: '#4ADE80' },
-  { id: 'arcane-ace', name: 'ArcaneAce', trophies: 8210, avatar: require('../../assets/sprites/crew_wizard.webp'), accent: '#C084FC' },
-  { id: 'golden-ram', name: 'GoldenRam', trophies: 7040, avatar: require('../../assets/sprites/crew_iron_ball.webp'), accent: '#FACC15' },
-  { id: 'crimson-fang', name: 'CrimsonFang', trophies: 6120, avatar: require('../../assets/sprites/crew_pyro_drake.webp'), accent: '#F87171' },
-  { id: 'stone-wall', name: 'StoneWall', trophies: 4980, avatar: require('../../assets/sprites/crew_frost_golem.webp'), accent: '#94A3B8' },
+  { id: 'storm-forge', name: 'StormForge', trophies: 14820, avatar: require('../../assets/heroes/castle/crew_iron_ball.webp'), accent: '#38BDF8' },
+  { id: 'ember-queen', name: 'EmberQueen', trophies: 13240, avatar: require('../../assets/heroes/castle/crew_pyro_drake.webp'), accent: '#FB7185' },
+  { id: 'frost-hawk', name: 'FrostHawk', trophies: 11910, avatar: require('../../assets/heroes/castle/crew_frost_golem.webp'), accent: '#7DD3FC' },
+  { id: 'siege-master', name: 'SiegeMaster', trophies: 10880, avatar: require('../../assets/heroes/castle/crew_goblin_bomber.webp'), accent: '#F59E0B' },
+  { id: 'night-arrow', name: 'NightArrow', trophies: 9560, avatar: require('../../assets/heroes/castle/crew_archer.webp'), accent: '#4ADE80' },
+  { id: 'arcane-ace', name: 'ArcaneAce', trophies: 8210, avatar: require('../../assets/heroes/castle/crew_wizard.webp'), accent: '#C084FC' },
+  { id: 'golden-ram', name: 'GoldenRam', trophies: 7040, avatar: require('../../assets/heroes/castle/crew_iron_ball.webp'), accent: '#FACC15' },
+  { id: 'crimson-fang', name: 'CrimsonFang', trophies: 6120, avatar: require('../../assets/heroes/castle/crew_pyro_drake.webp'), accent: '#F87171' },
+  { id: 'stone-wall', name: 'StoneWall', trophies: 4980, avatar: require('../../assets/heroes/castle/crew_frost_golem.webp'), accent: '#94A3B8' },
 ];
 
 interface LeaderboardScreenProps {
@@ -44,7 +44,7 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, 
           id: 'commander',
           name: 'Commander',
           trophies,
-          avatar: require('../../assets/sprites/crew_iron_ball.webp'),
+          avatar: require('../../assets/heroes/castle/crew_iron_ball.webp'),
           accent: '#38BDF8',
           isPlayer: true,
         },
@@ -174,7 +174,7 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, 
               <GameText style={styles.playerRankNumber}>#{currentRank}</GameText>
             </View>
             <View style={styles.playerAvatarFrame}>
-              <Image source={require('../../assets/sprites/crew_iron_ball.webp')} style={styles.playerAvatar} resizeMode="contain" />
+              <Image source={require('../../assets/heroes/castle/crew_iron_ball.webp')} style={styles.playerAvatar} resizeMode="contain" />
             </View>
             <View style={styles.playerRankCopy}>
               <GameText style={styles.playerRankLabel}>YOUR POSITION · SAMPLE BOARD</GameText>

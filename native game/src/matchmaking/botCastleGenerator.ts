@@ -24,7 +24,7 @@ export interface GeneratedOpponent {
 }
 
 const MADMAX_THEME_CREWS: Record<number, AmmoType[]> = {
-  1: ['scrap_raider', 'frost_wastelander', 'goblin_bomber', 'iron_ball'],
+  1: ['scrap_raider', 'frost_wastelander', 'crystal_breaker', 'lava_forged'],
   2: ['ice_pickaxer', 'arctic_harpooner', 'frost_brawler', 'steam_juggernaut', 'drill_miner'],
   3: ['crystal_miner', 'sonic_striker', 'iron_bastion', 'plasma_gunner', 'amethyst_mage'],
   4: ['scrap_cleaver', 'chain_hooker', 'magma_blaster', 'forge_hammer', 'molten_caster'],

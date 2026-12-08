@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
@@ -135,6 +135,20 @@ export default function App() {
     null,
   ]);
   const currentRoadArena = getArenaForTrophies(trophies);
+
+  useEffect(() => {
+    const requiredRig = currentRoadArena.id >= 29 ? 'war_rig' : 'castle';
+    if (selectedRig !== requiredRig) {
+      setSelectedRig(requiredRig);
+    }
+    if (requiredRig === 'war_rig') {
+      setEquippedIds((prev) =>
+        prev.some((id) => id && isCastleOnlyHero(id))
+          ? prev.map((id) => (id && isCastleOnlyHero(id) ? null : id))
+          : prev
+      );
+    }
+  }, [currentRoadArena.id, selectedRig]);
   const THEME_CYCLE: ArenaPreset['theme'][] = [
     'jungle',
     'desert',
@@ -642,7 +656,16 @@ export default function App() {
   }, [claimedRewardIds]);
 
   const handleEquipSlot = useCallback((slotIdx: number, unitId: AmmoType | null) => {
-    if (unitId && selectedRig === 'war_rig' && isCastleOnlyHero(unitId)) return;
+    if (unitId) {
+      if (selectedRig === 'war_rig' && isCastleOnlyHero(unitId)) {
+        Alert.alert('Mad Max Mode', 'Castle heroes cannot be equipped on the War Rig. Use Mad Max heroes!');
+        return;
+      }
+      if (selectedRig === 'castle' && !isCastleOnlyHero(unitId)) {
+        Alert.alert('Castle Mode', 'Mad Max heroes can only be equipped on the War Rig (Arena 29+).');
+        return;
+      }
+    }
     setEquippedIds((prev) => prev.map((id, i) => (i === slotIdx ? unitId : id)));
   }, [selectedRig]);
 
@@ -818,6 +841,7 @@ export default function App() {
       <View style={styles.root}>
         <StatusBar style="light" hidden />
         <UnitsScreen
+          selectedRig={selectedRig}
           coins={coins}
           castleLevel={computeCastleStats(playerCastle).level}
           floorsCount={Math.max(1, Math.min(3, playerCastle.length))}
