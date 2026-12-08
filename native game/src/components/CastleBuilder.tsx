@@ -162,14 +162,18 @@ const InfoIcon = ({ size = 13 }: { size?: number }) => (
   </Svg>
 );
 
-const BuilderIcon = ({ size = 26 }: { size?: number }) => (
-  <Svg width={size} height={size} viewBox="0 0 28 28" fill="none">
-    <Path d="M6 25c0-4.4 3.6-7 8-7s8 2.6 8 7" fill="#2F80D8" stroke="#0A0704" strokeWidth={1.8} />
-    <Circle cx={14} cy={14} r={5.5} fill="#FDBA74" stroke="#0A0704" strokeWidth={1.8} />
-    <Path d="M7 12c0-4.2 3.1-7.5 7-7.5s7 3.3 7 7.5H7z" fill="#FFC93C" stroke="#0A0704" strokeWidth={1.8} />
-    <Rect x={5.5} y={11} width={17} height={2.5} rx={1.2} fill="#EAB308" stroke="#0A0704" strokeWidth={1.5} />
-    <Circle cx={12} cy={14.8} r={0.9} fill="#0A0704" />
-    <Circle cx={16} cy={14.8} r={0.9} fill="#0A0704" />
+const BuilderIcon = ({ size = 30 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+    <Path d="M18 14L7 25" stroke="#FDBA74" strokeWidth={3.8} strokeLinecap="round" />
+    <Path d="M18 14L7 25" stroke="#0A0704" strokeWidth={1.2} strokeLinecap="round" />
+    <Path
+      d="M14 7l6-3 7 7-3 6-10-10z"
+      fill="#FACC15"
+      stroke="#0A0704"
+      strokeWidth={2}
+      strokeLinejoin="round"
+    />
+    <Path d="M19 6l5 5" stroke="#FEF08A" strokeWidth={1.6} strokeLinecap="round" />
   </Svg>
 );
 
@@ -188,10 +192,10 @@ const HammerIcon = ({ size = 14 }: { size?: number }) => (
 
 const CheckBadgeIcon = ({ size = 16 }: { size?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Circle cx={12} cy={12} r={10} fill="#FFC93C" stroke="#0A0704" strokeWidth={1.8} />
+    <Circle cx={12} cy={12} r={10} fill="#DCFCE7" stroke="#166534" strokeWidth={1.8} />
     <Path
       d="M7.5 12.5l3 3 6-6.5"
-      stroke="#2A1608"
+      stroke="#166534"
       strokeWidth={2.8}
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -352,47 +356,43 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         )}
 
         <View style={styles.bodyRow}>
-          {/* Left: black skewed ribbons */}
+          {/* Castle status */}
           <View style={styles.leftCol}>
             <View style={styles.castleBanner}>
               <GameText style={styles.castleTitle}>CASTLE</GameText>
               <View style={styles.levelStrip}>
                 <GameText style={styles.levelText}>Level {stats.level}</GameText>
               </View>
-              <View style={styles.bannerPoint} />
             </View>
 
             <View style={styles.statRibbon}>
-              <CastleIcon size={14} />
+              <CastleIcon size={18} />
               <View style={styles.statTextCol}>
-                <Text style={styles.statLabel}>MAX BLOCKS</Text>
+                <Text style={styles.statLabel}>BLOCKS</Text>
                 <GameText style={styles.statValue}>
                   {stats.builtCount}/{stats.maxBlocks}
                 </GameText>
               </View>
-              <View style={styles.ribbonPoint} />
             </View>
 
             <View style={styles.statRibbon}>
-              <BrickIcon size={14} />
+              <BrickIcon size={18} />
               <View style={styles.statTextCol}>
-                <Text style={styles.statLabel}>MAX TIER</Text>
+                <Text style={styles.statLabel}>BEST MATERIAL</Text>
                 <GameText style={styles.statValue}>{stats.maxTierLabel}</GameText>
               </View>
-              <View style={styles.ribbonPoint} />
             </View>
 
             <View style={styles.statRibbon}>
-              <ShieldIcon size={13} />
+              <ShieldIcon size={16} />
               <View style={styles.statTextCol}>
-                <Text style={styles.statLabel}>ARMOR • SPEED</Text>
+                <Text style={styles.statLabel}>ARMOR / SPEED</Text>
                 <View style={styles.statInlineRow}>
                   <GameText style={styles.statValue}>{stats.totalHp}</GameText>
-                  <BoltIcon size={11} />
+                  <BoltIcon size={14} />
                   <GameText style={styles.statValue}>{Math.round(stats.speedMultiplier * 100)}%</GameText>
                 </View>
               </View>
-              <View style={styles.ribbonPoint} />
             </View>
 
             <LinearGradient
@@ -401,8 +401,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               end={{ x: 1, y: 1 }}
               style={styles.hintRibbon}
             >
-              <InfoIcon size={13} />
-              <Text style={styles.hintText}>Upgrade blocks to raise Castle Level &amp; Capacity!</Text>
+              <InfoIcon size={16} />
+              <Text style={styles.hintText}>Upgrade blocks to increase castle level and capacity.</Text>
             </LinearGradient>
           </View>
 
@@ -455,21 +455,22 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                         />
                         <View style={{ flex: 1 }}>
                           <GameText style={styles.rigName} numberOfLines={1}>
-                            {rigDef.name} (Lvl {warRigLevel}/{MAX_WAR_RIG_LEVEL})
+                            {rigDef.name}
                           </GameText>
                           <Text style={styles.rigSub} numberOfLines={1}>
                             {rigDef.themeLabel} • +{rigDef.hpBonusPct}% Armor
                           </Text>
+                          <Text style={styles.rigSub}>Level {warRigLevel} of {MAX_WAR_RIG_LEVEL}</Text>
                         </View>
                         <TouchableOpacity
                           activeOpacity={0.82}
                           onPress={() => {
                             if (!rigUnlocked) {
-                              showToast('🔒 Reach Mad Max 1.1 (Arena 29) to unlock War Tanker!');
+                              showToast('Unlock War Tanker at Mad Max 1.1 (Arena 29).');
                               return;
                             }
                             onSelectRig?.('war_rig');
-                            showToast(`✅ Equipped ${rigDef.name}!`);
+                            showToast(`${rigDef.name} equipped.`);
                           }}
                           style={[
                             styles.rigBigCta,
@@ -487,37 +488,33 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                           activeOpacity={0.85}
                           onPress={() => {
                             if (!nextArenaOk) {
-                              showToast(`🔒 Reach ${nextUnlockTxt} (Arena ${nextDef.unlockArena + 1}) for Lvl ${nextDef.level}!`);
+                              showToast(`Unlocks at ${nextUnlockTxt} (Arena ${nextDef.unlockArena + 1}).`);
                               return;
                             }
                             if (!canAffordNext) {
-                              showToast(`Need 🪙${nextDef.coinCost} & 🪵${nextDef.woodCost} to upgrade!`);
+                              showToast(`Need ${nextDef.coinCost} coins and ${nextDef.woodCost} wood.`);
                               return;
                             }
                             onUpgradeWarRig?.();
-                            showToast(`⬆️ Upgraded to ${nextDef.name} (+${nextDef.hpBonusPct}% Armor)!`);
+                            showToast(`${nextDef.name} upgrade complete.`);
                           }}
-                          style={{
-                            backgroundColor: nextArenaOk && canAffordNext ? '#16A34A' : '#1E293B',
-                            borderRadius: 9,
-                            paddingVertical: 7,
-                            paddingHorizontal: 10,
-                            borderWidth: 1.5,
-                            borderColor: '#0A0704',
-                            alignItems: 'center',
-                          }}
+                          style={[
+                            styles.rigUpgradeButton,
+                            nextArenaOk && canAffordNext && styles.rigUpgradeButtonReady,
+                          ]}
                         >
-                          <GameText style={{ color: '#F8FAFC', fontSize: 10, fontWeight: '900' }}>
-                            {nextArenaOk
-                              ? `⬆ UPGRADE LVL ${nextDef.level} (+${nextDef.hpBonusPct}% Armor) • 🪙${nextDef.coinCost} 🪵${nextDef.woodCost}`
-                              : `🔒 LVL ${nextDef.level} unlocks at ${nextUnlockTxt} (Arena ${nextDef.unlockArena + 1})`}
+                          <GameText style={styles.rigUpgradeTitle}>
+                            {nextArenaOk && canAffordNext ? `UPGRADE TO LEVEL ${nextDef.level}` : `LEVEL ${nextDef.level} LOCKED`}
                           </GameText>
+                          <Text style={styles.rigUpgradeSub}>
+                            {nextArenaOk
+                              ? `🪙 ${nextDef.coinCost}  •  🪵 ${nextDef.woodCost}  •  +${nextDef.hpBonusPct}% ARMOR`
+                              : `Unlocks at ${nextUnlockTxt}`}
+                          </Text>
                         </TouchableOpacity>
                       ) : (
-                        <View style={{ alignItems: 'center', paddingVertical: 4 }}>
-                          <GameText style={{ color: '#FACC15', fontSize: 10, fontWeight: '900' }}>
-                            ⭐ MAX LEVEL REACHED (+60% Armor)
-                          </GameText>
+                        <View style={styles.rigMaxBadge}>
+                          <GameText style={styles.rigMaxText}>MAX LEVEL  •  +60% ARMOR</GameText>
                         </View>
                       )}
                     </View>
@@ -540,47 +537,46 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                       style={[styles.rigPreviewImg, WAR_RIG_PLAYER_FLIP && { transform: [{ scaleX: -1 }] }]}
                       resizeMode="contain"
                     />
+                    <View style={styles.rigPreviewLabel}>
+                      <GameText style={styles.rigPreviewTitle}>{rigDef.name}</GameText>
+                      <Text style={styles.rigPreviewSub}>
+                        LEVEL {warRigLevel} / {MAX_WAR_RIG_LEVEL}  •  +{rigDef.hpBonusPct}% ARMOR
+                      </Text>
+                    </View>
                     {nextDef ? (
                       <TouchableOpacity
                         activeOpacity={0.85}
                         onPress={() => {
                           if (!nextArenaOk) {
-                            showToast(`🔒 Reach ${nextUnlockTxt} (Arena ${nextDef.unlockArena + 1}) for Lvl ${nextDef.level}!`);
+                            showToast(`Unlocks at ${nextUnlockTxt} (Arena ${nextDef.unlockArena + 1}).`);
                             return;
                           }
                           if (!canAffordNext) {
-                            showToast(`Need 🪙${nextDef.coinCost} & 🪵${nextDef.woodCost} to upgrade!`);
+                            showToast(`Need ${nextDef.coinCost} coins and ${nextDef.woodCost} wood.`);
                             return;
                           }
                           onUpgradeWarRig?.();
-                          showToast(`⬆️ Upgraded to ${nextDef.name} (+${nextDef.hpBonusPct}% Armor)!`);
+                          showToast(`Upgraded to ${nextDef.name}.`);
                         }}
-                        style={{
-                          marginBottom: 4,
-                          backgroundColor: nextArenaOk && canAffordNext ? '#16A34A' : '#1E293B',
-                          paddingHorizontal: 14,
-                          paddingVertical: 7,
-                          borderRadius: 10,
-                          borderWidth: 2,
-                          borderColor: '#0A0704',
-                        }}
+                        style={[
+                          styles.rigUpgradeButton,
+                          nextArenaOk && canAffordNext && styles.rigUpgradeButtonReady,
+                        ]}
                       >
-                        <GameText style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '900' }}>
-                          {nextArenaOk
-                            ? `⬆ UPGRADE LVL ${nextDef.level} (+${nextDef.hpBonusPct}% Armor) • 🪙${nextDef.coinCost} 🪵${nextDef.woodCost}`
-                            : `🔒 LVL ${nextDef.level} unlocks at ${nextUnlockTxt}`}
+                        <GameText style={styles.rigUpgradeTitle}>
+                          {nextArenaOk && canAffordNext ? `UPGRADE TO LEVEL ${nextDef.level}` : `LEVEL ${nextDef.level} LOCKED`}
                         </GameText>
+                        <Text style={styles.rigUpgradeSub}>
+                          {nextArenaOk
+                            ? `🪙 ${nextDef.coinCost}  •  🪵 ${nextDef.woodCost}  •  +${nextDef.hpBonusPct}% ARMOR`
+                            : `Unlocks at ${nextUnlockTxt}`}
+                        </Text>
                       </TouchableOpacity>
                     ) : (
-                      <GameText style={{ color: '#FACC15', fontSize: 10, fontWeight: '900', marginBottom: 4 }}>
-                        ⭐ MAX LEVEL (+60% Armor)
-                      </GameText>
+                      <View style={styles.rigMaxBadge}>
+                        <GameText style={styles.rigMaxText}>MAX LEVEL  •  +60% ARMOR</GameText>
+                      </View>
                     )}
-                    <TouchableOpacity onPress={() => setTab('rigs')} style={styles.rigSwitchPill}>
-                      <GameText style={styles.rigSwitchTxt}>
-                        🚜 {rigDef.name} (+{rigDef.hpBonusPct}% Armor) • Tap to Switch
-                      </GameText>
-                    </TouchableOpacity>
                   </Animated.View>
                 );
               })()
@@ -726,41 +722,44 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           {/* Right: builder card + arena milestones */}
           <View style={styles.rightCol}>
             <LinearGradient
-              colors={['#3FA34D', '#1B6B2C']}
+              colors={['#17583A', '#103B2B']}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
               style={styles.workerCard}
             >
               <View style={styles.workerAvatar}>
-                <BuilderIcon size={26} />
+                <BuilderIcon size={30} />
               </View>
-              <LinearGradient
-                colors={['#FFD37A', '#F08A1D']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 0, y: 1 }}
-                style={styles.workerRank}
-              >
-                <Text style={styles.workerArrow}>↑</Text>
-                <GameText style={styles.workerLvl}>LVL 1</GameText>
-              </LinearGradient>
+              <View style={styles.workerInfo}>
+                <Text style={styles.workerTitle}>BUILDER</Text>
+                <View style={styles.workerLevelBadge}>
+                  <GameText style={styles.workerLvl}>LEVEL 1</GameText>
+                </View>
+              </View>
             </LinearGradient>
 
-            {[
-              { label: 'Arena 3', unlocked: arenaIndex >= 3 },
-              { label: 'Arena 8', unlocked: arenaIndex >= 8 },
-              { label: 'Arena 16', unlocked: arenaIndex >= 16 },
-            ].map((ar) => (
-              <LinearGradient
-                key={ar.label}
-                colors={ar.unlocked ? ['#3FA34D', '#1B6B2C'] : ['#5B4020', '#2A1B0A']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 0, y: 1 }}
-                style={styles.arenaCard}
-              >
-                {ar.unlocked ? <CheckBadgeIcon size={13} /> : <WhiteLockIcon size={12} />}
-                <GameText style={styles.arenaLockText}>{ar.label}</GameText>
-              </LinearGradient>
-            ))}
+            <View style={styles.milestonePanel}>
+              <View style={styles.milestoneHeading}>
+                <CastleIcon size={15} color="#FACC15" />
+                <Text style={styles.milestoneLabel}>ARENA ROAD</Text>
+              </View>
+              {[
+                { label: 'ARENA 3', unlocked: arenaIndex >= 3 },
+                { label: 'ARENA 8', unlocked: arenaIndex >= 8 },
+                { label: 'ARENA 16', unlocked: arenaIndex >= 16 },
+              ].map((ar) => (
+                <LinearGradient
+                  key={ar.label}
+                  colors={ar.unlocked ? ['#205C35', '#12432B'] : ['#47371F', '#2C2113']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 0, y: 1 }}
+                  style={styles.arenaCard}
+                >
+                  {ar.unlocked ? <CheckBadgeIcon size={18} /> : <WhiteLockIcon size={16} />}
+                  <GameText style={styles.arenaLockText}>{ar.label}</GameText>
+                </LinearGradient>
+              ))}
+            </View>
           </View>
         </View>
 
@@ -797,49 +796,6 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               {hasUpgradable && tab !== 'upgrading' && <View style={styles.redDot} />}
               <Text style={tab === 'upgrading' ? [styles.tabText, styles.tabTextActive] : styles.tabText}>
                 Upgrading
-              </Text>
-            </LinearGradient>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.tabBtn}
-            onPress={() => {
-              setTab('foundations');
-              showToast(`Hull Capacity: ${castleConfig.foundationCapacity} • Weight: ${stats.totalWeight}`);
-            }}
-            activeOpacity={0.85}
-          >
-            <LinearGradient
-              colors={tab === 'foundations' ? ['#FFE48A', '#F5AE2B'] : ['#3F92E0', '#1D5FA8']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 0, y: 1 }}
-              style={styles.tabFill}
-            >
-              <View style={styles.tabInnerRow}>
-                <WhiteLockIcon size={11} />
-                <Text style={tab === 'foundations' ? [styles.tabText, styles.tabTextActive] : styles.tabText}>
-                  Foundations
-                </Text>
-              </View>
-            </LinearGradient>
-            <View style={styles.tabLockBadge}>
-              <WhiteLockIcon size={9} />
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.tabBtn}
-            onPress={() => setTab('rigs')}
-            activeOpacity={0.85}
-          >
-            <LinearGradient
-              colors={tab === 'rigs' ? ['#FFE48A', '#F5AE2B'] : ['#3F92E0', '#1D5FA8']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 0, y: 1 }}
-              style={styles.tabFill}
-            >
-              <Text style={tab === 'rigs' ? [styles.tabText, styles.tabTextActive] : styles.tabText}>
-                🚜 War Rigs
               </Text>
             </LinearGradient>
           </TouchableOpacity>
@@ -1115,24 +1071,25 @@ const RAW_STYLES = {
     gap: 8,
   },
   leftCol: {
-    width: 150,
+    width: 168,
     flexShrink: 0,
-    gap: 6,
-    alignItems: 'flex-start',
+    gap: 7,
+    alignItems: 'stretch',
+    padding: 9,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 207, 87, 0.55)',
+    backgroundColor: 'rgba(10, 14, 21, 0.9)',
   },
   castleBanner: {
-    backgroundColor: '#0B0B0D',
-    borderRadius: 5,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: '#000000',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    transform: [{ skewX: '-7deg' }],
-    minWidth: 132,
-    marginLeft: 4,
+    backgroundColor: 'rgba(255, 201, 60, 0.12)',
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 201, 60, 0.42)',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
   },
-  castleTitle: { color: '#FFFFFF', fontSize: 21, fontWeight: '900', letterSpacing: 1.4, lineHeight: 23 },
+  castleTitle: { color: '#FFFFFF', fontSize: 19, fontWeight: '900', letterSpacing: 1.1, lineHeight: 22 },
   levelStrip: {
     alignSelf: 'flex-start',
     backgroundColor: '#FFC93C',
@@ -1141,69 +1098,35 @@ const RAW_STYLES = {
     paddingVertical: 1,
     marginTop: 1,
   },
-  levelText: { color: '#2A1608', fontSize: 11, fontWeight: '900' },
-  ribbonPoint: {
-    position: 'absolute',
-    right: -11,
-    top: 7,
-    width: 0,
-    height: 0,
-    borderTopWidth: 9,
-    borderBottomWidth: 9,
-    borderLeftWidth: 11,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderLeftColor: '#0B0B0D',
-  },
-  bannerPoint: {
-    position: 'absolute',
-    right: -12,
-    top: 15,
-    width: 0,
-    height: 0,
-    borderTopWidth: 11,
-    borderBottomWidth: 11,
-    borderLeftWidth: 13,
-    borderTopColor: 'transparent',
-    borderBottomColor: 'transparent',
-    borderLeftColor: '#0B0B0D',
-  },
+  levelText: { color: '#2A1608', fontSize: 12, fontWeight: '900' },
   statRibbon: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#0B0B0D',
-    borderRadius: 5,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: '#000000',
-    paddingLeft: 8,
-    paddingRight: 16,
-    paddingVertical: 3,
-    minWidth: 132,
-    height: 36,
-    transform: [{ skewX: '-7deg' }],
-    marginLeft: 4,
+    gap: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    minHeight: 43,
   },
   statTextCol: { flex: 1 },
-  statLabel: { color: '#E7D9B8', fontSize: 7, fontWeight: '900', letterSpacing: 0.6 },
-  statValue: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
+  statLabel: { color: '#F3DFAF', fontSize: 10, fontWeight: '900', letterSpacing: 0.35 },
+  statValue: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
   statInlineRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   hintRibbon: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: '#1C1206',
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 201, 60, 0.5)',
     paddingHorizontal: 8,
-    paddingVertical: 5,
-    width: 142,
-    transform: [{ skewX: '-7deg' }],
-    marginLeft: 4,
+    paddingVertical: 7,
+    width: '100%',
   },
-  hintText: { flex: 1, color: '#FFF3D6', fontSize: 8, fontWeight: '900', lineHeight: 10 },
+  hintText: { flex: 1, color: '#FFF3D6', fontSize: 10, fontWeight: '800', lineHeight: 13 },
 
   /* Center stage */
   centerStage: {
@@ -1386,77 +1309,132 @@ const RAW_STYLES = {
   rigThumb: { width: 58, height: 38, alignItems: 'center', justifyContent: 'center' },
   rigThumbImg: { width: 58, height: 38 },
   rigInfo: { flex: 1 },
-  rigName: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '900' },
-  rigSub: { color: '#D9C7A6', fontSize: 9, fontWeight: '800' },
+  rigName: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
+  rigSub: { color: '#E8D8BB', fontSize: 10.5, fontWeight: '800' },
   rigCta: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7, borderWidth: 1.5, borderColor: '#0A0704' },
   rigCtaEquipped: { backgroundColor: '#FFC93C' },
   rigCtaOpen: { backgroundColor: '#2F80D8' },
   rigCtaLocked: { backgroundColor: '#2A1B0A' },
-  rigCtaTxt: { color: '#FFFFFF', fontSize: 9, fontWeight: '900' },
+  rigCtaTxt: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
   rigCtaTxtDark: { color: '#2A1608' },
   rigPreviewImg: { width: 230, height: 150 },
-  rigSwitchPill: {
-    marginTop: 4,
-    backgroundColor: 'rgba(12, 11, 10, 0.9)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: '#FFC93C',
+  rigPreviewLabel: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(10, 14, 21, 0.92)',
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 201, 60, 0.55)',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    marginBottom: 4,
   },
-  rigSwitchTxt: { color: '#FFE8B0', fontSize: 9, fontWeight: '900' },
+  rigPreviewTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
+  rigPreviewSub: { color: '#F3DFAF', fontSize: 10, fontWeight: '800', marginTop: 1 },
+  rigUpgradeButton: {
+    minWidth: 210,
+    maxWidth: '100%',
+    alignItems: 'center',
+    backgroundColor: '#283548',
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: '#52627A',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginTop: 4,
+  },
+  rigUpgradeButtonReady: { backgroundColor: '#16833A', borderColor: '#77D991' },
+  rigUpgradeTitle: { color: '#FFFFFF', fontSize: 12, fontWeight: '900', textAlign: 'center' },
+  rigUpgradeSub: { color: '#F3DFAF', fontSize: 10, fontWeight: '800', textAlign: 'center', marginTop: 2 },
+  rigMaxBadge: {
+    backgroundColor: 'rgba(10, 14, 21, 0.92)',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#FACC15',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginTop: 4,
+  },
+  rigMaxText: { color: '#FDE68A', fontSize: 11, fontWeight: '900' },
 
   /* Right column */
-  rightCol: { width: 100, flexShrink: 0, alignItems: 'center', gap: 7, justifyContent: 'flex-start' },
+  rightCol: { width: 120, flexShrink: 0, alignItems: 'center', gap: 7, justifyContent: 'flex-start' },
   workerCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    width: 100,
-    height: 42,
-    padding: 3,
-    borderRadius: 10,
-    borderWidth: 2.5,
-    borderBottomWidth: 4,
-    borderColor: '#0A0704',
+    gap: 7,
+    width: 116,
+    minHeight: 52,
+    padding: 5,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: 'rgba(204, 251, 220, 0.55)',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.28,
+    shadowRadius: 3,
   },
   workerAvatar: {
-    width: 36,
-    height: 34,
-    borderRadius: 8,
-    backgroundColor: 'rgba(0, 0, 0, 0.22)',
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 201, 60, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 201, 60, 0.7)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  workerRank: {
+  workerInfo: {
     flex: 1,
-    height: 32,
-    borderRadius: 7,
-    borderWidth: 1.5,
-    borderColor: '#8A4409',
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  workerTitle: { color: '#FFFFFF', fontSize: 9, fontWeight: '900', letterSpacing: 0.45 },
+  workerLevelBadge: {
+    backgroundColor: '#FFC93C',
+    borderRadius: 5,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+  },
+  workerLvl: { color: '#2A1608', fontSize: 9, fontWeight: '900' },
+  milestonePanel: {
+    width: 116,
+    padding: 6,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 201, 60, 0.42)',
+    backgroundColor: 'rgba(10, 14, 21, 0.88)',
+    gap: 5,
+  },
+  milestoneHeading: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 5,
+    marginBottom: 1,
   },
-  workerArrow: { color: '#7C2D12', fontSize: 11, fontWeight: '900', marginBottom: -3 },
-  workerLvl: { color: '#2A1608', fontSize: 8, fontWeight: '900' },
+  milestoneLabel: { color: '#F3DFAF', fontSize: 9, fontWeight: '900', letterSpacing: 0.45 },
   arenaCard: {
-    width: 100,
-    paddingVertical: 3,
-    borderRadius: 9,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: '#0A0704',
+    width: '100%',
+    minHeight: 34,
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
     alignItems: 'center',
-    gap: 1,
+    gap: 8,
   },
-  arenaLockText: { color: '#FFFFFF', fontSize: 9.5, fontWeight: '900' },
+  arenaLockText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', letterSpacing: 0.3 },
 
   /* Bottom tabs */
-  tabsRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 7, paddingHorizontal: 2 },
+  tabsRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingHorizontal: 2 },
   tabBtn: {
     flex: 1,
-    maxWidth: 152,
-    height: 41,
+    maxWidth: 176,
+    height: 46,
     borderRadius: 9,
     borderWidth: 2.5,
     borderBottomWidth: 5,
@@ -1474,7 +1452,7 @@ const RAW_STYLES = {
   tabInnerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tabText: {
     color: '#FFFFFF',
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '900',
     letterSpacing: 0.2,
     textShadowColor: 'rgba(0, 0, 0, 0.45)',

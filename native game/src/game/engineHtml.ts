@@ -41,6 +41,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         postToRN({ type: 'SFX', name: name });
       }
 
+      // Global clock (seconds). Shared so impact / collapse code can timestamp events safely.
+      let nowSec = 0;
+
       // Offscreen composite canvases for clean source-atop jagged destruction
       const playerComp = document.createElement('canvas');
       playerComp.width = 360; playerComp.height = 460;
@@ -224,6 +227,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       function getGroundSlope(x) {
         return Math.atan2(getGroundY(x + 10) - getGroundY(x - 10), 20);
+      }
+
+      // Theme-aware dust colour for wheel / impact puffs
+      function dustColor() {
+        const t = ((currentArena && currentArena.theme) || 'jungle').replace('madmax_', '');
+        if (t === 'snow') return 'rgba(241,245,249,0.7)';
+        if (t === 'crystal') return 'rgba(199,210,254,0.6)';
+        if (t === 'lava') return 'rgba(168,162,158,0.6)';
+        return 'rgba(190,180,150,0.62)';
       }
 
       let BLOCK_STATS = {
@@ -851,6 +863,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let enemyRecoilX = 0;
       let hitStopTimer = 0;
       let shakeTime = 0;
+      let camPunch = 0; // brief zoom-in kick on impacts
       let currentArena = null;
       let ammoConfigs = null;
       let playerAmmoCounts = { iron_ball: 99, goblin_bomber: 4, archer: 4, wizard: 3 };
@@ -917,12 +930,17 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       let playerX = PLAYER_CX;
       let moveDir = 0;
+      let lastMoveDir = 0;
       let smoothVelocity = 0;
       let bodyTilt = 0;
       let wheelSpin = 0;
       let castleSpeedMult = 1.0;
       let dustTimer = 0;
       let enemyX = ENEMY_CX;
+      let enemyTargetX = ENEMY_CX;
+      let enemyVel = 0;
+      let enemyWheelSpin = 0;
+      let enemyDustTimer = 0;
 
       function getCastleFloors(team) {
         const spec = team === 'player' ? playerCastleSpec : enemyCastleSpec;
@@ -1027,6 +1045,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         playerRecoilX = 0;
         enemyRecoilX = 0;
         hitStopTimer = 0;
+        camPunch = 0;
         playerCacheKey = '';
         enemyCacheKey = '';
         if (activeBgImg) {
@@ -1093,10 +1112,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         enemyShieldActive = false;
         playerX = PLAYER_CX;
         moveDir = 0;
+        lastMoveDir = 0;
         smoothVelocity = 0;
         bodyTilt = 0;
         wheelSpin = 0;
         enemyX = ENEMY_CX;
+        enemyTargetX = ENEMY_CX;
+        enemyVel = 0;
+        enemyWheelSpin = 0;
+        camPunch = 0;
         paintBackground(arena);
 
         function populateCastleBlocks(specList, originX, owner) {
@@ -1213,6 +1237,67 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
       }
 
+      // --- NEW: Muzzle blast (flash + ring + directional sparks + smoke puffs) ---
+      function spawnMuzzleBlast(x, y, dirX, angleRad, ammoId) {
+        const col =
+          ammoId === 'wizard' ? '#d946ef' :
+          ammoId === 'goblin_bomber' ? '#f97316' :
+          ammoId === 'archer' ? '#fde047' :
+          ammoId === 'frost_golem' ? '#38bdf8' :
+          ammoId === 'pyro_drake' ? '#f97316' : '#fb923c';
+        const fx = x + dirX * Math.cos(angleRad) * 18;
+        const fy = y - Math.sin(angleRad) * 18;
+        trails.push({ x: fx, y: fy, r: 36, color: col, life: 0.17, maxLife: 0.17, isFlash: true });
+        trails.push({ x: fx, y: fy, r: 8, maxR: 48, color: 'rgba(254,243,199,0.95)', life: 0.3, maxLife: 0.3, isRing: true });
+        for (let i = 0; i < 10; i++) {
+          if (sparks.length > 160) sparks.shift();
+          const a = angleRad + (Math.random() - 0.5) * 0.95;
+          const spd = 220 + Math.random() * 340;
+          sparks.push({
+            x: fx,
+            y: fy,
+            vx: Math.cos(a) * spd * dirX,
+            vy: -Math.sin(a) * spd,
+            life: 0.22 + Math.random() * 0.22,
+            maxLife: 0.44,
+            color: Math.random() < 0.5 ? '#fef08a' : col,
+          });
+        }
+        for (let i = 0; i < 4; i++) {
+          trails.push({
+            x: fx - dirX * 4,
+            y: fy + (Math.random() - 0.5) * 6,
+            vx: dirX * (30 + Math.random() * 70),
+            vy: -20 - Math.random() * 40,
+            r: 8,
+            maxR: 24 + Math.random() * 12,
+            life: 0.75,
+            maxLife: 0.75,
+            isSmoke: true,
+          });
+        }
+      }
+
+      // --- NEW: wheel dust burst used for start / brake / enemy move ---
+      function spawnDustBurst(x, rearSign, count, power) {
+        const col = dustColor();
+        for (let i = 0; i < count; i++) {
+          const dxp = x + rearSign * (95 + Math.random() * 50);
+          trails.push({
+            x: dxp,
+            y: getGroundY(dxp) - 3,
+            vx: rearSign * (30 + Math.random() * 60) * power,
+            vy: -16 - Math.random() * 30 * power,
+            r: 5 + Math.random() * 3,
+            maxR: 16 + Math.random() * 10 * power,
+            color: col,
+            life: 0.6,
+            maxLife: 0.6,
+            isDust: true,
+          });
+        }
+      }
+
       function triggerImpact({ x, y, dirX, dirY, damage, targetOwner, castleHit, silent }) {
         const dmgScale = Math.max(0.65, Math.min(1.65, damage / 60));
         if (!silent) sfx('explosion');
@@ -1256,8 +1341,32 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           rotation: Math.random() * Math.PI * 2,
         });
 
+        // 2b. NEW: punchy white-hot flash + expanding shockwave ring on every hit
+        trails.push({ x, y, r: 44 * dmgScale, color: '#fde047', life: 0.16, maxLife: 0.16, isFlash: true });
+        trails.push({ x, y, r: 12, maxR: 100 * dmgScale, color: 'rgba(254,215,170,0.95)', life: 0.42, maxLife: 0.42, isRing: true });
+
+        // 2c. NEW: ground hits (misses) kick up a dirt / snow cloud instead of nothing
+        if (!castleHit) {
+          const col = dustColor();
+          for (let d = 0; d < 7; d++) {
+            trails.push({
+              x: x + (Math.random() - 0.5) * 36,
+              y: y + 6 + (Math.random() - 0.5) * 8,
+              vx: (Math.random() - 0.5) * 120,
+              vy: -40 - Math.random() * 70,
+              r: 9,
+              maxR: 30 + Math.random() * 16,
+              color: col,
+              life: 0.85,
+              maxLife: 0.85,
+              isDust: true,
+            });
+          }
+          spawnDebris(x, y, '#57534e', 5, -dirX * 0.3, -1);
+        }
+
         // 3. Material-specific directional sparks & dust (Step 4)
-        const sparkCount = Math.round(14 + dmgScale * 6);
+        const sparkCount = Math.round(18 + dmgScale * 8);
         for (let i = 0; i < sparkCount; i++) {
           if (sparks.length > 160) sparks.shift();
           const spread = (Math.random() - 0.5) * 1.7;
@@ -1300,20 +1409,21 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         spawnCastleDebris(x, y, targetOwner, Math.round(7 + dmgScale * 4), dirX, dirY);
         spawnDebris(x, y, '#78350f', Math.round(4 + dmgScale * 2), -dirX, -dirY);
 
-        // 5. Hit stop + white castle flash + recoil + damped-sine shake
+        // 5. Hit stop + white castle flash + recoil + damped-sine shake + camera punch
         if (castleHit) {
-          if (damage >= 45) hitStopTimer = Math.min(0.075, 0.035 + dmgScale * 0.025);
+          if (damage >= 30) hitStopTimer = Math.min(0.09, 0.04 + dmgScale * 0.03);
+          camPunch = Math.max(camPunch, 0.03 + dmgScale * 0.03);
           if (targetOwner === 'enemy') {
-            enemyHitFlash = 0.065;
-            enemyRecoilX = Math.max(enemyRecoilX, 11 * dmgScale);
-            enemyRock = 0.09 * dmgScale;
+            enemyHitFlash = 0.09;
+            enemyRecoilX = Math.max(enemyRecoilX, 16 * dmgScale);
+            enemyRock = 0.12 * dmgScale;
           } else {
-            playerHitFlash = 0.065;
-            playerRecoilX = Math.min(playerRecoilX, -11 * dmgScale);
-            playerRock = -0.09 * dmgScale;
+            playerHitFlash = 0.09;
+            playerRecoilX = Math.min(playerRecoilX, -16 * dmgScale);
+            playerRock = -0.12 * dmgScale;
           }
         }
-        screenShake = Math.min(14, Math.max(screenShake, 4 + dmgScale * 6));
+        screenShake = Math.min(18, Math.max(screenShake, 5 + dmgScale * 7));
         shakeTime = 0;
       }
 
@@ -1323,7 +1433,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const dirY = velY / vLen;
         if (targetOwner === 'player' && playerShieldActive) {
           playerShieldActive = false;
-          floatingTexts.push({ x: hitX, y: hitY - 30, text: 'SHIELDED!', color: '#38bdf8', life: 1.1 });
+          floatingTexts.push({ x: hitX, y: hitY - 30, text: 'SHIELDED!', color: '#38bdf8', life: 1.1, maxLife: 1.1 });
+          trails.push({ x: hitX, y: hitY, r: 12, maxR: 80, color: 'rgba(56,189,248,0.95)', life: 0.4, maxLife: 0.4, isRing: true });
           // A shield eats the impact, so it gets its own clank instead.
           sfx('shield');
           syncStateToRN();
@@ -1331,7 +1442,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         if (targetOwner === 'enemy' && enemyShieldActive) {
           enemyShieldActive = false;
-          floatingTexts.push({ x: hitX, y: hitY - 30, text: 'SHIELDED!', color: '#38bdf8', life: 1.1 });
+          floatingTexts.push({ x: hitX, y: hitY - 30, text: 'SHIELDED!', color: '#38bdf8', life: 1.1, maxLife: 1.1 });
+          trails.push({ x: hitX, y: hitY, r: 12, maxR: 80, color: 'rgba(56,189,248,0.95)', life: 0.4, maxLife: 0.4, isRing: true });
           sfx('shield');
           syncStateToRN();
           return;
@@ -1430,7 +1542,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               u.hp = 0;
               u.alive = false;
               u.diedAt = nowSec;
-              screenShake = Math.max(screenShake, 7);
+              screenShake = Math.max(screenShake, 9);
               spawnDebris(u.x, u.y, '#f97316', 14, dirX, dirY);
               spawnDebris(u.x, u.y, '#facc15', 10, -dirX, -1);
               spawnDebris(u.x, u.y, '#94a3b8', 8, dirX, dirY);
@@ -1470,6 +1582,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             text: (isCrit ? '💥 ' : '') + '-' + Math.min(totalDmg, 195),
             color: isCrit ? '#facc15' : '#fef08a',
             life: 1.15,
+            maxLife: 1.15,
+            scale: isCrit ? 1.2 : 1,
           });
         }
         postToRN({ type: 'IMPACT', intensity: Math.min(1, cfg.blastRadius / 4), destroyedCount: destroyedNow });
@@ -1513,8 +1627,20 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           shootAnimTimer = 0.42;
           lastShooterAmmo = ammoId;
         }
-        // Launch muzzle flash right at character's hand
-        trails.push({ x: origin.x + dirX * 16, y: origin.y - 6, r: 16, color: '#fef08a', life: 0.25 });
+
+        // Launch: muzzle blast + castle recoil + small camera kick
+        spawnMuzzleBlast(origin.x, origin.y, dirX, angleRad, ammoId);
+        const kick = (ammoId === 'iron_ball' ? 12 : ammoId === 'goblin_bomber' ? 10 : 7) * (0.7 + power * 0.5);
+        if (owner === 'player') {
+          playerRecoilX = Math.min(playerRecoilX, -kick);
+          playerRock = -0.035 * (0.7 + power);
+        } else {
+          enemyRecoilX = Math.max(enemyRecoilX, kick);
+          enemyRock = 0.035 * (0.7 + power);
+        }
+        screenShake = Math.max(screenShake, 3 + power * 3);
+        shakeTime = 0;
+        camPunch = Math.max(camPunch, -0.015);
 
         isResolvingShot = true;
         resolveTimer = 0;
@@ -1524,18 +1650,25 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       function fireAIShot() {
         if (turn !== 'enemy' || isResolvingShot || winner || !currentArena) return;
+        const bucket = currentArena.difficultyBucket || 'equal';
+        // Stronger / Boss bots do small tactical repositioning (now animated, then fire)
+        if (bucket === 'stronger' || bucket === 'boss') {
+          const step = (Math.random() < 0.5 ? -1 : 1) * (12 + Math.random() * 18);
+          enemyTargetX = Math.max(ENEMY_CX - 110, Math.min(ENEMY_CX + 70, enemyX + step));
+          setTimeout(performAIShot, 650);
+        } else {
+          performAIShot();
+        }
+      }
+
+      function performAIShot() {
+        if (turn !== 'enemy' || isResolvingShot || winner || !currentArena) return;
         const blockTargets = blocks.filter((b) => b.alive && b.owner === 'player');
         const crewTargets = crewUnits.filter((u) => u.alive && u.owner === 'player');
         const targets = blockTargets.length > 0 ? blockTargets : crewTargets;
         if (targets.length === 0) return;
 
         const bucket = currentArena.difficultyBucket || 'equal';
-        // Stronger / Boss bots do small tactical repositioning before firing
-        if (bucket === 'stronger' || bucket === 'boss') {
-          const step = (Math.random() < 0.5 ? -1 : 1) * (12 + Math.random() * 18);
-          enemyX = Math.max(ENEMY_CX - 110, Math.min(ENEMY_CX + 70, enemyX + step));
-          syncCastlePositions();
-        }
 
         // Pick ammo from ALIVE enemy crew units with remaining finite counts
         const aliveEnemyAmmos = Array.from(
@@ -1802,6 +1935,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         c.closePath();
       }
 
+      // Fallback chassis (used only while the atlas is still loading)
       function drawChassis(cx, rock, team, shieldActive) {
         const dir = team === 'player' ? 1 : -1;
         ctx.save();
@@ -1936,130 +2070,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
 
         ctx.restore();
-
-        // Screen-space Cancel Aim (X) button at the exact first-touch point
-        if (isAiming && aimHadDragged && turn === 'player' && !isResolvingShot && !winner) {
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          ctx.save();
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-          // Dashed slingshot tether from first touch to current finger
-          ctx.strokeStyle = aimCancelActive ? 'rgba(239, 68, 68, 0.7)' : 'rgba(255, 255, 255, 0.45)';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([5, 5]);
-          ctx.beginPath();
-          ctx.moveTo(dragStart.x, dragStart.y);
-          ctx.lineTo(aimCurr.x, aimCurr.y);
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          // Circular Cancel (X) badge at first touch
-          const r = aimCancelActive ? 28 : 22;
-          ctx.fillStyle = aimCancelActive ? 'rgba(220, 38, 38, 0.94)' : 'rgba(15, 23, 42, 0.84)';
-          ctx.strokeStyle = aimCancelActive ? '#fecaca' : 'rgba(255, 255, 255, 0.85)';
-          ctx.lineWidth = aimCancelActive ? 3 : 2;
-          ctx.beginPath();
-          ctx.arc(dragStart.x, dragStart.y, r, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-
-          // X icon inside circle
-          const xr = aimCancelActive ? 9 : 7;
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 3;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(dragStart.x - xr, dragStart.y - xr);
-          ctx.lineTo(dragStart.x + xr, dragStart.y + xr);
-          ctx.moveTo(dragStart.x + xr, dragStart.y - xr);
-          ctx.lineTo(dragStart.x - xr, dragStart.y + xr);
-          ctx.stroke();
-
-          if (aimCancelActive) {
-            ctx.font = '900 11px system-ui, -apple-system, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillStyle = '#fecaca';
-            ctx.fillText('CANCEL', dragStart.x, dragStart.y - r - 8);
-          }
-          ctx.restore();
-        }
-      }
-
-      function drawCrewChar(u, nowSec) {
-        const bob = Math.sin(nowSec * 4 + u.x) * 3;
-        const x = u.x;
-        const y = u.y + bob;
-        const col =
-          u.ammo === 'goblin_bomber' ? '#22c55e' :
-          u.ammo === 'wizard' ? '#a855f7' :
-          u.ammo === 'archer' ? '#f59e0b' : '#3b82f6';
-
-        ctx.save();
-        // Body
-        ctx.fillStyle = col;
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 3;
-        roundRectPath(ctx, x - 14, y - 6, 28, 30, 8);
-        ctx.fill(); ctx.stroke();
-
-        // Head
-        ctx.fillStyle = u.ammo === 'goblin_bomber' ? '#4ade80' : '#fde68a';
-        ctx.beginPath();
-        ctx.arc(x, y - 16, 13, 0, Math.PI * 2);
-        ctx.fill(); ctx.stroke();
-
-        // Eyes
-        const eyeDir = u.owner === 'player' ? 4 : -4;
-        ctx.fillStyle = '#0f172a';
-        ctx.beginPath(); ctx.arc(x + eyeDir, y - 17, 2.5, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-
-        // Screen-space Cancel Aim (X) button at the exact first-touch point
-        if (isAiming && aimHadDragged && turn === 'player' && !isResolvingShot && !winner) {
-          const dpr = Math.min(window.devicePixelRatio || 1, 2);
-          ctx.save();
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-          // Dashed slingshot tether from first touch to current finger
-          ctx.strokeStyle = aimCancelActive ? 'rgba(239, 68, 68, 0.7)' : 'rgba(255, 255, 255, 0.45)';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([5, 5]);
-          ctx.beginPath();
-          ctx.moveTo(dragStart.x, dragStart.y);
-          ctx.lineTo(aimCurr.x, aimCurr.y);
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          // Circular Cancel (X) badge at first touch
-          const r = aimCancelActive ? 28 : 22;
-          ctx.fillStyle = aimCancelActive ? 'rgba(220, 38, 38, 0.94)' : 'rgba(15, 23, 42, 0.84)';
-          ctx.strokeStyle = aimCancelActive ? '#fecaca' : 'rgba(255, 255, 255, 0.85)';
-          ctx.lineWidth = aimCancelActive ? 3 : 2;
-          ctx.beginPath();
-          ctx.arc(dragStart.x, dragStart.y, r, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-
-          // X icon inside circle
-          const xr = aimCancelActive ? 9 : 7;
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 3;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(dragStart.x - xr, dragStart.y - xr);
-          ctx.lineTo(dragStart.x + xr, dragStart.y + xr);
-          ctx.moveTo(dragStart.x + xr, dragStart.y - xr);
-          ctx.lineTo(dragStart.x - xr, dragStart.y + xr);
-          ctx.stroke();
-
-          if (aimCancelActive) {
-            ctx.font = '900 11px system-ui, -apple-system, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillStyle = '#fecaca';
-            ctx.fillText('CANCEL', dragStart.x, dragStart.y - r - 8);
-          }
-          ctx.restore();
-        }
       }
 
       // --- Main 2D Loop ---
@@ -2067,7 +2077,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function animate(now) {
         requestAnimationFrame(animate);
         const dt = Math.min(0.033, (now - lastTime) / 1000);
-        const nowSec = now / 1000;
+        nowSec = now / 1000;
         lastTime = now;
         if (winner && winnerRevealTimer > 0) {
           winnerRevealTimer = Math.max(0, winnerRevealTimer - dt);
@@ -2092,6 +2102,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (enemyHitFlash > 0) enemyHitFlash = Math.max(0, enemyHitFlash - dt);
         playerRecoilX *= Math.pow(0.002, dt);
         enemyRecoilX *= Math.pow(0.002, dt);
+        camPunch *= Math.pow(0.0006, dt);
+        if (Math.abs(camPunch) < 0.0005) camPunch = 0;
         shakeTime += dt;
 
         // 28s Turn Countdown during Player's turn
@@ -2114,15 +2126,27 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const targetVel = canMove ? moveDir : 0;
         if (!canMove) moveDir = 0;
 
+        // Start / brake dust bursts so movement feels weighty
+        if (moveDir !== 0 && lastMoveDir === 0 && canMove) {
+          spawnDustBurst(playerX, moveDir > 0 ? -1 : 1, 6, 1.0);
+        } else if (moveDir === 0 && lastMoveDir !== 0 && Math.abs(smoothVelocity) > 0.5) {
+          spawnDustBurst(playerX, lastMoveDir > 0 ? 1 : -1, 5, 0.8);
+          screenShake = Math.max(screenShake, 1.5);
+          shakeTime = 0;
+        }
+        lastMoveDir = moveDir;
+
         // Smooth acceleration/deceleration (~250ms spring feel)
+        const prevVel = smoothVelocity;
         smoothVelocity += (targetVel - smoothVelocity) * Math.min(1, dt * 11);
         if (Math.abs(smoothVelocity) < 0.004 && targetVel === 0) smoothVelocity = 0;
 
-        // Subtle ±1.5 deg body tilt when accelerating forward/backward
-        const targetTilt = Math.abs(smoothVelocity) > 0.05
-          ? (smoothVelocity > 0 ? 1 : -1) * (1.5 * Math.PI / 180)
+        // Body lean: tilts into acceleration and settles back while cruising
+        const accel = targetVel - smoothVelocity;
+        const targetTilt = Math.abs(smoothVelocity) > 0.03 || Math.abs(accel) > 0.05
+          ? smoothVelocity * 0.016 + accel * 0.03
           : 0;
-        bodyTilt += (targetTilt - bodyTilt) * Math.min(1, dt * 10);
+        bodyTilt += (targetTilt - bodyTilt) * Math.min(1, dt * 9);
 
         if (Math.abs(smoothVelocity) > 0.004) {
           const prevX = playerX;
@@ -2139,21 +2163,57 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
           if (Math.abs(smoothVelocity) > 0.1) {
             dustTimer += dt;
-            if (dustTimer > 0.095) {
+            if (dustTimer > 0.055) {
               dustTimer = 0;
               const rearSign = smoothVelocity > 0 ? -1 : 1;
-              trails.push({
-                x: playerX + rearSign * 118,
-                y: getGroundY(playerX + rearSign * 118) - 4,
-                vx: rearSign * 42,
-                vy: -24,
-                r: 6,
-                maxR: 16,
-                color: 'rgba(226,232,240,0.6)',
-                life: 0.5,
-                maxLife: 0.5,
-                isDust: true,
-              });
+              const col = dustColor();
+              for (const off of [96, 140]) {
+                const dxp = playerX + rearSign * off;
+                trails.push({
+                  x: dxp,
+                  y: getGroundY(dxp) - 3,
+                  vx: rearSign * (36 + Math.random() * 34),
+                  vy: -16 - Math.random() * 24,
+                  r: 5 + Math.random() * 3,
+                  maxR: 14 + Math.random() * 8,
+                  color: col,
+                  life: 0.55,
+                  maxLife: 0.55,
+                  isDust: true,
+                });
+              }
+              // tiny kicked-up grit
+              if (sparks.length < 160 && Math.random() < 0.5) {
+                const gx = playerX + rearSign * (110 + Math.random() * 40);
+                sparks.push({
+                  x: gx,
+                  y: getGroundY(gx) - 4,
+                  vx: rearSign * (60 + Math.random() * 80),
+                  vy: -80 - Math.random() * 70,
+                  life: 0.28,
+                  maxLife: 0.28,
+                  color: '#a8a29e',
+                });
+              }
+            }
+          }
+        }
+
+        // --- NEW: smooth animated enemy repositioning (no more teleporting) ---
+        {
+          const diff = enemyTargetX - enemyX;
+          const moving = Math.abs(diff) > 0.5 && !winner;
+          const stepDir = moving ? Math.sign(diff) : 0;
+          enemyVel += (stepDir - enemyVel) * Math.min(1, dt * 10);
+          if (!moving && Math.abs(enemyVel) < 0.01) enemyVel = 0;
+          if (moving) {
+            enemyX += stepDir * Math.min(Math.abs(diff), 95 * dt);
+            enemyWheelSpin += stepDir * dt * 8;
+            syncCastlePositions();
+            enemyDustTimer += dt;
+            if (enemyDustTimer > 0.07) {
+              enemyDustTimer = 0;
+              spawnDustBurst(enemyX, -stepDir, 2, 0.8);
             }
           }
         }
@@ -2173,7 +2233,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           // Green +1 Portal Ring duplication!
           if (portal && !portal.used && Math.hypot(p.x - portal.x, p.y - portal.y) < portal.r + 14) {
             portal.used = true;
-            floatingTexts.push({ x: portal.x, y: portal.y - 40, text: '+1!', color: '#4ade80', life: 1.0 });
+            floatingTexts.push({ x: portal.x, y: portal.y - 40, text: '+1!', color: '#4ade80', life: 1.0, maxLife: 1.0 });
+            trails.push({ x: portal.x, y: portal.y, r: 20, maxR: 90, color: 'rgba(74,222,128,0.95)', life: 0.45, maxLife: 0.45, isRing: true });
             projectiles.push({
               ...p,
               y: p.y - 26,
@@ -2184,11 +2245,23 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
 
           p.trailTimer += dt;
-          if (p.trailTimer > 0.02) {
+          if (p.trailTimer > 0.016) {
             p.trailTimer = 0;
-            trails.push({ x: p.x, y: p.y, r: p.cfg.id === 'goblin_bomber' ? 12 : 8, color: p.cfg.trailColor, life: 0.45 });
+            trails.push({ x: p.x, y: p.y, r: p.cfg.id === 'goblin_bomber' ? 12 : 9, color: p.cfg.trailColor, life: 0.5 });
             if (p.cfg.id === 'goblin_bomber') {
               trails.push({ x: p.x - p.vx * 0.015, y: p.y - p.vy * 0.015, r: 10, color: '#334155', life: 0.55 });
+            }
+            // light ember sparks falling off the shot
+            if (sparks.length < 160 && Math.random() < 0.35) {
+              sparks.push({
+                x: p.x,
+                y: p.y,
+                vx: (Math.random() - 0.5) * 50 - p.vx * 0.05,
+                vy: (Math.random() - 0.5) * 50,
+                life: 0.2 + Math.random() * 0.15,
+                maxLife: 0.35,
+                color: '#fde68a',
+              });
             }
           }
 
@@ -2332,12 +2405,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             targetCamX = turn === 'player' ? ENEMY_CX - 220 : PLAYER_CX + 220;
             targetCamZoom = 1.06;
           } else if (turn === 'player' && moveDir !== 0) {
+            // look slightly ahead of the direction of travel
+            targetCamX = WORLD_W * 0.5 + smoothVelocity * 40;
             targetCamZoom = 0.92;
           } else if (turn === 'player' && (!isAiming || !aimHadDragged)) {
             targetCamX = playerX + 60;
             targetCamZoom = playerRig !== 'castle' ? 1.32 : 2.0;
           }
         }
+        targetCamZoom += camPunch;
         camZoom += (targetCamZoom - camZoom) * Math.min(1, dt * 5.5);
         const halfVisW = (WORLD_W * 0.5) / camZoom;
         const clampedTargetX = Math.max(halfVisW, Math.min(WORLD_W - halfVisW, targetCamX));
@@ -2439,8 +2515,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             const rigImg = activeRig && activeRig !== 'castle' ? extraRigImgs[activeRig] : null;
             const isWarRig = !!(rigImg && rigImg.complete && rigImg.naturalWidth > 0);
 
-            const moveBob = (team === 'player' && Math.abs(smoothVelocity) > 0.02)
-              ? Math.abs(Math.sin(nowSec * 12)) * 2.0 * Math.abs(smoothVelocity)
+            // Engine vibration while rolling (works for both player and enemy now)
+            const teamVel = team === 'player' ? smoothVelocity : enemyVel;
+            const moveBob = Math.abs(teamVel) > 0.02
+              ? Math.abs(Math.sin(nowSec * 13 + (team === 'enemy' ? 1.7 : 0))) * 2.4 * Math.min(1, Math.abs(teamVel))
               : 0;
 
             if (isWarRig) {
@@ -2484,7 +2562,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 // Hit flash tint strictly on rig pixels
                 if (hitFlash > 0) {
                   cctx.globalCompositeOperation = 'source-atop';
-                  cctx.fillStyle = 'rgba(254, 240, 138, ' + Math.min(0.48, hitFlash * 2.2).toFixed(2) + ')';
+                  cctx.fillStyle = 'rgba(254, 240, 138, ' + Math.min(0.55, hitFlash * 2.6).toFixed(2) + ')';
                   cctx.fillRect(0, 0, comp.width, comp.height);
                 }
                 cctx.globalCompositeOperation = 'source-over';
@@ -2497,14 +2575,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               for (let ci = 0; ci < cList.length; ci++) {
                 const cr = cList[ci];
                 const tSm = (nowSec * 1.4 + ci * 0.43) % 1;
-                const sx = cr.lx + Math.sin(nowSec * 3 + ci) * 5;
-                const sy = cr.ly - tSm * 34 - moveBob;
+                const csx = cr.lx + Math.sin(nowSec * 3 + ci) * 5;
+                const csy = cr.ly - tSm * 34 - moveBob;
                 const sr = 6 + tSm * 13;
                 ctx.save();
                 ctx.globalAlpha = (1 - tSm) * 0.48;
                 ctx.fillStyle = tSm < 0.25 ? '#fb923c' : '#334155';
                 ctx.beginPath();
-                ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+                ctx.arc(csx, csy, sr, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.restore();
               }
@@ -2659,10 +2737,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             }
             cctx.restore();
 
-            // 60ms white hit flash on struck castle
+            // Longer, stronger white hit flash on struck castle
             if (hitFlash > 0) {
               cctx.globalCompositeOperation = 'source-atop';
-              cctx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(0.75, (hitFlash / 0.065) * 0.75).toFixed(2) + ')';
+              cctx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(0.85, (hitFlash / 0.09) * 0.85).toFixed(2) + ')';
               cctx.fillRect(ox, oy, drawW, drawH);
             }
             cctx.globalCompositeOperation = 'source-over';
@@ -2672,10 +2750,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             ctx.drawImage(comp, -comp.width / 2, -comp.height + 6 - moveBob);
 
             // Animate BOTH the outer tank tread chain links AND meshing gears in sync while rolling
-            if (team === 'player' || introTimer > 0) {
+            if (team === 'player' || introTimer > 0 || Math.abs(enemyVel) > 0.02) {
               const roll = team === 'player'
                 ? (introTimer > 0 ? -introTimer * 8 : wheelSpin)
-                : (introTimer * 8);
+                : (introTimer > 0 ? introTimer * 8 : enemyWheelSpin);
 
               // 1. Spin meshing bronze gears from atlas: bottom large gears clockwise, top gears anticlockwise (inverse to radius)
               if (team === 'player' && ATLAS_FRAMES.player_castle) {
@@ -2730,15 +2808,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                     pts.push({ x: curr.x + Math.cos(a) * curr.r, y: curr.y + Math.sin(a) * curr.r });
                   }
                   // Straight segment to next corner's entry point
-                  const nextNext = corners[(i + 2) % n];
                   const nIn = Math.atan2(next.y - curr.y, next.x - curr.x) - Math.PI / 2;
-                  const sx = curr.x + Math.cos(aOut) * curr.r;
-                  const sy = curr.y + Math.sin(aOut) * curr.r;
-                  const ex = next.x + Math.cos(nIn) * next.r;
-                  const ey = next.y + Math.sin(nIn) * next.r;
+                  const sx2 = curr.x + Math.cos(aOut) * curr.r;
+                  const sy2 = curr.y + Math.sin(aOut) * curr.r;
+                  const ex2 = next.x + Math.cos(nIn) * next.r;
+                  const ey2 = next.y + Math.sin(nIn) * next.r;
                   for (let s = 1; s < edgeSteps; s++) {
                     const t = s / edgeSteps;
-                    pts.push({ x: sx + (ex - sx) * t, y: sy + (ey - sy) * t });
+                    pts.push({ x: sx2 + (ex2 - sx2) * t, y: sy2 + (ey2 - sy2) * t });
                   }
                 }
 
@@ -2822,10 +2899,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   if (!hasWall) continue;
                   const hasCrew = crewUnits.some((u) => !u.buried && u.owner === 'player' && u.col === c && u.row === r);
                   if (hasCrew) continue;
-                  const sx = CREW_ROOM_XS[c];
-                  const sy = -hullH - r * floorH - floorH * 0.12 - moveBob;
+                  const shx = CREW_ROOM_XS[c];
+                  const shy = -hullH - r * floorH - floorH * 0.12 - moveBob;
                   ctx.save();
-                  ctx.translate(sx, sy + 20);
+                  ctx.translate(shx, shy + 20);
                   ctx.fillStyle = '#3f3f46';
                   ctx.strokeStyle = '#09090b';
                   ctx.lineWidth = 2;
@@ -2849,10 +2926,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   ctx.fillStyle = '#92400e';
                   ctx.strokeStyle = '#09090b';
                   ctx.lineWidth = 2;
-                  roundRectPath(ctx, sx - 25, sy + 13, 50, 9, 2.5);
+                  roundRectPath(ctx, shx - 25, shy + 13, 50, 9, 2.5);
                   ctx.fill(); ctx.stroke();
                   ctx.fillStyle = '#78350f';
-                  ctx.fillRect(sx - 23, sy + 18.5, 46, 2.5);
+                  ctx.fillRect(shx - 23, shy + 18.5, 46, 2.5);
                 }
               }
             }
@@ -2952,8 +3029,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                     } else {
                       const img = extraCrewImgs[crewKey];
                       const aspect = img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1;
-                      const drawW = spriteSize * aspect;
-                      ctx.drawImage(img, -drawW / 2, -spriteSize, drawW, spriteSize);
+                      const drawW2 = spriteSize * aspect;
+                      ctx.drawImage(img, -drawW2 / 2, -spriteSize, drawW2, spriteSize);
                     }
                     ctx.restore();
                   }
@@ -3070,8 +3147,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 } else {
                   const img = extraCrewImgs[crewKey];
                   const aspect = img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1;
-                  const drawW = spriteSize * aspect;
-                  ctx.drawImage(img, -drawW / 2, -spriteSize, drawW, spriteSize);
+                  const drawW2 = spriteSize * aspect;
+                  ctx.drawImage(img, -drawW2 / 2, -spriteSize, drawW2, spriteSize);
                 }
 
                 // Live Rotating Weapon in Hand while Selected / Aiming!
@@ -3225,7 +3302,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         const introOffset = introTimer > 0 ? (introTimer / 1.1) * 180 : 0;
         drawCastleSprite(playerX - introOffset + playerRecoilX, playerRock + bodyTilt, 'player', playerShieldActive);
-        drawCastleSprite(enemyX + introOffset + enemyRecoilX, enemyRock, 'enemy', enemyShieldActive);
+        drawCastleSprite(enemyX + introOffset + enemyRecoilX, enemyRock + enemyVel * 0.02, 'enemy', enemyShieldActive);
 
         // Uneven deck fires with low smoke to make the wreck feel attached to the boat.
         if (winner === 'enemy') {
@@ -3356,7 +3433,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
         }
 
-        // 6. Smoke Trails
+        // 6. Smoke Trails / Flash / Rings
         for (let i = trails.length - 1; i >= 0; i--) {
           const tr = trails[i];
           tr.life -= dt;
@@ -3395,6 +3472,31 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             ctx.bezierCurveTo(w * 0.3, -h * 0.25, w * 0.45, w * 0.1, 0, w * 0.3);
             ctx.closePath();
             ctx.fill();
+          } else if (tr.isFlash) {
+            // NEW: additive radial burst (muzzle flash / impact flash)
+            const prog = 1 - tr.life / tr.maxLife;
+            const rad = tr.r * (0.5 + prog * 1.1);
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = Math.max(0, (1 - prog) * 0.95);
+            const fg = ctx.createRadialGradient(tr.x, tr.y, 0, tr.x, tr.y, rad);
+            fg.addColorStop(0, '#ffffff');
+            fg.addColorStop(0.35, tr.color || '#fde047');
+            fg.addColorStop(1, 'rgba(249, 115, 22, 0)');
+            ctx.fillStyle = fg;
+            ctx.beginPath();
+            ctx.arc(tr.x, tr.y, rad, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (tr.isRing) {
+            // NEW: expanding shockwave ring
+            const prog = 1 - tr.life / tr.maxLife;
+            const eased = 1 - Math.pow(1 - prog, 3);
+            const rad = tr.r + (tr.maxR - tr.r) * eased;
+            ctx.globalAlpha = Math.max(0, (1 - prog) * 0.8);
+            ctx.strokeStyle = tr.color || '#fed7aa';
+            ctx.lineWidth = 1 + 5 * (1 - prog);
+            ctx.beginPath();
+            ctx.arc(tr.x, tr.y, rad, 0, Math.PI * 2);
+            ctx.stroke();
           } else if (tr.isSmoke) {
             tr.x += tr.vx * dt;
             tr.y += tr.vy * dt;
@@ -3412,6 +3514,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           } else if (tr.isDust) {
             tr.x += tr.vx * dt;
             tr.y += tr.vy * dt;
+            tr.vx *= Math.pow(0.35, dt);
+            tr.vy *= Math.pow(0.35, dt);
             const prog = 1 - tr.life / tr.maxLife;
             const rad = tr.r + (tr.maxR - tr.r) * prog;
             ctx.globalAlpha = 0.65 * (1 - prog);
@@ -3420,7 +3524,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           } else {
             if (tr.vx) tr.x += tr.vx * dt;
             if (tr.vy) tr.y += tr.vy * dt;
-            ctx.globalAlpha = tr.life * 1.6;
+            ctx.globalAlpha = Math.min(1, tr.life * 1.6);
             ctx.fillStyle = tr.color;
             ctx.beginPath(); ctx.arc(tr.x, tr.y, tr.r * (tr.life * 2), 0, Math.PI * 2); ctx.fill();
           }
@@ -3431,6 +3535,17 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         for (const p of projectiles) {
           ctx.save();
           ctx.translate(p.x, p.y);
+
+          // NEW: soft additive glow so every shot reads clearly in flight
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = p.cfg.trailColor || '#fde68a';
+          ctx.globalAlpha = 0.22;
+          ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 0.3;
+          ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.globalCompositeOperation = 'source-over';
+
           if (p.cfg.id === 'goblin_bomber') {
             // Spinning round lit bomb with burning fuse spark!
             ctx.rotate(p.age * 10);
@@ -3594,7 +3709,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.restore();
         }
 
-        // 8b. Pooled Real-Texture Castle Shards (Step 2)
+        // 8c. Pooled Real-Texture Castle Shards (Step 2)
         for (let i = textureShards.length - 1; i >= 0; i--) {
           const s = textureShards[i];
           s.life -= simDt;
@@ -3638,16 +3753,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           for (let p = 0; p < 4; p++) {
             const ang = (p * Math.PI * 2) / 4 + rotation + prog * 0.8;
             const drift = Math.sin(nowSec * 2.4 + p * 1.7 + rotation) * (3 + prog * 9);
-            const sx = ex.x + Math.cos(ang) * r * 0.3 + drift;
-            const sy = ex.y + Math.sin(ang) * r * 0.18 - prog * 30;
+            const smx = ex.x + Math.cos(ang) * r * 0.3 + drift;
+            const smy = ex.y + Math.sin(ang) * r * 0.18 - prog * 30;
             const sr = (8 + prog * 22) * (ex.scale || 1) * (0.8 + (p % 3) * 0.1);
-            const sg = ctx.createRadialGradient(sx, sy, 1, sx, sy, sr);
+            const sg = ctx.createRadialGradient(smx, smy, 1, smx, smy, sr);
             sg.addColorStop(0, 'rgba(30, 30, 32, 0.7)');
             sg.addColorStop(0.58, 'rgba(51, 65, 85, 0.32)');
             sg.addColorStop(1, 'rgba(51, 65, 85, 0)');
             ctx.fillStyle = sg;
             ctx.beginPath();
-            ctx.ellipse(sx, sy, sr * 0.85, sr * 1.2, 0, 0, Math.PI * 2);
+            ctx.ellipse(smx, smy, sr * 0.85, sr * 1.2, 0, 0, Math.PI * 2);
             ctx.fill();
           }
 
@@ -3732,21 +3847,28 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.fillRect(0, 0, WORLD_W, WORLD_H);
         }
 
-        // 10. Floating Damage Numbers
+        // 10. Floating Damage Numbers (now with a pop-in scale animation)
         for (let i = floatingTexts.length - 1; i >= 0; i--) {
           const ft = floatingTexts[i];
           ft.life -= dt;
           ft.y -= dt * 55;
           if (ft.life <= 0) { floatingTexts.splice(i, 1); continue; }
+          const ml = ft.maxLife || 1.15;
+          const age = ml - ft.life;
+          const pop = age < 0.18 ? 1 + (1 - age / 0.18) * 0.7 : 1;
+          const sc = (ft.scale || 1) * pop;
           ctx.save();
           ctx.globalAlpha = Math.min(1, ft.life * 2);
+          ctx.translate(ft.x, ft.y);
+          ctx.scale(sc, sc);
           ctx.font = '900 32px system-ui, -apple-system, sans-serif';
           ctx.textAlign = 'center';
           ctx.lineWidth = 6;
+          ctx.lineJoin = 'round';
           ctx.strokeStyle = '#0f172a';
-          ctx.strokeText(ft.text, ft.x, ft.y);
+          ctx.strokeText(ft.text, 0, 0);
           ctx.fillStyle = ft.color;
-          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.fillText(ft.text, 0, 0);
           ctx.restore();
         }
 

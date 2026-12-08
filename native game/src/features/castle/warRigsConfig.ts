@@ -16,7 +16,7 @@ export const WAR_RIG_SPRITE = require('../../../assets/sprites/rigs/rig_jungle_2
 export const WAR_RIG_PLAYER_FLIP = true;
 
 export const WAR_RIG_LEVELS: WarRigLevelDef[] = [
-  { level: 1, name: 'War Tanker Mk.I', themeLabel: 'Rust Jungle', unlockArena: 28, hpBonusPct: 10, coinCost: 0, woodCost: 0 },
+  { level: 1, name: 'War Tanker Mk.I', themeLabel: 'Rust Jungle', unlockArena: 28, hpBonusPct: 10, coinCost: 500, woodCost: 250 },
   { level: 2, name: 'War Tanker Mk.II', themeLabel: 'Rust Jungle', unlockArena: 33, hpBonusPct: 16, coinCost: 1200, woodCost: 600 },
   { level: 3, name: 'War Tanker Mk.III', themeLabel: 'Frost Dam', unlockArena: 38, hpBonusPct: 22, coinCost: 1800, woodCost: 900 },
   { level: 4, name: 'War Tanker Mk.IV', themeLabel: 'Frost Dam', unlockArena: 43, hpBonusPct: 28, coinCost: 2400, woodCost: 1200 },

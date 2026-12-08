@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
@@ -135,6 +135,12 @@ export default function App() {
     null,
   ]);
   const currentRoadArena = getArenaForTrophies(trophies);
+  const madMaxBonusGivenRef = useRef(false);
+  const [customNotice, setCustomNotice] = useState<{ title: string; message: string } | null>(null);
+
+  const showCustomNotice = useCallback((title: string, message: string) => {
+    setCustomNotice({ title, message });
+  }, []);
 
   useEffect(() => {
     const requiredRig = currentRoadArena.id >= 29 ? 'war_rig' : 'castle';
@@ -142,6 +148,15 @@ export default function App() {
       setSelectedRig(requiredRig);
     }
     if (requiredRig === 'war_rig') {
+      if (!madMaxBonusGivenRef.current) {
+        madMaxBonusGivenRef.current = true;
+        setCoins((c) => c + 500);
+        setWood((w) => w + 250);
+        showCustomNotice(
+          '🔥 MAD MAX UNLOCKED!',
+          'Welcome Bonus: +500 Coins & +250 Wood! Use them to unlock your War Rig & Mad Max heroes.'
+        );
+      }
       setEquippedIds((prev) =>
         prev.some((id) => id && isCastleOnlyHero(id))
           ? prev.map((id) => (id && isCastleOnlyHero(id) ? null : id))
@@ -664,11 +679,11 @@ export default function App() {
   const handleEquipSlot = useCallback((slotIdx: number, unitId: AmmoType | null) => {
     if (unitId) {
       if (selectedRig === 'war_rig' && isCastleOnlyHero(unitId)) {
-        Alert.alert('Mad Max Mode', 'Castle heroes cannot be equipped on the War Rig. Use Mad Max heroes!');
+        showCustomNotice('Mad Max Mode', 'Castle heroes cannot be equipped on the War Rig. Use Mad Max heroes!');
         return;
       }
       if (selectedRig === 'castle' && !isCastleOnlyHero(unitId)) {
-        Alert.alert('Castle Mode', 'Mad Max heroes can only be equipped on the War Rig (Arena 29+).');
+        showCustomNotice('Castle Mode', 'Mad Max heroes can only be equipped on the War Rig (Arena 29+).');
         return;
       }
     }
@@ -1013,6 +1028,54 @@ export default function App() {
           onRematch={() => startMatch(selectedArena)}
           onMenu={handleQuitToMenu}
         />
+      )}
+      {customNotice && (
+        <View
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(2, 6, 23, 0.72)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: 24,
+            zIndex: 9999,
+          }}
+        >
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 360,
+              backgroundColor: '#0F172A',
+              borderRadius: 18,
+              borderWidth: 2,
+              borderColor: '#FACC15',
+              padding: 20,
+              alignItems: 'center',
+            }}
+          >
+            <Text style={{ color: '#FACC15', fontSize: 17, fontWeight: '900', marginBottom: 8, textAlign: 'center' }}>
+              {customNotice.title}
+            </Text>
+            <Text style={{ color: '#E2E8F0', fontSize: 13, fontWeight: '600', textAlign: 'center', marginBottom: 16, lineHeight: 19 }}>
+              {customNotice.message}
+            </Text>
+            <TouchableOpacity
+              onPress={() => setCustomNotice(null)}
+              activeOpacity={0.85}
+              style={{
+                backgroundColor: '#22C55E',
+                borderRadius: 10,
+                paddingHorizontal: 28,
+                paddingVertical: 9,
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '900' }}>OK</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       )}
       {debugError && (
         <View style={{ position: 'absolute', bottom: 20, left: 20, right: 20, backgroundColor: '#991b1b', padding: 12, borderRadius: 10 }}>

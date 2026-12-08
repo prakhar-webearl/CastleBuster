@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
-import Svg, { Polygon, Rect } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
@@ -77,52 +77,8 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
 
   return (
     <View style={styles.container} pointerEvents="box-none">
-      {/* Top Edge Reference Header: Black Castle Corners + Blue/Red Bar + VS/ROUND/Timer */}
+      {/* Battle status strip */}
       <View style={styles.topWrapper} pointerEvents="box-none">
-        {/* Top Tug-of-War Bar flanked by Black Castle Percentage Corners */}
-        <View style={styles.topEdgeRow} pointerEvents="none">
-          {/* Left Black Corner with Blue-Roof Castle + 100% */}
-          <View style={styles.cornerShield}>
-            <Svg width="100%" height="100%" viewBox="0 0 84 48" style={StyleSheet.absoluteFill}>
-              <Polygon points="0,0 84,0 74,48 0,48" fill="#09090B" />
-              {/* Blue-roofed mini castle icon */}
-              <Rect x="24" y="16" width="24" height="16" fill="#CBD5E1" />
-              <Polygon points="22,16 36,4 50,16" fill="#0EA5E9" />
-              <Rect x="33" y="23" width="6" height="9" fill="#334155" />
-            </Svg>
-            <Text style={styles.cornerPctText}>{state.playerHpPercent}%</Text>
-          </View>
-
-          {/* Center Blue vs Red Bar + VS Center Badge */}
-          <View style={styles.tugCenterWrap}>
-            <View style={styles.tugBarTrack}>
-              <View style={styles.tugHalfLeft}>
-                <View style={[styles.tugFillBlue, { width: `${state.playerHpPercent}%` }]} />
-              </View>
-              <View style={styles.tugVsSpacer} />
-              <View style={styles.tugHalfRight}>
-                <View style={[styles.tugFillRed, { width: `${state.enemyHpPercent}%` }]} />
-              </View>
-            </View>
-            <View style={styles.vsBlackBox}>
-              <Text style={styles.vsText}>VS</Text>
-            </View>
-          </View>
-
-          {/* Right Black Corner with Red-Roof Castle + 100% */}
-          <View style={styles.cornerShield}>
-            <Svg width="100%" height="100%" viewBox="0 0 84 48" style={StyleSheet.absoluteFill}>
-              <Polygon points="0,0 84,0 84,48 10,48" fill="#09090B" />
-              {/* Red-roofed mini castle icon */}
-              <Rect x="36" y="16" width="24" height="16" fill="#CBD5E1" />
-              <Polygon points="34,16 48,4 62,16" fill="#EF4444" />
-              <Rect x="45" y="23" width="6" height="9" fill="#334155" />
-            </Svg>
-            <Text style={styles.cornerPctText}>{state.enemyHpPercent}%</Text>
-          </View>
-        </View>
-
-        {/* Player Info | ROUND 1/12 + Timer | Enemy Info */}
         <View style={styles.topInfoRow} pointerEvents="box-none">
           <View style={styles.playerSide}>
             <View style={styles.avatarFrame}>
@@ -131,12 +87,20 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
             <View style={styles.infoCol}>
               <Text style={styles.playerName} numberOfLines={1}>Commander</Text>
               <Text style={styles.trophySmall}>{playerTrophies} 🏆</Text>
+              <View style={styles.healthMetaRow}>
+                <View style={styles.healthTrack}>
+                  <View style={[styles.healthFillPlayer, { width: `${state.playerHpPercent}%` }]} />
+                </View>
+                <Text style={styles.healthPercent}>{state.playerHpPercent}%</Text>
+              </View>
             </View>
           </View>
 
           <View style={styles.vsCenter}>
-            <Text style={styles.roundLabel}>ROUND</Text>
-            <Text style={styles.roundBig}>{state.round}/{state.maxRounds}</Text>
+            <View style={styles.roundInfoRow}>
+              <Text style={styles.roundLabel}>ROUND</Text>
+              <Text style={styles.roundBig}>{state.round}/{state.maxRounds}</Text>
+            </View>
             <View style={styles.timerPill}>
               <View
                 style={[
@@ -164,29 +128,57 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
             </View>
           </View>
 
-          <View style={[styles.playerSide, { flexDirection: 'row-reverse' }]}>
+          <View style={[styles.playerSide, styles.enemySide]}>
             <View style={[styles.avatarFrame, { backgroundColor: '#450a0a', borderColor: '#ef4444' }]}>
               <Image source={CREW_PORTRAITS.goblin_bomber} style={styles.avatarImg} resizeMode="contain" />
             </View>
             <View style={[styles.infoCol, { alignItems: 'flex-end' }]}>
               <Text style={[styles.playerName, { color: '#f87171' }]} numberOfLines={1}>{enemyName}</Text>
               <Text style={styles.trophySmall}>{enemyTrophies} 🏆</Text>
+              <View style={styles.healthMetaRow}>
+                <Text style={styles.healthPercent}>{state.enemyHpPercent}%</Text>
+                <View style={styles.healthTrack}>
+                  <View style={[styles.healthFillEnemy, { width: `${state.enemyHpPercent}%` }]} />
+                </View>
+              </View>
             </View>
           </View>
         </View>
       </View>
 
-      {/* Middle Area: Top-left Exit/FPS + Aiming Readout / Hint + Right Gadgets */}
+      {/* Battle actions, aiming feedback, and gadgets */}
       <View style={styles.midRow} pointerEvents="box-none">
         <View style={styles.leftUtility} pointerEvents="box-none">
-          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-            <TouchableOpacity style={styles.exitBtn} onPress={onQuit} activeOpacity={0.8}>
-              <Text style={styles.exitText}>✕</Text>
+          <View style={styles.utilityRow}>
+            <TouchableOpacity
+              style={styles.homeButton}
+              onPress={onQuit}
+              activeOpacity={0.82}
+              accessibilityRole="button"
+              accessibilityLabel="Return to home"
+            >
+              <Svg width={18} height={18} viewBox="0 0 24 24">
+                <Path
+                  d="M3 10.5 12 3l9 7.5M5.5 9.5V20h13V9.5M9.5 20v-6h5v6"
+                  fill="none"
+                  stroke="#FDE68A"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+              <Text style={styles.homeButtonLabel}>HOME</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.exitBtn} onPress={onToggleSfx} activeOpacity={0.8}>
+            <TouchableOpacity
+              style={[styles.soundButton, sfxMuted && styles.soundButtonMuted]}
+              onPress={onToggleSfx}
+              activeOpacity={0.82}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: !sfxMuted }}
+              accessibilityLabel={sfxMuted ? 'Turn sound effects on' : 'Turn sound effects off'}
+            >
               <Text style={styles.sfxText}>{sfxMuted ? '🔇' : '🔊'}</Text>
             </TouchableOpacity>
-            <Text style={styles.fpsText}>{state.fps} FPS</Text>
           </View>
         </View>
 
@@ -362,91 +354,36 @@ const RAW_STYLES = {
   topWrapper: {
     width: '100%',
   },
-  topEdgeRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    width: '100%',
-    height: 24,
-  },
-  cornerShield: {
-    width: 78,
-    height: 46,
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    paddingBottom: 3,
-    zIndex: 4,
-  },
-  cornerPctText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '900',
-    textShadowColor: '#09090b',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 3,
-  },
-  tugCenterWrap: {
-    flex: 1,
-    height: 22,
-    justifyContent: 'flex-start',
-    alignItems: 'center',
-    marginHorizontal: -6,
-  },
-  tugBarTrack: {
-    flexDirection: 'row',
-    width: '100%',
-    height: 15,
-    backgroundColor: '#09090b',
-    borderBottomWidth: 3,
-    borderColor: '#09090B',
-  },
-  tugHalfLeft: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
-    alignItems: 'flex-start',
-  },
-  tugHalfRight: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
-    alignItems: 'flex-end',
-  },
-  tugFillBlue: {
-    height: '100%',
-    backgroundColor: '#0EA5E9',
-  },
-  tugFillRed: {
-    height: '100%',
-    backgroundColor: '#EF4444',
-  },
-  tugVsSpacer: {
-    width: 34,
-    backgroundColor: '#09090B',
-  },
-  vsBlackBox: {
-    position: 'absolute',
-    top: 0,
-    backgroundColor: '#09090B',
-    paddingHorizontal: 8,
-    paddingVertical: 1,
-    borderBottomLeftRadius: 6,
-    borderBottomRightRadius: 6,
-  },
   topInfoRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 82,
-    marginTop: -6,
+    paddingHorizontal: 6,
+    marginTop: 6,
+    gap: 8,
   },
   playerSide: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
+    minWidth: 0,
+    minHeight: 48,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    borderRadius: 11,
+    backgroundColor: 'rgba(7,19,36,0.86)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(14,165,233,0.72)',
+  },
+  enemySide: {
+    flexDirection: 'row-reverse',
+    borderColor: 'rgba(239,68,68,0.72)',
   },
   avatarFrame: {
     width: 34,
     height: 34,
-    borderRadius: 8,
+    borderRadius: 9,
     backgroundColor: '#0f294a',
     borderWidth: 2,
     borderColor: '#09090b',
@@ -461,6 +398,7 @@ const RAW_STYLES = {
   infoCol: {
     flex: 1,
     gap: 1,
+    minWidth: 0,
   },
   playerName: {
     color: '#38bdf8',
@@ -478,34 +416,64 @@ const RAW_STYLES = {
     textShadowOffset: { width: 0, height: 1.5 },
     textShadowRadius: 2,
   },
+  healthMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    width: '100%',
+  },
+  healthTrack: {
+    flex: 1,
+    height: 4,
+    minWidth: 12,
+    borderRadius: 3,
+    backgroundColor: 'rgba(148,163,184,0.3)',
+    overflow: 'hidden',
+  },
+  healthFillPlayer: {
+    height: '100%',
+    borderRadius: 3,
+    backgroundColor: '#38BDF8',
+  },
+  healthFillEnemy: {
+    height: '100%',
+    alignSelf: 'flex-end',
+    borderRadius: 3,
+    backgroundColor: '#F87171',
+  },
+  healthPercent: {
+    color: '#CBD5E1',
+    fontSize: 7,
+    fontWeight: '900',
+  },
   vsCenter: {
     alignItems: 'center',
-    minWidth: 96,
-    marginTop: 2,
+    minWidth: 102,
+    paddingHorizontal: 7,
+    paddingVertical: 5,
+    borderRadius: 11,
+    backgroundColor: 'rgba(7,19,36,0.92)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(148,163,184,0.62)',
   },
-  vsText: {
-    color: '#ffffff',
-    fontSize: 17,
-    fontWeight: '900',
-    textShadowColor: '#09090b',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
+  roundInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   roundLabel: {
     color: '#ffffff',
-    fontSize: 9,
+    fontSize: 8,
     fontWeight: '900',
-    letterSpacing: 0.8,
-    marginTop: -2,
+    letterSpacing: 0.5,
     textShadowColor: '#09090b',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
   },
   roundBig: {
     color: '#ffffff',
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '900',
-    marginTop: -2,
     textShadowColor: '#09090b',
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 3,
@@ -537,15 +505,47 @@ const RAW_STYLES = {
     alignItems: 'flex-start',
     gap: 4,
   },
-  exitBtn: {
-    width: 34,
-    height: 34,
+  utilityRow: {
+    flexDirection: 'row',
+    gap: 6,
+    alignItems: 'center',
+  },
+  homeButton: {
+    minWidth: 62,
+    height: 36,
+    flexDirection: 'row',
+    gap: 4,
+    paddingHorizontal: 7,
     borderRadius: 10,
-    backgroundColor: 'rgba(15, 23, 42, 0.78)',
-    borderWidth: 1,
-    borderColor: 'rgba(148,163,184,0.35)',
+    backgroundColor: 'rgba(7,19,36,0.94)',
+    borderWidth: 1.5,
+    borderColor: '#D6A62E',
     justifyContent: 'center',
     alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.4,
+    shadowRadius: 4,
+  },
+  homeButtonLabel: {
+    color: '#FDE68A',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  soundButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: 'rgba(7,19,36,0.92)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(56,189,248,0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  soundButtonMuted: {
+    borderColor: 'rgba(148,163,184,0.7)',
+    backgroundColor: 'rgba(30,41,59,0.94)',
   },
   moveBtn: {
     width: 36,
@@ -562,23 +562,9 @@ const RAW_STYLES = {
     fontSize: 13,
     fontWeight: '900',
   },
-  exitText: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '900',
-  },
   sfxText: {
     fontSize: 15,
     textAlign: 'center',
-  },
-  fpsText: {
-    color: '#cbd5e1',
-    fontSize: 10,
-    fontWeight: '700',
-    backgroundColor: 'rgba(15,23,42,0.65)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
   },
   aimBadge: {
     alignSelf: 'flex-start',
@@ -637,16 +623,16 @@ const RAW_STYLES = {
     fontWeight: '900',
   },
   timerPill: {
-    width: 98,
-    height: 22,
-    borderRadius: 11,
+    width: 88,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: '#09090b',
     borderWidth: 1.5,
     borderColor: '#e2e8f0',
     overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 2,
+    marginTop: 3,
   },
   timerFill: {
     position: 'absolute',
