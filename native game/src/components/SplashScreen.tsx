@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, Image, StyleSheet, Text, View } from 'react-native';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
+import { NATIVE_DRIVER } from '../utils/animation';
 
 interface SplashScreenProps {
   onFinish: () => void;
@@ -27,7 +28,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
       Animated.timing(opacity, {
         toValue: 0,
         duration: 350,
-        useNativeDriver: true,
+        useNativeDriver: NATIVE_DRIVER,
       }),
     ]).start(() => {
       onFinishRef.current();

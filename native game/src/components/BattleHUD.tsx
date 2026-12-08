@@ -5,6 +5,7 @@ import Svg, { Path } from 'react-native-svg';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
+import { IconLabel } from './MenuIcons';
 
 const CREW_PORTRAITS: Record<AmmoType, any> = {
   iron_ball: require('../../assets/heroes/castle/crew_iron_ball.webp'),
@@ -86,7 +87,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
             </View>
             <View style={styles.infoCol}>
               <Text style={styles.playerName} numberOfLines={1}>Commander</Text>
-              <Text style={styles.trophySmall}>{playerTrophies} 🏆</Text>
+              <IconLabel icon="trophy" size={s(12)} textStyle={styles.trophySmall} style={{ justifyContent: 'flex-start' }} before={playerTrophies} />
               <View style={styles.healthMetaRow}>
                 <View style={styles.healthTrack}>
                   <View style={[styles.healthFillPlayer, { width: `${state.playerHpPercent}%` }]} />
@@ -134,7 +135,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
             </View>
             <View style={[styles.infoCol, { alignItems: 'flex-end' }]}>
               <Text style={[styles.playerName, { color: '#f87171' }]} numberOfLines={1}>{enemyName}</Text>
-              <Text style={styles.trophySmall}>{enemyTrophies} 🏆</Text>
+              <IconLabel icon="trophy" size={s(12)} textStyle={styles.trophySmall} style={{ justifyContent: 'flex-end' }} before={enemyTrophies} />
               <View style={styles.healthMetaRow}>
                 <Text style={styles.healthPercent}>{state.enemyHpPercent}%</Text>
                 <View style={styles.healthTrack}>
@@ -152,6 +153,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
           <View style={styles.utilityRow}>
             <TouchableOpacity
               style={styles.homeButton}
+              sound="back"
               onPress={onQuit}
               activeOpacity={0.82}
               accessibilityRole="button"

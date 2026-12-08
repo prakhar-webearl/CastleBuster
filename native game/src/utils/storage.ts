@@ -18,6 +18,10 @@ export interface PersistedGameProgress {
   equippedIds: (AmmoType | null)[];
   claimedRewardIds: string[];
   recentResults: ('win' | 'loss')[];
+  /** One-time Mad Max welcome bonus already paid out. */
+  madMaxBonusClaimed?: boolean;
+  /** Epoch ms of the last Daily Reward claim (0 = never). */
+  lastDailyClaimAt?: number;
 }
 
 function isWebLocalStorageAvailable(): boolean {

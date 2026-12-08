@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
+import { TouchableOpacity } from './src/components/SoundTouchable';
 import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
+import { OutlineText } from './src/components/GameText';
 import { BattleHUD } from './src/components/BattleHUD';
 import { CastleBuilder } from './src/components/CastleBuilder';
 import { LeaderboardScreen } from './src/components/LeaderboardScreen';
@@ -45,7 +47,7 @@ import {
 import { ENGINE_HTML } from './src/game/engineHtml';
 import { ARENA_BACKGROUND_URIS } from './src/game/arenaBackgrounds';
 import { loadGameProgress, saveGameProgress } from './src/utils/storage';
-import { initAudio, isSfxMuted, playSfx, setSfxMuted } from './src/audio/sfx';
+import { initAudio, isSfxMuted, playSfx, setSfxMuted, startEngineLoop, stopEngineLoop } from './src/audio/sfx';
 import { initMusic, isMusicEnabled, setMenuMusicActive, setMusicEnabled } from './src/audio/music';
 import {
   AmmoType,
@@ -60,6 +62,10 @@ import {
 } from './src/types/game';
 
 const NativeWebView = WebView as unknown as React.ComponentType<any>;
+
+// Daily Reward: one claim every 24 hours.
+const DAILY_REWARD_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const DAILY_REWARD = { coins: 150, wood: 75, gems: 2 };
 
 const INITIAL_BATTLE_STATE: BattleState = {
   turn: 'player',
@@ -135,7 +141,6 @@ export default function App() {
     null,
   ]);
   const currentRoadArena = getArenaForTrophies(trophies);
-  const madMaxBonusGivenRef = useRef(false);
   const [customNotice, setCustomNotice] = useState<{ title: string; message: string } | null>(null);
 
   const showCustomNotice = useCallback((title: string, message: string) => {
@@ -148,15 +153,6 @@ export default function App() {
       setSelectedRig(requiredRig);
     }
     if (requiredRig === 'war_rig') {
-      if (!madMaxBonusGivenRef.current) {
-        madMaxBonusGivenRef.current = true;
-        setCoins((c) => c + 500);
-        setWood((w) => w + 250);
-        showCustomNotice(
-          '🔥 MAD MAX UNLOCKED!',
-          'Welcome Bonus: +500 Coins & +250 Wood! Use them to unlock your War Rig & Mad Max heroes.'
-        );
-      }
       setEquippedIds((prev) =>
         prev.some((id) => id && isCastleOnlyHero(id))
           ? prev.map((id) => (id && isCastleOnlyHero(id) ? null : id))
@@ -201,6 +197,8 @@ export default function App() {
   const [recentResults, setRecentResults] = useState<('win' | 'loss')[]>([]);
   const [claimedRewardIds, setClaimedRewardIds] = useState<string[]>([]);
   const [storageReady, setStorageReady] = useState<boolean>(false);
+  const [madMaxBonusClaimed, setMadMaxBonusClaimed] = useState<boolean>(false);
+  const [lastDailyClaimAt, setLastDailyClaimAt] = useState<number>(0);
   const [sfxMuted, setSfxMutedState] = useState<boolean>(false);
   const [musicEnabled, setMusicEnabledState] = useState<boolean>(true);
 
@@ -234,6 +232,8 @@ export default function App() {
         if (Array.isArray(saved.recentResults)) {
           setRecentResults(saved.recentResults);
         }
+        if (saved.madMaxBonusClaimed === true) setMadMaxBonusClaimed(true);
+        if (typeof saved.lastDailyClaimAt === 'number') setLastDailyClaimAt(saved.lastDailyClaimAt);
       }
       setStorageReady(true);
     });
@@ -254,7 +254,10 @@ export default function App() {
   useEffect(() => {
     // Home-screen music: plays on the menu screen, stops on every other screen.
     setMenuMusicActive(phase === 'menu');
+    // Never leave the rig engine rumbling outside an active battle.
+    if (phase !== 'playing') stopEngineLoop();
   }, [phase]);
+
 
   useEffect(() => {
     if (!storageReady) return;
@@ -270,6 +273,8 @@ export default function App() {
       equippedIds,
       claimedRewardIds,
       recentResults,
+      madMaxBonusClaimed,
+      lastDailyClaimAt,
     });
   }, [
     storageReady,
@@ -284,8 +289,44 @@ export default function App() {
     equippedIds,
     claimedRewardIds,
     recentResults,
+    madMaxBonusClaimed,
+    lastDailyClaimAt,
   ]);
+
+  // Mad Max welcome bonus: paid once per save. Waits for the save to load so a
+  // returning Arena 29+ player is not paid again on every app launch.
+  useEffect(() => {
+    if (!storageReady || madMaxBonusClaimed || currentRoadArena.id < 29) return;
+    setMadMaxBonusClaimed(true);
+    setCoins((c) => c + 500);
+    setWood((w) => w + 250);
+    showCustomNotice(
+      '🔥 MAD MAX UNLOCKED!',
+      'Your War Rig Mk.I is ready! Welcome Bonus: +500 Coins & +250 Wood to upgrade your rig and Mad Max heroes.'
+    );
+  }, [storageReady, madMaxBonusClaimed, currentRoadArena.id, showCustomNotice]);
+
+  const handleClaimDaily = useCallback(() => {
+    const now = Date.now();
+    if (now - lastDailyClaimAt < DAILY_REWARD_COOLDOWN_MS) return;
+    setLastDailyClaimAt(now);
+    setCoins((c) => c + DAILY_REWARD.coins);
+    setWood((w) => w + DAILY_REWARD.wood);
+    setGems((g) => g + DAILY_REWARD.gems);
+    playSfx('claim');
+    showCustomNotice(
+      '🎁 DAILY REWARD',
+      `+${DAILY_REWARD.coins} Coins, +${DAILY_REWARD.wood} Wood & +${DAILY_REWARD.gems} Gems! Come back tomorrow for more.`
+    );
+  }, [lastDailyClaimAt, showCustomNotice]);
   const [battleState, setBattleState] = useState<BattleState>(INITIAL_BATTLE_STATE);
+
+  useEffect(() => {
+    // Match result sting.
+    if (phase === 'gameover' && battleState.winner) {
+      playSfx(battleState.winner === 'player' ? 'victory' : 'defeat');
+    }
+  }, [phase, battleState.winner]);
   const [engineReady, setEngineReady] = useState<boolean>(false);
   const [debugError, setDebugError] = useState<string | null>(null);
 
@@ -364,6 +405,7 @@ export default function App() {
       });
       setPhase('playing');
       setShowVsBanner(true);
+      playSfx('match_start');
       if (engineReady) {
         sendToEngine({
           type: 'INIT_MATCH',
@@ -427,6 +469,9 @@ export default function App() {
         }));
       } else if (msg.type === 'SFX') {
         playSfx(msg.name);
+      } else if (msg.type === 'MOVE_SOUND') {
+        if (msg.moving) startEngineLoop(msg.intensity ?? 1);
+        else stopEngineLoop();
       } else if (msg.type === 'CREW_SELECTED') {
         setBattleState((prev) => ({
           ...prev,
@@ -760,10 +805,33 @@ export default function App() {
   );
 
   const handleQuitToMenu = useCallback(() => {
+    stopEngineLoop();
     sendToEngine({ type: 'DISPOSE_MATCH' });
     setEngineReady(false);
     setPhase('menu');
   }, [sendToEngine]);
+
+  // Game-style popup used by every screen (bonuses, daily reward, equip rules).
+  const noticeOverlay = customNotice ? (
+    <View style={styles.noticeBackdrop}>
+      <View style={styles.noticeCard}>
+        <View style={styles.noticeHeader}>
+          <OutlineText style={styles.noticeTitle} strokeWidth={2}>
+            {customNotice.title}
+          </OutlineText>
+        </View>
+        <Text style={styles.noticeMessage}>{customNotice.message}</Text>
+        <TouchableOpacity
+          onPress={() => setCustomNotice(null)}
+          activeOpacity={0.85}
+          style={styles.noticeButton}
+          accessibilityRole="button"
+        >
+          <OutlineText style={styles.noticeButtonText} strokeWidth={1.6}>OK</OutlineText>
+        </TouchableOpacity>
+      </View>
+    </View>
+  ) : null;
 
   if (phase === 'menu') {
     return (
@@ -820,11 +888,16 @@ export default function App() {
               setEquippedIds(['iron_ball', 'goblin_bomber', null, null, null, null]);
               setClaimedRewardIds([]);
               setRecentResults([]);
+              setMadMaxBonusClaimed(false);
+              setLastDailyClaimAt(0);
             }
           }}
           onStartBattle={() => startMatch(selectedArena)}
+          dailyReadyAt={lastDailyClaimAt + DAILY_REWARD_COOLDOWN_MS}
+          onClaimDaily={handleClaimDaily}
         />
         {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
+        {noticeOverlay}
       </View>
     );
   }
@@ -837,6 +910,7 @@ export default function App() {
           trophies={trophies}
           onBack={() => setPhase('menu')}
         />
+        {noticeOverlay}
       </View>
     );
   }
@@ -856,6 +930,7 @@ export default function App() {
           onDebugTrophies={(delta) => setTrophies((t) => Math.max(0, t + delta))}
           onBack={() => setPhase('menu')}
         />
+        {noticeOverlay}
       </View>
     );
   }
@@ -882,6 +957,7 @@ export default function App() {
           onOpenCastle={() => setPhase('builder')}
           onBack={() => setPhase('menu')}
         />
+        {noticeOverlay}
       </View>
     );
   }
@@ -917,6 +993,7 @@ export default function App() {
           onDebugAction={handleDebugCastle}
           onBack={() => setPhase('menu')}
         />
+        {noticeOverlay}
       </View>
     );
   }
@@ -1029,54 +1106,7 @@ export default function App() {
           onMenu={handleQuitToMenu}
         />
       )}
-      {customNotice && (
-        <View
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(2, 6, 23, 0.72)',
-            justifyContent: 'center',
-            alignItems: 'center',
-            padding: 24,
-            zIndex: 9999,
-          }}
-        >
-          <View
-            style={{
-              width: '100%',
-              maxWidth: 360,
-              backgroundColor: '#0F172A',
-              borderRadius: 18,
-              borderWidth: 2,
-              borderColor: '#FACC15',
-              padding: 20,
-              alignItems: 'center',
-            }}
-          >
-            <Text style={{ color: '#FACC15', fontSize: 17, fontWeight: '900', marginBottom: 8, textAlign: 'center' }}>
-              {customNotice.title}
-            </Text>
-            <Text style={{ color: '#E2E8F0', fontSize: 13, fontWeight: '600', textAlign: 'center', marginBottom: 16, lineHeight: 19 }}>
-              {customNotice.message}
-            </Text>
-            <TouchableOpacity
-              onPress={() => setCustomNotice(null)}
-              activeOpacity={0.85}
-              style={{
-                backgroundColor: '#22C55E',
-                borderRadius: 10,
-                paddingHorizontal: 28,
-                paddingVertical: 9,
-              }}
-            >
-              <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '900' }}>OK</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      )}
+      {noticeOverlay}
       {debugError && (
         <View style={{ position: 'absolute', bottom: 20, left: 20, right: 20, backgroundColor: '#991b1b', padding: 12, borderRadius: 10 }}>
           <Text style={{ color: '#fff', fontWeight: '800' }}>Error: {debugError}</Text>
@@ -1087,6 +1117,30 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  noticeBackdrop: {
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+    backgroundColor: 'rgba(2, 6, 23, 0.72)',
+    justifyContent: 'center', alignItems: 'center', padding: 24, zIndex: 9999,
+  },
+  noticeCard: {
+    width: '100%', maxWidth: 380, backgroundColor: '#2B2F3D',
+    borderRadius: 16, borderWidth: 3, borderBottomWidth: 7, borderColor: '#0A0A12',
+    alignItems: 'center', overflow: 'hidden', paddingBottom: 18,
+  },
+  noticeHeader: {
+    alignSelf: 'stretch', alignItems: 'center', backgroundColor: '#FFC800',
+    borderBottomWidth: 3, borderColor: '#0A0A12', paddingVertical: 10, marginBottom: 14,
+  },
+  noticeTitle: { color: '#FFFFFF', fontSize: 18, letterSpacing: 0.5, textAlign: 'center' },
+  noticeMessage: {
+    color: '#F1F5F9', fontSize: 13.5, fontWeight: '700', textAlign: 'center',
+    lineHeight: 20, marginBottom: 16, paddingHorizontal: 20,
+  },
+  noticeButton: {
+    backgroundColor: '#3CC13B', borderRadius: 10, borderWidth: 3, borderBottomWidth: 6,
+    borderColor: '#0A0A12', paddingHorizontal: 34, paddingVertical: 6,
+  },
+  noticeButtonText: { color: '#FFFFFF', fontSize: 16, letterSpacing: 0.5 },
   root: {
     flex: 1,
     backgroundColor: '#0f172a',

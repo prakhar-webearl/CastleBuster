@@ -4,12 +4,11 @@ import {
   Easing,
   Image,
   Modal,
-  Pressable,
   ScrollView,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import { SoundPressable as Pressable, TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Polygon } from 'react-native-svg';
 import { getArenaForTrophies, getNextMilestone } from '../features/arenas/arenaRules';
@@ -19,7 +18,9 @@ import { WAR_RIG_PLAYER_FLIP, WAR_RIG_SPRITE, WarRigId } from '../features/castl
 import { AMMO_CONFIGS, ARENA_PRESETS } from '../game/castleLayouts';
 import { AmmoType, ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
-import { GameText } from './GameText';
+import { GameText, OutlineText } from './GameText';
+import { CoinIcon, CrewIcon, GearIcon, GemIcon, GiftIcon, HammerIcon, IconLabel, MapIcon, TrophyIcon, WoodIcon } from './MenuIcons';
+import { NATIVE_DRIVER } from '../utils/animation';
 
 const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
   jungle: require('../../assets/backgrounds/bg_jungle.webp'),
@@ -187,7 +188,7 @@ const HERO_RIG_PARTS: Record<string, HeroRigParts> = {
 // and phase offset, so the crew spreads out instead of marching in lockstep.
 // Everything is sampled into keyframes so the loop seam is invisible.
 const TAU = Math.PI * 2;
-const CASTLE_STACK_SCALES = { one: 0.82, two: 0.66, three: 0.52 };
+const CASTLE_STACK_SCALES = { one: 0.76, two: 0.62, three: 0.5 };
 const PHASE_STEPS = 481;
 const PHASE_RANGE = Array.from({ length: PHASE_STEPS }, (_, i) => i / (PHASE_STEPS - 1));
 
@@ -233,6 +234,9 @@ interface MainMenuProps {
   roadBadgeCount?: number;
   onDevAction?: (action: 'coins' | 'wood' | 'gems' | 'cards' | 'unlock_all' | 'madmax' | 'trophies_500' | 'reset') => void;
   onStartBattle: () => void;
+  /** Epoch ms when the next Daily Reward can be claimed. */
+  dailyReadyAt?: number;
+  onClaimDaily?: () => void;
 }
 
 export const MainMenu: React.FC<MainMenuProps> = ({
@@ -257,11 +261,28 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   roadBadgeCount = 0,
   onDevAction,
   onStartBattle,
+  dailyReadyAt = 0,
+  onClaimDaily,
 }) => {
   const { s, fs, width } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const [crewModalOpen, setCrewModalOpen] = useState(false);
   const [infoModalOpen, setInfoModalOpen] = useState(false);
+
+  // Clock for the Daily Reward countdown; a coarse tick is enough for "5H 12M".
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    setNowMs(Date.now());
+    const id = setInterval(() => setNowMs(Date.now()), 20000);
+    return () => clearInterval(id);
+  }, [dailyReadyAt]);
+  const dailyLeftMs = Math.max(0, dailyReadyAt - nowMs);
+  const dailyReady = dailyLeftMs === 0;
+  const dailyLabel = dailyReady
+    ? 'FREE!'
+    : dailyLeftMs >= 3600000
+    ? `${Math.floor(dailyLeftMs / 3600000)}H ${Math.floor((dailyLeftMs % 3600000) / 60000)}M`
+    : `${Math.max(1, Math.ceil(dailyLeftMs / 60000))}M`;
 
   // One walk clock per hero so cadence/duration never sync up. Kept in state
   // (not a ref) because the values are read while rendering the interpolations.
@@ -276,7 +297,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       toValue: 1,
       friction: 7,
       tension: 75,
-      useNativeDriver: true,
+      useNativeDriver: NATIVE_DRIVER,
     }).start();
 
     const walkAnims = heroClocks.map((clock, i) =>
@@ -285,26 +306,26 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           toValue: 1,
           duration: HERO_MARCH_MS,
           easing: Easing.linear,
-          useNativeDriver: true,
+          useNativeDriver: NATIVE_DRIVER,
         })
       )
     );
     const pulseAnim = Animated.loop(
       Animated.sequence([
-        Animated.timing(badgePulse, { toValue: 1.08, duration: 900, useNativeDriver: true }),
-        Animated.timing(badgePulse, { toValue: 1, duration: 900, useNativeDriver: true }),
+        Animated.timing(badgePulse, { toValue: 1.08, duration: 900, useNativeDriver: NATIVE_DRIVER }),
+        Animated.timing(badgePulse, { toValue: 1, duration: 900, useNativeDriver: NATIVE_DRIVER }),
       ])
     );
     const battlePulseAnim = Animated.loop(
       Animated.sequence([
-        Animated.timing(battlePulse, { toValue: 1.035, duration: 850, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(battlePulse, { toValue: 1, duration: 850, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(battlePulse, { toValue: 1.035, duration: 850, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+        Animated.timing(battlePulse, { toValue: 1, duration: 850, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
       ])
     );
     const glowAnim = Animated.loop(
       Animated.sequence([
-        Animated.timing(glowPulse, { toValue: 1, duration: 2300, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(glowPulse, { toValue: 0, duration: 2300, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(glowPulse, { toValue: 1, duration: 2300, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+        Animated.timing(glowPulse, { toValue: 0, duration: 2300, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
       ])
     );
     walkAnims.forEach((a) => a.start());
@@ -455,13 +476,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const arenaDisplayName = roadArena.name.replace(/^Mad Max:\s*/i, '');
 
   const nextType = nextRoadMilestone?.type ?? 'chest';
-  const nextRewardEmoji =
-    nextType === 'coins' ? '🪙'
-    : nextType === 'wood' ? '🪵'
-    : nextType === 'gems' ? '💎'
-    : nextType === 'chest' ? '🎁'
-    : '⚡';
+  const nextRewardIcon =
+    nextType === 'coins' ? <CoinIcon size={s(28)} />
+    : nextType === 'wood' ? <WoodIcon size={s(28)} />
+    : nextType === 'gems' ? <GemIcon size={s(28)} />
+    : <GiftIcon size={s(28)} />;
   const currentArenaIndex = roadArena.id - 1;
+  const isRigMode = selectedRig !== 'castle';
+  const leadHeroSprite = isRigMode ? CREW_SPRITES.scrap_raider : CREW_SPRITES.iron_ball;
   const nextHeroId =
     ALL_HERO_IDS.find((id) => getHeroUnlockRequirement(id).unlockArena > currentArenaIndex) ??
     ALL_HERO_IDS[ALL_HERO_IDS.length - 1];
@@ -474,32 +496,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         resizeMode="cover"
       />
 
-      {/* Cinematic lighting: darker edges, clear center, warm/cool atmospheric tint */}
+      {/* Light vignette only: the art stays bright and colourful, the HUD sits on
+          a soft shade at the top and bottom edges so it stays readable. */}
       <LinearGradient
-        colors={['rgba(3,10,22,0.78)', 'rgba(3,10,22,0.10)', 'rgba(3,10,22,0.12)', 'rgba(3,10,22,0.86)']}
-        locations={[0, 0.22, 0.68, 1]}
+        colors={['rgba(0,0,0,0.38)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.42)']}
+        locations={[0, 0.2, 0.72, 1]}
         style={styles.bgScrim}
         pointerEvents="none"
       />
-      <LinearGradient
-        colors={['rgba(3,10,22,0.55)', 'rgba(3,10,22,0)']}
-        start={{ x: 0, y: 0.5 }}
-        end={{ x: 0.34, y: 0.5 }}
-        style={styles.sideScrimLeft}
-        pointerEvents="none"
-      />
-      <LinearGradient
-        colors={['rgba(3,10,22,0)', 'rgba(3,10,22,0.55)']}
-        start={{ x: 0.66, y: 0.5 }}
-        end={{ x: 1, y: 0.5 }}
-        style={styles.sideScrimRight}
-        pointerEvents="none"
-      />
-      <View pointerEvents="none" style={[styles.lightBeam, styles.beamLeft]} />
-      <View pointerEvents="none" style={[styles.lightBeam, styles.beamRight]} />
 
       <View style={styles.container}>
-                {/* ==================== TOP HUD ==================== */}
+        {/* ==================== TOP HUD ==================== */}
         <Animated.View style={[styles.topBar, { opacity: hudEntrance, transform: [{ translateY: topSlideY }] }]}>
           <TouchableOpacity
             style={styles.playerCard}
@@ -508,87 +515,97 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Open leaderboard"
           >
-            <View style={styles.playerAvatarFrame}>
-              <Image source={CREW_SPRITES.iron_ball} style={styles.playerAvatarImg} resizeMode="contain" />
-              <View style={styles.playerLevelBadge}>
-                <Text style={styles.playerLevelText}>{castleStats.level}</Text>
+            <LinearGradient
+              colors={['#3B8FE6', '#1F5DB8']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0, y: 1 }}
+              style={styles.playerCardGrad}
+            >
+              <View style={styles.cardShine} pointerEvents="none" />
+              <View style={styles.playerAvatarFrame}>
+                <Image source={leadHeroSprite} style={styles.playerAvatarImg} resizeMode="contain" />
+                <View style={styles.playerLevelBadge}>
+                  <OutlineText style={styles.playerLevelText} strokeWidth={s(1.2)}>{castleStats.level}</OutlineText>
+                </View>
               </View>
-            </View>
-            <View style={styles.playerInfo}>
-              <GameText style={styles.playerName} numberOfLines={1}>COMMANDER</GameText>
-              <Text style={styles.playerRankText} numberOfLines={1}>★ VANGUARD</Text>
-              <View style={styles.playerTrophyPill}>
-                <Text style={styles.playerTrophyIcon}>🏆</Text>
-                <GameText style={styles.playerTrophyVal}>{trophies}</GameText>
+              <View style={styles.playerInfo}>
+                <OutlineText style={styles.playerName} strokeWidth={s(1.6)} numberOfLines={1}>COMMANDER</OutlineText>
+                <View style={styles.playerMetaRow}>
+                  <View style={styles.rankGem} />
+                  <OutlineText style={styles.playerRankText} strokeWidth={s(1.1)} numberOfLines={1}>VANGUARD</OutlineText>
+                  <TrophyIcon size={s(14)} />
+                  <OutlineText style={styles.playerTrophyVal} strokeWidth={s(1.2)}>{trophies}</OutlineText>
+                </View>
               </View>
-            </View>
+            </LinearGradient>
           </TouchableOpacity>
 
           <View style={styles.topCenter} pointerEvents="box-none">
             <View style={styles.resRow}>
-              <View style={[styles.resPill, styles.resPillCoins]}>
-                <View style={[styles.resIconDisc, styles.resDiscCoins]}>
-                  <Text style={styles.resIcon}>🪙</Text>
+              {[
+                { key: 'coins', Icon: CoinIcon, value: coins },
+                { key: 'wood', Icon: WoodIcon, value: wood },
+                { key: 'gems', Icon: GemIcon, value: gems },
+              ].map(({ key, Icon, value }) => (
+                <View key={key} style={styles.resPill}>
+                  <TileFill colors={TILE.resource} style={styles.fillR6} />
+                  <View style={styles.resIconDisc}>
+                    <Icon size={s(34)} />
+                  </View>
+                  <OutlineText style={styles.resVal} strokeWidth={s(1.4)}>{value}</OutlineText>
                 </View>
-                <GameText style={styles.resVal}>{coins}</GameText>
-              </View>
-              <View style={[styles.resPill, styles.resPillWood]}>
-                <View style={[styles.resIconDisc, styles.resDiscWood]}>
-                  <Text style={styles.resIcon}>🪵</Text>
-                </View>
-                <GameText style={styles.resVal}>{wood}</GameText>
-              </View>
-              <View style={[styles.resPill, styles.resPillGems]}>
-                <View style={[styles.resIconDisc, styles.resDiscGems]}>
-                  <Text style={styles.resIcon}>💎</Text>
-                </View>
-                <GameText style={styles.resVal}>{gems}</GameText>
-              </View>
+              ))}
             </View>
 
             <TouchableOpacity style={styles.arenaBar} onPress={onOpenRoad} activeOpacity={0.92}>
               <View style={styles.arenaHexBox}>
-                <Svg width={s(50)} height={s(54)} viewBox="0 0 54 58" style={styles.arenaHexSvg}>
-                  <Polygon points="27,2 51,15 51,43 27,56 3,43 3,15" fill="#0B1220" />
+                <Svg width={s(62)} height={s(66)} viewBox="0 0 54 58" style={styles.arenaHexSvg}>
+                  <Polygon points="27,1 52,14.5 52,43.5 27,57 2,43.5 2,14.5" fill="rgba(8,12,40,0.55)" />
                   <Polygon
-                    points="27,7 46,18 46,40 27,51 8,40 8,18"
-                    fill={roadArena.id >= 29 ? '#7C2D12' : '#1D4ED8'}
-                    stroke="#0B1220"
-                    strokeWidth={2}
+                    points="27,3.2 50,15.9 50,42.1 27,54.8 4,42.1 4,15.9"
+                    fill={roadArena.id >= 29 ? '#8A3A14' : '#2D63C8'}
+                  />
+                  <Polygon
+                    points="27,3.2 50,15.9 50,21 27,8.4 4,21 4,15.9"
+                    fill="rgba(255,255,255,0.12)"
                   />
                 </Svg>
-                <Text style={styles.arenaHexLabel} numberOfLines={1}>{arenaLabel}</Text>
-                <GameText style={styles.arenaHexNum}>{arenaNumber}</GameText>
+                <OutlineText style={styles.arenaHexLabel} strokeWidth={s(1.1)} numberOfLines={1}>{arenaLabel}</OutlineText>
+                <OutlineText style={styles.arenaHexNum} strokeWidth={s(1.8)}>{arenaNumber}</OutlineText>
               </View>
 
               <View style={styles.arenaBarBody}>
-                <View style={styles.arenaBarHead}>
-                  <Text style={styles.arenaBarName} numberOfLines={1}>{arenaDisplayName}</Text>
-                  <View style={styles.arenaTrophyTag}>
-                    <Text style={styles.arenaTrophyTagIcon}>🏆</Text>
-                    <Text style={styles.arenaTrophyTagText}>{trophies}/{nextMilestone}</Text>
-                  </View>
+                <View style={styles.arenaTrophyTag}>
+                  <TrophyIcon size={s(15)} />
+                  <OutlineText style={styles.arenaTrophyTagText} strokeWidth={s(1.3)}>
+                    {trophies}/{nextMilestone}
+                  </OutlineText>
                 </View>
                 <View style={styles.arenaTrack}>
-                  <LinearGradient
-                    colors={['#FFE066', '#FFB020']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={[styles.arenaFill, { width: `${progressPct}%` }]}
-                  />
+                  <View style={styles.arenaFillWrap}>
+                    <LinearGradient
+                      colors={['#FFE066', '#FFB020']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 0, y: 1 }}
+                      style={[styles.arenaFill, { width: `${progressPct}%` }]}
+                    />
+                  </View>
+                  <OutlineText style={styles.arenaBarName} strokeWidth={s(1.2)} numberOfLines={1}>
+                    {arenaDisplayName}
+                  </OutlineText>
                 </View>
               </View>
 
               {roadBadgeCount > 0 ? (
-                <View style={[styles.arenaRewardChip, styles.arenaClaimChip]}>
-                  <Text style={styles.arenaRewardClaim} numberOfLines={1}>CLAIM</Text>
-                </View>
+                <Animated.View style={[styles.arenaClaimChip, { transform: [{ scale: badgePulse }] }]}>
+                  <OutlineText style={styles.arenaRewardClaim} strokeWidth={s(1.2)} numberOfLines={1}>CLAIM</OutlineText>
+                </Animated.View>
               ) : (
                 <View style={styles.arenaRewardChip}>
                   {nextType === 'unit_card' || nextType === 'power' ? (
                     <Image source={CREW_SPRITES[nextHeroId]} style={styles.arenaRewardImg} resizeMode="contain" />
                   ) : (
-                    <Text style={styles.arenaRewardEmoji}>{nextRewardEmoji}</Text>
+                    nextRewardIcon
                   )}
                 </View>
               )}
@@ -597,14 +614,30 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
           <View style={styles.topRight}>
             <TouchableOpacity style={styles.rankBtn} onPress={onOpenLeaderboard} activeOpacity={0.9}>
-              <Text style={styles.rankBtnIcon}>🏆</Text>
-              <Text style={styles.rankBtnLabel}>RANKING</Text>
+              <TileFill colors={TILE.ranking} style={styles.fillR7} />
+              <View><TrophyIcon size={s(22)} /></View>
+              <OutlineText style={styles.rankBtnLabel} strokeWidth={s(1.2)}>RANKING</OutlineText>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.utilBtnIcon} onPress={() => setCrewModalOpen(true)} activeOpacity={0.88}>
-              <Text style={styles.utilIcon}>👥</Text>
+            <TouchableOpacity
+              style={styles.utilBtnIcon}
+              onPress={() => setCrewModalOpen(true)}
+              activeOpacity={0.88}
+              accessibilityRole="button"
+              accessibilityLabel="Crew roster"
+            >
+              <TileFill colors={TILE.crew} style={styles.fillR7} />
+              <View><CrewIcon size={s(22)} /></View>
+              <OutlineText style={styles.rankBtnLabel} strokeWidth={s(1.2)}>CREW</OutlineText>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.utilBtnIcon} onPress={() => setInfoModalOpen(true)} activeOpacity={0.88}>
-              <Text style={styles.utilIcon}>⚙️</Text>
+            <TouchableOpacity
+              style={styles.utilBtnIcon}
+              onPress={() => setInfoModalOpen(true)}
+              activeOpacity={0.88}
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
+            >
+              <TileFill colors={TILE.settings} style={styles.fillR7} />
+              <View><GearIcon size={s(32)} /></View>
             </TouchableOpacity>
           </View>
         </Animated.View>
@@ -780,32 +813,40 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </View>
         </Animated.View>
 
-                {/* ==================== RIGHT ACTION RAIL ==================== */}
+        {/* ==================== RIGHT ACTION RAIL ==================== */}
         <Animated.View style={[styles.rightDock, { opacity: hudEntrance }]}>
           <TouchableOpacity style={styles.sideBtn} onPress={onOpenBuilder} activeOpacity={0.9}>
+            <TileFill colors={TILE.warRig} style={styles.fillR9} />
             {castleBadgeCount > 0 && (
               <Animated.View style={[styles.redBadge, { transform: [{ scale: badgePulse }] }]}>
-                <Text style={styles.redBadgeText}>{castleBadgeCount}</Text>
+                <OutlineText style={styles.redBadgeText} strokeWidth={s(1.2)}>{castleBadgeCount}</OutlineText>
               </Animated.View>
             )}
             <View style={styles.sideIconWrap}>
-              <Image source={PLAYER_CASTLE_SPRITE} style={styles.sideCastleIcon} resizeMode="contain" />
+              {isRigMode ? (
+                <Image
+                  source={WAR_RIG_SPRITE}
+                  style={[styles.sideRigIcon, WAR_RIG_PLAYER_FLIP && { transform: [{ scaleX: -1 }] }]}
+                  resizeMode="contain"
+                />
+              ) : (
+                <Image source={PLAYER_CASTLE_SPRITE} style={styles.sideCastleIcon} resizeMode="contain" />
+              )}
             </View>
-            <GameText style={styles.sideLabel}>CASTLE</GameText>
-            <Text style={styles.sideSub}>LVL {castleStats.level}</Text>
+            <OutlineText style={styles.sideLabel} strokeWidth={s(1.5)}>{isRigMode ? 'WAR RIG' : 'CASTLE'}</OutlineText>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.sideBtn} onPress={onOpenUnits} activeOpacity={0.9}>
+            <TileFill colors={TILE.units} style={styles.fillR9} />
             {unitsBadgeCount > 0 && (
               <Animated.View style={[styles.redBadge, { transform: [{ scale: badgePulse }] }]}>
-                <Text style={styles.redBadgeText}>{unitsBadgeCount}</Text>
+                <OutlineText style={styles.redBadgeText} strokeWidth={s(1.2)}>{unitsBadgeCount}</OutlineText>
               </Animated.View>
             )}
             <View style={styles.sideIconWrap}>
-              <Image source={CREW_SPRITES.iron_ball} style={styles.sideUnitIcon} resizeMode="contain" />
+              <Image source={leadHeroSprite} style={styles.sideUnitIcon} resizeMode="contain" />
             </View>
-            <GameText style={styles.sideLabel}>UNITS</GameText>
-            <Text style={styles.sideSub}>CREW</Text>
+            <OutlineText style={styles.sideLabel} strokeWidth={s(1.5)}>UNITS</OutlineText>
           </TouchableOpacity>
         </Animated.View>
 
@@ -816,70 +857,113 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               style={({ pressed }) => [styles.forgeCard, pressed && styles.pressed]}
               onPress={onOpenBuilder}
             >
+              <TileFill colors={TILE.forge} style={styles.fillR9} />
               <View style={styles.forgeIconWrap}>
-                <Text style={styles.forgeIcon}>⚒️</Text>
+                <HammerIcon size={s(38)} />
               </View>
               <View style={styles.forgeBody}>
                 <View style={styles.forgeHeadRow}>
-                  <GameText style={styles.forgeTitle}>FORGE</GameText>
-                  <View style={styles.forgeLvlChip}>
-                    <Text style={styles.forgeLvl}>LVL {castleStats.level}</Text>
+                  <OutlineText style={styles.forgeTitle} strokeWidth={s(1.5)}>FORGE</OutlineText>
+                  <OutlineText style={styles.forgeLvl} strokeWidth={s(1.1)}>UPGRADE ›</OutlineText>
+                </View>
+                <View style={styles.forgeTrackRow}>
+                  <View style={styles.forgeLevelBox}>
+                    <OutlineText style={styles.forgeLevelNum} strokeWidth={s(1.4)}>{castleStats.level}</OutlineText>
                   </View>
-                </View>
-                <View style={styles.forgeTrack}>
-                  <View
-                    style={[styles.forgeFill, { width: `${Math.min(100, (castleStats.builtCount / 3) * 100)}%` }]}
-                  />
-                </View>
-                <View style={styles.forgeFootRow}>
-                  <Text style={styles.forgeCta}>UPGRADE</Text>
-                  <Text style={styles.forgeWood}>🪵 {wood}</Text>
+                  <View style={styles.forgeTrack}>
+                    <View
+                      style={[styles.forgeFill, { width: `${Math.min(100, (castleStats.builtCount / 3) * 100)}%` }]}
+                    />
+                    <OutlineText style={styles.forgeTrackText} strokeWidth={s(1.2)}>
+                      {Math.min(castleStats.builtCount, 3)}/3
+                    </OutlineText>
+                  </View>
                 </View>
               </View>
             </Pressable>
 
+            {/* Daily Reward: free resources every 24h (replaces a duplicate RANKS button) */}
             <Pressable
-              style={({ pressed }) => [styles.squareBtn, styles.squareBtnBlue, pressed && styles.pressed]}
-              onPress={onOpenRoad}
+              sound={dailyReady ? 'select' : undefined}
+              style={({ pressed }) => [
+                styles.squareBtn,
+                !dailyReady && styles.squareBtnWaiting,
+                pressed && dailyReady && styles.pressed,
+              ]}
+              onPress={() => dailyReady && onClaimDaily?.()}
+              accessibilityRole="button"
+              accessibilityLabel={dailyReady ? 'Claim daily reward' : `Daily reward in ${dailyLabel}`}
             >
-              {roadBadgeCount > 0 && (
-                <View style={styles.miniBadge}>
-                  <Text style={styles.miniBadgeText}>{roadBadgeCount}</Text>
-                </View>
+              {!dailyReady && <TileFill colors={TILE.dailyWaiting} style={styles.fillR9} />}
+              {dailyReady && (
+                <Animated.View style={[styles.miniBadge, { transform: [{ scale: badgePulse }] }]}>
+                  <OutlineText style={styles.miniBadgeText} strokeWidth={s(1.1)}>!</OutlineText>
+                </Animated.View>
               )}
-              <Text style={styles.squareIcon}>🗺️</Text>
-              <Text style={styles.squareLabel}>ROAD</Text>
+              <Animated.View style={dailyReady ? { transform: [{ scale: badgePulse }] } : { opacity: 0.75 }}>
+                <GiftIcon size={s(32)} />
+              </Animated.View>
+              <OutlineText style={styles.squareLabel} strokeWidth={s(1.5)}>DAILY</OutlineText>
+              <OutlineText style={styles.squareSub} strokeWidth={s(1.1)}>{dailyLabel}</OutlineText>
             </Pressable>
 
             <Pressable
-              style={({ pressed }) => [styles.squareBtn, styles.squareBtnGold, pressed && styles.pressed]}
-              onPress={onOpenLeaderboard}
+              style={({ pressed }) => [styles.roadBtn, pressed && styles.pressed]}
+              onPress={onOpenRoad}
             >
-              <Text style={styles.squareIcon}>🏆</Text>
-              <Text style={styles.squareLabelDark}>RANKS</Text>
+              {roadBadgeCount > 0 && (
+                <Animated.View style={[styles.miniBadge, { transform: [{ scale: badgePulse }] }]}>
+                  <OutlineText style={styles.miniBadgeText} strokeWidth={s(1.1)}>{roadBadgeCount}</OutlineText>
+                </Animated.View>
+              )}
+              <LinearGradient
+                colors={['#3D8EF0', '#1F5FD0']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 0, y: 1 }}
+                style={styles.roadBtnGrad}
+              >
+                <View style={styles.cardShine} pointerEvents="none" />
+                <MapIcon size={s(38)} />
+                <View>
+                  <OutlineText style={styles.roadTitle} strokeWidth={s(1.6)}>TROPHY ROAD</OutlineText>
+                  <OutlineText style={styles.roadSub} strokeWidth={s(1.1)}>Rewards & Arenas</OutlineText>
+                </View>
+              </LinearGradient>
             </Pressable>
           </View>
 
           <View style={styles.battleDock}>
             <View style={styles.winPill}>
-              <Text style={styles.winText}>
-                WIN +{currentArena.trophyReward} 🏆 · +{currentArena.coinReward} 🪙 · +{currentArena.woodReward} 🪵
-              </Text>
+              <OutlineText style={styles.winLabel} strokeWidth={s(1.1)}>WIN</OutlineText>
+              <View style={styles.winItem}>
+                <TrophyIcon size={s(14)} />
+                <OutlineText style={styles.winText} strokeWidth={s(1.1)}>+{currentArena.trophyReward}</OutlineText>
+              </View>
+              <View style={styles.winItem}>
+                <CoinIcon size={s(14)} />
+                <OutlineText style={styles.winText} strokeWidth={s(1.1)}>+{currentArena.coinReward}</OutlineText>
+              </View>
+              <View style={styles.winItem}>
+                <WoodIcon size={s(14)} />
+                <OutlineText style={styles.winText} strokeWidth={s(1.1)}>+{currentArena.woodReward}</OutlineText>
+              </View>
             </View>
             <Animated.View style={{ transform: [{ scale: battlePulse }] }}>
               <Pressable
+                sound="select"
                 style={({ pressed }) => [styles.battleBtn, pressed && styles.battleBtnPressed]}
                 onPress={onStartBattle}
+                accessibilityRole="button"
+                accessibilityLabel="Battle"
               >
                 <LinearGradient
-                  colors={['#FFE066', '#FFC10A', '#FFA800']}
+                  colors={['#FFEB3B', '#FFD000', '#FFB300']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 0, y: 1 }}
                   style={styles.battleBtnGrad}
                 >
                   <View style={styles.battleShine} />
-                  <Text style={styles.battleBtnText}>BATTLE</Text>
-                  <Text style={styles.battleBtnSub}>TAP TO FIGHT</Text>
+                  <OutlineText style={styles.battleBtnText} strokeWidth={s(2.6)}>BATTLE</OutlineText>
                 </LinearGradient>
               </Pressable>
             </Animated.View>
@@ -967,20 +1051,20 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 • Drag anywhere on the battlefield to aim your cannon and release to fire.{"\n"}
                 • Tap any crew member inside your castle or on the HUD dock to switch ammo.{"\n"}
                 • Use Shield 🛡️ and Hull Cannon 🧨 gadgets at the right moment to win!{"\n"}
-                • Upgrade your fortress walls in the Forge using Wood 🪵 earned from battles.
+                • Upgrade your fortress walls in the Forge using Wood earned from battles.
               </Text>
               {onDevAction && (
                 <View style={styles.devBox}>
                   <GameText style={styles.devTitle}>🛠️ TESTING CHEATS</GameText>
                   <View style={styles.devGrid}>
                     <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('coins')}>
-                      <Text style={styles.devBtnText}>+5000 🪙</Text>
+                      <IconLabel icon="coin" size={s(14)} before="+5000" textStyle={styles.devBtnText} />
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('wood')}>
-                      <Text style={styles.devBtnText}>+5000 🪵</Text>
+                      <IconLabel icon="wood" size={s(14)} before="+5000" textStyle={styles.devBtnText} />
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('gems')}>
-                      <Text style={styles.devBtnText}>+100 💎</Text>
+                      <IconLabel icon="gem" size={s(14)} before="+100" textStyle={styles.devBtnText} />
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('cards')}>
                       <Text style={styles.devBtnText}>+10 🃏 Cards</Text>
@@ -992,7 +1076,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       <Text style={[styles.devBtnText, { color: '#fdba74' }]}>Mad Max 🛻</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('trophies_500')}>
-                      <Text style={styles.devBtnText}>+500 🏆</Text>
+                      <IconLabel icon="trophy" size={s(14)} before="+500" textStyle={styles.devBtnText} />
                     </TouchableOpacity>
                     <TouchableOpacity style={[styles.devBtn, { borderColor: '#ef4444' }]} onPress={() => onDevAction('reset')}>
                       <Text style={[styles.devBtnText, { color: '#fca5a5' }]}>Reset Lv.1</Text>
@@ -1009,152 +1093,167 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   );
 };
 
+/** Glossy colour fills for the home-screen tiles (replaces the flat grey). */
+const TILE = {
+  resource: ['#3A7BEA', '#1B4BA8'],
+  ranking: ['#B26BFF', '#6E2FD6'],
+  crew: ['#34D9BC', '#11957F'],
+  settings: ['#5C93FF', '#2C56D6'],
+  warRig: ['#FF9A3D', '#E0491A'],
+  units: ['#C07BFF', '#7B36DA'],
+  forge: ['#FF7350', '#C8301C'],
+  dailyWaiting: ['#8E6FE0', '#5A3CB0'],
+} as const;
+
+function TileFill({ colors, style }: { colors: readonly [string, string]; style: any }) {
+  return (
+    <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={style} pointerEvents="none">
+      <View
+        style={{
+          position: 'absolute', top: 0, left: 0, right: 0, height: '46%',
+          backgroundColor: 'rgba(255,255,255,0.2)',
+        }}
+      />
+    </LinearGradient>
+  );
+}
+
 const RAW_STYLES = {
+  // Absolute gradient fills; radius = tile radius minus its border.
+  fillR6: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 7.5 },
+  fillR7: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 8.5 },
+  fillR9: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 10.5 },
   outerRoot: { flex: 1, backgroundColor: '#020617' },
   bgImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
   bgScrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  sideScrimLeft: { position: 'absolute', top: 0, bottom: 0, left: 0, width: '30%' },
-  sideScrimRight: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '30%' },
-  lightBeam: { position: 'absolute', top: '-12%', height: '92%', borderRadius: 40, opacity: 0.9 },
-  beamLeft: { left: '37%', width: 90, backgroundColor: 'rgba(56,189,248,0.05)', transform: [{ rotate: '11deg' }] },
-  beamRight: { left: '55%', width: 64, backgroundColor: 'rgba(250,204,21,0.035)', transform: [{ rotate: '-9deg' }] },
 
   container: { flex: 1, justifyContent: 'space-between', padding: 16 },
 
   // ================= TOP HUD =================
+  // Shared look: chunky tiles, thick near-black outline, deeper bottom lip.
   topBar: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, zIndex: 40 },
 
   playerCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: 'rgba(7, 19, 36, 0.94)',
-    paddingLeft: 7, paddingRight: 12, paddingVertical: 7,
-    borderRadius: 16, borderWidth: 2, borderBottomWidth: 4,
-    borderColor: '#2A9DCC', borderBottomColor: '#104565',
-    shadowColor: '#020617', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.55, shadowRadius: 9,
+    borderRadius: 16, borderWidth: 1.5, borderBottomWidth: 3.5,
+    borderColor: 'rgba(8,12,40,0.5)', overflow: 'hidden',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.45, shadowRadius: 6,
+  },
+  playerCardGrad: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    paddingLeft: 6, paddingRight: 14, paddingVertical: 6,
+  },
+  cardShine: {
+    position: 'absolute', top: 0, left: 0, right: 0, height: '45%',
+    backgroundColor: 'rgba(255,255,255,0.14)',
   },
   playerAvatarFrame: {
-    width: 46, height: 46, borderRadius: 11,
-    backgroundColor: '#132B47',
-    borderWidth: 2, borderColor: '#51C8F2',
+    width: 50, height: 50, borderRadius: 10,
+    backgroundColor: '#14325E',
+    borderWidth: 1.5, borderColor: 'rgba(8,12,40,0.5)',
     justifyContent: 'center', alignItems: 'center', overflow: 'visible',
   },
-  playerAvatarImg: { width: 38, height: 38 },
+  playerAvatarImg: { width: 42, height: 42 },
   playerLevelBadge: {
-    position: 'absolute', bottom: -8, left: -8,
-    minWidth: 22, height: 22, borderRadius: 11,
-    backgroundColor: '#3BD16F', borderWidth: 2.5, borderColor: '#0B1220',
+    position: 'absolute', bottom: -7, left: -7,
+    minWidth: 22, height: 22, borderRadius: 6,
+    backgroundColor: '#FFC800', borderWidth: 1.5, borderColor: 'rgba(8,12,40,0.5)',
     justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3,
   },
-  playerLevelText: { color: '#062D13', fontSize: 10, fontWeight: '900' },
-  playerInfo: { minWidth: 92, gap: 2 },
-  playerName: { fontSize: 14, letterSpacing: 0.8, color: '#72E3FF' },
-  playerRankText: { color: '#BFE3FF', fontSize: 9, fontWeight: '800', letterSpacing: 0.3 },
-  playerTrophyPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 3, alignSelf: 'flex-start',
-    backgroundColor: 'rgba(4,12,26,0.42)',
-    borderWidth: 1.5, borderColor: 'rgba(4,12,26,0.55)', borderRadius: 8,
-    paddingHorizontal: 6, paddingVertical: 1,
+  playerLevelText: { color: '#FFFFFF', fontSize: 11 },
+  playerInfo: { minWidth: 110, gap: 3 },
+  playerName: { fontSize: 16, color: '#FFFFFF', letterSpacing: 0.4 },
+  playerMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  rankGem: {
+    width: 11, height: 11, borderRadius: 3, transform: [{ rotate: '45deg' }],
+    backgroundColor: '#F28C4B', borderWidth: 1.5, borderColor: 'rgba(8,12,40,0.5)', marginRight: 2,
   },
-  playerTrophyIcon: { fontSize: 10 },
-  playerTrophyVal: { fontSize: 10.5, color: '#FFE79A' },
+  playerRankText: { color: '#FFFFFF', fontSize: 10.5, marginRight: 6 },
+  playerTrophyVal: { fontSize: 12, color: '#FFD23F' },
 
-  topCenter: { flex: 1, alignItems: 'center', alignSelf: 'stretch', gap: 6, paddingHorizontal: 6, minWidth: 0 },
-  resRow: { flexDirection: 'row', gap: 6 },
+  topCenter: { flex: 1, alignItems: 'center', alignSelf: 'stretch', gap: 8, paddingHorizontal: 6, minWidth: 0 },
+  resRow: { flexDirection: 'row', gap: 14, paddingLeft: 12 },
   resPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingLeft: 3, paddingRight: 11, paddingVertical: 3,
-    borderRadius: 999, borderWidth: 2.5, borderBottomWidth: 3.5,
-    backgroundColor: 'rgba(9, 18, 32, 0.94)', borderColor: '#0B1220', borderBottomColor: '#050A14',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.4, shadowRadius: 5,
+    flexDirection: 'row', alignItems: 'center',
+    minWidth: 82, height: 28, paddingRight: 12,
+    borderRadius: 9, borderWidth: 1.5, borderColor: 'rgba(8,12,40,0.5)',
+    backgroundColor: '#1B4BA8',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.4, shadowRadius: 4,
   },
-  resPillCoins: { borderColor: '#8A5C00', borderBottomColor: '#4A3100' },
-  resPillWood: { borderColor: '#6E3E12', borderBottomColor: '#3D2108' },
-  resPillGems: { borderColor: '#116A99', borderBottomColor: '#082F49' },
   resIconDisc: {
-    width: 21, height: 21, borderRadius: 11,
+    width: 34, height: 34, marginLeft: -16, marginRight: 4,
     justifyContent: 'center', alignItems: 'center',
-    borderWidth: 1.5, borderColor: 'rgba(5, 10, 20, 0.85)',
   },
-  resDiscCoins: { backgroundColor: '#FFC531' },
-  resDiscWood: { backgroundColor: '#C97F3A' },
-  resDiscGems: { backgroundColor: '#3FBBF5' },
-  resIcon: { fontSize: 11, lineHeight: 14 },
-  resVal: { fontSize: 12.5, color: '#FFFFFF', letterSpacing: 0.2 },
+  resVal: { fontSize: 15, color: '#FFFFFF', letterSpacing: 0.3 },
 
+  // Hexagon, bar and reward/claim button share one centre line. The trophy
+  // tab floats above the bar so it does not push the bar off that line.
   arenaBar: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: 'rgba(7, 19, 36, 0.95)',
-    paddingLeft: 7, paddingRight: 9, paddingVertical: 4,
-    borderRadius: 17, borderWidth: 2, borderBottomWidth: 4,
-    borderColor: '#2879A5', borderBottomColor: '#123C5A',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.48, shadowRadius: 8,
-    width: '70%', minWidth: 0,
+    width: '100%', maxWidth: 560, minWidth: 0,
   },
-  roadBadge: {
-    position: 'absolute', top: -9, right: -9, zIndex: 15,
-    minWidth: 21, height: 21, borderRadius: 11,
-    backgroundColor: '#EF3B3B', borderWidth: 2.5, borderColor: '#0B1220',
-    justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3,
-  },
-  roadBadgeText: { color: '#FFFFFF', fontSize: 9.5, fontWeight: '900' },
-  arenaHexBox: { width: 50, height: 54, justifyContent: 'center', alignItems: 'center' },
+  arenaHexBox: { width: 62, height: 66, justifyContent: 'center', alignItems: 'center', zIndex: 2 },
   arenaHexSvg: { position: 'absolute' },
   arenaHexLabel: {
-    position: 'absolute', top: 14, left: 0, right: 0,
-    fontSize: 6, lineHeight: 7, textAlign: 'center', includeFontPadding: false,
-    color: '#FDE047', fontWeight: '900', letterSpacing: 0.1,
+    position: 'absolute', top: 15, left: 0, right: 0,
+    fontSize: 8, lineHeight: 10, textAlign: 'center', includeFontPadding: false,
+    color: '#FFFFFF', letterSpacing: 0.3,
   },
-  arenaHexNum: { position: 'absolute', top: 23, fontSize: 17 },
-  arenaBarBody: { flex: 1, minWidth: 0, gap: 4 },
-  arenaBarHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
-  arenaBarName: {
-    color: '#F8FAFC', fontSize: 10, fontWeight: '900', flex: 1, minWidth: 0, letterSpacing: 0.2,
-    textShadowColor: '#0B1220', textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 2,
-  },
-  arenaTrophyTag: { flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: 2, flexShrink: 0 },
-  arenaTrophyTagIcon: { fontSize: 9 },
-  arenaTrophyTagText: { color: '#FFE79A', fontSize: 9.5, fontWeight: '900' },
-  arenaTrack: {
-    height: 11, borderRadius: 6, backgroundColor: '#050B16',
-    borderWidth: 2, borderColor: '#0B1220', overflow: 'hidden',
-  },
-  arenaFill: { height: '100%', borderRadius: 5 },
-  arenaRewardChip: {
-    width: 28, height: 28, borderRadius: 9,
-    backgroundColor: '#0B1A2E', borderWidth: 2.5, borderColor: '#0B1220',
-    justifyContent: 'center', alignItems: 'center',
-  },
-  arenaClaimChip: {
-    width: 58, height: 34, borderRadius: 10, flexShrink: 0,
-    backgroundColor: '#073A32', borderColor: '#20C997',
-  },
-  arenaRewardEmoji: { fontSize: 12 },
-  arenaRewardImg: { width: 19, height: 19 },
-  arenaRewardClaim: { color: '#7CFFB2', fontSize: 8.5, fontWeight: '900', letterSpacing: 0.3 },
-
-  topRight: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  rankBtn: {
+  arenaHexNum: { position: 'absolute', top: 25, left: 0, right: 0, textAlign: 'center', fontSize: 24, color: '#FFFFFF' },
+  arenaBarBody: { flex: 1, minWidth: 0, marginLeft: -22, justifyContent: 'center' },
+  arenaTrophyTag: {
+    position: 'absolute', bottom: 22, alignSelf: 'center',
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: 'rgba(7, 19, 36, 0.94)',
-    paddingHorizontal: 9, paddingVertical: 7,
-    borderRadius: 12, borderWidth: 2, borderBottomWidth: 4,
-    borderColor: '#2879A5', borderBottomColor: '#123C5A',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 6,
+    backgroundColor: '#7B36DA', borderWidth: 1.5, borderBottomWidth: 0, borderColor: 'rgba(8,12,40,0.5)',
+    borderTopLeftRadius: 10, borderTopRightRadius: 10,
+    paddingHorizontal: 12, paddingTop: 1, paddingBottom: 2,
   },
-  rankBtnIcon: { fontSize: 12 },
-  rankBtnLabel: { color: '#DFF1FF', fontSize: 8.5, fontWeight: '900', letterSpacing: 0.4 },
-  utilBtnIcon: {
-    width: 36, height: 34, borderRadius: 11,
-    backgroundColor: 'rgba(7, 19, 36, 0.94)',
-    borderWidth: 2, borderBottomWidth: 4, borderColor: '#2879A5', borderBottomColor: '#123C5A',
+  arenaTrophyTagText: { color: '#FFFFFF', fontSize: 13 },
+  arenaTrack: {
+    height: 24, borderRadius: 8, backgroundColor: '#24306E',
+    borderWidth: 1.5, borderColor: 'rgba(8,12,40,0.5)', overflow: 'hidden',
+    justifyContent: 'center', paddingLeft: 26, paddingRight: 8,
+  },
+  // Fill starts where the hexagon ends, so low progress is still visible.
+  arenaFillWrap: { position: 'absolute', left: 20, right: 0, top: 0, bottom: 0 },
+  arenaFill: { height: '100%', borderTopRightRadius: 5, borderBottomRightRadius: 5 },
+  arenaBarName: { color: '#FFFFFF', fontSize: 12, letterSpacing: 0.3 },
+  arenaRewardChip: {
+    width: 40, height: 46, borderRadius: 8,
+    backgroundColor: '#3B82F6', borderWidth: 1.5, borderBottomWidth: 3, borderColor: 'rgba(8,12,40,0.5)',
+    justifyContent: 'center', alignItems: 'center', transform: [{ rotate: '6deg' }],
+  },
+  // Sits on the end of the track (overlapping it slightly) so it reads as part
+  // of the bar instead of a separate big button.
+  arenaClaimChip: {
+    height: 28, paddingHorizontal: 9, borderRadius: 8, flexShrink: 0,
+    marginLeft: -16, zIndex: 3,
+    backgroundColor: '#3CC13B', borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: 'rgba(8,12,40,0.55)',
     justifyContent: 'center', alignItems: 'center',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 6,
   },
-  utilIcon: { fontSize: 14 },
+  arenaRewardImg: { width: 32, height: 36 },
+  arenaRewardClaim: { color: '#FFFFFF', fontSize: 10.5, letterSpacing: 0.3 },
+
+  topRight: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  rankBtn: {
+    alignItems: 'center', justifyContent: 'center',
+    minWidth: 72, height: 50, paddingHorizontal: 8,
+    backgroundColor: '#6E2FD6',
+    borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: 'rgba(8,12,40,0.5)',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 5,
+  },
+  rankBtnLabel: { color: '#FFFFFF', fontSize: 10, letterSpacing: 0.3 },
+  utilBtnIcon: {
+    minWidth: 52, height: 50, borderRadius: 10, paddingHorizontal: 4,
+    backgroundColor: '#2C56D6',
+    borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: 'rgba(8,12,40,0.5)',
+    justifyContent: 'center', alignItems: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 5,
+  },
 
   // ================= CENTER STAGE =================
   castleStage: {
-    position: 'absolute', left: 0, right: 0, bottom: 58,
+    // Sits above the bottom dock so the crew's feet are not hidden behind it.
+    position: 'absolute', left: 0, right: 0, bottom: 80,
     alignItems: 'center', justifyContent: 'flex-end', zIndex: 5,
   },
   castleGlow: {
@@ -1189,114 +1288,119 @@ const RAW_STYLES = {
 
   // ================= RIGHT RAIL =================
   rightDock: {
-    position: 'absolute', right: 12, bottom: 152,
-    gap: 10, zIndex: 25,
+    position: 'absolute', right: 14, bottom: 150,
+    gap: 22, zIndex: 25,
   },
   sideBtn: {
-    width: 74, height: 76,
-    backgroundColor: 'rgba(7, 19, 36, 0.94)',
-    borderRadius: 16, borderWidth: 2, borderBottomWidth: 4,
-    borderColor: '#2A9DCC', borderBottomColor: '#104565',
-    justifyContent: 'center', alignItems: 'center', gap: 1,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.45, shadowRadius: 8,
+    width: 96, height: 62,
+    backgroundColor: '#7B36DA',
+    borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: 'rgba(8,12,40,0.5)',
+    justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 4,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.45, shadowRadius: 6,
   },
-  sideIconWrap: { width: 44, height: 32, justifyContent: 'center', alignItems: 'center' },
-  sideCastleIcon: { width: 44, height: 34 },
-  sideUnitIcon: { width: 34, height: 32 },
-  sideLabel: { fontSize: 9, letterSpacing: 0.4 },
-  sideSub: { fontSize: 7, color: '#FFD54A', fontWeight: '900', letterSpacing: 0.3 },
+  sideIconWrap: {
+    position: 'absolute', top: -20, left: 0, right: 0,
+    height: 46, justifyContent: 'center', alignItems: 'center',
+  },
+  sideCastleIcon: { width: 58, height: 46 },
+  sideUnitIcon: { width: 44, height: 46 },
+  sideRigIcon: { width: 78, height: 46 },
+  sideLabel: { fontSize: 15, color: '#FFFFFF', letterSpacing: 0.4 },
   redBadge: {
-    position: 'absolute', top: -8, left: -8, zIndex: 10,
-    minWidth: 23, height: 23, borderRadius: 12,
-    backgroundColor: '#EF3B3B', borderWidth: 2.5, borderColor: '#0B1220',
+    position: 'absolute', top: -12, left: -14, zIndex: 10,
+    minWidth: 28, height: 28, borderRadius: 7,
+    backgroundColor: '#E53935', borderWidth: 1.5, borderColor: 'rgba(8,12,40,0.5)',
     justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4,
   },
-  redBadgeText: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '900' },
+  redBadgeText: { color: '#FFFFFF', fontSize: 14 },
 
   // ================= BOTTOM DOCK =================
   bottomBar: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', zIndex: 30, gap: 10 },
-  bottomLeft: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  pressed: { opacity: 0.95, transform: [{ translateY: 3 }] },
+  bottomLeft: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, flexShrink: 1 },
+  pressed: { transform: [{ translateY: 3 }] },
+
   forgeCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 9,
-    backgroundColor: 'rgba(7, 19, 36, 0.96)',
-    paddingHorizontal: 8, paddingVertical: 7,
-    borderRadius: 16, borderWidth: 2, borderBottomWidth: 4,
-    borderColor: '#2879A5', borderBottomColor: '#123C5A',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.45, shadowRadius: 7,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: '#C8301C',
+    paddingLeft: 4, paddingRight: 10, paddingVertical: 6,
+    borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: 'rgba(8,12,40,0.5)',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.45, shadowRadius: 6,
   },
-  forgeIconWrap: {
-    width: 38, height: 38, borderRadius: 11,
-    backgroundColor: '#122A43',
-    borderWidth: 2, borderColor: '#1B5677',
+  forgeIconWrap: { width: 44, height: 46, justifyContent: 'center', alignItems: 'center' },
+  forgeBody: { gap: 4, minWidth: 118 },
+  forgeHeadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  forgeTitle: { fontSize: 16, color: '#FFFFFF', letterSpacing: 0.4 },
+  forgeLvl: { fontSize: 10, color: '#FFD23F' },
+  forgeTrackRow: { flexDirection: 'row', alignItems: 'center' },
+  forgeLevelBox: {
+    width: 26, height: 24, borderRadius: 6, marginRight: -4, zIndex: 2,
+    backgroundColor: '#FFC800', borderWidth: 1.5, borderColor: 'rgba(8,12,40,0.5)',
     justifyContent: 'center', alignItems: 'center',
   },
-  forgeIcon: { fontSize: 19 },
-  forgeBody: { gap: 4, minWidth: 100 },
-  forgeHeadRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  forgeTitle: { fontSize: 11.5, letterSpacing: 0.6 },
-  forgeLvlChip: {
-    backgroundColor: '#FFC531', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 6,
-    borderWidth: 1.5, borderColor: '#0B1220',
-  },
-  forgeLvl: { fontSize: 7.5, color: '#2A1B00', fontWeight: '900' },
+  forgeLevelNum: { fontSize: 13, color: '#FFFFFF' },
   forgeTrack: {
-    height: 10, borderRadius: 6, backgroundColor: '#050B16',
-    borderWidth: 1.5, borderColor: '#0B1220', overflow: 'hidden',
+    flex: 1, height: 20, borderRadius: 6, backgroundColor: '#5E1408',
+    borderWidth: 1.5, borderColor: 'rgba(8,12,40,0.5)', overflow: 'hidden',
+    justifyContent: 'center', alignItems: 'center',
   },
-  forgeFill: { height: '100%', borderRadius: 5, backgroundColor: '#3BD16F' },
-  forgeFootRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  forgeCta: { color: '#BFE3FF', fontSize: 8, fontWeight: '900', letterSpacing: 0.4 },
-  forgeWood: { color: '#FFD54A', fontSize: 9.5, fontWeight: '900' },
+  forgeFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#3CC13B' },
+  forgeTrackText: { fontSize: 11, color: '#FFFFFF' },
 
   squareBtn: {
-    width: 60, height: 62,
-    borderRadius: 15, borderWidth: 3, borderBottomWidth: 5,
-    borderColor: '#0B1220',
-    justifyContent: 'center', alignItems: 'center', gap: 2,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.45, shadowRadius: 7,
+    width: 76, height: 70,
+    backgroundColor: '#FFC800',
+    borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: 'rgba(8,12,40,0.5)',
+    justifyContent: 'center', alignItems: 'center', gap: 0,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.45, shadowRadius: 6,
   },
-  squareBtnBlue: { backgroundColor: '#2D7FD1', borderBottomColor: '#123F6E' },
-  squareBtnGold: { backgroundColor: '#FFC531', borderBottomColor: '#B27A00' },
-  squareIcon: { fontSize: 18 },
-  squareLabel: { color: '#FFFFFF', fontSize: 8.5, fontWeight: '900', letterSpacing: 0.4, textShadowColor: '#0B1220', textShadowOffset: { width: 1, height: 1 }, textShadowRadius: 2 },
-  squareLabelDark: { color: '#2A1B00', fontSize: 8.5, fontWeight: '900', letterSpacing: 0.4 },
-  miniBadge: {
-    position: 'absolute', top: -7, right: -7, zIndex: 10,
-    minWidth: 19, height: 19, borderRadius: 10,
-    backgroundColor: '#EF3B3B', borderWidth: 2, borderColor: '#0B1220',
-    justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3,
-  },
-  miniBadgeText: { color: '#FFFFFF', fontSize: 8.5, fontWeight: '900' },
+  squareLabel: { color: '#FFFFFF', fontSize: 13, letterSpacing: 0.4 },
+  squareSub: { color: '#FFFFFF', fontSize: 9, letterSpacing: 0.3 },
+  squareBtnWaiting: { backgroundColor: '#5A3CB0' },
 
-  battleDock: { alignItems: 'flex-end', gap: 7 },
+  roadBtn: {
+    borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: 'rgba(8,12,40,0.5)',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.45, shadowRadius: 6,
+  },
+  roadBtnGrad: {
+    height: 61, flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingLeft: 8, paddingRight: 16, borderRadius: 9, overflow: 'hidden',
+  },
+  roadTitle: { fontSize: 17, color: '#FFFFFF', letterSpacing: 0.4 },
+  roadSub: { fontSize: 10, color: '#FFD23F', letterSpacing: 0.2 },
+  miniBadge: {
+    position: 'absolute', top: -12, right: -10, zIndex: 10,
+    minWidth: 26, height: 26, borderRadius: 7,
+    backgroundColor: '#E53935', borderWidth: 1.5, borderColor: 'rgba(8,12,40,0.5)',
+    justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4,
+  },
+  miniBadgeText: { color: '#FFFFFF', fontSize: 12 },
+
+  battleDock: { alignItems: 'flex-end', gap: 6 },
   winPill: {
-    backgroundColor: 'rgba(7, 19, 36, 0.96)',
-    borderWidth: 1.5, borderColor: '#E6AD27', borderRadius: 999,
-    paddingHorizontal: 14, paddingVertical: 5,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.35, shadowRadius: 4,
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: 'rgba(14,74,34,0.9)',
+    borderWidth: 2, borderColor: 'rgba(8,12,40,0.5)', borderRadius: 8,
+    paddingHorizontal: 12, paddingVertical: 4,
   },
-  winText: { color: '#FFE79A', fontSize: 9.5, fontWeight: '900', letterSpacing: 0.25 },
+  winLabel: { color: '#7CFF6B', fontSize: 11, letterSpacing: 0.4 },
+  winItem: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  winText: { color: '#FFFFFF', fontSize: 11, letterSpacing: 0.25 },
   battleBtn: {
-    borderRadius: 20, borderWidth: 3, borderBottomWidth: 6,
-    borderColor: '#FFF0A8', overflow: 'hidden',
-    shadowColor: '#FFC531', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.75, shadowRadius: 18,
+    borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, borderColor: 'rgba(8,12,40,0.5)',
+    backgroundColor: '#C98A00',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.5, shadowRadius: 7,
   },
-  battleBtnPressed: { opacity: 0.96, transform: [{ translateY: 4 }] },
+  battleBtnPressed: { transform: [{ translateY: 4 }] },
   battleBtnGrad: {
-    paddingHorizontal: 54, paddingVertical: 11,
+    width: 190, height: 64, borderRadius: 10, overflow: 'hidden',
     justifyContent: 'center', alignItems: 'center',
+    borderWidth: 2, borderColor: 'rgba(255,255,255,0.55)',
   },
   battleShine: {
-    position: 'absolute', top: 0, left: 0, right: 0, height: '44%',
-    backgroundColor: 'rgba(255,255,255,0.38)',
-    borderTopLeftRadius: 14, borderTopRightRadius: 14,
+    position: 'absolute', top: 0, left: 0, right: 0, height: '42%',
+    backgroundColor: 'rgba(255,255,255,0.32)',
   },
-  battleBtnText: {
-    color: '#2A1B00', fontSize: 27, fontWeight: '900', letterSpacing: 2.5,
-    textShadowColor: 'rgba(255,255,255,0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 1,
-  },
-  battleBtnSub: { color: '#5A3B00', fontSize: 7.5, fontWeight: '900', letterSpacing: 1.2, marginTop: -2 },
+  battleBtnText: { color: '#FFFFFF', fontSize: 31, letterSpacing: 1.2 },
 
   // ================= MODALS =================
   modalBackdrop: {

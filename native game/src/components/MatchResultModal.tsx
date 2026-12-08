@@ -5,6 +5,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, TurnOwner } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
+import { NATIVE_DRIVER } from '../utils/animation';
+import { ResIcon } from './MenuIcons';
 
 const CREW_PORTRAITS: Record<AmmoType, any> = {
   iron_ball: require('../../assets/heroes/castle/crew_iron_ball.webp'),
@@ -84,18 +86,18 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
         toValue: 0,
         friction: 7,
         tension: 75,
-        useNativeDriver: true,
+        useNativeDriver: NATIVE_DRIVER,
       }),
       Animated.timing(panelTilt, {
         toValue: 0,
         duration: 420,
-        useNativeDriver: true,
+        useNativeDriver: NATIVE_DRIVER,
       }),
       Animated.spring(mvpSlide, {
         toValue: 0,
         friction: 6.5,
         tension: 85,
-        useNativeDriver: true,
+        useNativeDriver: NATIVE_DRIVER,
       }),
       Animated.sequence([
         Animated.delay(110),
@@ -103,7 +105,7 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
           toValue: 1,
           friction: 4.5,
           tension: 130,
-          useNativeDriver: true,
+          useNativeDriver: NATIVE_DRIVER,
         }),
       ]),
       Animated.sequence([
@@ -112,15 +114,15 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
           toValue: 1,
           friction: 5.5,
           tension: 110,
-          useNativeDriver: true,
+          useNativeDriver: NATIVE_DRIVER,
         }),
       ]),
     ]).start();
 
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(btnPulse, { toValue: 1.04, duration: 750, useNativeDriver: true }),
-        Animated.timing(btnPulse, { toValue: 1, duration: 750, useNativeDriver: true }),
+        Animated.timing(btnPulse, { toValue: 1.04, duration: 750, useNativeDriver: NATIVE_DRIVER }),
+        Animated.timing(btnPulse, { toValue: 1, duration: 750, useNativeDriver: NATIVE_DRIVER }),
       ])
     );
     loop.start();
@@ -240,17 +242,17 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
             </View>
             <View style={styles.rewardsRow}>
               <View style={styles.rewardSlot}>
-                <Text style={styles.rewardIcon}>🏆</Text>
+                <ResIcon name="trophy" size={s(28)} />
                 <Text style={[styles.rewardVal, !isVictory && styles.lossTrophyText]}>
                   {shownTrophies}
                 </Text>
               </View>
               <View style={styles.rewardSlot}>
-                <Text style={styles.rewardIcon}>🪙</Text>
+                <ResIcon name="coin" size={s(28)} />
                 <Text style={styles.rewardVal}>{shownCoins}</Text>
               </View>
               <View style={styles.rewardSlot}>
-                <Text style={styles.rewardIcon}>🪵</Text>
+                <ResIcon name="wood" size={s(28)} />
                 <Text style={styles.rewardVal}>{shownWood}</Text>
               </View>
             </View>
@@ -278,7 +280,7 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
               </TouchableOpacity>
             </Animated.View>
 
-            <TouchableOpacity style={styles.continueBtn} onPress={onMenu} activeOpacity={0.82}>
+            <TouchableOpacity sound="back" style={styles.continueBtn} onPress={onMenu} activeOpacity={0.82}>
               <Text style={styles.continueText}>Continue</Text>
             </TouchableOpacity>
 

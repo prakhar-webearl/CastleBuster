@@ -1,4 +1,5 @@
 import arenasConfig from './arenasConfig.json';
+import { COIN_ICON_DATA_URI, GEM_ICON_DATA_URI, TROPHY_ICON_DATA_URI, WOOD_ICON_DATA_URI } from '../../game/iconDataUris';
 
 const ARENAS_JSON = JSON.stringify(arenasConfig.arenas);
 const HARBOR_JSON = JSON.stringify(arenasConfig.harbor);
@@ -159,6 +160,24 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
       }
 
       // ---------- Text helpers ----------
+      // Outlined text with a shared icon before (iconFirst) or after it, centred on x.
+      function drawIconText(iconKey, iconFirst, txt, x, y, size, fill, stroke, lw) {
+        const img = ICON_IMGS[iconKey];
+        if (!img || !img.complete || !img.naturalWidth) {
+          drawOutlinedText(txt, x, y, size, fill, stroke, lw);
+          return;
+        }
+        ctx.font = '900 ' + size + 'px system-ui, -apple-system, sans-serif';
+        const tw = ctx.measureText(txt).width;
+        const ic = size * 1.35;
+        const gap = size * 0.25;
+        const left = x - (tw + gap + ic) / 2;
+        const iconX = iconFirst ? left : left + tw + gap;
+        const textX = iconFirst ? left + ic + gap + tw / 2 : left + tw / 2;
+        ctx.drawImage(img, iconX, y - ic / 2, ic, ic);
+        drawOutlinedText(txt, textX, y, size, fill, stroke, lw);
+      }
+
       function drawOutlinedText(txt, x, y, size, fill, stroke, lw) {
         ctx.font = '900 ' + size + 'px system-ui, -apple-system, sans-serif';
         ctx.textAlign = 'center';
@@ -270,10 +289,23 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
       }
 
       // ---------- Reward art ----------
+      // Shared game icons (assets/common/svgs) for coins, gems, wood and trophies.
+      const ICON_IMGS = { coins: new Image(), gems: new Image(), wood: new Image(), trophy: new Image() };
+      ICON_IMGS.coins.src = '${COIN_ICON_DATA_URI}';
+      ICON_IMGS.gems.src = '${GEM_ICON_DATA_URI}';
+      ICON_IMGS.wood.src = '${WOOD_ICON_DATA_URI}';
+      ICON_IMGS.trophy.src = '${TROPHY_ICON_DATA_URI}';
+
       function drawRewardArt(type, x, y, s) {
         ctx.save();
         ctx.translate(x, y);
         ctx.scale(s, s);
+        const iconImg = ICON_IMGS[type];
+        if (iconImg && iconImg.complete && iconImg.naturalWidth > 0) {
+          ctx.drawImage(iconImg, -18, -18, 36, 36);
+          ctx.restore();
+          return;
+        }
         ctx.lineJoin = 'round';
         ctx.strokeStyle = '#09090B';
         ctx.lineWidth = 2.1;
@@ -1260,7 +1292,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
             const hx = startX + 220 - scrollX;
             const hy = roadYAt(startX + 220, H);
             drawOutlinedText('⛵ BUSTER HARBOR', hx, hy - 68, 25, '#FFFFFF', '#091727', 5.5);
-            drawOutlinedText(HARBOR.trophyStart + '+ 🏆', hx, hy - 40, 16, '#FDE047', '#091727', 3.5);
+            drawIconText('trophy', false, HARBOR.trophyStart + '+', hx, hy - 40, 16, '#FDE047', '#091727', 3.5);
           }
         }
 
@@ -1367,7 +1399,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.fill();
         ctx.strokeStyle = '#E9B949';
         ctx.stroke();
-        drawOutlinedText('🏆 ' + trophies, markerX, barY - 35, 16, '#FFFFFF', '#060A12', 3.5);
+        drawIconText('trophy', true, String(trophies), markerX, barY - 35, 16, '#FFFFFF', '#060A12', 3.5);
       }
       requestAnimationFrame(render);
 

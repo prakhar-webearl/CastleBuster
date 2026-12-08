@@ -3,6 +3,8 @@ import { Animated, Image, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AmmoType, CrewMemberSpec } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
+import { NATIVE_DRIVER } from '../utils/animation';
+import { IconLabel } from './MenuIcons';
 
 const CREW_PORTRAITS: Record<AmmoType, any> = {
   iron_ball: require('../../assets/heroes/castle/crew_iron_ball.webp'),
@@ -77,18 +79,18 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
         toValue: 0,
         friction: 7,
         tension: 85,
-        useNativeDriver: true,
+        useNativeDriver: NATIVE_DRIVER,
       }),
       Animated.spring(rightSlide, {
         toValue: 0,
         friction: 7,
         tension: 85,
-        useNativeDriver: true,
+        useNativeDriver: NATIVE_DRIVER,
       }),
       Animated.timing(tiltProg, {
         toValue: 0,
         duration: 380,
-        useNativeDriver: true,
+        useNativeDriver: NATIVE_DRIVER,
       }),
       Animated.sequence([
         Animated.delay(90),
@@ -96,7 +98,7 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
           toValue: 1,
           friction: 4.5,
           tension: 140,
-          useNativeDriver: true,
+          useNativeDriver: NATIVE_DRIVER,
         }),
       ]),
       Animated.sequence([
@@ -105,7 +107,7 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
           toValue: 1,
           friction: 5.5,
           tension: 110,
-          useNativeDriver: true,
+          useNativeDriver: NATIVE_DRIVER,
         }),
       ]),
     ]).start();
@@ -121,7 +123,7 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
       Animated.timing(opacity, {
         toValue: 0,
         duration: 280,
-        useNativeDriver: true,
+        useNativeDriver: NATIVE_DRIVER,
       }).start(finish);
     }, 1550);
 
@@ -208,7 +210,7 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
               <Text style={styles.nameText} numberOfLines={1}>Commander</Text>
               <View style={styles.metaRow}>
                 <Text style={styles.arenaTag} numberOfLines={1}>🛡️ {arenaName}</Text>
-                <Text style={styles.trophyText}>🏆 {playerTrophies}</Text>
+                <IconLabel icon="trophy" size={s(15)} textStyle={styles.trophyText}>{playerTrophies}</IconLabel>
               </View>
             </View>
           </View>
@@ -249,7 +251,7 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
               <Text style={styles.nameText} numberOfLines={1}>{enemyName}</Text>
               <View style={styles.metaRow}>
                 <Text style={styles.arenaTag}>⚔️ Challenger</Text>
-                <Text style={styles.trophyText}>🏆 {enemyTrophies}</Text>
+                <IconLabel icon="trophy" size={s(15)} textStyle={styles.trophyText}>{enemyTrophies}</IconLabel>
               </View>
             </View>
           </View>

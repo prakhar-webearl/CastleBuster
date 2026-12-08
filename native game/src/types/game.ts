@@ -135,4 +135,5 @@ export type WebToRNMessage =
       moveFuelPct?: number;
       winner: TurnOwner | null;
     }
+  | { type: 'MOVE_SOUND'; moving: boolean; intensity?: number }
   | { type: 'FPS_UPDATE'; fps: number };

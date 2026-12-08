@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Circle, Ellipse, G, Path, Polygon, Rect } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import {
@@ -18,6 +18,8 @@ import { TROPHY_ROAD_HTML } from '../features/arenas/trophyRoadHtml';
 import { ARENA_BACKGROUND_URIS } from '../game/arenaBackgrounds';
 import { THEME } from '../theme/theme';
 import { GameText } from './GameText';
+import { NATIVE_DRIVER } from '../utils/animation';
+import { IconLabel, ResIcon } from './MenuIcons';
 
 const NativeWebView = WebView as unknown as React.ComponentType<any>;
 
@@ -45,41 +47,12 @@ const REWARD_LABEL: Record<ArenaReward['type'], string> = {
 type ArenaResourceType = 'coins' | 'wood' | 'gems';
 
 const ArenaResourceIcon: React.FC<{ type: ArenaResourceType }> = ({ type }) => {
-  if (type === 'coins') {
-    return (
-      <Svg width={21} height={21} viewBox="0 0 24 24">
-        <Ellipse cx={9} cy={16} rx={6.5} ry={4.5} fill="#B45309" stroke="#422006" strokeWidth={1.5} />
-        <Ellipse cx={9} cy={14.5} rx={6.5} ry={4.5} fill="#FACC15" stroke="#713F12" strokeWidth={1.5} />
-        <Circle cx={15} cy={9} r={7} fill="#EAB308" stroke="#713F12" strokeWidth={1.5} />
-        <Circle cx={15} cy={9} r={4.8} fill="#FDE68A" stroke="#FEF3C7" strokeWidth={1} />
-        <Path d="M15 5.7v6.6M17 7h-3a1.3 1.3 0 0 0 0 2.6h2a1.3 1.3 0 0 1 0 2.6h-3" fill="none" stroke="#A16207" strokeWidth={1.1} strokeLinecap="round" />
-      </Svg>
-    );
-  }
+  if (type === 'coins') return <ResIcon name="coin" size={22} />;
+  if (type === 'gems') return <ResIcon name="gem" size={21} />;
 
-  if (type === 'wood') {
-    return (
-      <Svg width={21} height={21} viewBox="0 0 24 24">
-        <Rect x={7} y={4} width={14} height={8} rx={4} fill="#9A4F1C" stroke="#422006" strokeWidth={1.5} />
-        <Ellipse cx={8} cy={8} rx={3.5} ry={4} fill="#F4C27A" stroke="#713F12" strokeWidth={1.2} />
-        <Ellipse cx={8} cy={8} rx={1.7} ry={2.2} fill="#C47A38" stroke="#8A451A" strokeWidth={0.8} />
-        <Rect x={3} y={12} width={15} height={8} rx={4} fill="#B76526" stroke="#422006" strokeWidth={1.5} />
-        <Ellipse cx={4.5} cy={16} rx={3.4} ry={4} fill="#F4C27A" stroke="#713F12" strokeWidth={1.2} />
-        <Ellipse cx={4.5} cy={16} rx={1.6} ry={2.1} fill="#C47A38" stroke="#8A451A" strokeWidth={0.8} />
-        <Path d="M9 14h6" stroke="#E9A45B" strokeWidth={1} strokeLinecap="round" />
-      </Svg>
-    );
-  }
+  if (type === 'wood') return <ResIcon name="wood" size={22} />;
 
-  return (
-    <Svg width={18} height={18} viewBox="0 0 24 24">
-      <Polygon points="12,2 20,8 17,21 7,21 4,8" fill="#0284C7" stroke="#082F49" strokeWidth={1.5} strokeLinejoin="round" />
-      <Polygon points="12,2 12,20 7,21 4,8" fill="#38BDF8" />
-      <Polygon points="12,2 20,8 14,10" fill="#BAE6FD" />
-      <Polygon points="12,2 14,10 12,20" fill="#0EA5E9" />
-      <Path d="M4 8h16" stroke="#E0F2FE" strokeWidth={1} />
-    </Svg>
-  );
+  return null;
 };
 
 export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
@@ -166,7 +139,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
         toValue: 1,
         friction: 6,
         tension: 120,
-        useNativeDriver: true,
+        useNativeDriver: NATIVE_DRIVER,
       }).start();
     },
     [popAnim]
@@ -289,17 +262,21 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginBottom: 18 }}>
                 {claimPopup && claimPopup.coins > 0 && (
                   <View style={{ backgroundColor: '#1E293B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#FDE047' }}>
-                    <GameText style={{ color: '#FDE047', fontSize: 15, fontWeight: '800' }}>🪙 +{claimPopup.coins}</GameText>
+                    <IconLabel icon="coin" size={18} textStyle={{ color: '#FDE047', fontSize: 15, fontWeight: '800' }} TextComponent={GameText}>
+                      +{claimPopup.coins}
+                    </IconLabel>
                   </View>
                 )}
                 {claimPopup && claimPopup.wood > 0 && (
                   <View style={{ backgroundColor: '#1E293B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#FDBA74' }}>
-                    <GameText style={{ color: '#FDBA74', fontSize: 15, fontWeight: '800' }}>🪵 +{claimPopup.wood}</GameText>
+                    <IconLabel icon="wood" size={s(18)} textStyle={{ color: '#FDBA74', fontSize: 15, fontWeight: '800' }} TextComponent={GameText}>+{claimPopup.wood}</IconLabel>
                   </View>
                 )}
                 {claimPopup && claimPopup.gems > 0 && (
                   <View style={{ backgroundColor: '#1E293B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#7DD3FC' }}>
-                    <GameText style={{ color: '#7DD3FC', fontSize: 15, fontWeight: '800' }}>💎 +{claimPopup.gems}</GameText>
+                    <IconLabel icon="gem" size={18} textStyle={{ color: '#7DD3FC', fontSize: 15, fontWeight: '800' }} TextComponent={GameText}>
+                      +{claimPopup.gems}
+                    </IconLabel>
                   </View>
                 )}
                 {claimPopup && claimPopup.cards > 0 && (
@@ -349,25 +326,11 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Toggle developer controls"
           >
-            <Svg width={24} height={24} viewBox="0 0 24 24">
-              <G fill="#8AD8F6">
-                <Rect x={10.15} y={1.6} width={3.7} height={20.8} rx={1.3} />
-                <G rotation={45} origin="12, 12">
-                  <Rect x={10.15} y={1.6} width={3.7} height={20.8} rx={1.3} />
-                </G>
-                <G rotation={90} origin="12, 12">
-                  <Rect x={10.15} y={1.6} width={3.7} height={20.8} rx={1.3} />
-                </G>
-                <G rotation={135} origin="12, 12">
-                  <Rect x={10.15} y={1.6} width={3.7} height={20.8} rx={1.3} />
-                </G>
-                <Circle cx={12} cy={12} r={6.5} />
-              </G>
-              <Circle cx={12} cy={12} r={2.7} fill="#0A1C31" />
-            </Svg>
+            <ResIcon name="settings" size={28} />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.homeBtn}
+            sound="back"
             onPress={onBack}
             activeOpacity={0.85}
             accessibilityRole="button"
@@ -405,10 +368,10 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
       {showDebug && (
         <View style={styles.debugRow}>
           <TouchableOpacity style={styles.dbgBtn} onPress={() => onDebugTrophies(150)}>
-            <GameText style={styles.dbgText}>+150 🏆</GameText>
+            <IconLabel icon="trophy" size={s(13)} before="+150" textStyle={styles.dbgText} TextComponent={GameText} />
           </TouchableOpacity>
           <TouchableOpacity style={styles.dbgBtn} onPress={() => onDebugTrophies(500)}>
-            <GameText style={styles.dbgText}>+500 🏆</GameText>
+            <IconLabel icon="trophy" size={s(13)} before="+500" textStyle={styles.dbgText} TextComponent={GameText} />
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.dbgBtn, { borderColor: '#f97316' }]}
@@ -417,7 +380,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
             <GameText style={[styles.dbgText, { color: '#fdba74' }]}>Mad Max 🛻</GameText>
           </TouchableOpacity>
           <TouchableOpacity style={styles.dbgBtn} onPress={() => onDebugTrophies(-200)}>
-            <GameText style={styles.dbgText}>-200 🏆</GameText>
+            <IconLabel icon="trophy" size={s(13)} before="-200" textStyle={styles.dbgText} TextComponent={GameText} />
           </TouchableOpacity>
         </View>
       )}
@@ -433,7 +396,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                   ? `MAD MAX ${((infoArena.id - 29) % 10) + 1}: ${infoArena.name.replace(/^Mad Max:\s*/i, '')}`
                   : `ARENA ${infoArena.id}: ${infoArena.name}`}
               </GameText>
-              <GameText style={styles.infoRange}>🏆 {infoArena.trophyStart} – {infoArena.trophyEnd} Trophies</GameText>
+              <IconLabel icon="trophy" size={s(15)} textStyle={styles.infoRange} TextComponent={GameText}>{`${infoArena.trophyStart} – ${infoArena.trophyEnd} Trophies`}</IconLabel>
               <Text style={styles.infoHint}>{infoArena.unlockHint}</Text>
               {infoHeroes.map((hero, index) => (
                 <View key={hero.id} style={styles.heroUnlockInfo}>
@@ -443,7 +406,9 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                       {infoHeroes.length > 1 ? `NEW HERO ${index + 1} OF ${infoHeroes.length}` : 'NEW HERO AVAILABLE'}
                     </GameText>
                     <GameText style={styles.heroUnlockName}>{hero.name}</GameText>
-                    <GameText style={styles.heroUnlockCost}>Recruit in Units • 🪙 {hero.cost}</GameText>
+                    <IconLabel icon="coin" size={s(11)} before="Recruit in Units •" textStyle={styles.heroUnlockCost} TextComponent={GameText}>
+                      {hero.cost}
+                    </IconLabel>
                   </View>
                 </View>
               ))}

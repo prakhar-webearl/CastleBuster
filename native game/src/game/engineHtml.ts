@@ -4,6 +4,7 @@ import { EXTRA_CREW_URIS } from './extraCrewSprites';
 import { EXTRA_ROOF_URIS } from './extraRoofSprites';
 import { EXTRA_HULL_URIS } from './extraHullSprites';
 import { EXTRA_RIG_URIS } from './extraRigSprites';
+import { MADMAX_HELD_URIS, MADMAX_SHOOT_URIS } from './madmaxWeaponSprites';
 
 export const ENGINE_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -39,6 +40,36 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       function sfx(name) {
         postToRN({ type: 'SFX', name: name });
+      }
+
+      // Each hero belongs to a sound family: it decides the launch and impact sound.
+      const SOUND_FAMILY = {
+        iron_ball: 'cannon', iron_bastion: 'cannon', steam_juggernaut: 'cannon', forge_hammer: 'cannon', wasteland_chief: 'cannon',
+        goblin_bomber: 'bomb', scrap_raider: 'bomb', drill_miner: 'bomb',
+        archer: 'arrow', arctic_harpooner: 'arrow', chain_hooker: 'arrow',
+        wizard: 'magic', amethyst_mage: 'magic', crystal_breaker: 'magic', crystal_miner: 'magic',
+        frost_golem: 'frost', frost_wastelander: 'frost', ice_pickaxer: 'frost', frost_brawler: 'frost',
+        pyro_drake: 'fire', lava_forged: 'fire', magma_blaster: 'fire', molten_caster: 'fire',
+        plasma_gunner: 'energy', sonic_striker: 'energy',
+        scrap_cleaver: 'throw',
+      };
+      const SHOT_SOUND = {
+        cannon: 'shot_cannon', bomb: 'shot_bomb', arrow: 'shot_arrow', magic: 'shot_magic',
+        frost: 'shot_frost', fire: 'shot_fire', energy: 'shot_energy', throw: 'shot_throw',
+      };
+      const HIT_SOUND = {
+        cannon: 'hit_explosion', bomb: 'hit_explosion', arrow: 'hit_arrow', magic: 'hit_magic',
+        frost: 'hit_frost', fire: 'hit_fire', energy: 'hit_energy', throw: 'hit_explosion',
+      };
+      const CRACK_SOUND = { wood: 'crack_wood', roof: 'crack_wood', stone: 'crack_stone', reinforced: 'crack_metal' };
+      function soundFamily(ammoId) {
+        return SOUND_FAMILY[ammoId] || 'cannon';
+      }
+      function impactSound(ammoId, castleHit) {
+        const fam = soundFamily(ammoId);
+        // Light projectiles landing in the dirt just thud.
+        if (!castleHit && (fam === 'arrow' || fam === 'throw')) return 'hit_ground';
+        return HIT_SOUND[fam];
       }
 
       // Global clock (seconds). Shared so impact / collapse code can timestamp events safely.
@@ -84,6 +115,20 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const im = new Image();
         im.src = EXTRA_CREW_DATA[k];
         extraCrewImgs[k] = im;
+      }
+      const MADMAX_HELD_DATA = ${JSON.stringify(MADMAX_HELD_URIS)};
+      const MADMAX_SHOOT_DATA = ${JSON.stringify(MADMAX_SHOOT_URIS)};
+      const madmaxHeldImgs = {};
+      for (const k in MADMAX_HELD_DATA) {
+        const im = new Image();
+        im.src = MADMAX_HELD_DATA[k];
+        madmaxHeldImgs[k] = im;
+      }
+      const madmaxShootImgs = {};
+      for (const k in MADMAX_SHOOT_DATA) {
+        const im = new Image();
+        im.src = MADMAX_SHOOT_DATA[k];
+        madmaxShootImgs[k] = im;
       }
       const EXTRA_ROOF_DATA = ${JSON.stringify(EXTRA_ROOF_URIS)};
       const extraRoofImgs = {};
@@ -931,6 +976,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let playerX = PLAYER_CX;
       let moveDir = 0;
       let lastMoveDir = 0;
+      let rigSoundOn = false;
+      let rigSoundLevel = 0;
+      function setRigSound(on, intensity) {
+        // Quantise so we only message RN when the revs audibly change.
+        const level = on ? Math.max(1, Math.min(4, Math.round((intensity || 0) * 4))) : 0;
+        if (on === rigSoundOn && level === rigSoundLevel) return;
+        rigSoundOn = on;
+        rigSoundLevel = level;
+        postToRN({ type: 'MOVE_SOUND', moving: on, intensity: level / 4 });
+      }
       let smoothVelocity = 0;
       let bodyTilt = 0;
       let wheelSpin = 0;
@@ -1020,6 +1075,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
 
       function disposeMatch() {
+        setRigSound(false);
         blocks = [];
         crewUnits = [];
         projectiles = [];
@@ -1298,9 +1354,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
       }
 
-      function triggerImpact({ x, y, dirX, dirY, damage, targetOwner, castleHit, silent }) {
+      function triggerImpact({ x, y, dirX, dirY, damage, targetOwner, castleHit, silent, ammoId }) {
         const dmgScale = Math.max(0.65, Math.min(1.65, damage / 60));
-        if (!silent) sfx('explosion');
+        if (!silent) {
+          const hitName = impactSound(ammoId, castleHit);
+          sfx(hitName);
+          if (!castleHit && hitName !== 'hit_ground') sfx('hit_ground');
+        }
 
         // 1. Stamp persistent crater + scorch + real-texture shards into offscreen damage layers
         let hitMat = 'wood';
@@ -1458,6 +1518,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         let totalDmg = 0;
         let destroyedNow = 0;
         let castleHit = false;
+        let lastBrokenMat = 'wood';
+        let crewKilledNow = 0;
 
         for (const b of blocks) {
           if (!b.alive || b.owner !== targetOwner) continue;
@@ -1471,6 +1533,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               b.alive = false;
               blocksDestroyed++;
               destroyedNow++;
+              lastBrokenMat = b.material || 'wood';
               destroyBlockVisual(b, dirX, dirY);
               // Unsupported blocks above in the same column drop 1 row and take collapseDamagePct of maxHp
               const aboveList = blocks
@@ -1508,6 +1571,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                       if (cu.hp <= 0) {
                         cu.hp = 0;
                         cu.alive = false;
+                        crewKilledNow++;
                         cu.diedAt = nowSec;
                         spawnDebris(cu.x, cu.y, '#94a3b8', 8, 0, 1);
                       }
@@ -1541,6 +1605,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             if (u.hp <= 0) {
               u.hp = 0;
               u.alive = false;
+              crewKilledNow++;
               u.diedAt = nowSec;
               screenShake = Math.max(screenShake, 9);
               spawnDebris(u.x, u.y, '#f97316', 14, dirX, dirY);
@@ -1568,10 +1633,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           damage: totalDmg > 0 ? totalDmg : cfg.damage * 0.5,
           targetOwner,
           castleHit,
+          ammoId: cfg.id,
         });
-        // The impact is the hit sound; a block that actually breaks adds
-        // its own shard crack so the two never overlap.
-        if (destroyedNow > 0) sfx('crack');
+        // The impact is the hit sound; a block that actually breaks adds the
+        // crack of its own material (wood splinters, stone rubble, iron clang).
+        if (destroyedNow > 0) sfx(CRACK_SOUND[lastBrokenMat] || 'crack_stone');
+        if (crewKilledNow > 0) sfx('crew_down');
 
         impactFlash = 0.22;
         if (totalDmg > 0) {
@@ -1644,6 +1711,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
         isResolvingShot = true;
         resolveTimer = 0;
+        sfx(SHOT_SOUND[soundFamily(ammoId)]);
         postToRN({ type: 'SHOT_FIRED', owner, ammo: ammoId });
         syncStateToRN();
       }
@@ -1797,6 +1865,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         if (bestHero && hasPlayerAmmo(bestHero.ammo)) {
           selectedAmmo = bestHero.ammo;
+          sfx('select');
           postToRN({ type: 'CREW_SELECTED', ammo: bestHero.ammo });
         }
         if (!hasPlayerAmmo(selectedAmmo)) {
@@ -1834,6 +1903,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
           return;
         }
+        if (!aimHadDragged) sfx('aim');
         aimHadDragged = true;
         aimCancelActive = aimHadDragged && dragDist <= 30;
         isAiming = !aimCancelActive;
@@ -1900,9 +1970,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             if (turn !== 'player' || isResolvingShot || winner) return;
             if (msg.gadget === 'shield' && !playerShieldActive) {
               playerShieldActive = true;
+              sfx('shield');
               postToRN({ type: 'GADGET_USED', owner: 'player', gadget: 'shield' });
               syncStateToRN();
             } else if (msg.gadget === 'hull_cannon') {
+              sfx('gadget');
               postToRN({ type: 'GADGET_USED', owner: 'player', gadget: 'hull_cannon' });
               fireProjectile('player', 'goblin_bomber', 0.35, 0.85);
             }
@@ -2096,7 +2168,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         const simDt = hitStopTimer > 0 ? dt * 0.08 : dt;
 
-        if (introTimer > 0) introTimer = Math.max(0, introTimer - simDt);
+        if (introTimer > 0) {
+          introTimer = Math.max(0, introTimer - simDt);
+          if (introTimer === 0 && blocks.length > 0 && !winner) sfx('round_start');
+        }
         if (shootAnimTimer > 0) shootAnimTimer = Math.max(0, shootAnimTimer - simDt);
         if (playerHitFlash > 0) playerHitFlash = Math.max(0, playerHitFlash - dt);
         if (enemyHitFlash > 0) enemyHitFlash = Math.max(0, enemyHitFlash - dt);
@@ -2117,6 +2192,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (turnTimer <= 0) {
             isAiming = false;
             turn = 'enemy';
+            sfx('back');
             syncStateToRN();
             setTimeout(fireAIShot, 700);
           }
@@ -2218,6 +2294,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
         }
 
+        // Engine rumble while either rig is driving
+        {
+          const pv = Math.abs(smoothVelocity);
+          const ev = Math.abs(enemyVel);
+          const driving = !winner && blocks.length > 0 && (pv > 0.08 || ev > 0.08);
+          setRigSound(driving, Math.max(pv, ev * 0.7));
+        }
+
         playerRock *= Math.pow(0.04, dt);
         enemyRock *= Math.pow(0.04, dt);
         screenShake *= Math.pow(0.03, dt);
@@ -2233,6 +2317,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           // Green +1 Portal Ring duplication!
           if (portal && !portal.used && Math.hypot(p.x - portal.x, p.y - portal.y) < portal.r + 14) {
             portal.used = true;
+            sfx('portal');
             floatingTexts.push({ x: portal.x, y: portal.y - 40, text: '+1!', color: '#4ade80', life: 1.0, maxLife: 1.0 });
             trails.push({ x: portal.x, y: portal.y, r: 20, maxR: 90, color: 'rgba(74,222,128,0.95)', life: 0.45, maxLife: 0.45, isRing: true });
             projectiles.push({
@@ -2248,7 +2333,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (p.trailTimer > 0.016) {
             p.trailTimer = 0;
             trails.push({ x: p.x, y: p.y, r: p.cfg.id === 'goblin_bomber' ? 12 : 9, color: p.cfg.trailColor, life: 0.5 });
-            if (p.cfg.id === 'goblin_bomber') {
+            const shootImg = madmaxShootImgs[p.cfg.id];
+          if (shootImg && shootImg.complete && shootImg.naturalWidth > 0) {
+            ctx.save();
+            ctx.rotate(Math.atan2(p.vy, p.vx));
+            const sw = 34;
+            const sh = sw * (shootImg.naturalHeight / shootImg.naturalWidth);
+            ctx.drawImage(shootImg, -sw / 2, -sh / 2, sw, sh);
+            ctx.restore();
+          } else if (p.cfg.id === 'goblin_bomber') {
               trails.push({ x: p.x - p.vx * 0.015, y: p.y - p.vy * 0.015, r: 10, color: '#334155', life: 0.55 });
             }
             // light ember sparks falling off the shot
@@ -2335,6 +2428,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 lastFuelSent = 100;
                 // Spawn green +1 portal ring on even rounds
                 portal = round % 2 === 0 ? { x: WORLD_W * 0.5, y: 310 + Math.random() * 70, r: 44, used: false } : null;
+                sfx('turn');
               }
               syncStateToRN();
               if (turn === 'enemy') setTimeout(fireAIShot, 800);
@@ -3154,7 +3248,17 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 // Live Rotating Weapon in Hand while Selected / Aiming!
                 if (isSelected) {
                   const weapAngle = isAiming ? -aimAngleRad : -0.35;
-                  ctx.save();
+                  const heldImg = madmaxHeldImgs[u.ammo];
+                  if (heldImg && heldImg.complete && heldImg.naturalWidth > 0) {
+                    ctx.save();
+                    ctx.translate(4, -spriteSize * 0.45);
+                    ctx.rotate(weapAngle);
+                    const hw = 26;
+                    const hh = hw * (heldImg.naturalHeight / heldImg.naturalWidth);
+                    ctx.drawImage(heldImg, -2, -hh / 2, hw, hh);
+                    ctx.restore();
+                  } else {
+                    ctx.save();
                   ctx.translate(6, -18);
                   ctx.rotate(weapAngle);
                   if (u.ammo === 'goblin_bomber') {
@@ -3209,6 +3313,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                     ctx.fillRect(16, -5, 4, 10);
                   }
                   ctx.restore();
+                  }
                 }
                 ctx.restore();
               } else {
@@ -3546,7 +3651,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.globalAlpha = 1;
           ctx.globalCompositeOperation = 'source-over';
 
-          if (p.cfg.id === 'goblin_bomber') {
+          const shootImg = madmaxShootImgs[p.cfg.id];
+          if (shootImg && shootImg.complete && shootImg.naturalWidth > 0) {
+            ctx.save();
+            ctx.rotate(Math.atan2(p.vy, p.vx));
+            const sw = 34;
+            const sh = sw * (shootImg.naturalHeight / shootImg.naturalWidth);
+            ctx.drawImage(shootImg, -sw / 2, -sh / 2, sw, sh);
+            ctx.restore();
+          } else if (p.cfg.id === 'goblin_bomber') {
             // Spinning round lit bomb with burning fuse spark!
             ctx.rotate(p.age * 10);
             ctx.fillStyle = '#1e293b';

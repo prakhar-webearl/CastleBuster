@@ -5,6 +5,7 @@ import type { ImageSourcePropType } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { GameText } from './GameText';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
+import { IconLabel, ResIcon } from './MenuIcons';
 
 interface LeaderboardEntry {
   id: string;
@@ -72,6 +73,7 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, 
         <View style={styles.header}>
           <TouchableOpacity
             style={styles.backButton}
+            sound="back"
             onPress={onBack}
             activeOpacity={0.82}
             accessibilityRole="button"
@@ -101,7 +103,7 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, 
                 <GameText style={styles.panelSubtitle}>THE STRONGEST COMMANDERS</GameText>
               </View>
               <View style={styles.trophyMark}>
-                <GameText style={styles.trophyMarkText}>🏆</GameText>
+                <ResIcon name="trophy" size={s(22)} />
               </View>
             </View>
 
@@ -122,7 +124,7 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, 
                       </View>
                     </View>
                     <GameText style={styles.podiumName} numberOfLines={1}>{entry.name}</GameText>
-                    <GameText style={styles.podiumScore} numberOfLines={1}>🏆 {entry.trophies.toLocaleString()}</GameText>
+                    <IconLabel icon="trophy" size={s(11)} textStyle={styles.podiumScore} TextComponent={GameText} numberOfLines={1}>{entry.trophies.toLocaleString()}</IconLabel>
                     <LinearGradient
                       colors={rank === 1 ? ['#FACC15', '#92400E'] : rank === 2 ? ['#CBD5E1', '#475569'] : ['#FB923C', '#7C2D12']}
                       style={[
@@ -180,7 +182,7 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, 
               <GameText style={styles.playerRankLabel}>YOUR POSITION · SAMPLE BOARD</GameText>
               <GameText style={styles.playerName}>Commander</GameText>
             </View>
-            <GameText style={styles.playerScore}>🏆 {trophies.toLocaleString()}</GameText>
+            <IconLabel icon="trophy" size={s(12)} textStyle={styles.playerScore} TextComponent={GameText}>{trophies.toLocaleString()}</IconLabel>
           </LinearGradient>
         )}
 
