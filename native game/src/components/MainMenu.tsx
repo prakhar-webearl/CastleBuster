@@ -5,6 +5,7 @@ import {
   Image,
   Modal,
   Pressable,
+  ScrollView,
   Text,
   TouchableOpacity,
   View,
@@ -218,6 +219,10 @@ interface MainMenuProps {
   selectedRig?: WarRigId;
   selectedArenaId: string;
   arenaTheme?: ArenaPreset['theme'];
+  sfxMuted: boolean;
+  musicEnabled: boolean;
+  onToggleSfx: () => void;
+  onToggleMusic: () => void;
   onSelectArena: (arena: ArenaPreset) => void;
   onOpenBuilder: () => void;
   onOpenUnits: () => void;
@@ -239,6 +244,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   selectedRig = 'castle',
   selectedArenaId,
   arenaTheme,
+  sfxMuted,
+  musicEnabled,
+  onToggleSfx,
+  onToggleMusic,
   onOpenBuilder,
   onOpenUnits,
   onOpenRoad,
@@ -308,7 +317,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       battlePulseAnim.stop();
       glowAnim.stop();
     };
-  }, [badgePulse, battlePulse, glowPulse, heroClocks, hudEntrance]);
+  }, [badgePulse, battlePulse, glowPulse, heroClocks, hudEntrance, selectedRig]);
 
   const heroH = s(64);
   const heroSlotW = s(56);
@@ -321,8 +330,16 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   // platform in one direction, evenly spaced, then wraps back to the left rim.
   // Feet lift and plant with the distance travelled, so the long walk reads as
   // walking instead of gliding.
+  const activePatrolOrder: AmmoType[] = useMemo(
+    () =>
+      selectedRig !== 'castle'
+        ? ['scrap_raider', 'frost_wastelander', 'crystal_breaker', 'lava_forged', 'wasteland_chief', 'drill_miner']
+        : CREW_ORDER,
+    [selectedRig]
+  );
+
   const heroMotions = useMemo(() => {
-    return CREW_ORDER.map((id, i) => {
+    return activePatrolOrder.map((id, i) => {
       const clock = heroClocks[i];
       // Even spacing along the queue, so no hero can ever catch up with another.
       const offset = i / CREW_ORDER.length;
@@ -407,7 +424,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         bodyScale: HERO_BODY_SCALE[i] * (backLane ? 0.9 : 1),
       };
     });
-  }, [crewGap, crewReach, heroClocks, heroSlotW, s]);
+  }, [activePatrolOrder, crewGap, crewReach, heroClocks, heroSlotW, s]);
 
 
   const topSlideY = hudEntrance.interpolate({ inputRange: [0, 1], outputRange: [-28, 0] });
@@ -638,7 +655,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </View>
 
           {/* Heroes in the fortress courtyard */}
-          <View style={styles.crewLineup}>
+          <View key={selectedRig} style={styles.crewLineup}>
             {heroMotions.map((motion) => {
               const rig = HERO_RIGS[motion.id];
               const parts = HERO_RIG_PARTS[motion.id];
@@ -898,13 +915,54 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         {/* ==================== GAME INFO / SETTINGS MODAL ==================== */}
         {infoModalOpen && (
           <View style={[styles.modalBackdrop, { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999 }]}>
-            <View style={[styles.modalCard, { maxWidth: 460 }]}>
+            <View style={[styles.modalCard, { maxWidth: 460, maxHeight: '90%' }]}>
               <View style={styles.modalHeader}>
-                <GameText style={styles.modalTitle}>IRONFORT • HOW TO PLAY</GameText>
+                <GameText style={styles.modalTitle}>IRONFORT • SETTINGS</GameText>
                 <TouchableOpacity style={styles.modalClose} onPress={() => setInfoModalOpen(false)}>
                   <Text style={styles.modalCloseText}>✕</Text>
                 </TouchableOpacity>
               </View>
+              <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <View style={styles.audioSettings}>
+                <View style={styles.audioSettingRow}>
+                  <View style={styles.audioSettingCopy}>
+                    <Text style={styles.audioSettingIcon}>🔊</Text>
+                    <View>
+                      <GameText style={styles.audioSettingTitle}>SOUND EFFECTS</GameText>
+                      <Text style={styles.audioSettingHint}>Battle and menu sounds</Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: !sfxMuted }}
+                    style={[styles.audioToggle, !sfxMuted ? styles.audioToggleOn : styles.audioToggleOff]}
+                    onPress={onToggleSfx}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.audioToggleText}>{sfxMuted ? 'OFF' : 'ON'}</Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.audioSettingDivider} />
+                <View style={styles.audioSettingRow}>
+                  <View style={styles.audioSettingCopy}>
+                    <Text style={styles.audioSettingIcon}>🎵</Text>
+                    <View>
+                      <GameText style={styles.audioSettingTitle}>MUSIC</GameText>
+                      <Text style={styles.audioSettingHint}>Home screen background music</Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: musicEnabled }}
+                    style={[styles.audioToggle, musicEnabled ? styles.audioToggleOn : styles.audioToggleOff]}
+                    onPress={onToggleMusic}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.audioToggleText}>{musicEnabled ? 'ON' : 'OFF'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+              <GameText style={styles.settingsSectionTitle}>HOW TO PLAY</GameText>
               <Text style={styles.infoBody}>
                 • Drag anywhere on the battlefield to aim your cannon and release to fire.{"\n"}
                 • Tap any crew member inside your castle or on the HUD dock to switch ammo.{"\n"}
@@ -942,6 +1000,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   </View>
                 </View>
               )}
+              </ScrollView>
             </View>
           </View>
         )}
@@ -1257,6 +1316,24 @@ const RAW_STYLES = {
     borderWidth: 1, borderColor: '#334155', justifyContent: 'center', alignItems: 'center',
   },
   modalCloseText: { color: '#F8FAFC', fontSize: 14, fontWeight: '900' },
+  audioSettings: {
+    backgroundColor: 'rgba(5,13,27,0.72)', borderRadius: 12, borderWidth: 1.5,
+    borderColor: 'rgba(56,189,248,0.35)', paddingHorizontal: 12, marginBottom: 12,
+  },
+  audioSettingRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  audioSettingCopy: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  audioSettingIcon: { fontSize: 21, width: 28, textAlign: 'center' },
+  audioSettingTitle: { color: '#F8FAFC', fontSize: 11, letterSpacing: 0.5 },
+  audioSettingHint: { color: '#94A3B8', fontSize: 9.5, fontWeight: '700', marginTop: 2 },
+  audioSettingDivider: { height: 1, backgroundColor: 'rgba(148,163,184,0.2)' },
+  audioToggle: {
+    minWidth: 58, height: 30, justifyContent: 'center', alignItems: 'center',
+    borderRadius: 9, borderWidth: 1.5,
+  },
+  audioToggleOn: { backgroundColor: '#14532D', borderColor: '#4ADE80' },
+  audioToggleOff: { backgroundColor: '#334155', borderColor: '#64748B' },
+  audioToggleText: { color: '#F8FAFC', fontSize: 10, fontWeight: '900', letterSpacing: 0.8 },
+  settingsSectionTitle: { color: '#FACC15', fontSize: 11, marginBottom: 4, letterSpacing: 0.5 },
   crewGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between' },
   crewRosterItem: {
     width: '23%', backgroundColor: '#10233D', borderRadius: 12,

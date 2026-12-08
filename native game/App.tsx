@@ -46,7 +46,7 @@ import { ENGINE_HTML } from './src/game/engineHtml';
 import { ARENA_BACKGROUND_URIS } from './src/game/arenaBackgrounds';
 import { loadGameProgress, saveGameProgress } from './src/utils/storage';
 import { initAudio, isSfxMuted, playSfx, setSfxMuted } from './src/audio/sfx';
-import { refreshMenuMusic, setMenuMusicActive } from './src/audio/music';
+import { initMusic, isMusicEnabled, setMenuMusicActive, setMusicEnabled } from './src/audio/music';
 import {
   AmmoType,
   ArenaPreset,
@@ -187,6 +187,7 @@ export default function App() {
   const [claimedRewardIds, setClaimedRewardIds] = useState<string[]>([]);
   const [storageReady, setStorageReady] = useState<boolean>(false);
   const [sfxMuted, setSfxMutedState] = useState<boolean>(false);
+  const [musicEnabled, setMusicEnabledState] = useState<boolean>(true);
 
   useEffect(() => {
     let active = true;
@@ -232,6 +233,7 @@ export default function App() {
       // Boot sting for the loading screen; the splash is on screen by now.
       playSfx('startup');
     });
+    initMusic().then(() => setMusicEnabledState(isMusicEnabled()));
   }, []);
 
   useEffect(() => {
@@ -542,9 +544,13 @@ export default function App() {
     const next = !isSfxMuted();
     setSfxMuted(next);
     setSfxMutedState(next);
-    // The music follows the same switch, and an unmute gets an audible confirmation.
-    refreshMenuMusic();
     if (!next) playSfx('select');
+  }, []);
+
+  const handleToggleMusic = useCallback(() => {
+    const next = !isMusicEnabled();
+    setMusicEnabled(next);
+    setMusicEnabledState(next);
   }, []);
 
   const handleBuildBlock = useCallback(
@@ -757,6 +763,10 @@ export default function App() {
           selectedRig={selectedRig}
           selectedArenaId={selectedArena.id}
           arenaTheme={selectedArena.theme}
+          sfxMuted={sfxMuted}
+          musicEnabled={musicEnabled}
+          onToggleSfx={handleToggleSfx}
+          onToggleMusic={handleToggleMusic}
           onSelectArena={setSelectedArena}
           onOpenBuilder={() => setPhase('builder')}
           onOpenUnits={() => setPhase('units')}

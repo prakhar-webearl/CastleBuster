@@ -1,5 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
-import { isSfxMuted } from './sfx';
 
 /**
  * Home-screen background music.
@@ -13,9 +13,13 @@ const TRACK = require('../../assets/audio/menu_theme.mp3');
 
 /** Menu music sits well under the UI taps, so it stays quiet on phone speakers. */
 const MUSIC_VOLUME = 0.28;
+const MUSIC_STORAGE_KEY = 'ironfort_music_enabled_v1';
 
 let player: AudioPlayer | null = null;
 let wanted = false;
+let enabled = true;
+let initialized = false;
+let preferenceChanged = false;
 
 function getPlayer(): AudioPlayer | null {
   if (player) return player;
@@ -32,7 +36,7 @@ function getPlayer(): AudioPlayer | null {
 }
 
 function playIfAllowed(): void {
-  if (!wanted || isSfxMuted()) return;
+  if (!wanted || !enabled || !initialized) return;
   const p = getPlayer();
   if (!p) return;
   try {
@@ -43,10 +47,42 @@ function playIfAllowed(): void {
   }
 }
 
+export async function initMusic(): Promise<void> {
+  if (initialized) return;
+  try {
+    const storedPreference = (await AsyncStorage.getItem(MUSIC_STORAGE_KEY)) !== '0';
+    if (!preferenceChanged) enabled = storedPreference;
+  } catch {
+    if (!preferenceChanged) enabled = true;
+  }
+  initialized = true;
+  if (enabled) playIfAllowed();
+}
+
+export function isMusicEnabled(): boolean {
+  return enabled;
+}
+
+export function setMusicEnabled(value: boolean): void {
+  preferenceChanged = true;
+  enabled = !!value;
+  AsyncStorage.setItem(MUSIC_STORAGE_KEY, enabled ? '1' : '0').catch(() => {});
+  if (enabled) {
+    playIfAllowed();
+    return;
+  }
+  if (!player) return;
+  try {
+    player.pause();
+  } catch {
+    // Ignore.
+  }
+}
+
 /** True while the menu is on screen (and the splash has finished). */
 export function setMenuMusicActive(active: boolean): void {
   if (active === wanted) {
-    // Still re-check mute: this is also how an unmute resumes the music.
+    // Re-check the saved music preference when returning to the menu.
     if (active) playIfAllowed();
     return;
   }
@@ -61,19 +97,4 @@ export function setMenuMusicActive(active: boolean): void {
   } catch {
     // Ignore.
   }
-}
-
-/** Re-apply after the SFX mute toggle flips. */
-export function refreshMenuMusic(): void {
-  if (!wanted || isSfxMuted()) {
-    if (player) {
-      try {
-        player.pause();
-      } catch {
-        // Ignore.
-      }
-    }
-    return;
-  }
-  playIfAllowed();
 }
