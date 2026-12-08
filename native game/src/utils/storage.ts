@@ -13,7 +13,10 @@ export interface PersistedGameProgress {
   gems: number;
   playerCastle: CastleCell[];
   selectedRig?: WarRigId;
+  /** Legacy (pre box-grid) rig level; read once to migrate old saves. */
   warRigLevel?: number;
+  /** War rig deck boxes, one letter per box in slot order: w(ood) / s(teel) / g(reen). */
+  warRigBoxes?: string;
   ownedUnits: OwnedUnit[];
   equippedIds: (AmmoType | null)[];
   claimedRewardIds: string[];

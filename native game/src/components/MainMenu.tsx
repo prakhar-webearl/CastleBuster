@@ -14,7 +14,8 @@ import Svg, { Polygon } from 'react-native-svg';
 import { getArenaForTrophies, getNextMilestone } from '../features/arenas/arenaRules';
 import { ALL_HERO_IDS, getHeroUnlockRequirement } from '../features/units/unitsRules';
 import { computeCastleStats } from '../features/castle/castleRules';
-import { WAR_RIG_PLAYER_FLIP, WAR_RIG_SPRITE, WarRigId } from '../features/castle/warRigsConfig';
+import { DEFAULT_RIG_BOXES, RigBoxes, WarRigId } from '../features/castle/warRigsConfig';
+import WarRigView, { getWarRigViewHeight } from './WarRigView';
 import { AMMO_CONFIGS, ARENA_PRESETS } from '../game/castleLayouts';
 import { AmmoType, ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
@@ -188,6 +189,19 @@ const HERO_RIG_PARTS: Record<string, HeroRigParts> = {
 // and phase offset, so the crew spreads out instead of marching in lockstep.
 // Everything is sampled into keyframes so the loop seam is invisible.
 const TAU = Math.PI * 2;
+/** Full-width road strips the castle / war rig and crew stand on (scripts/generate_home_roads.py). */
+const HOME_ROADS: Record<string, any> = {
+  jungle: require('../../assets/backgrounds/road_home_jungle.webp'),
+  desert: require('../../assets/backgrounds/road_home_desert.webp'),
+  snow: require('../../assets/backgrounds/road_home_snow.webp'),
+  crystal: require('../../assets/backgrounds/road_home_crystal.webp'),
+  lava: require('../../assets/backgrounds/road_home_lava.webp'),
+  madmax_jungle: require('../../assets/backgrounds/road_home_madmax_jungle.webp'),
+  madmax_snow: require('../../assets/backgrounds/road_home_madmax_snow.webp'),
+  madmax_crystal: require('../../assets/backgrounds/road_home_madmax_crystal.webp'),
+  madmax_lava: require('../../assets/backgrounds/road_home_madmax_lava.webp'),
+};
+
 const CASTLE_STACK_SCALES = { one: 0.76, two: 0.62, three: 0.5 };
 const PHASE_STEPS = 481;
 const PHASE_RANGE = Array.from({ length: PHASE_STEPS }, (_, i) => i / (PHASE_STEPS - 1));
@@ -218,6 +232,7 @@ interface MainMenuProps {
   gems?: number;
   playerCastle?: CastleCell[];
   selectedRig?: WarRigId;
+  warRigBoxes?: RigBoxes;
   selectedArenaId: string;
   arenaTheme?: ArenaPreset['theme'];
   sfxMuted: boolean;
@@ -246,6 +261,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   gems = 0,
   playerCastle = [{ col: 1, row: 0, material: 'wood' }],
   selectedRig = 'castle',
+  warRigBoxes = DEFAULT_RIG_BOXES,
   selectedArenaId,
   arenaTheme,
   sfxMuted,
@@ -483,6 +499,16 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     : <GiftIcon size={s(28)} />;
   const currentArenaIndex = roadArena.id - 1;
   const isRigMode = selectedRig !== 'castle';
+  // Home car: wide enough to read on a phone, but capped in height so the towers of
+  // later levels stay below the top bar. (The castle floor scale doesn't apply to it.)
+  const rigHeroBox = (() => {
+    const maxW = s(360);
+    const maxH = s(196);
+    const wideH = getWarRigViewHeight(warRigBoxes, maxW);
+    const width = wideH <= maxH ? maxW : Math.round((maxW * maxH) / wideH);
+    // Tracks sit on the road (the art has a little room under the tracks).
+    return { width, marginBottom: -s(14) };
+  })();
   const leadHeroSprite = isRigMode ? CREW_SPRITES.scrap_raider : CREW_SPRITES.iron_ball;
   const nextHeroId =
     ALL_HERO_IDS.find((id) => getHeroUnlockRequirement(id).unlockArena > currentArenaIndex) ??
@@ -494,6 +520,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         source={ARENA_BACKGROUNDS[arenaTheme ?? currentArena.theme]}
         style={styles.bgImage}
         resizeMode="cover"
+      />
+      <Image
+        source={HOME_ROADS[arenaTheme ?? currentArena.theme] ?? HOME_ROADS.jungle}
+        style={styles.homeRoad}
+        resizeMode="stretch"
       />
 
       {/* Light vignette only: the art stays bright and colourful, the HUD sits on
@@ -651,17 +682,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             ]}
           />
 
-          <View style={[styles.castleStack, { transform: [{ scale: castleStackScale }] }]}>
+          <View
+            style={[
+              styles.castleStack,
+              // Scale from the bottom so the castle stays planted on the ground.
+              { transformOrigin: 'bottom', transform: [{ scale: selectedRig !== 'castle' ? 1 : castleStackScale }] },
+            ]}
+          >
             {selectedRig !== 'castle' ? (
-              <Image
-                source={WAR_RIG_SPRITE}
-                style={{
-                  width: 440,
-                  height: 295,
-                  transform: [{ scaleX: WAR_RIG_PLAYER_FLIP ? -1 : 1 }],
-                }}
-                resizeMode="contain"
-              />
+              <WarRigView boxes={warRigBoxes} width={rigHeroBox.width} style={{ marginBottom: rigHeroBox.marginBottom }} />
             ) : (
               <>
                 {(() => {
@@ -824,11 +853,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             )}
             <View style={styles.sideIconWrap}>
               {isRigMode ? (
-                <Image
-                  source={WAR_RIG_SPRITE}
-                  style={[styles.sideRigIcon, WAR_RIG_PLAYER_FLIP && { transform: [{ scaleX: -1 }] }]}
-                  resizeMode="contain"
-                />
+                <View style={[styles.sideRigIcon, { alignItems: 'center', justifyContent: 'flex-end' }]}>
+                  <WarRigView
+                    boxes={warRigBoxes}
+                    width={Math.min(78, (46 * 78) / getWarRigViewHeight(warRigBoxes, 78))}
+                  />
+                </View>
               ) : (
                 <Image source={PLAYER_CASTLE_SPRITE} style={styles.sideCastleIcon} resizeMode="contain" />
               )}
@@ -1263,7 +1293,12 @@ const RAW_STYLES = {
   },
   castleStack: {
     alignItems: 'center',
-    marginBottom: 10,
+    // Back half of the road; the crew walk the front half.
+    marginBottom: 26,
+  },
+  homeRoad: {
+    // Full-width road along the bottom; its surface runs behind the stage's feet line.
+    position: 'absolute', left: 0, right: 0, bottom: 0, height: 150, width: '100%',
   },
   heroRoofImg: {
     width: 206, height: 85, marginBottom: 0,
@@ -1277,7 +1312,7 @@ const RAW_STYLES = {
   heroHullImg: { width: 220, height: 121, marginTop: -3, zIndex: 2 },
 
   crewLineup: {
-    position: 'absolute', left: 0, right: 0, bottom: 10,
+    position: 'absolute', left: 0, right: 0, bottom: -4,
     flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center',
     gap: 6, zIndex: 12,
   },

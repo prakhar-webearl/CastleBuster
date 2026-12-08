@@ -18,10 +18,19 @@ import { ArenaReward, getArenaForTrophies, getClaimableRewards } from './src/fea
 import castleConfig from './src/features/castle/castleConfig.json';
 import { canBuildSlot, canRemoveBlock, computeCastleStats } from './src/features/castle/castleRules';
 import {
-  getEnemyRigForArena,
-  getWarRigLevelDef,
-  MAX_WAR_RIG_LEVEL,
+  getEnemyEngineRigKey,
+  getEngineRigKey,
+  DEFAULT_RIG_BOXES,
+  decodeRigBoxes,
+  encodeRigBoxes,
+  getAddBoxCost,
+  getNextBoxUnlockArena,
+  getRigHpMult,
+  MAX_RIG_BOXES,
   normalizeWarRigId,
+  RIG_NEXT_MATERIAL,
+  rigBoxesFromLegacyLevel,
+  RigBoxes,
   WarRigId,
 } from './src/features/castle/warRigsConfig';
 import {
@@ -127,7 +136,7 @@ export default function App() {
   const [gems, setGems] = useState<number>(10);
   const [playerCastle, setPlayerCastle] = useState<CastleCell[]>(DEFAULT_PLAYER_CASTLE);
   const [selectedRig, setSelectedRig] = useState<WarRigId>('castle');
-  const [warRigLevel, setWarRigLevel] = useState<number>(1);
+  const [warRigBoxes, setWarRigBoxes] = useState<RigBoxes>(DEFAULT_RIG_BOXES);
   const [ownedUnits, setOwnedUnits] = useState<OwnedUnit[]>([
     { defId: 'iron_ball', level: 1, cards: 2 },
     { defId: 'goblin_bomber', level: 1, cards: 2 },
@@ -217,8 +226,11 @@ export default function App() {
         if (typeof saved.selectedRig === 'string') {
           setSelectedRig(normalizeWarRigId(saved.selectedRig));
         }
-        if (typeof saved.warRigLevel === 'number' && saved.warRigLevel >= 1) {
-          setWarRigLevel(Math.min(MAX_WAR_RIG_LEVEL, Math.floor(saved.warRigLevel)));
+        const savedBoxes = decodeRigBoxes(saved.warRigBoxes);
+        if (savedBoxes) {
+          setWarRigBoxes(savedBoxes);
+        } else if (typeof saved.warRigLevel === 'number' && saved.warRigLevel >= 1) {
+          setWarRigBoxes(rigBoxesFromLegacyLevel(saved.warRigLevel));
         }
         if (Array.isArray(saved.ownedUnits) && saved.ownedUnits.length > 0) {
           setOwnedUnits(saved.ownedUnits);
@@ -268,7 +280,7 @@ export default function App() {
       gems,
       playerCastle,
       selectedRig,
-      warRigLevel,
+      warRigBoxes: encodeRigBoxes(warRigBoxes),
       ownedUnits,
       equippedIds,
       claimedRewardIds,
@@ -284,7 +296,7 @@ export default function App() {
     gems,
     playerCastle,
     selectedRig,
-    warRigLevel,
+    warRigBoxes,
     ownedUnits,
     equippedIds,
     claimedRewardIds,
@@ -419,9 +431,9 @@ export default function App() {
           arenaBgUri: ARENA_BACKGROUND_URIS[matchArena.theme],
           playerCastle,
           playerCrew: activeCrew,
-          playerRig: selectedRig,
-          enemyRig: getEnemyRigForArena(getArenaForTrophies(trophies).id),
-          playerRigHpMult: selectedRig === 'war_rig' ? 1 + getWarRigLevelDef(warRigLevel).hpBonusPct / 100 : 1,
+          playerRig: getEngineRigKey(selectedRig, warRigBoxes),
+          enemyRig: getEnemyEngineRigKey(getArenaForTrophies(trophies).id),
+          playerRigHpMult: selectedRig === 'war_rig' ? getRigHpMult(warRigBoxes) : 1,
           ammoConfigs: AMMO_CONFIGS,
           blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
           collapseDamagePct: castleConfig.collapseDamagePct,
@@ -429,7 +441,7 @@ export default function App() {
         });
       }
     },
-    [engineReady, equippedIds, ownedUnits, playerCastle, recentResults, selectedRig, sendToEngine, trophies]
+    [engineReady, equippedIds, ownedUnits, playerCastle, recentResults, selectedRig, sendToEngine, trophies, warRigBoxes]
   );
 
   useEffect(() => {
@@ -440,16 +452,16 @@ export default function App() {
         arenaBgUri: ARENA_BACKGROUND_URIS[activeMatchArena.theme],
         playerCastle,
         playerCrew: buildCrewFromEquipped(ownedUnits, equippedIds),
-        playerRig: selectedRig,
-        enemyRig: getEnemyRigForArena(currentRoadArena.id),
-        playerRigHpMult: selectedRig === 'war_rig' ? 1 + getWarRigLevelDef(warRigLevel).hpBonusPct / 100 : 1,
+        playerRig: getEngineRigKey(selectedRig, warRigBoxes),
+        enemyRig: getEnemyEngineRigKey(currentRoadArena.id),
+        playerRigHpMult: selectedRig === 'war_rig' ? getRigHpMult(warRigBoxes) : 1,
         ammoConfigs: AMMO_CONFIGS,
         blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
         collapseDamagePct: castleConfig.collapseDamagePct,
         speedMultiplier: computeCastleStats(playerCastle).speedMultiplier,
       });
     }
-  }, [activeMatchArena, currentRoadArena.id, engineReady, equippedIds, ownedUnits, phase, playerCastle, selectedRig, sendToEngine]);
+  }, [activeMatchArena, currentRoadArena.id, engineReady, equippedIds, ownedUnits, phase, playerCastle, selectedRig, sendToEngine, warRigBoxes]);
 
   const handleVsDone = useCallback(() => setShowVsBanner(false), []);
 
@@ -850,6 +862,7 @@ export default function App() {
           gems={gems}
           playerCastle={playerCastle}
           selectedRig={selectedRig}
+          warRigBoxes={warRigBoxes}
           selectedArenaId={selectedArena.id}
           arenaTheme={selectedArena.theme}
           sfxMuted={sfxMuted}
@@ -886,7 +899,7 @@ export default function App() {
               setGems(10);
               setPlayerCastle(DEFAULT_PLAYER_CASTLE);
               setSelectedRig('castle');
-              setWarRigLevel(1);
+              setWarRigBoxes(DEFAULT_RIG_BOXES);
               setOwnedUnits([
                 { defId: 'iron_ball', level: 1, cards: 2 },
                 { defId: 'goblin_bomber', level: 1, cards: 2 },
@@ -948,6 +961,7 @@ export default function App() {
         <StatusBar style="light" hidden />
         <UnitsScreen
           selectedRig={selectedRig}
+          warRigBoxes={warRigBoxes}
           coins={coins}
           castleLevel={computeCastleStats(playerCastle).level}
           floorsCount={Math.max(1, Math.min(3, playerCastle.length))}
@@ -980,17 +994,26 @@ export default function App() {
           arenaIndex={getArenaForTrophies(trophies).id}
           castle={playerCastle}
           selectedRig={selectedRig}
-          warRigLevel={warRigLevel}
+          warRigBoxes={warRigBoxes}
           onSelectRig={setSelectedRig}
-          onUpgradeWarRig={() => {
-            if (warRigLevel >= MAX_WAR_RIG_LEVEL) return;
-            const nextDef = getWarRigLevelDef(warRigLevel + 1);
-            const arenaId = getArenaForTrophies(trophies).id;
-            if (arenaId < nextDef.unlockArena + 1) return;
-            if (coins < nextDef.coinCost || wood < nextDef.woodCost) return;
-            setCoins((c) => c - nextDef.coinCost);
-            setWood((w) => w - nextDef.woodCost);
-            setWarRigLevel((lvl) => Math.min(MAX_WAR_RIG_LEVEL, lvl + 1));
+          onAddRigBox={() => {
+            if (warRigBoxes.length >= MAX_RIG_BOXES) return;
+            const needArena = getNextBoxUnlockArena(warRigBoxes.length);
+            if (needArena !== null && getArenaForTrophies(trophies).id < needArena) return;
+            const cost = getAddBoxCost(warRigBoxes.length);
+            if (coins < cost.coins || wood < cost.wood) return;
+            setCoins((c) => c - cost.coins);
+            setWood((w) => w - cost.wood);
+            setWarRigBoxes((b) => (b.length >= MAX_RIG_BOXES ? b : [...b, 'wood']));
+          }}
+          onUpgradeRigBox={(index: number) => {
+            const mat = warRigBoxes[index];
+            const up = mat ? RIG_NEXT_MATERIAL[mat] : null;
+            if (!up) return;
+            if (coins < up.coins || wood < up.wood) return;
+            setCoins((c) => c - up.coins);
+            setWood((w) => w - up.wood);
+            setWarRigBoxes((b) => b.map((m, i) => (i === index ? up.next : m)));
           }}
           onBuildBlock={handleBuildBlock}
           onFinishWithGems={handleFinishBuildWithGems}
@@ -1038,9 +1061,9 @@ export default function App() {
               arenaBgUri: ARENA_BACKGROUND_URIS[activeMatchArena.theme],
               playerCastle,
               playerCrew: buildCrewFromEquipped(ownedUnits, equippedIds),
-              playerRig: selectedRig,
-              enemyRig: getEnemyRigForArena(currentRoadArena.id),
-              playerRigHpMult: selectedRig === 'war_rig' ? 1 + getWarRigLevelDef(warRigLevel).hpBonusPct / 100 : 1,
+              playerRig: getEngineRigKey(selectedRig, warRigBoxes),
+              enemyRig: getEnemyEngineRigKey(currentRoadArena.id),
+              playerRigHpMult: selectedRig === 'war_rig' ? getRigHpMult(warRigBoxes) : 1,
               ammoConfigs: AMMO_CONFIGS,
               blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
               collapseDamagePct: castleConfig.collapseDamagePct,

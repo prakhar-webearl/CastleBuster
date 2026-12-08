@@ -16,7 +16,8 @@ import {
   OwnedUnit,
 } from '../features/units/unitsRules';
 import { AmmoType, ArenaPreset, BlockMaterial } from '../types/game';
-import { WAR_RIG_PLAYER_FLIP, WAR_RIG_SPRITE } from '../features/castle/warRigsConfig';
+import { DEFAULT_RIG_BOXES, RigBoxes } from '../features/castle/warRigsConfig';
+import WarRigView, { getWarRigViewHeight } from './WarRigView';
 import { GameText } from './GameText';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { IconLabel, ResIcon } from './MenuIcons';
@@ -124,6 +125,7 @@ const WhiteLockIcon: React.FC<{ size?: number }> = ({ size = 26 }) => (
 
 interface UnitsScreenProps {
   selectedRig?: 'castle' | 'war_rig';
+  warRigBoxes?: RigBoxes;
   coins: number;
   castleLevel: number;
   floorsCount?: number;
@@ -142,6 +144,7 @@ interface UnitsScreenProps {
 
 export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   selectedRig = 'castle',
+  warRigBoxes = DEFAULT_RIG_BOXES,
   coins,
   castleLevel,
   floorsCount = 1,
@@ -541,14 +544,9 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
           </View>
           {selectedRig === 'war_rig' ? (
             <View style={styles.realBoatWrap}>
-              <Image
-                source={WAR_RIG_SPRITE}
-                style={{
-                  width: s(340),
-                  height: s(230),
-                  transform: WAR_RIG_PLAYER_FLIP ? [{ scaleX: -1 }] : undefined,
-                }}
-                resizeMode="contain"
+              <WarRigView
+                boxes={warRigBoxes}
+                width={Math.min(s(340), (s(240) * s(340)) / getWarRigViewHeight(warRigBoxes, s(340)))}
               />
             </View>
           ) : (

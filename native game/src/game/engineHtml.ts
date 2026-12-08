@@ -3,7 +3,7 @@ import { ARENA_BACKGROUND_URIS } from './arenaBackgrounds';
 import { EXTRA_CREW_URIS } from './extraCrewSprites';
 import { EXTRA_ROOF_URIS } from './extraRoofSprites';
 import { EXTRA_HULL_URIS } from './extraHullSprites';
-import { EXTRA_RIG_URIS } from './extraRigSprites';
+import { EXTRA_RIG_URIS, RIG_GEOM, RIG_SLOT_KINDS, RIG_TOP_KINDS } from './extraRigSprites';
 import { MADMAX_HELD_URIS, MADMAX_SHOOT_URIS } from './madmaxWeaponSprites';
 
 export const ENGINE_HTML = `<!DOCTYPE html>
@@ -148,30 +148,64 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         im.src = EXTRA_HULL_DATA[k];
         extraHullImgs[k] = im;
       }
+      // War rig = tank hull + one box per deck slot. Rig keys look like 'war_rig:wwsg' (one
+      // letter per box in slot order: w(ood) / s(teel) / g(reen)); the rig image is assembled
+      // here from the part sprites, once per key.
       const EXTRA_RIG_DATA = ${JSON.stringify(EXTRA_RIG_URIS)};
+      const RIG_GEOM = ${JSON.stringify(RIG_GEOM)};
+      const RIG_SLOT_KINDS = ${JSON.stringify(RIG_SLOT_KINDS)};
+      const RIG_TOP_KINDS = ${JSON.stringify(RIG_TOP_KINDS)};
+      const rigPartImgs = {};
+      let rigPartsPending = 0;
       const extraRigImgs = {};
       for (const k in EXTRA_RIG_DATA) {
         const im = new Image();
-        im.onload = () => {
+        rigPartsPending++;
+        im.onload = im.onerror = () => {
+          rigPartsPending--;
+          if (rigPartsPending > 0) return;
+          for (const key in extraRigImgs) delete extraRigImgs[key];
           playerCacheKey = '';
           enemyCacheKey = '';
           syncCastlePositions();
         };
         im.src = EXTRA_RIG_DATA[k];
-        extraRigImgs[k] = im;
+        rigPartImgs[k] = im;
       }
-      if (extraRigImgs.rig_jungle_2) {
-        extraRigImgs.war_rig = extraRigImgs.rig_jungle_2;
+      function getRigImage(key) {
+        if (!key || key === 'castle' || key.indexOf('war_rig') !== 0) return null;
+        if (extraRigImgs[key]) return extraRigImgs[key];
+        if (rigPartsPending > 0) return null;
+        const G = RIG_GEOM;
+        const code = (key.split(':')[1] || 'w').slice(0, G.cols * G.rows);
+        const mats = code.split('').map((c) => (c === 's' ? 'steel' : c === 'g' ? 'green' : 'wood'));
+        const rows = Math.ceil(mats.length / G.cols);
+        const top = rows > 0 ? Math.max(0, Math.ceil((rows - 1) * G.rowStep + G.topH - G.deckY)) : 0;
+        const c = document.createElement('canvas');
+        c.width = G.hullW;
+        c.height = top + G.hullH;
+        const g = c.getContext('2d');
+        g.drawImage(rigPartImgs.hull, 0, top, G.hullW, G.hullH);
+        const heights = [];
+        for (let col = 0; col < G.cols; col++) heights.push(mats.filter((_, i) => i % G.cols === col).length);
+        mats.forEach((mat, i) => {
+          const col = i % G.cols;
+          const row = Math.floor(i / G.cols);
+          const isTop = row === heights[col] - 1;
+          const h = isTop ? G.topH : G.boxH;
+          const part = rigPartImgs[isTop ? 'top_' + mat + '_' + RIG_TOP_KINDS[col] : 'box_' + mat + '_' + RIG_SLOT_KINDS[row][col]];
+          if (part) g.drawImage(part, G.col0X + col * G.colStep, top + G.deckY - row * G.rowStep - h, G.boxW, h);
+        });
+        // Behave like a loaded <img> for the drawing code.
+        c.complete = true;
+        c.naturalWidth = c.width;
+        c.naturalHeight = c.height;
+        extraRigImgs[key] = c;
+        return c;
       }
-      const RIG_PLAYER_FLIP = {
-        war_rig: true,
-        rig_jungle_1: true,
-        rig_jungle_2: true,
-        rig_snow_1: true,
-        rig_snow_2: true,
-        rig_crystal_2: true,
-        rig_lava_2: true,
-      };
+      // The rig art faces right (glacis in front), so only the enemy copy is mirrored.
+      // (No key is listed, so player rigs are drawn as-is and enemy rigs mirrored.)
+      const RIG_PLAYER_FLIP = {};
       let playerRig = 'castle';
       let enemyRig = 'castle';
       const ROAD_STRIP_URIS = {
@@ -584,7 +618,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       function isTeamWarRig(team) {
         const rig = team === 'player' ? playerRig : enemyRig;
-        const im = rig && rig !== 'castle' ? extraRigImgs[rig] : null;
+        const im = rig && rig !== 'castle' ? getRigImage(rig) : null;
         return !!(im && im.complete && im.naturalWidth > 0);
       }
 
@@ -1029,7 +1063,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function getCastleDrawSize(team) {
         if (isTeamWarRig(team)) {
           const rig = team === 'player' ? playerRig : enemyRig;
-          const rigImg = extraRigImgs[rig];
+          const rigImg = getRigImage(rig);
           const drawW = 345;
           const rigH = drawW * (rigImg.naturalHeight / rigImg.naturalWidth);
           const hullH = 52;
@@ -2670,7 +2704,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             const oy = comp.height - drawH;
             const showCutaway = team === 'player' && turn === 'player' && (!isResolvingShot || shootAnimTimer > 0) && !winner && introTimer <= 0;
             const activeRig = team === 'player' ? playerRig : enemyRig;
-            const rigImg = activeRig && activeRig !== 'castle' ? extraRigImgs[activeRig] : null;
+            const rigImg = activeRig && activeRig !== 'castle' ? getRigImage(activeRig) : null;
             const isWarRig = !!(rigImg && rigImg.complete && rigImg.naturalWidth > 0);
 
             // Engine vibration while rolling (works for both player and enemy now)

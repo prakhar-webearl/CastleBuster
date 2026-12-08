@@ -8,12 +8,18 @@ import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import castleConfig from '../features/castle/castleConfig.json';
 import { canRemoveBlock, computeCastleStats } from '../features/castle/castleRules';
 import {
-  getWarRigLevelDef,
-  MAX_WAR_RIG_LEVEL,
-  WAR_RIG_PLAYER_FLIP,
-  WAR_RIG_SPRITE,
+  DEFAULT_RIG_BOXES,
+  getAddBoxCost,
+  getNextBoxUnlockArena,
+  getRigArmorPct,
+  MAX_RIG_BOXES,
+  RIG_BOX_ARMOR_PCT,
+  RIG_MATERIAL_LABEL,
+  RIG_NEXT_MATERIAL,
+  RigBoxes,
   WarRigId,
 } from '../features/castle/warRigsConfig';
+import WarRigView, { getWarRigViewHeight } from './WarRigView';
 import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { HammerIcon as ForgeHammerIcon, IconLabel, ResIcon } from './MenuIcons';
@@ -61,9 +67,12 @@ interface CastleBuilderProps {
   arenaIndex?: number;
   castle: CastleCell[];
   selectedRig?: WarRigId;
-  warRigLevel?: number;
+  warRigBoxes?: RigBoxes;
   onSelectRig?: (rig: WarRigId) => void;
-  onUpgradeWarRig?: () => void;
+  /** Buy the next deck box (placed in the next free slot, wood). */
+  onAddRigBox?: () => void;
+  /** Upgrade one deck box to its next material. */
+  onUpgradeRigBox?: (index: number) => void;
   onBuildBlock: (col: number, row: number, defId: string) => void;
   onFinishWithGems: (col: number, row: number, gemCost: number) => void;
   onRemoveCell: (col: number, row: number) => void;
@@ -193,9 +202,10 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   arenaIndex = 1,
   castle,
   selectedRig = 'castle',
-  warRigLevel = 1,
+  warRigBoxes = DEFAULT_RIG_BOXES,
   onSelectRig,
-  onUpgradeWarRig,
+  onAddRigBox,
+  onUpgradeRigBox,
   onBuildBlock,
   onFinishWithGems,
   onRemoveCell,
@@ -213,6 +223,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const [showDebug, setShowDebug] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
   const [popScale] = useState(() => new Animated.Value(1));
+  const [rigBoxSel, setRigBoxSel] = useState<number | null>(null);
 
   // Pop-in squash-and-stretch animation whenever castle blocks change
   useEffect(() => {
@@ -223,7 +234,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
       tension: 140,
       useNativeDriver: NATIVE_DRIVER,
     }).start();
-  }, [castle, popScale]);
+  }, [castle, warRigBoxes, popScale]);
 
   // Tick every 250ms while any block is under construction
   const hasBuilding = castle.some((c) => c.buildEndsAt && c.buildEndsAt > nowMs);
@@ -239,6 +250,91 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   };
 
   const stats = computeCastleStats(castle);
+
+  // ---- War rig deck: add boxes (row by row), upgrade each box wood -> steel -> green ----
+  const rigArmor = getRigArmorPct(warRigBoxes);
+  const addCost = getAddBoxCost(warRigBoxes.length);
+  const addArena = getNextBoxUnlockArena(warRigBoxes.length);
+  const addArenaOk = addArena !== null && arenaIndex >= addArena;
+  const canAffordAdd = coins >= addCost.coins && wood >= addCost.wood;
+  const mmLabel = (arenaId: number) => `Mad Max ${Math.floor((arenaId - 29) / 10) + 1}.${((arenaId - 29) % 10) + 1}`;
+  const addRigBox = () => {
+    if (addArena === null) return;
+    if (!addArenaOk) {
+      showToast(`Next deck row unlocks at ${mmLabel(addArena)} (Arena ${addArena}).`);
+      return;
+    }
+    if (!canAffordAdd) {
+      showToast(`Need ${addCost.coins} coins and ${addCost.wood} wood.`);
+      return;
+    }
+    onAddRigBox?.();
+    setRigBoxSel(warRigBoxes.length);
+    showToast(`Box ${warRigBoxes.length + 1} added!`);
+  };
+  const selMat = rigBoxSel !== null ? warRigBoxes[rigBoxSel] : undefined;
+  const selUp = selMat ? RIG_NEXT_MATERIAL[selMat] : null;
+  const upgradeSelBox = () => {
+    if (rigBoxSel === null || !selMat || !selUp) return;
+    if (coins < selUp.coins || wood < selUp.wood) {
+      showToast(`Need ${selUp.coins} coins and ${selUp.wood} wood.`);
+      return;
+    }
+    onUpgradeRigBox?.(rigBoxSel);
+    showToast(`Box ${rigBoxSel + 1} upgraded to ${RIG_MATERIAL_LABEL[selUp.next]}!`);
+  };
+  const renderRigActions = (row = false) => (
+    <View style={row ? { flexDirection: 'row', alignSelf: 'stretch', gap: 6 } : { alignSelf: 'stretch', gap: 6 }}>
+      {selMat ? (
+        selUp ? (
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={upgradeSelBox}
+            style={[styles.rigUpgradeButton, row && { flex: 1 }, coins >= selUp.coins && wood >= selUp.wood && styles.rigUpgradeButtonReady]}
+          >
+            <GameText style={styles.rigUpgradeTitle}>
+              {`BOX ${rigBoxSel! + 1}: ${selMat.toUpperCase()} → ${selUp.next.toUpperCase()}`}
+            </GameText>
+            <View style={styles.rigCostRow}>
+              <IconLabel icon="coin" size={s(13)} textStyle={styles.rigUpgradeSub}>{selUp.coins}</IconLabel>
+              <Text style={styles.rigUpgradeSub}>•</Text>
+              <IconLabel icon="wood" size={s(13)} textStyle={styles.rigUpgradeSub}>{selUp.wood}</IconLabel>
+              <Text style={styles.rigUpgradeSub}>{`•  +${RIG_BOX_ARMOR_PCT[selUp.next] - RIG_BOX_ARMOR_PCT[selMat]}% ARMOR`}</Text>
+            </View>
+          </TouchableOpacity>
+        ) : (
+          <View style={[styles.rigMaxBadge, row && { flex: 1, justifyContent: 'center' }]}>
+            <GameText style={styles.rigMaxText}>{`BOX ${rigBoxSel! + 1}: GREEN  •  MAX`}</GameText>
+          </View>
+        )
+      ) : null}
+      {addArena !== null ? (
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={addRigBox}
+          style={[styles.rigUpgradeButton, row && { flex: 1 }, addArenaOk && canAffordAdd && styles.rigUpgradeButtonReady]}
+        >
+          <GameText style={styles.rigUpgradeTitle}>
+            {addArenaOk ? `ADD BOX ${warRigBoxes.length + 1} / ${MAX_RIG_BOXES}` : `NEXT ROW LOCKED`}
+          </GameText>
+          {addArenaOk ? (
+            <View style={styles.rigCostRow}>
+              <IconLabel icon="coin" size={s(13)} textStyle={styles.rigUpgradeSub}>{addCost.coins}</IconLabel>
+              <Text style={styles.rigUpgradeSub}>•</Text>
+              <IconLabel icon="wood" size={s(13)} textStyle={styles.rigUpgradeSub}>{addCost.wood}</IconLabel>
+              <Text style={styles.rigUpgradeSub}>{`•  +${RIG_BOX_ARMOR_PCT.wood}% ARMOR`}</Text>
+            </View>
+          ) : (
+            <Text style={styles.rigUpgradeSub}>{`Unlocks at ${mmLabel(addArena)}`}</Text>
+          )}
+        </TouchableOpacity>
+      ) : (
+        <View style={[styles.rigMaxBadge, row && { flex: 1, justifyContent: 'center' }]}>
+          <GameText style={styles.rigMaxText}>{`DECK FULL  •  ${MAX_RIG_BOXES} BOXES`}</GameText>
+        </View>
+      )}
+    </View>
+  );
   const getCell = (col: number, row: number) => castle.find((c) => c.col === col && c.row === row);
   const hasUpgradable = castle.some((c) => NEXT_MATERIAL[c.material] !== null);
   const allDefs = Object.values(castleConfig.blocks) as any[];
@@ -400,14 +496,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           <View style={[styles.centerStage, tab === 'rigs' && { justifyContent: 'center', zIndex: 20 }]}>
             {tab === 'rigs' ? (
               (() => {
-                const rigDef = getWarRigLevelDef(warRigLevel);
-                const nextDef = warRigLevel < MAX_WAR_RIG_LEVEL ? getWarRigLevelDef(warRigLevel + 1) : null;
                 const rigUnlocked = arenaIndex >= 29;
-                const nextArenaOk = nextDef ? arenaIndex >= nextDef.unlockArena + 1 : false;
-                const canAffordNext = nextDef ? coins >= nextDef.coinCost && wood >= nextDef.woodCost : false;
-                const mmWorld = nextDef ? Math.floor((nextDef.unlockArena - 28) / 10) + 1 : 0;
-                const mmStage = nextDef ? ((nextDef.unlockArena - 28) % 10) + 1 : 0;
-                const nextUnlockTxt = nextDef ? `Mad Max ${mmWorld}.${mmStage}` : 'MAX';
                 return (
                   <View style={styles.rigCarouselWrap}>
                     {/* 1. Royal Castle Card */}
@@ -434,23 +523,17 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                     {/* 2. Single Upgradeable Mad Max War Rig (8 Levels across 4 Themes) */}
                     <View style={[styles.rigFooterCard, { flexDirection: 'column', alignItems: 'stretch', gap: 8 }, selectedRig === 'war_rig' && styles.rigCardEquipped]}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                        <Image
-                          source={WAR_RIG_SPRITE}
-                          style={[
-                            { width: 92, height: 60 },
-                            WAR_RIG_PLAYER_FLIP && { transform: [{ scaleX: -1 }] },
-                            !rigUnlocked && { opacity: 0.5 },
-                          ]}
-                          resizeMode="contain"
-                        />
+                        <View style={[{ width: 92, height: 60, alignItems: 'center', justifyContent: 'flex-end' }, !rigUnlocked && { opacity: 0.5 }]}>
+                          <WarRigView boxes={warRigBoxes} width={Math.min(92, (60 * 92) / getWarRigViewHeight(warRigBoxes, 92))} />
+                        </View>
                         <View style={{ flex: 1 }}>
                           <GameText style={styles.rigName} numberOfLines={1}>
-                            {rigDef.name}
+                            War Tanker
                           </GameText>
                           <Text style={styles.rigSub} numberOfLines={1}>
-                            {rigDef.themeLabel} • +{rigDef.hpBonusPct}% Armor
+                            Modular deck • +{rigArmor}% Armor
                           </Text>
-                          <Text style={styles.rigSub}>Level {warRigLevel} of {MAX_WAR_RIG_LEVEL}</Text>
+                          <Text style={styles.rigSub}>{warRigBoxes.length} of {MAX_RIG_BOXES} boxes</Text>
                         </View>
                         <TouchableOpacity
                           activeOpacity={0.82}
@@ -460,7 +543,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                               return;
                             }
                             onSelectRig?.('war_rig');
-                            showToast(`${rigDef.name} equipped.`);
+                            showToast('War Tanker equipped.');
                           }}
                           style={[
                             styles.rigBigCta,
@@ -473,110 +556,31 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                         </TouchableOpacity>
                       </View>
 
-                      {nextDef ? (
-                        <TouchableOpacity
-                          activeOpacity={0.85}
-                          onPress={() => {
-                            if (!nextArenaOk) {
-                              showToast(`Unlocks at ${nextUnlockTxt} (Arena ${nextDef.unlockArena + 1}).`);
-                              return;
-                            }
-                            if (!canAffordNext) {
-                              showToast(`Need ${nextDef.coinCost} coins and ${nextDef.woodCost} wood.`);
-                              return;
-                            }
-                            onUpgradeWarRig?.();
-                            showToast(`${nextDef.name} upgrade complete.`);
-                          }}
-                          style={[
-                            styles.rigUpgradeButton,
-                            nextArenaOk && canAffordNext && styles.rigUpgradeButtonReady,
-                          ]}
-                        >
-                          <GameText style={styles.rigUpgradeTitle}>
-                            {nextArenaOk && canAffordNext ? `UPGRADE TO LEVEL ${nextDef.level}` : `LEVEL ${nextDef.level} LOCKED`}
-                          </GameText>
-                          {nextArenaOk ? (
-                            <View style={styles.rigCostRow}>
-                              <IconLabel icon="coin" size={s(13)} textStyle={styles.rigUpgradeSub}>{nextDef.coinCost}</IconLabel>
-                              <Text style={styles.rigUpgradeSub}>•</Text>
-                              <IconLabel icon="wood" size={s(13)} textStyle={styles.rigUpgradeSub}>{nextDef.woodCost}</IconLabel>
-                              <Text style={styles.rigUpgradeSub}>{`•  +${nextDef.hpBonusPct}% ARMOR`}</Text>
-                            </View>
-                          ) : (
-                            <Text style={styles.rigUpgradeSub}>{`Unlocks at ${nextUnlockTxt}`}</Text>
-                          )}
-                        </TouchableOpacity>
-                      ) : (
-                        <View style={styles.rigMaxBadge}>
-                          <GameText style={styles.rigMaxText}>MAX LEVEL  •  +60% ARMOR</GameText>
-                        </View>
-                      )}
+                      {rigUnlocked && renderRigActions()}
                     </View>
                   </View>
                 );
               })()
             ) : selectedRig !== 'castle' ? (
               (() => {
-                const rigDef = getWarRigLevelDef(warRigLevel);
-                const nextDef = warRigLevel < MAX_WAR_RIG_LEVEL ? getWarRigLevelDef(warRigLevel + 1) : null;
-                const nextArenaOk = nextDef ? arenaIndex >= nextDef.unlockArena + 1 : false;
-                const canAffordNext = nextDef ? coins >= nextDef.coinCost && wood >= nextDef.woodCost : false;
-                const mmWorld = nextDef ? Math.floor((nextDef.unlockArena - 28) / 10) + 1 : 0;
-                const mmStage = nextDef ? ((nextDef.unlockArena - 28) % 10) + 1 : 0;
-                const nextUnlockTxt = nextDef ? `Mad Max ${mmWorld}.${mmStage}` : 'MAX';
+                const stageW = s(300);
+                const fitW = Math.min(stageW, (s(160) * stageW) / getWarRigViewHeight(warRigBoxes, stageW));
                 return (
                   <Animated.View style={[styles.verticalStack, { transform: [{ scale: popScale }] }]}>
-                    <Image
-                      source={WAR_RIG_SPRITE}
-                      style={[styles.rigPreviewImg, WAR_RIG_PLAYER_FLIP && { transform: [{ scaleX: -1 }] }]}
-                      resizeMode="contain"
+                    <WarRigView
+                      boxes={warRigBoxes}
+                      width={fitW}
+                      selectedIndex={rigBoxSel}
+                      onPressBox={(i) => setRigBoxSel((cur) => (cur === i ? null : i))}
+                      onPressNextSlot={addArena !== null ? addRigBox : undefined}
                     />
                     <View style={styles.rigPreviewLabel}>
-                      <GameText style={styles.rigPreviewTitle}>{rigDef.name}</GameText>
+                      <GameText style={styles.rigPreviewTitle}>War Tanker</GameText>
                       <Text style={styles.rigPreviewSub}>
-                        LEVEL {warRigLevel} / {MAX_WAR_RIG_LEVEL}  •  +{rigDef.hpBonusPct}% ARMOR
+                        {warRigBoxes.length} / {MAX_RIG_BOXES} BOXES  •  +{rigArmor}% ARMOR  •  TAP A BOX TO UPGRADE
                       </Text>
                     </View>
-                    {nextDef ? (
-                      <TouchableOpacity
-                        activeOpacity={0.85}
-                        onPress={() => {
-                          if (!nextArenaOk) {
-                            showToast(`Unlocks at ${nextUnlockTxt} (Arena ${nextDef.unlockArena + 1}).`);
-                            return;
-                          }
-                          if (!canAffordNext) {
-                            showToast(`Need ${nextDef.coinCost} coins and ${nextDef.woodCost} wood.`);
-                            return;
-                          }
-                          onUpgradeWarRig?.();
-                          showToast(`Upgraded to ${nextDef.name}.`);
-                        }}
-                        style={[
-                          styles.rigUpgradeButton,
-                          nextArenaOk && canAffordNext && styles.rigUpgradeButtonReady,
-                        ]}
-                      >
-                        <GameText style={styles.rigUpgradeTitle}>
-                          {nextArenaOk && canAffordNext ? `UPGRADE TO LEVEL ${nextDef.level}` : `LEVEL ${nextDef.level} LOCKED`}
-                        </GameText>
-                        {nextArenaOk ? (
-                          <View style={styles.rigCostRow}>
-                            <IconLabel icon="coin" size={s(13)} textStyle={styles.rigUpgradeSub}>{nextDef.coinCost}</IconLabel>
-                            <Text style={styles.rigUpgradeSub}>•</Text>
-                            <IconLabel icon="wood" size={s(13)} textStyle={styles.rigUpgradeSub}>{nextDef.woodCost}</IconLabel>
-                            <Text style={styles.rigUpgradeSub}>{`•  +${nextDef.hpBonusPct}% ARMOR`}</Text>
-                          </View>
-                        ) : (
-                          <Text style={styles.rigUpgradeSub}>{`Unlocks at ${nextUnlockTxt}`}</Text>
-                        )}
-                      </TouchableOpacity>
-                    ) : (
-                      <View style={styles.rigMaxBadge}>
-                        <GameText style={styles.rigMaxText}>MAX LEVEL  •  +60% ARMOR</GameText>
-                      </View>
-                    )}
+                    {renderRigActions(true)}
                   </Animated.View>
                 );
               })()
@@ -1276,7 +1280,6 @@ const RAW_STYLES = {
   rigCtaLocked: { backgroundColor: '#2A1B0A' },
   rigCtaTxt: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
   rigCtaTxtDark: { color: '#2A1608' },
-  rigPreviewImg: { width: 230, height: 150 },
   rigPreviewLabel: {
     alignItems: 'center',
     backgroundColor: 'rgba(10, 14, 21, 0.92)',
