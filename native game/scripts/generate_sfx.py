@@ -661,7 +661,81 @@ RECIPES = {
     'engine_rev': s_engine_rev,
 }
 
+
+# ------------------------------------------------------------- music
+def s_victory_theme():
+    """~10 s triumphant march for the victory screen (C major, 132 bpm)."""
+    B = 60 / 132
+    N = {'G3': 196, 'C4': 262, 'D4': 294, 'E4': 330, 'F4': 349, 'G4': 392, 'A4': 440, 'B4': 494,
+         'C5': 523, 'D5': 587, 'E5': 659, 'F5': 698, 'G5': 784, 'A5': 880, 'B5': 988, 'C6': 1047, 'D6': 1175}
+    intro = 1.0
+    lead_parts, bell_parts = [], []
+    # Pickup fanfare
+    for f, st, d in [('G4', 0.0, 0.16), ('C5', 0.15, 0.16), ('E5', 0.30, 0.16), ('G5', 0.45, 0.55)]:
+        lead_parts.append(at(brass(N[f], d, 3400, 0.01), st))
+    melody = [
+        # bar 1 (C)
+        ('G4', 0, .5), ('C5', .5, .5), ('E5', 1, 1), ('G5', 2, 1.5), ('E5', 3.5, .5),
+        # bar 2 (F)
+        ('F5', 4, 1), ('A5', 5, 1), ('C6', 6, 1.5), ('A5', 7.5, .5),
+        # bar 3 (G)
+        ('B5', 8, 1), ('D6', 9, .5), ('B5', 9.5, .5), ('G5', 10, 1), ('D5', 11, 1),
+        # bar 4 (C)
+        ('E5', 12, .5), ('G5', 12.5, .5), ('C6', 13, 3.2),
+    ]
+    for f, b, d in melody:
+        st = intro + b * B
+        dur = d * B * 0.95
+        lead_parts.append(at(brass(N[f], dur, 3200, 0.012), st))
+        bell_parts.append(at(bell(N[f] * 2, min(dur, 0.6), 0.25), st))
+    chords = [('C4', 'E4', 'G4'), ('F4', 'A4', 'C5'), ('G4', 'B4', 'D5'), ('C4', 'E4', 'G4')]
+    bass_roots = [131, 175, 196, 131]
+    pad_parts, bass_parts, drum_parts = [], [], []
+    for bar, ch in enumerate(chords):
+        st = intro + bar * 4 * B
+        dur = 4 * B if bar < 3 else 4 * B + 2.4
+        pad_parts.append(at(mix(*(brass(N[n], dur, 1400, 0.006) for n in ch)) * 0.32, st))
+        for beat in range(4 if bar < 3 else 1):
+            bass_parts.append(at(brass(bass_roots[bar] / 2 if beat % 2 else bass_roots[bar], B * 0.9, 900) * 0.55, st + beat * B))
+        for beat in range(4 if bar < 3 else 0):
+            t0 = st + beat * B
+            if beat % 2 == 0:
+                drum_parts.append(at(drum(110, 50, 0.5, 0.16, 0.1), t0))
+            else:
+                drum_parts.append(at(drum(220, 160, 0.3, 0.06, 0.9) * 0.7, t0))
+    # Snare roll into the last bar + final hit
+    roll_start = intro + 11 * B
+    for i in range(8):
+        drum_parts.append(at(drum(240, 180, 0.15, 0.04, 1.0) * (0.35 + i * 0.06), roll_start + i * B / 8))
+    end = intro + 12 * B
+    drum_parts.append(at(drum(90, 40, 1.4, 0.45, 0.3) * 1.2, end))
+    crash = mix(at(cymbal(1.8, 0.6) * 0.35, 0.45), at(cymbal(2.6, 0.9) * 0.45, end))
+    sparkle = at(mix(*[at(bell(f, 0.6, 0.3), i * 0.06) for i, f in enumerate([1568, 2093, 2637, 3136, 4186])]) * 0.25, end + 0.1)
+    song = mix(mix(*lead_parts), mix(*bell_parts) * 0.18, mix(*pad_parts), mix(*bass_parts),
+               mix(*drum_parts) * 0.75, crash, sparkle)
+    return finish(reverb(song, 1.4, 0.22), STING)
+
+
+def write_music(name, x, rate=22050):
+    """Long tracks are written at a lower rate to keep the bundle small."""
+    from scipy.signal import resample_poly
+    y = resample_poly(np.asarray(x, dtype=float), rate, SR)
+    path = os.path.join(OUT, name + '.wav')
+    data = (np.clip(y, -1, 1) * 32767).astype(np.int16)
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(data.tobytes())
+    print(f'{name:16s} {len(y) / rate:5.2f}s @ {rate} Hz')
+
+
+MUSIC = {'victory_theme': s_victory_theme}
+
 if __name__ == '__main__':
-    names = sys.argv[1:] or list(RECIPES)
+    names = sys.argv[1:] or list(RECIPES) + list(MUSIC)
     for name in names:
-        write(name, RECIPES[name]())
+        if name in MUSIC:
+            write_music(name, MUSIC[name]())
+        else:
+            write(name, RECIPES[name]())

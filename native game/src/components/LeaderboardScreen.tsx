@@ -79,7 +79,7 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, 
             accessibilityRole="button"
             accessibilityLabel="Back to home"
           >
-            <LinearGradient colors={['#38BDF8', '#075985']} style={styles.backButtonFill}>
+            <LinearGradient colors={['#5C93FF', '#2C56D6']} style={styles.backButtonFill}>
               <GameText style={styles.backText}>‹</GameText>
             </LinearGradient>
           </TouchableOpacity>
@@ -94,7 +94,7 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, 
 
         <View style={[styles.content, { flexDirection: isLandscape ? 'row' : 'column' }]}>
           <LinearGradient
-            colors={['rgba(37, 55, 78, 0.97)', 'rgba(11, 22, 39, 0.97)']}
+            colors={['rgba(46, 56, 150, 0.97)', 'rgba(31, 38, 104, 0.97)']}
             style={[styles.panel, styles.podiumPanel, !isLandscape && styles.podiumPanelTall]}
           >
             <View style={styles.panelHeader}>
@@ -141,7 +141,7 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, 
           </LinearGradient>
 
           <LinearGradient
-            colors={['rgba(22, 42, 64, 0.98)', 'rgba(8, 18, 33, 0.98)']}
+            colors={['rgba(46, 56, 150, 0.98)', 'rgba(31, 38, 104, 0.98)']}
             style={[styles.panel, styles.rankingPanel]}
           >
             <View style={styles.listHeader}>
@@ -154,7 +154,7 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, 
                 return (
                   <LinearGradient
                     key={entry.id}
-                    colors={['rgba(51, 65, 85, 0.92)', 'rgba(24, 39, 58, 0.96)']}
+                    colors={['rgba(64, 82, 196, 0.95)', 'rgba(44, 58, 150, 0.96)']}
                     style={styles.listRow}
                   >
                     <GameText style={styles.listRank}>#{rank}</GameText>
@@ -171,7 +171,7 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, 
         </View>
 
         {currentRank > 3 && (
-          <LinearGradient colors={['#0E7490', '#12304A']} style={styles.playerRank}>
+          <LinearGradient colors={['#3D8EF0', '#1A56C4']} style={styles.playerRank}>
             <View style={styles.playerRankBadge}>
               <GameText style={styles.playerRankNumber}>#{currentRank}</GameText>
             </View>
@@ -197,15 +197,15 @@ const RAW_STYLES = {
   root: { flex: 1, backgroundColor: 'rgba(5, 12, 27, 0.18)', paddingHorizontal: 14, paddingTop: 12, paddingBottom: 8, gap: 8 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46 },
   backButton: {
-    width: 42, height: 42, borderRadius: 12, backgroundColor: '#0F172A',
-    borderWidth: 2, borderBottomWidth: 4, borderColor: '#7DD3FC', overflow: 'hidden',
+    width: 42, height: 42, borderRadius: 12, backgroundColor: '#2C56D6',
+    borderWidth: 1.5, borderBottomWidth: 4, borderColor: 'rgba(8,12,40,0.6)', overflow: 'hidden',
     justifyContent: 'center', alignItems: 'center',
   },
   backButtonFill: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center' },
   backText: { fontSize: 26, lineHeight: 28, color: '#F8FAFC' },
   headerCopy: { flex: 1, gap: 1 },
   title: { fontSize: 20, letterSpacing: 1.35, color: '#F8FAFC' },
-  subtitle: { color: '#7DD3FC', fontSize: 9, letterSpacing: 0.8 },
+  subtitle: { color: '#AEC4FF', fontSize: 9, letterSpacing: 0.8 },
   demoBadge: {
     paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9,
     borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#FEF08A',
@@ -214,24 +214,24 @@ const RAW_STYLES = {
   demoBadgeText: { color: '#FFF7AE', fontSize: 9.5 },
   content: { flex: 1, gap: 9, minHeight: 0 },
   panel: {
-    backgroundColor: '#111C2D', borderRadius: 16, borderWidth: 2, borderBottomWidth: 4,
-    borderColor: '#475569', padding: 10, minHeight: 0, overflow: 'hidden',
+    backgroundColor: '#1F2668', borderRadius: 16, borderWidth: 2, borderBottomWidth: 5,
+    borderColor: 'rgba(8,12,40,0.6)', padding: 10, minHeight: 0, overflow: 'hidden',
     shadowColor: '#000000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.42, shadowRadius: 8,
   },
-  podiumPanel: { flex: 1.05, borderColor: '#D6A62E', shadowColor: '#FACC15', shadowOpacity: 0.18 },
+  podiumPanel: { flex: 1.05 },
   podiumPanelTall: { flex: 0.9, minHeight: 165 },
   panelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 },
   panelTitle: { color: '#FDE68A', fontSize: 11.5, letterSpacing: 0.85 },
-  panelSubtitle: { color: '#A7BDD4', fontSize: 8.5, marginTop: 2, letterSpacing: 0.4 },
+  panelSubtitle: { color: '#AEB9E6', fontSize: 8.5, marginTop: 2, letterSpacing: 0.4 },
   trophyMark: {
-    width: 32, height: 32, borderRadius: 10, backgroundColor: '#713F12',
-    borderWidth: 1.5, borderColor: '#FACC15', alignItems: 'center', justifyContent: 'center',
+    width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(8,12,40,0.45)',
+    borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center',
   },
   trophyMarkText: { fontSize: 17 },
   podiumRow: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around', gap: 6, paddingTop: 8 },
   podiumSlot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4, minWidth: 0 },
   avatarFrame: {
-    width: 48, height: 48, borderRadius: 14, backgroundColor: '#172A40',
+    width: 48, height: 48, borderRadius: 14, backgroundColor: '#2C3A96',
     borderWidth: 2.5, justifyContent: 'center', alignItems: 'center', position: 'relative',
     shadowColor: '#38BDF8', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.4, shadowRadius: 8,
   },
@@ -253,25 +253,25 @@ const RAW_STYLES = {
     borderWidth: 1.5, borderBottomWidth: 0, alignItems: 'center', justifyContent: 'center',
   },
   podiumStandFirst: { height: 42, backgroundColor: '#A16207', borderColor: '#FDE68A' },
-  podiumStandSecond: { height: 32, backgroundColor: '#475569', borderColor: '#CBD5E1' },
+  podiumStandSecond: { height: 32, backgroundColor: '#7A88B8', borderColor: '#DDE4FF' },
   podiumStandThird: { height: 27, backgroundColor: '#7C2D12', borderColor: '#FDBA74' },
   podiumStandText: { color: '#FFFFFF', fontSize: 13 },
-  rankingPanel: { flex: 1, borderColor: '#38BDF8', shadowColor: '#0EA5E9', shadowOpacity: 0.16 },
+  rankingPanel: { flex: 1 },
   listHeader: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingBottom: 7, borderBottomWidth: 1.5, borderBottomColor: '#46627D',
+    paddingBottom: 7, borderBottomWidth: 1.5, borderBottomColor: 'rgba(160,180,255,0.25)',
   },
-  columnTitle: { color: '#A7BDD4', fontSize: 8.5, letterSpacing: 0.7 },
+  columnTitle: { color: '#AEB9E6', fontSize: 8.5, letterSpacing: 0.7 },
   listScroll: { flex: 1, minHeight: 0 },
   listContent: { paddingTop: 7, paddingBottom: 2, gap: 5 },
   listRow: {
     minHeight: 37, flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9,
-    backgroundColor: '#1A2739', borderWidth: 1, borderBottomWidth: 2, borderColor: '#3A5068',
+    backgroundColor: '#3446B8', borderWidth: 1, borderBottomWidth: 3, borderColor: 'rgba(8,12,40,0.6)',
   },
-  listRank: { width: 25, color: '#CBD5E1', fontSize: 10.5 },
+  listRank: { width: 25, color: '#FFFFFF', fontSize: 10.5 },
   listAvatarFrame: {
-    width: 30, height: 30, borderRadius: 9, backgroundColor: '#0F172A',
+    width: 30, height: 30, borderRadius: 9, backgroundColor: 'rgba(8,12,40,0.45)',
     borderWidth: 1.5, justifyContent: 'center', alignItems: 'center', shadowColor: '#38BDF8', shadowOpacity: 0.28, shadowRadius: 5,
   },
   listAvatar: { width: 26, height: 26 },
@@ -280,21 +280,21 @@ const RAW_STYLES = {
   playerRank: {
     minHeight: 45, flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
-    backgroundColor: '#14283B', borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#7DD3FC',
-    shadowColor: '#0EA5E9', shadowOpacity: 0.4, shadowRadius: 8,
+    backgroundColor: '#2C56D6', borderWidth: 1.5, borderBottomWidth: 4, borderColor: 'rgba(8,12,40,0.6)',
+    shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 6,
   },
   playerRankBadge: {
     minWidth: 30, height: 27, paddingHorizontal: 4, borderRadius: 8,
-    backgroundColor: '#075985', borderWidth: 1, borderColor: '#7DD3FC', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(8,12,40,0.45)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center',
   },
-  playerRankNumber: { color: '#BAE6FD', fontSize: 11 },
+  playerRankNumber: { color: '#FFFFFF', fontSize: 11 },
   playerAvatarFrame: {
-    width: 32, height: 32, borderRadius: 9, backgroundColor: '#1D4ED8',
-    borderWidth: 1.5, borderColor: '#38BDF8', alignItems: 'center', justifyContent: 'center',
+    width: 32, height: 32, borderRadius: 9, backgroundColor: 'rgba(8,12,40,0.35)',
+    borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.3)', alignItems: 'center', justifyContent: 'center',
   },
   playerAvatar: { width: 28, height: 28 },
   playerRankCopy: { flex: 1 },
-  playerRankLabel: { color: '#93C5FD', fontSize: 8 },
+  playerRankLabel: { color: '#D6E2FF', fontSize: 8 },
   playerName: { color: '#FFFFFF', fontSize: 11 },
   playerScore: { color: '#FDE68A', fontSize: 10 },
   disclaimer: {

@@ -32,7 +32,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
 
       const canvas = document.getElementById('game');
-      const ctx = canvas.getContext('2d');
+      // 'let' so a whole castle can be drawn into an offscreen layer and then
+      // filtered once (see drawFilteredLayer), instead of filtering every shape.
+      let ctx = canvas.getContext('2d');
 
       // Sound playback lives in the native layer (bundled WAV assets), so UI
       // clicks and battle events share one mixed sound set. The engine only
@@ -943,6 +945,27 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let postImpactTimer = 0;
       let winner = null;
       let winnerRevealTimer = 0;
+      // 0..1 ramp of the burnt-castle defeat effect
+      let defeatBurn = 0;
+      let fxLayer = null;
+      let fxLayerCtx = null;
+      // Pre-rendered soft sprites for the defeat fire (smoke puff, warm glow), built
+      // once so the fire doesn't create ~36 radial gradients every frame.
+      const FX_SPRITE_R = 64;
+      function makeRadialSprite(stops, innerR) {
+        const c = document.createElement('canvas');
+        c.width = c.height = FX_SPRITE_R * 2;
+        const g2 = c.getContext('2d');
+        const gr = g2.createRadialGradient(FX_SPRITE_R, FX_SPRITE_R, innerR, FX_SPRITE_R, FX_SPRITE_R, FX_SPRITE_R);
+        for (let i = 0; i < stops.length; i++) gr.addColorStop(stops[i][0], stops[i][1]);
+        g2.fillStyle = gr;
+        g2.beginPath();
+        g2.arc(FX_SPRITE_R, FX_SPRITE_R, FX_SPRITE_R, 0, Math.PI * 2);
+        g2.fill();
+        return c;
+      }
+      let smokePuffSprite = null;
+      let fireGlowSprite = null;
       let blocksDestroyed = 0;
       let playerShieldActive = false;
       let enemyShieldActive = false;
@@ -1163,6 +1186,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         resolveTimer = 0;
         winner = null;
         winnerRevealTimer = 0;
+        defeatBurn = 0;
         blocksDestroyed = 0;
         playerShieldActive = false;
         enemyShieldActive = false;
@@ -2155,6 +2179,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           winnerRevealTimer = Math.max(0, winnerRevealTimer - dt);
           if (winnerRevealTimer === 0) syncStateToRN();
         }
+        defeatBurn = winner ? Math.min(1, defeatBurn + dt * 0.7) : 0;
 
         frameCount++;
         if (now - lastFpsTime >= 1000) {
@@ -2445,14 +2470,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         let targetCamZoom = 0.92;
         if (!forceOverview && introTimer <= 0) {
           if (winner) {
-            // Position player's castle on the left half for the split-screen result view
-            targetCamX = playerX + 210;
+            // Put the losing castle on the left half for the split-screen result view:
+            // your burning castle on defeat, the wrecked enemy (with RIP stone) on victory.
+            targetCamX = (winner === 'player' ? enemyX + 240 : playerX + 210);
             targetCamZoom = 1.25;
             if (Math.random() < dt * 16) {
               if (winner === 'enemy') {
                 // Soft rising smoke & tiny sparks from the wrecked boat deck fires
-                const fx = playerX + (Math.random() - 0.5) * 140;
-                const fy = getGroundY(playerX) - 152 - Math.random() * 16;
+                const fx = playerX + (Math.random() - 0.5) * 220;
+                const fy = getGroundY(playerX) - 140 - Math.random() * 230;
                 trails.push({
                   x: fx,
                   y: fy,
@@ -2510,9 +2536,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         targetCamZoom += camPunch;
         camZoom += (targetCamZoom - camZoom) * Math.min(1, dt * 5.5);
         const halfVisW = (WORLD_W * 0.5) / camZoom;
-        const clampedTargetX = Math.max(halfVisW, Math.min(WORLD_W - halfVisW, targetCamX));
+        // On victory the right half is covered by the result panel, so let the camera
+        // run past the world edge and frame the enemy wreck in the left half.
+        const camMaxX = WORLD_W - halfVisW + (winner === 'player' ? halfVisW : 0);
+        const clampedTargetX = Math.max(halfVisW, Math.min(camMaxX, targetCamX));
         camX += (clampedTargetX - camX) * Math.min(1, dt * 6.0);
-        camX = Math.max(halfVisW, Math.min(WORLD_W - halfVisW, camX));
+        camX = Math.max(halfVisW, Math.min(camMaxX, camX));
 
         // --- Render Frame ---
         ctx.fillStyle = currentArena ? currentArena.groundColor : '#0f172a';
@@ -2583,6 +2612,41 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
           c.closePath();
           c.fill();
+        }
+
+        // Draws everything drawFn paints into an offscreen layer, then puts that layer
+        // on screen with one filtered drawImage. Brightness/saturate are linear colour
+        // ops, so the result matches filtering each shape, at a fraction of the cost.
+        function drawFilteredLayer(filterStr, wx, wy, ww, wh, drawFn) {
+          if (!fxLayer || fxLayer.width !== canvas.width || fxLayer.height !== canvas.height) {
+            fxLayer = document.createElement('canvas');
+            fxLayer.width = canvas.width;
+            fxLayer.height = canvas.height;
+            fxLayerCtx = fxLayer.getContext('2d');
+          }
+          const m = ctx.getTransform();
+          const xs = [], ys = [];
+          const pts = [[wx, wy], [wx + ww, wy], [wx, wy + wh], [wx + ww, wy + wh]];
+          for (let i = 0; i < 4; i++) {
+            xs.push(m.a * pts[i][0] + m.c * pts[i][1] + m.e);
+            ys.push(m.b * pts[i][0] + m.d * pts[i][1] + m.f);
+          }
+          const rx = Math.max(0, Math.floor(Math.min.apply(null, xs)) - 2);
+          const ry = Math.max(0, Math.floor(Math.min.apply(null, ys)) - 2);
+          const rx2 = Math.min(canvas.width, Math.ceil(Math.max.apply(null, xs)) + 2);
+          const ry2 = Math.min(canvas.height, Math.ceil(Math.max.apply(null, ys)) + 2);
+          if (rx2 <= rx || ry2 <= ry) return;
+          fxLayerCtx.setTransform(1, 0, 0, 1, 0, 0);
+          fxLayerCtx.clearRect(rx, ry, rx2 - rx, ry2 - ry);
+          fxLayerCtx.setTransform(m);
+          const mainCtx = ctx;
+          ctx = fxLayerCtx;
+          try { drawFn(); } finally { ctx = mainCtx; }
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.filter = filterStr;
+          ctx.drawImage(fxLayer, rx, ry, rx2 - rx, ry2 - ry, rx, ry, rx2 - rx, ry2 - ry);
+          ctx.restore();
         }
 
         function drawCastleSprite(cx, rock, team, shieldActive) {
@@ -3406,94 +3470,176 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.restore();
         }
         const introOffset = introTimer > 0 ? (introTimer / 1.1) * 180 : 0;
-        drawCastleSprite(playerX - introOffset + playerRecoilX, playerRock + bodyTilt, 'player', playerShieldActive);
-        drawCastleSprite(enemyX + introOffset + enemyRecoilX, enemyRock + enemyVel * 0.02, 'enemy', enemyShieldActive);
+        if (winner === 'enemy' && defeatBurn > 0) {
+          // Burnt-out look: the defeated castle darkens to a charred silhouette.
+          const pcx = playerX - introOffset + playerRecoilX;
+          drawFilteredLayer(
+            'brightness(' + (1 - 0.8 * defeatBurn).toFixed(3) + ') saturate(' + (1 - 0.7 * defeatBurn).toFixed(3) + ')',
+            pcx - 360, getGroundY(pcx) - 820, 720, 880,
+            () => drawCastleSprite(pcx, playerRock + bodyTilt, 'player', playerShieldActive),
+          );
+        } else {
+          drawCastleSprite(playerX - introOffset + playerRecoilX, playerRock + bodyTilt, 'player', playerShieldActive);
+        }
+        if (winner === 'player' && defeatBurn > 0) {
+          // Beaten enemy castle goes dark, like the reference wreck shot.
+          const ecx = enemyX + introOffset + enemyRecoilX;
+          drawFilteredLayer(
+            'brightness(' + (1 - 0.72 * defeatBurn).toFixed(3) + ') saturate(' + (1 - 0.6 * defeatBurn).toFixed(3) + ')',
+            ecx - 360, getGroundY(ecx) - 820, 720, 880,
+            () => drawCastleSprite(ecx, enemyRock + enemyVel * 0.02, 'enemy', enemyShieldActive),
+          );
+        } else {
+          drawCastleSprite(enemyX + introOffset + enemyRecoilX, enemyRock + enemyVel * 0.02, 'enemy', enemyShieldActive);
+        }
 
-        // Uneven deck fires with low smoke to make the wreck feel attached to the boat.
-        if (winner === 'enemy') {
-          const baseDeckY = getGroundY(playerX) - 138;
-          const fireSpots = [
-            { x: -58, w: 56, h: 24, phase: 0.4 },
-            { x: 2, w: 42, h: 17, phase: 2.2 },
-            { x: 58, w: 66, h: 29, phase: 4.1 },
-          ];
+        // Victory: RIP tombstone pops up on the wrecked enemy deck.
+        if (winner === 'player' && defeatBurn > 0) {
+          const size = atlasReady ? getCastleDrawSize('enemy') : { drawW: 330, drawH: 420, hullH: 160 };
+          const gy = getGroundY(enemyX);
+          const baseY = gy - size.hullH * 0.72;
+          const pop = Math.min(1, defeatBurn * 1.6);
+          const bounce = pop < 1 ? Math.sin(pop * Math.PI) * 0.18 : 0;
+          const sc = pop * (1 + bounce);
+          const tx = enemyX - 18;
           ctx.save();
-          ctx.globalCompositeOperation = 'source-over';
-          const bed = ctx.createLinearGradient(0, baseDeckY, 0, baseDeckY - 30);
-          bed.addColorStop(0, 'rgba(153, 27, 27, 0.72)');
-          bed.addColorStop(0.52, 'rgba(234, 88, 12, 0.58)');
-          bed.addColorStop(1, 'rgba(251, 146, 60, 0)');
-          ctx.fillStyle = bed;
+          ctx.translate(tx, baseY);
+          ctx.scale(sc, sc);
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = '#151518';
+          // Plinth
+          ctx.fillStyle = '#9EA2A8';
           ctx.beginPath();
-          ctx.moveTo(playerX - 88, baseDeckY + 2);
-          ctx.quadraticCurveTo(playerX - 75, baseDeckY - 10, playerX - 59, baseDeckY - 7);
-          ctx.quadraticCurveTo(playerX - 38, baseDeckY - 20, playerX - 21, baseDeckY - 9);
-          ctx.quadraticCurveTo(playerX + 1, baseDeckY - 14, playerX + 17, baseDeckY - 8);
-          ctx.quadraticCurveTo(playerX + 39, baseDeckY - 25, playerX + 54, baseDeckY - 10);
-          ctx.quadraticCurveTo(playerX + 72, baseDeckY - 15, playerX + 88, baseDeckY + 2);
+          ctx.rect(-62, -18, 124, 18);
+          ctx.fill(); ctx.stroke();
+          // Stone body with rounded top
+          const sg = ctx.createLinearGradient(-48, -130, 48, -18);
+          sg.addColorStop(0, '#C9CCD1');
+          sg.addColorStop(1, '#8D9198');
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.moveTo(-46, -18);
+          ctx.lineTo(-46, -92);
+          ctx.quadraticCurveTo(-46, -134, 0, -134);
+          ctx.quadraticCurveTo(46, -134, 46, -92);
+          ctx.lineTo(46, -18);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          // Crack + highlight
+          ctx.strokeStyle = 'rgba(40,40,46,0.8)';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(40, -100); ctx.lineTo(30, -88); ctx.lineTo(36, -78); ctx.lineTo(28, -66);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.25)';
+          ctx.beginPath();
+          ctx.moveTo(-36, -30); ctx.lineTo(-36, -90); ctx.quadraticCurveTo(-34, -118, -10, -124); ctx.lineTo(-24, -30);
           ctx.closePath();
           ctx.fill();
+          // RIP
+          ctx.font = '900 34px system-ui, -apple-system, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#26272B';
+          ctx.fillText('RIP', 0, -86);
+          ctx.restore();
+        }
 
-          for (let fi = 0; fi < fireSpots.length; fi++) {
-            const fire = fireSpots[fi];
-            const flicker = Math.sin(nowSec * (9 + fi * 1.7) + fire.phase);
-            const fx = playerX + fire.x + Math.sin(nowSec * 3.2 + fire.phase) * 3;
-            const fy = baseDeckY + (fi % 2) * 3;
-            const flameH = fire.h * (0.76 + (flicker + 1) * 0.2);
-            const flameW = fire.w * (0.88 + Math.cos(nowSec * 7 + fire.phase) * 0.12);
+        // Defeat: cartoon flames climbing the burnt castle walls, thick smoke and embers.
+        if (winner === 'enemy' && defeatBurn > 0) {
+          const size = atlasReady ? getCastleDrawSize('player') : { drawW: 330, drawH: 420, hullH: 160 };
+          const groundY = getGroundY(playerX);
+          const wallBottom = groundY - size.hullH * 0.72;
+          const wallTop = groundY - size.drawH * 0.9;
+          const wallH = Math.max(80, wallBottom - wallTop);
+          const halfW = size.drawW * 0.5;
+          const grow = Math.min(1, defeatBurn * 1.4);
+          const FLAMES = [
+            { fx: 0.30, fy: 0.00, w: 62, h: 92, phase: 0.4 },
+            { fx: -0.26, fy: 0.04, w: 50, h: 70, phase: 2.2 },
+            { fx: 0.40, fy: 0.40, w: 40, h: 76, phase: 4.1 },
+            { fx: -0.36, fy: 0.52, w: 34, h: 56, phase: 1.3 },
+            { fx: 0.32, fy: 0.80, w: 38, h: 84, phase: 3.0 },
+            { fx: 0.04, fy: 0.24, w: 30, h: 46, phase: 5.2 },
+          ];
 
-            const gl = ctx.createRadialGradient(fx, fy - 4, 2, fx, fy - 4, flameW * 1.5);
-            gl.addColorStop(0, 'rgba(249, 115, 22, 0.35)');
-            gl.addColorStop(0.6, 'rgba(220, 38, 38, 0.13)');
-            gl.addColorStop(1, 'rgba(220, 38, 38, 0)');
-            ctx.fillStyle = gl;
-            ctx.beginPath();
-            ctx.ellipse(fx, fy - 3, flameW * 1.5, 14, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.fillStyle = 'rgba(35, 18, 14, 0.52)';
-            ctx.beginPath();
-            ctx.ellipse(fx, fy + 1, flameW * 0.62, 4, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            for (let puff = 0; puff < 2; puff++) {
-              const smokeProgress = (nowSec * 0.22 + fi * 0.31 + puff * 0.5) % 1;
-              const smokeX = fx + Math.sin(nowSec * 1.8 + fi + puff) * (5 + smokeProgress * 12);
-              const smokeY = fy - 16 - smokeProgress * 96;
-              const smokeR = 14 + smokeProgress * 28;
-              const smoke = ctx.createRadialGradient(smokeX, smokeY, 1, smokeX, smokeY, smokeR);
-              smoke.addColorStop(0, 'rgba(42, 38, 37, 0.78)');
-              smoke.addColorStop(0.65, 'rgba(51, 65, 85, 0.4)');
-              smoke.addColorStop(1, 'rgba(51, 65, 85, 0)');
-              ctx.globalAlpha = (1 - smokeProgress) * 0.95;
-              ctx.fillStyle = smoke;
+          const drawFlame = (x, y, w, h, phase) => {
+            const sway = Math.sin(phase) * w * 0.12 + Math.sin(phase * 2.3) * w * 0.05;
+            const layers = [
+              { k: 1.0, c0: 'rgba(214, 48, 14, 0.95)', c1: 'rgba(255, 120, 24, 0.95)' },
+              { k: 0.72, c0: 'rgba(255, 140, 20, 1)', c1: 'rgba(255, 190, 40, 1)' },
+              { k: 0.42, c0: 'rgba(255, 228, 90, 1)', c1: 'rgba(255, 250, 200, 1)' },
+            ];
+            for (let li = 0; li < layers.length; li++) {
+              const L = layers[li];
+              const lw = w * L.k;
+              const lh = h * L.k;
+              const ly = y - (1 - L.k) * h * 0.08;
+              const g = ctx.createLinearGradient(x, ly, x + sway, ly - lh);
+              g.addColorStop(0, L.c0);
+              g.addColorStop(1, L.c1);
+              ctx.fillStyle = g;
               ctx.beginPath();
-              ctx.ellipse(smokeX, smokeY, smokeR * 0.8, smokeR * 1.25, 0, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            ctx.globalAlpha = 1;
-
-            {
-              const phase = nowSec * (10 + fi * 2.4) + fire.phase;
-              const sway = Math.sin(phase) * 5 + Math.sin(phase * 2.3) * 2;
-              const width = flameW;
-              const height = flameH;
-              const ox = fx;
-              const fg = ctx.createLinearGradient(ox, fy, ox + sway, fy - height);
-              fg.addColorStop(0, 'rgba(153, 27, 27, 0.82)');
-              fg.addColorStop(0.38, 'rgba(234, 88, 12, 0.88)');
-              fg.addColorStop(0.76, 'rgba(251, 146, 60, 0.76)');
-              fg.addColorStop(1, 'rgba(253, 186, 116, 0)');
-              ctx.fillStyle = fg;
-              ctx.beginPath();
-              ctx.moveTo(ox - width * 0.58, fy + 2);
-              ctx.quadraticCurveTo(ox - width * 0.82, fy - height * 0.12, ox - width * 0.36 + sway * 0.15, fy - height * 0.38);
-              ctx.quadraticCurveTo(ox - width * 0.54, fy - height * 0.64, ox + sway, fy - height);
-              ctx.quadraticCurveTo(ox + width * 0.08 + sway, fy - height * 0.66, ox + width * 0.28, fy - height * 0.38);
-              ctx.quadraticCurveTo(ox + width * 0.76, fy - height * 0.22, ox + width * 0.52, fy + 2);
+              ctx.moveTo(x - lw * 0.5, ly);
+              ctx.quadraticCurveTo(x - lw * 0.62, ly - lh * 0.35, x - lw * 0.28 + sway * 0.3, ly - lh * 0.55);
+              ctx.quadraticCurveTo(x - lw * 0.34 + sway * 0.6, ly - lh * 0.8, x + sway, ly - lh);
+              ctx.quadraticCurveTo(x + lw * 0.06 + sway * 0.5, ly - lh * 0.7, x + lw * 0.22 + sway * 0.3, ly - lh * 0.62);
+              ctx.quadraticCurveTo(x + lw * 0.3 + sway * 0.7, ly - lh * 0.86, x + lw * 0.38 + sway * 0.9, ly - lh * 0.78);
+              ctx.quadraticCurveTo(x + lw * 0.66, ly - lh * 0.4, x + lw * 0.5, ly);
+              ctx.quadraticCurveTo(x, ly + lw * 0.16, x - lw * 0.5, ly);
               ctx.closePath();
               ctx.fill();
             }
+          };
+
+          if (!smokePuffSprite) {
+            smokePuffSprite = makeRadialSprite([[0, 'rgba(62, 64, 60, 0.95)'], [0.55, 'rgba(78, 82, 76, 0.7)'], [1, 'rgba(78, 82, 76, 0)']], 2);
+            fireGlowSprite = makeRadialSprite([[0, 'rgba(255, 140, 40, 0.35)'], [1, 'rgba(255, 80, 20, 0)']], 3);
+          }
+          ctx.save();
+          // Smoke columns first so flames sit on top.
+          for (let fi = 0; fi < FLAMES.length; fi++) {
+            const f = FLAMES[fi];
+            const fx = playerX + f.fx * halfW;
+            const fy = wallBottom - f.fy * wallH;
+            for (let puff = 0; puff < 5; puff++) {
+              const t = (nowSec * 0.26 + fi * 0.17 + puff * 0.2) % 1;
+              const px = fx + Math.sin(nowSec * 1.4 + fi * 1.7 + puff) * (4 + t * 18) + t * 14;
+              const py = fy - f.h * 0.6 - t * 260;
+              const pr = (16 + t * 40) * grow;
+              if (pr <= 0) continue;
+              ctx.globalAlpha = Math.min(1, (1 - t) * 1.2) * grow;
+              ctx.drawImage(smokePuffSprite, px - pr, py - pr, pr * 2, pr * 2);
+            }
+          }
+          ctx.globalAlpha = 1;
+
+          // Warm glow on the walls behind the fire.
+          ctx.globalCompositeOperation = 'lighter';
+          for (let fi = 0; fi < FLAMES.length; fi++) {
+            const f = FLAMES[fi];
+            const fx = playerX + f.fx * halfW;
+            const fy = wallBottom - f.fy * wallH - f.h * 0.3;
+            const gr = f.w * 1.3;
+            ctx.globalAlpha = grow;
+            ctx.drawImage(fireGlowSprite, fx - gr, fy - gr, gr * 2, gr * 2);
+          }
+          ctx.globalAlpha = 1;
+          ctx.globalCompositeOperation = 'source-over';
+
+          for (let fi = 0; fi < FLAMES.length; fi++) {
+            const f = FLAMES[fi];
+            const flick = 0.85 + (Math.sin(nowSec * (9 + fi * 1.9) + f.phase) + 1) * 0.1;
+            const fx = playerX + f.fx * halfW + Math.sin(nowSec * 3 + f.phase) * 2;
+            const fy = wallBottom - f.fy * wallH;
+            const fw = f.w * grow * (0.95 + flick * 0.08);
+            const fh = f.h * grow * flick;
+            const ph = nowSec * (8 + fi * 1.3) + f.phase;
+            // Side tongues first, then the main flame, for a ragged cartoon fire.
+            drawFlame(fx - fw * 0.34, fy + 2, fw * 0.55, fh * (0.55 + Math.sin(ph * 1.3) * 0.08), ph + 1.7);
+            drawFlame(fx + fw * 0.36, fy + 2, fw * 0.5, fh * (0.62 + Math.cos(ph * 1.1) * 0.08), ph + 3.1);
+            drawFlame(fx, fy, fw, fh, ph);
           }
           ctx.restore();
         }

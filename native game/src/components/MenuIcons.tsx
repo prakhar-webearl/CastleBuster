@@ -57,6 +57,7 @@ export const ICON_IMAGES = {
   trophy: require('../../assets/common/icons/ranking.png'),
   wood: require('../../assets/common/icons/wood.png'),
   crew: require('../../assets/common/icons/crew.png'),
+  home: require('../../assets/common/icons/home.png'),
 } as const;
 
 export type ResourceIconName = keyof typeof ICON_IMAGES;

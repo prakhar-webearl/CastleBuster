@@ -1,11 +1,23 @@
 import React, { useMemo } from 'react';
 import { Image, Text, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
-import Svg, { Path } from 'react-native-svg';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
-import { IconLabel } from './MenuIcons';
+import { IconLabel, ResIcon } from './MenuIcons';
+import { GameText } from './GameText';
+import Svg, { Path, Rect } from 'react-native-svg';
+
+/** Small castle tower used next to each side's HP %. */
+const CastleGlyph: React.FC<{ size: number; roof: string }> = ({ size, roof }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Path d="M12 1.5 18 9H6z" fill={roof} stroke="#0B0B10" strokeWidth={1.2} strokeLinejoin="round" />
+    <Rect x={6.5} y={9} width={11} height={13} rx={1} fill="#E7E2D8" stroke="#0B0B10" strokeWidth={1.2} />
+    <Rect x={10} y={15} width={4} height={7} rx={2} fill="#3B2A1A" />
+    <Rect x={8.2} y={11} width={2.2} height={2.2} fill="#9A938A" />
+    <Rect x={13.6} y={11} width={2.2} height={2.2} fill="#9A938A" />
+  </Svg>
+);
 
 const CREW_PORTRAITS: Record<AmmoType, any> = {
   iron_ball: require('../../assets/heroes/castle/crew_iron_ball.webp'),
@@ -78,71 +90,83 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
 
   return (
     <View style={styles.container} pointerEvents="box-none">
-      {/* Battle status strip */}
-      <View style={styles.topWrapper} pointerEvents="box-none">
-        <View style={styles.topInfoRow} pointerEvents="box-none">
-          <View style={styles.playerSide}>
-            <View style={styles.avatarFrame}>
-              <Image source={CREW_PORTRAITS.iron_ball} style={styles.avatarImg} resizeMode="contain" />
-            </View>
-            <View style={styles.infoCol}>
-              <Text style={styles.playerName} numberOfLines={1}>Commander</Text>
-              <IconLabel icon="trophy" size={s(12)} textStyle={styles.trophySmall} style={{ justifyContent: 'flex-start' }} before={playerTrophies} />
-              <View style={styles.healthMetaRow}>
-                <View style={styles.healthTrack}>
-                  <View style={[styles.healthFillPlayer, { width: `${state.playerHpPercent}%` }]} />
-                </View>
-                <Text style={styles.healthPercent}>{state.playerHpPercent}%</Text>
-              </View>
-            </View>
-          </View>
+      {/* Battle status strip: black band, HP bars meeting at VS, corner castle HP */}
+      <View style={styles.hudTop} pointerEvents="box-none">
+        <View style={styles.hudBand} pointerEvents="none" />
 
-          <View style={styles.vsCenter}>
-            <View style={styles.roundInfoRow}>
-              <Text style={styles.roundLabel}>ROUND</Text>
-              <Text style={styles.roundBig}>{state.round}/{state.maxRounds}</Text>
-            </View>
-            <View style={styles.timerPill}>
-              <View
-                style={[
-                  styles.timerFill,
-                  {
-                    width: `${state.turn === 'player' && !state.isResolvingShot ? timerPct : 100}%`,
-                    backgroundColor:
-                      state.isResolvingShot
-                        ? '#f59e0b'
-                        : state.turn === 'enemy'
-                        ? '#ef4444'
-                        : state.turnSecondsLeft <= 8
-                        ? '#ef4444'
-                        : '#0ea5e9',
-                  },
-                ]}
-              />
-              <Text style={styles.turnChipText}>
-                {state.isResolvingShot
-                  ? '⚡ FIRING'
-                  : state.turn === 'player'
-                  ? `⏱ ${state.turnSecondsLeft}s`
-                  : '🤖 ENEMY'}
-              </Text>
-            </View>
-          </View>
+        {/* Corner blocks with castle HP % */}
+        <View style={[styles.hudCorner, styles.hudCornerLeft]} pointerEvents="none">
+          <View style={[styles.hudCornerBg, styles.hudCornerBgLeft]} />
+          <View><CastleGlyph size={s(32)} roof="#2F8CFF" /></View>
+          <GameText style={styles.hudPct}>{state.playerHpPercent}%</GameText>
+        </View>
+        <View style={[styles.hudCorner, styles.hudCornerRight]} pointerEvents="none">
+          <View style={[styles.hudCornerBg, styles.hudCornerBgRight]} />
+          <View><CastleGlyph size={s(32)} roof="#FF3B3B" /></View>
+          <GameText style={styles.hudPct}>{state.enemyHpPercent}%</GameText>
+        </View>
 
-          <View style={[styles.playerSide, styles.enemySide]}>
-            <View style={[styles.avatarFrame, { backgroundColor: '#450a0a', borderColor: '#ef4444' }]}>
-              <Image source={CREW_PORTRAITS.goblin_bomber} style={styles.avatarImg} resizeMode="contain" />
-            </View>
-            <View style={[styles.infoCol, { alignItems: 'flex-end' }]}>
-              <Text style={[styles.playerName, { color: '#f87171' }]} numberOfLines={1}>{enemyName}</Text>
-              <IconLabel icon="trophy" size={s(12)} textStyle={styles.trophySmall} style={{ justifyContent: 'flex-end' }} before={enemyTrophies} />
-              <View style={styles.healthMetaRow}>
-                <Text style={styles.healthPercent}>{state.enemyHpPercent}%</Text>
-                <View style={styles.healthTrack}>
-                  <View style={[styles.healthFillEnemy, { width: `${state.enemyHpPercent}%` }]} />
-                </View>
-              </View>
-            </View>
+        {/* HP bars */}
+        <View style={styles.hudBars} pointerEvents="none">
+          <View style={styles.hudTrack}>
+            <View style={[styles.hudFillBlue, { width: `${state.playerHpPercent}%` }]} />
+          </View>
+          <View style={styles.hudSlash} />
+          <View style={styles.hudVsGap} />
+          <View style={styles.hudTrack}>
+            <View style={[styles.hudFillRed, { width: `${state.enemyHpPercent}%` }]} />
+          </View>
+        </View>
+
+        {/* Player / enemy name plates */}
+        <View style={[styles.hudPlate, styles.hudPlateLeft]} pointerEvents="none">
+          <View style={[styles.hudAvatar, styles.hudAvatarBlue]}>
+            <Image source={CREW_PORTRAITS.iron_ball} style={styles.hudAvatarImg} resizeMode="contain" />
+          </View>
+          <View>
+            <GameText style={[styles.hudName, styles.hudNameBlue]} numberOfLines={1}>Commander</GameText>
+            <IconLabel icon="trophy" size={s(16)} textStyle={styles.hudTrophy} TextComponent={GameText} style={{ justifyContent: 'flex-start' }} before={playerTrophies} />
+          </View>
+        </View>
+        <View style={[styles.hudPlate, styles.hudPlateRight]} pointerEvents="none">
+          <View style={{ alignItems: 'flex-end' }}>
+            <GameText style={[styles.hudName, styles.hudNameRed]} numberOfLines={1}>{enemyName}</GameText>
+            <IconLabel icon="trophy" size={s(16)} textStyle={styles.hudTrophy} TextComponent={GameText} style={{ justifyContent: 'flex-end' }} before={enemyTrophies} />
+          </View>
+          <View style={[styles.hudAvatar, styles.hudAvatarRed]}>
+            <Image source={CREW_PORTRAITS.goblin_bomber} style={styles.hudAvatarImg} resizeMode="contain" />
+          </View>
+        </View>
+
+        {/* Center: VS, round, turn timer */}
+        <View style={styles.hudCenter} pointerEvents="none">
+          <GameText style={styles.hudVs}>Vs</GameText>
+          <GameText style={styles.hudRoundLabel}>ROUND</GameText>
+          <GameText style={styles.hudRound}>{state.round}/{state.maxRounds}</GameText>
+          <View style={styles.timerPill}>
+            <View
+              style={[
+                styles.timerFill,
+                {
+                  width: `${state.turn === 'player' && !state.isResolvingShot ? timerPct : 100}%`,
+                  backgroundColor:
+                    state.isResolvingShot
+                      ? '#f59e0b'
+                      : state.turn === 'enemy'
+                      ? '#ef4444'
+                      : state.turnSecondsLeft <= 8
+                      ? '#ef4444'
+                      : '#0ea5e9',
+                },
+              ]}
+            />
+            <Text style={styles.turnChipText}>
+              {state.isResolvingShot
+                ? '⚡ FIRING'
+                : state.turn === 'player'
+                ? `⏱ ${state.turnSecondsLeft}s`
+                : '🤖 ENEMY'}
+            </Text>
           </View>
         </View>
       </View>
@@ -159,16 +183,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Return to home"
             >
-              <Svg width={18} height={18} viewBox="0 0 24 24">
-                <Path
-                  d="M3 10.5 12 3l9 7.5M5.5 9.5V20h13V9.5M9.5 20v-6h5v6"
-                  fill="none"
-                  stroke="#FDE68A"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </Svg>
+              <ResIcon name="home" size={s(20)} />
               <Text style={styles.homeButtonLabel}>HOME</Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -353,6 +368,67 @@ const RAW_STYLES = {
     paddingBottom: 10,
     justifyContent: 'space-between',
   },
+  // ===== Reference-style top HUD =====
+  hudTop: { width: '100%', height: 74 },
+  hudBand: { position: 'absolute', top: 0, left: 0, right: 0, height: 30, backgroundColor: '#0B0B10' },
+  hudCorner: {
+    position: 'absolute', top: 0, width: 88, height: 66,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, paddingTop: 2,
+  },
+  hudCornerLeft: { left: 0 },
+  hudCornerRight: { right: 0 },
+  hudCornerBg: { position: 'absolute', top: 0, bottom: 0, backgroundColor: '#0B0B10', borderBottomLeftRadius: 10, borderBottomRightRadius: 10 },
+  hudCornerBgLeft: { left: -20, right: 0, transform: [{ skewX: '-12deg' }] },
+  hudCornerBgRight: { left: 0, right: -20, transform: [{ skewX: '12deg' }] },
+  hudPct: {
+    color: '#FFFFFF', fontSize: 21, letterSpacing: 0.3,
+    textShadowColor: '#000000', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1,
+  },
+  hudBars: {
+    position: 'absolute', top: 5, left: 92, right: 92, height: 20,
+    flexDirection: 'row', alignItems: 'center',
+  },
+  hudTrack: {
+    flex: 1, height: 16, backgroundColor: '#2B2C38', overflow: 'hidden',
+    transform: [{ skewX: '-14deg' }],
+  },
+  hudFillBlue: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#1EA7F2' },
+  hudFillRed: { position: 'absolute', right: 0, top: 0, bottom: 0, backgroundColor: '#F02B2B' },
+  hudSlash: { width: 14, height: 16, marginLeft: 4, marginRight: 2, backgroundColor: '#FFFFFF', transform: [{ skewX: '-14deg' }] },
+  hudVsGap: { width: 62 },
+  hudPlate: { position: 'absolute', top: 30, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  hudPlateLeft: { left: 92 },
+  hudPlateRight: { right: 92 },
+  hudAvatar: {
+    width: 38, height: 38, borderRadius: 7, overflow: 'hidden',
+    borderWidth: 2, borderColor: '#0B0B10', justifyContent: 'center', alignItems: 'center',
+  },
+  hudAvatarBlue: { backgroundColor: '#2A62D6' },
+  hudAvatarRed: { backgroundColor: '#C92F2F' },
+  hudAvatarImg: { width: 36, height: 38, marginTop: 4 },
+  hudName: {
+    fontSize: 15, maxWidth: 150,
+    textShadowColor: '#0B0B10', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1,
+  },
+  hudNameBlue: { color: '#3DB8FF' },
+  hudNameRed: { color: '#FF4B4B' },
+  hudTrophy: {
+    color: '#FFFFFF', fontSize: 15,
+    textShadowColor: '#0B0B10', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1,
+  },
+  hudCenter: { position: 'absolute', top: -3, left: 0, right: 0, alignItems: 'center' },
+  hudVs: {
+    color: '#FFFFFF', fontSize: 30, lineHeight: 34, fontStyle: 'italic',
+    textShadowColor: '#0B0B10', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1,
+  },
+  hudRoundLabel: {
+    color: '#FFFFFF', fontSize: 11, lineHeight: 13, marginTop: 2,
+    textShadowColor: '#0B0B10', textShadowOffset: { width: 0, height: 1.5 }, textShadowRadius: 1,
+  },
+  hudRound: {
+    color: '#FFFFFF', fontSize: 20, lineHeight: 22,
+    textShadowColor: '#0B0B10', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1,
+  },
   topWrapper: {
     width: '100%',
   },
@@ -374,21 +450,23 @@ const RAW_STYLES = {
     paddingHorizontal: 7,
     paddingVertical: 4,
     borderRadius: 11,
-    backgroundColor: 'rgba(7,19,36,0.86)',
+    backgroundColor: 'rgba(39,71,184,0.92)',
     borderWidth: 1.5,
-    borderColor: 'rgba(14,165,233,0.72)',
+    borderBottomWidth: 4,
+    borderColor: 'rgba(8,12,40,0.6)',
   },
   enemySide: {
     flexDirection: 'row-reverse',
-    borderColor: 'rgba(239,68,68,0.72)',
+    backgroundColor: 'rgba(184,50,58,0.92)',
+    borderColor: 'rgba(48,8,12,0.6)',
   },
   avatarFrame: {
     width: 34,
     height: 34,
     borderRadius: 9,
-    backgroundColor: '#0f294a',
-    borderWidth: 2,
-    borderColor: '#09090b',
+    backgroundColor: 'rgba(8,12,40,0.45)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.35)',
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
@@ -403,7 +481,7 @@ const RAW_STYLES = {
     minWidth: 0,
   },
   playerName: {
-    color: '#38bdf8',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '900',
     textShadowColor: '#09090b',
@@ -426,26 +504,26 @@ const RAW_STYLES = {
   },
   healthTrack: {
     flex: 1,
-    height: 4,
+    height: 7,
     minWidth: 12,
-    borderRadius: 3,
-    backgroundColor: 'rgba(148,163,184,0.3)',
+    borderRadius: 4,
+    backgroundColor: 'rgba(8,12,40,0.55)',
     overflow: 'hidden',
   },
   healthFillPlayer: {
     height: '100%',
-    borderRadius: 3,
-    backgroundColor: '#38BDF8',
+    borderRadius: 4,
+    backgroundColor: '#6CF03A',
   },
   healthFillEnemy: {
     height: '100%',
     alignSelf: 'flex-end',
-    borderRadius: 3,
-    backgroundColor: '#F87171',
+    borderRadius: 4,
+    backgroundColor: '#6CF03A',
   },
   healthPercent: {
-    color: '#CBD5E1',
-    fontSize: 7,
+    color: '#FFFFFF',
+    fontSize: 8,
     fontWeight: '900',
   },
   vsCenter: {
@@ -454,9 +532,10 @@ const RAW_STYLES = {
     paddingHorizontal: 7,
     paddingVertical: 5,
     borderRadius: 11,
-    backgroundColor: 'rgba(7,19,36,0.92)',
+    backgroundColor: 'rgba(31,38,104,0.95)',
     borderWidth: 1.5,
-    borderColor: 'rgba(148,163,184,0.62)',
+    borderBottomWidth: 4,
+    borderColor: 'rgba(8,12,40,0.6)',
   },
   roundInfoRow: {
     flexDirection: 'row',
@@ -519,9 +598,10 @@ const RAW_STYLES = {
     gap: 4,
     paddingHorizontal: 7,
     borderRadius: 10,
-    backgroundColor: 'rgba(7,19,36,0.94)',
+    backgroundColor: '#EAF1FF',
     borderWidth: 1.5,
-    borderColor: '#D6A62E',
+    borderBottomWidth: 3.5,
+    borderColor: 'rgba(8,12,40,0.6)',
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
@@ -530,7 +610,7 @@ const RAW_STYLES = {
     shadowRadius: 4,
   },
   homeButtonLabel: {
-    color: '#FDE68A',
+    color: '#1C4FA8',
     fontSize: 9,
     fontWeight: '900',
     letterSpacing: 0.5,
@@ -539,15 +619,15 @@ const RAW_STYLES = {
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: 'rgba(7,19,36,0.92)',
+    backgroundColor: '#3446B8',
     borderWidth: 1.5,
-    borderColor: 'rgba(56,189,248,0.7)',
+    borderBottomWidth: 3.5,
+    borderColor: 'rgba(8,12,40,0.6)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   soundButtonMuted: {
-    borderColor: 'rgba(148,163,184,0.7)',
-    backgroundColor: 'rgba(30,41,59,0.94)',
+    backgroundColor: '#5A6280',
   },
   moveBtn: {
     width: 36,
@@ -606,15 +686,16 @@ const RAW_STYLES = {
   gadgetBtn: {
     width: 48,
     height: 46,
-    backgroundColor: 'rgba(15, 23, 42, 0.84)',
+    backgroundColor: 'rgba(31,38,104,0.92)',
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#38bdf8',
+    borderBottomWidth: 3.5,
+    borderColor: 'rgba(8,12,40,0.6)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   activeGadget: {
-    backgroundColor: '#0284c7',
+    backgroundColor: '#3CC13B',
   },
   gadgetIcon: {
     fontSize: 16,

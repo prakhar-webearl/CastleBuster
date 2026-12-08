@@ -28,10 +28,10 @@ const HULL_SPRITES: Record<BlockMaterial, any> = {
   roof: require('../../assets/sprites/hull_and_tracks.webp'),
 };
 const TOP_ROOF_SPRITES: Record<BlockMaterial, any> = {
-  wood: require('../../assets/sprites/castle_layers/top_roof_wood.webp'),
-  stone: require('../../assets/sprites/castle_layers/top_roof.webp'),
-  reinforced: require('../../assets/sprites/castle_layers/top_roof_iron.webp'),
-  roof: require('../../assets/sprites/castle_layers/top_roof_wood.webp'),
+  wood: require('../../assets/castle/layers/top_roof_wood.webp'),
+  stone: require('../../assets/castle/layers/top_roof.webp'),
+  reinforced: require('../../assets/castle/layers/top_roof_iron.webp'),
+  roof: require('../../assets/castle/layers/top_roof_wood.webp'),
 };
 
 const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
@@ -47,10 +47,10 @@ const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
 };
 
 const FLOOR_SPRITES: Record<BlockMaterial, any> = {
-  wood: require('../../assets/sprites/castle_layers/floor_wood.webp'),
-  stone: require('../../assets/sprites/castle_layers/floor_stone.webp'),
-  reinforced: require('../../assets/sprites/castle_layers/floor_iron.webp'),
-  roof: require('../../assets/sprites/castle_layers/floor_stone.webp'),
+  wood: require('../../assets/castle/layers/floor_wood.webp'),
+  stone: require('../../assets/castle/layers/floor_stone.webp'),
+  reinforced: require('../../assets/castle/layers/floor_iron.webp'),
+  roof: require('../../assets/castle/layers/floor_stone.webp'),
 };
 
 interface CastleBuilderProps {
@@ -318,17 +318,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Return to home"
             >
-              <LinearGradient colors={['#3A3F52', '#1A1D29']} style={styles.iconButtonFill}>
-                <Svg width={s(26)} height={s(26)} viewBox="0 0 24 24">
-                  <Path
-                    d="M3 10.5 12 3l9 7.5-1.6 1.8-1.4-1.1V20H6V11.2l-1.4 1.1L3 10.5Z"
-                    fill="#F8FAFC"
-                    stroke="#0A0704"
-                    strokeWidth={1.2}
-                    strokeLinejoin="round"
-                  />
-                  <Path d="M10 20v-4a2 2 0 0 1 4 0v4" fill="#33333A" stroke="#0A0704" strokeWidth={0.8} />
-                </Svg>
+              <LinearGradient colors={['#FFFFFF', '#D8E4FF']} style={styles.iconButtonFill}>
+                <ResIcon name="home" size={s(26)} />
               </LinearGradient>
             </TouchableOpacity>
           </View>

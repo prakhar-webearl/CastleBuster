@@ -70,10 +70,10 @@ const HULL_SPRITES: Record<BlockMaterial, any> = {
   roof: require('../../assets/sprites/hull_and_tracks.webp'),
 };
 const TOP_ROOF_SPRITES: Record<BlockMaterial, any> = {
-  wood: require('../../assets/sprites/castle_layers/top_roof_wood.webp'),
-  stone: require('../../assets/sprites/castle_layers/top_roof.webp'),
-  reinforced: require('../../assets/sprites/castle_layers/top_roof_iron.webp'),
-  roof: require('../../assets/sprites/castle_layers/top_roof_wood.webp'),
+  wood: require('../../assets/castle/layers/top_roof_wood.webp'),
+  stone: require('../../assets/castle/layers/top_roof.webp'),
+  reinforced: require('../../assets/castle/layers/top_roof_iron.webp'),
+  roof: require('../../assets/castle/layers/top_roof_wood.webp'),
 };
 
 const RARITY_STYLE: Record<string, { label: string; color: string }> = {
@@ -119,20 +119,6 @@ const WhiteLockIcon: React.FC<{ size?: number }> = ({ size = 26 }) => (
     <Rect x={3} y={11} width={18} height={14} rx={4} fill="#F8FAFC" stroke="#CBD5E1" strokeWidth={1.2} />
     <Circle cx={12} cy={17} r={2.2} fill="#101A30" />
     <Path d="M12 18V21.5" stroke="#101A30" strokeWidth={2} strokeLinecap="round" />
-  </Svg>
-);
-
-const HomeSvgIcon: React.FC = () => (
-  <Svg width={22} height={22} viewBox="0 0 24 24">
-    <Path
-      d="M3 10.5 12 3l9 7.5-1.6 1.8-1.4-1.1V20H6V11.2l-1.4 1.1L3 10.5Z"
-      fill="#F8FAFC"
-      stroke="#0B0F18"
-      strokeWidth={1.2}
-      strokeLinejoin="round"
-    />
-    <Rect x={7} y={12} width={2.4} height={2.4} rx={0.4} fill="#38BDF8" />
-    <Rect x={14.6} y={12} width={2.4} height={2.4} rx={0.4} fill="#38BDF8" />
   </Svg>
 );
 
@@ -234,7 +220,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         setNoticeMsg(null);
         onBuyUnit(selectedUnitId);
       } else if (selectedUnlock && arenaIndex < selectedUnlock.unlockArena) {
-        showNotice(`🔒 Reach Arena ${selectedUnlock.unlockArena + 1} to unlock ${selectedDef.name}.`);
+        const stageTxt = selectedUnlock.unlockArena >= 28 ? `Mad Max ${selectedUnlock.unlockArena - 27}` : `Arena ${selectedUnlock.unlockArena + 1}`;
+        showNotice(`🔒 Reach ${stageTxt} to unlock ${selectedDef.name}.`);
       } else if (selectedUnlock) {
         showNotice(`Need ${Math.max(0, selectedUnlock.unlockCoins - coins)} more Coins to unlock ${selectedDef.name}.`);
       }
@@ -377,7 +364,9 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                             ? selectedOwned.level >= maxLevel
                               ? 'Max Level'
                               : 'Upgrade'
-                            : `Arena ${(selectedUnlock?.unlockArena ?? 0) + 1}`}
+                            : (selectedUnlock?.unlockArena ?? 0) >= 28
+                              ? `Mad Max ${(selectedUnlock?.unlockArena ?? 0) - 27}`
+                              : `Arena ${(selectedUnlock?.unlockArena ?? 0) + 1}`}
                         </GameText>
                       )}
                     </LinearGradient>
@@ -616,7 +605,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Return to home"
           >
-            <HomeSvgIcon />
+            <ResIcon name="home" size={s(24)} />
           </TouchableOpacity>
         </View>
 
@@ -713,7 +702,10 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                   <View style={styles.lockChip}>
                     <WhiteLockIcon size={s(18)} />
                   </View>
-                  <GameText style={styles.lockReason}>Reach{'\n'}Arena {unlockArena + 1}</GameText>
+                  <GameText style={styles.lockReason}>
+                    Reach{'\n'}
+                    {unlockArena >= 28 ? `Mad Max ${unlockArena - 27}` : `Arena ${unlockArena + 1}`}
+                  </GameText>
                 </TouchableOpacity>
               );
             })}
@@ -763,7 +755,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                         </IconLabel>
                       ) : (
                         <GameText style={styles.collFootText} numberOfLines={1}>
-                          {`Arena ${unlockArena + 1}`}
+                          {unlockArena >= 28 ? `Mad Max ${unlockArena - 27}` : `Arena ${unlockArena + 1}`}
                         </GameText>
                       )}
                     </View>
@@ -1294,7 +1286,7 @@ const RAW_STYLES = {
   rightHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   rightTitle: { color: '#FFFFFF', fontSize: 20, letterSpacing: 0.3 },
   homeBtn: {
-    width: 44, height: 34, borderRadius: 8, backgroundColor: '#1B2340',
+    width: 44, height: 34, borderRadius: 8, backgroundColor: '#EAF1FF',
     borderWidth: 2, borderBottomWidth: 4, borderColor: SOFT_EDGE,
     justifyContent: 'center', alignItems: 'center',
   },

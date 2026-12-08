@@ -12,7 +12,7 @@ export interface WarRigLevelDef {
   woodCost: number;
 }
 
-export const WAR_RIG_SPRITE = require('../../../assets/sprites/rigs/rig_jungle_2.png');
+export const WAR_RIG_SPRITE = require('../../../assets/cars/rig_jungle_2.png');
 export const WAR_RIG_PLAYER_FLIP = true;
 
 export const WAR_RIG_LEVELS: WarRigLevelDef[] = [

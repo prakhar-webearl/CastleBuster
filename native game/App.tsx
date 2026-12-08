@@ -48,7 +48,7 @@ import { ENGINE_HTML } from './src/game/engineHtml';
 import { ARENA_BACKGROUND_URIS } from './src/game/arenaBackgrounds';
 import { loadGameProgress, saveGameProgress } from './src/utils/storage';
 import { initAudio, isSfxMuted, playSfx, setSfxMuted, startEngineLoop, stopEngineLoop } from './src/audio/sfx';
-import { initMusic, isMusicEnabled, setMenuMusicActive, setMusicEnabled } from './src/audio/music';
+import { initMusic, isMusicEnabled, playVictoryMusic, setMenuMusicActive, setMusicEnabled, stopVictoryMusic } from './src/audio/music';
 import {
   AmmoType,
   ArenaPreset,
@@ -322,10 +322,16 @@ export default function App() {
   const [battleState, setBattleState] = useState<BattleState>(INITIAL_BATTLE_STATE);
 
   useEffect(() => {
-    // Match result sting.
+    // Match result: victory march (or the short sting when music is off), defeat sting.
     if (phase === 'gameover' && battleState.winner) {
-      playSfx(battleState.winner === 'player' ? 'victory' : 'defeat');
+      if (battleState.winner === 'player') {
+        if (!playVictoryMusic()) playSfx('victory');
+      } else {
+        playSfx('defeat');
+      }
+      return () => stopVictoryMusic();
     }
+    return undefined;
   }, [phase, battleState.winner]);
   const [engineReady, setEngineReady] = useState<boolean>(false);
   const [debugError, setDebugError] = useState<string | null>(null);
@@ -1050,6 +1056,7 @@ export default function App() {
         />
       )}
 
+      {!(phase === 'gameover' && battleState.winner) && (
       <BattleHUD
         state={battleState}
         playerTrophies={trophies}
@@ -1064,6 +1071,7 @@ export default function App() {
         sfxMuted={sfxMuted}
         onToggleSfx={handleToggleSfx}
       />
+      )}
 
       {showVsBanner && phase === 'playing' && (
         <VsMatchupBanner

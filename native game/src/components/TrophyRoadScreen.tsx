@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Path } from 'react-native-svg';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import {
@@ -336,30 +335,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Return to home"
           >
-            <Svg width={26} height={26} viewBox="0 0 24 24">
-              <Path
-                d="M4.1 11.05 12 3.6l7.9 7.45V19a1.6 1.6 0 0 1-1.6 1.6H5.7A1.6 1.6 0 0 1 4.1 19z"
-                fill="#F4F8FD"
-                stroke="#08121F"
-                strokeWidth={1.5}
-                strokeLinejoin="round"
-              />
-              <Path
-                d="M2.5 11.4 12 3l9.5 8.4"
-                fill="none"
-                stroke="#FACC15"
-                strokeWidth={2.5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <Path
-                d="M9.9 20.6v-5.1a2.1 2.1 0 0 1 4.2 0v5.1z"
-                fill="#1D3557"
-                stroke="#08121F"
-                strokeWidth={1.2}
-                strokeLinejoin="round"
-              />
-            </Svg>
+            <ResIcon name="home" size={26} />
           </TouchableOpacity>
         </View>
       </View>
@@ -534,10 +510,10 @@ const RAW_STYLES = {
     width: 44,
     height: 42,
     borderRadius: 11,
-    backgroundColor: '#10233D',
+    backgroundColor: '#EAF1FF',
     borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: '#D6A62E',
+    borderBottomWidth: 3.5,
+    borderColor: 'rgba(8,12,40,0.55)',
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#FACC15',

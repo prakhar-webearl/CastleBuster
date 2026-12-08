@@ -42,16 +42,16 @@ const HULL_SPRITES: Record<BlockMaterial, any> = {
   roof: require('../../assets/sprites/hull_and_tracks.webp'),
 };
 const TOP_ROOF_SPRITES: Record<BlockMaterial, any> = {
-  wood: require('../../assets/sprites/castle_layers/top_roof_wood.webp'),
-  stone: require('../../assets/sprites/castle_layers/top_roof.webp'),
-  reinforced: require('../../assets/sprites/castle_layers/top_roof_iron.webp'),
-  roof: require('../../assets/sprites/castle_layers/top_roof_wood.webp'),
+  wood: require('../../assets/castle/layers/top_roof_wood.webp'),
+  stone: require('../../assets/castle/layers/top_roof.webp'),
+  reinforced: require('../../assets/castle/layers/top_roof_iron.webp'),
+  roof: require('../../assets/castle/layers/top_roof_wood.webp'),
 };
 const FLOOR_SPRITES: Record<BlockMaterial, any> = {
-  wood: require('../../assets/sprites/castle_layers/floor_wood.webp'),
-  stone: require('../../assets/sprites/castle_layers/floor_stone.webp'),
-  reinforced: require('../../assets/sprites/castle_layers/floor_iron.webp'),
-  roof: require('../../assets/sprites/castle_layers/floor_stone.webp'),
+  wood: require('../../assets/castle/layers/floor_wood.webp'),
+  stone: require('../../assets/castle/layers/floor_stone.webp'),
+  reinforced: require('../../assets/castle/layers/floor_iron.webp'),
+  roof: require('../../assets/castle/layers/floor_stone.webp'),
 };
 
 const CREW_SPRITES: Record<AmmoType, any> = {
@@ -145,40 +145,40 @@ const HERO_RIGS: Record<string, HeroRigConfig> = {
 type HeroRigParts = { bodyTop: any; bodyBottom: any; legL: any; legR: any };
 const HERO_RIG_PARTS: Record<string, HeroRigParts> = {
   iron_ball: {
-    bodyTop: require('../../assets/sprites/rig/iron_ball_body_top.png'),
-    bodyBottom: require('../../assets/sprites/rig/iron_ball_body_bottom.png'),
-    legL: require('../../assets/sprites/rig/iron_ball_leg_l.png'),
-    legR: require('../../assets/sprites/rig/iron_ball_leg_r.png'),
+    bodyTop: require('../../assets/heroes/castle/rig/iron_ball_body_top.png'),
+    bodyBottom: require('../../assets/heroes/castle/rig/iron_ball_body_bottom.png'),
+    legL: require('../../assets/heroes/castle/rig/iron_ball_leg_l.png'),
+    legR: require('../../assets/heroes/castle/rig/iron_ball_leg_r.png'),
   },
   goblin_bomber: {
-    bodyTop: require('../../assets/sprites/rig/goblin_bomber_body_top.png'),
-    bodyBottom: require('../../assets/sprites/rig/goblin_bomber_body_bottom.png'),
-    legL: require('../../assets/sprites/rig/goblin_bomber_leg_l.png'),
-    legR: require('../../assets/sprites/rig/goblin_bomber_leg_r.png'),
+    bodyTop: require('../../assets/heroes/castle/rig/goblin_bomber_body_top.png'),
+    bodyBottom: require('../../assets/heroes/castle/rig/goblin_bomber_body_bottom.png'),
+    legL: require('../../assets/heroes/castle/rig/goblin_bomber_leg_l.png'),
+    legR: require('../../assets/heroes/castle/rig/goblin_bomber_leg_r.png'),
   },
   archer: {
-    bodyTop: require('../../assets/sprites/rig/archer_body_top.png'),
-    bodyBottom: require('../../assets/sprites/rig/archer_body_bottom.png'),
-    legL: require('../../assets/sprites/rig/archer_leg_l.png'),
-    legR: require('../../assets/sprites/rig/archer_leg_r.png'),
+    bodyTop: require('../../assets/heroes/castle/rig/archer_body_top.png'),
+    bodyBottom: require('../../assets/heroes/castle/rig/archer_body_bottom.png'),
+    legL: require('../../assets/heroes/castle/rig/archer_leg_l.png'),
+    legR: require('../../assets/heroes/castle/rig/archer_leg_r.png'),
   },
   wizard: {
-    bodyTop: require('../../assets/sprites/rig/wizard_body_top.png'),
-    bodyBottom: require('../../assets/sprites/rig/wizard_body_bottom.png'),
-    legL: require('../../assets/sprites/rig/wizard_leg_l.png'),
-    legR: require('../../assets/sprites/rig/wizard_leg_r.png'),
+    bodyTop: require('../../assets/heroes/castle/rig/wizard_body_top.png'),
+    bodyBottom: require('../../assets/heroes/castle/rig/wizard_body_bottom.png'),
+    legL: require('../../assets/heroes/castle/rig/wizard_leg_l.png'),
+    legR: require('../../assets/heroes/castle/rig/wizard_leg_r.png'),
   },
   frost_golem: {
-    bodyTop: require('../../assets/sprites/rig/frost_golem_body_top.png'),
-    bodyBottom: require('../../assets/sprites/rig/frost_golem_body_bottom.png'),
-    legL: require('../../assets/sprites/rig/frost_golem_leg_l.png'),
-    legR: require('../../assets/sprites/rig/frost_golem_leg_r.png'),
+    bodyTop: require('../../assets/heroes/castle/rig/frost_golem_body_top.png'),
+    bodyBottom: require('../../assets/heroes/castle/rig/frost_golem_body_bottom.png'),
+    legL: require('../../assets/heroes/castle/rig/frost_golem_leg_l.png'),
+    legR: require('../../assets/heroes/castle/rig/frost_golem_leg_r.png'),
   },
   pyro_drake: {
-    bodyTop: require('../../assets/sprites/rig/pyro_drake_body_top.png'),
-    bodyBottom: require('../../assets/sprites/rig/pyro_drake_body_bottom.png'),
-    legL: require('../../assets/sprites/rig/pyro_drake_leg_l.png'),
-    legR: require('../../assets/sprites/rig/pyro_drake_leg_r.png'),
+    bodyTop: require('../../assets/heroes/castle/rig/pyro_drake_body_top.png'),
+    bodyBottom: require('../../assets/heroes/castle/rig/pyro_drake_body_bottom.png'),
+    legL: require('../../assets/heroes/castle/rig/pyro_drake_leg_l.png'),
+    legR: require('../../assets/heroes/castle/rig/pyro_drake_leg_r.png'),
   },
 };
 
@@ -1072,14 +1072,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('unlock_all')}>
                       <Text style={styles.devBtnText}>Unlock 6 Heroes</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[styles.devBtn, { borderColor: '#f97316' }]} onPress={() => onDevAction('madmax')}>
-                      <Text style={[styles.devBtnText, { color: '#fdba74' }]}>Mad Max 🛻</Text>
+                    <TouchableOpacity style={[styles.devBtn, { backgroundColor: '#C2571A' }]} onPress={() => onDevAction('madmax')}>
+                      <Text style={styles.devBtnText}>Mad Max 🛻</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('trophies_500')}>
                       <IconLabel icon="trophy" size={s(14)} before="+500" textStyle={styles.devBtnText} />
                     </TouchableOpacity>
-                    <TouchableOpacity style={[styles.devBtn, { borderColor: '#ef4444' }]} onPress={() => onDevAction('reset')}>
-                      <Text style={[styles.devBtnText, { color: '#fca5a5' }]}>Reset Lv.1</Text>
+                    <TouchableOpacity style={[styles.devBtn, { backgroundColor: '#B3261E' }]} onPress={() => onDevAction('reset')}>
+                      <Text style={styles.devBtnText}>Reset Lv.1</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -1407,53 +1407,62 @@ const RAW_STYLES = {
     flex: 1, backgroundColor: 'rgba(2,6,23,0.82)',
     justifyContent: 'center', alignItems: 'center', padding: 20,
   },
+  // Navy card + blue title band, same family as the Units / Home panels.
   modalCard: {
-    width: '100%', maxWidth: 540, backgroundColor: '#0B1A33',
-    borderRadius: 18, padding: 18, borderWidth: 2, borderBottomWidth: 5,
-    borderColor: '#D6A62E', borderBottomColor: '#6B4E12',
+    width: '100%', maxWidth: 540, backgroundColor: '#1F2668', overflow: 'hidden',
+    borderRadius: 16, padding: 16, paddingTop: 0, borderWidth: 2, borderBottomWidth: 6,
+    borderColor: 'rgba(8,12,40,0.7)',
     shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.5, shadowRadius: 14,
   },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  modalTitle: { color: '#FDE68A', fontSize: 15, letterSpacing: 0.5 },
-  modalClose: {
-    width: 32, height: 32, borderRadius: 9, backgroundColor: '#1E293B',
-    borderWidth: 1, borderColor: '#334155', justifyContent: 'center', alignItems: 'center',
+  modalHeader: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    marginHorizontal: -16, marginBottom: 14, paddingHorizontal: 16, paddingVertical: 10,
+    backgroundColor: '#3446B8', borderBottomWidth: 3, borderBottomColor: 'rgba(8,12,40,0.45)',
   },
-  modalCloseText: { color: '#F8FAFC', fontSize: 14, fontWeight: '900' },
+  modalTitle: {
+    color: '#FFFFFF', fontSize: 17, letterSpacing: 0.6,
+    textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1,
+  },
+  modalClose: {
+    width: 34, height: 34, borderRadius: 9, backgroundColor: '#E5484D',
+    borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: 'rgba(60,8,8,0.55)',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  modalCloseText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
   audioSettings: {
-    backgroundColor: 'rgba(5,13,27,0.72)', borderRadius: 12, borderWidth: 1.5,
-    borderColor: 'rgba(56,189,248,0.35)', paddingHorizontal: 12, marginBottom: 12,
+    backgroundColor: 'rgba(8,12,40,0.45)', borderRadius: 12, borderWidth: 1.5,
+    borderColor: 'rgba(120,150,255,0.22)', paddingHorizontal: 12, marginBottom: 12,
   },
   audioSettingRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   audioSettingCopy: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   audioSettingIcon: { fontSize: 21, width: 28, textAlign: 'center' },
   audioSettingTitle: { color: '#F8FAFC', fontSize: 11, letterSpacing: 0.5 },
-  audioSettingHint: { color: '#94A3B8', fontSize: 9.5, fontWeight: '700', marginTop: 2 },
-  audioSettingDivider: { height: 1, backgroundColor: 'rgba(148,163,184,0.2)' },
+  audioSettingHint: { color: '#AEB9E6', fontSize: 9.5, fontWeight: '700', marginTop: 2 },
+  audioSettingDivider: { height: 1, backgroundColor: 'rgba(160,180,255,0.18)' },
   audioToggle: {
     minWidth: 58, height: 30, justifyContent: 'center', alignItems: 'center',
-    borderRadius: 9, borderWidth: 1.5,
+    borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: 'rgba(8,12,40,0.55)',
   },
-  audioToggleOn: { backgroundColor: '#14532D', borderColor: '#4ADE80' },
-  audioToggleOff: { backgroundColor: '#334155', borderColor: '#64748B' },
+  audioToggleOn: { backgroundColor: '#3CC13B' },
+  audioToggleOff: { backgroundColor: '#5A6280' },
   audioToggleText: { color: '#F8FAFC', fontSize: 10, fontWeight: '900', letterSpacing: 0.8 },
   settingsSectionTitle: { color: '#FACC15', fontSize: 11, marginBottom: 4, letterSpacing: 0.5 },
   crewGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between' },
   crewRosterItem: {
-    width: '23%', backgroundColor: '#10233D', borderRadius: 12,
-    padding: 8, alignItems: 'center', borderWidth: 1.5, borderColor: '#334155',
+    width: '23%', backgroundColor: '#2E3896', borderRadius: 12,
+    padding: 8, alignItems: 'center', borderWidth: 1.5, borderBottomWidth: 4, borderColor: 'rgba(8,12,40,0.55)',
   },
   rosterImg: { width: 46, height: 50 },
   rosterName: { color: '#F8FAFC', fontSize: 10.5, fontWeight: '800', marginTop: 4, textAlign: 'center' },
-  rosterStat: { color: '#94A3B8', fontSize: 9.5, fontWeight: '700', marginTop: 2 },
-  infoBody: { color: '#CBD5E1', fontSize: 12.5, lineHeight: 20, fontWeight: '600' },
+  rosterStat: { color: '#C9D3F2', fontSize: 9.5, fontWeight: '700', marginTop: 2 },
+  infoBody: { color: '#E2E8FF', fontSize: 12.5, lineHeight: 20, fontWeight: '600' },
   devBox: {
-    marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(148,163,184,0.25)',
+    marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(160,180,255,0.2)',
   },
   devTitle: { color: '#FACC15', fontSize: 12, marginBottom: 6 },
   devGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   devBtn: {
-    backgroundColor: '#0f172a', borderWidth: 1.5, borderColor: '#38bdf8',
+    backgroundColor: '#2E3896', borderWidth: 1.5, borderBottomWidth: 3, borderColor: 'rgba(8,12,40,0.55)',
     borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6,
   },
   devBtnText: { color: '#f8fafc', fontSize: 11, fontWeight: '800' },
