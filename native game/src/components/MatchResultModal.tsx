@@ -241,7 +241,7 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
           {/* Header Banner: Tilted Black BATTLE Ribbon + FAILED / SUCCESSFUL */}
           <Animated.View style={[styles.titleWrap, { transform: [{ scale: titlePop }] }]}>
             <View style={styles.battleBanner} />
-            <GameText style={[styles.battleWord, { color: isVictory ? '#4CC3FF' : '#FF5446' }]}>BATTLE</GameText>
+            <GameText style={[styles.battleWord, { color: isVictory ? '#72BED9' : '#FF5446' }]}>BATTLE</GameText>
             <GameText style={styles.statusWord}>{isVictory ? 'SUCCESSFUL' : 'FAILED'}</GameText>
           </Animated.View>
 
@@ -284,7 +284,7 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
                 activeOpacity={0.85}
               >
                 <LinearGradient
-                  colors={doubled ? ['#4ADE80', '#22A34A', '#167A36'] : ['#B26BFF', '#8A3BEF', '#6A22C9']}
+                  colors={doubled ? ['#4ADE80', '#22A34A', '#167A36'] : ['#8AC9E0', '#58B2D2', '#3195BA']}
                   style={StyleSheet.absoluteFill}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 0, y: 1 }}
@@ -331,7 +331,7 @@ const RAW_STYLES = {
     overflow: 'hidden',
   },
   mvpPanel: {
-    backgroundColor: '#1B3FA8',
+    backgroundColor: '#297C9A',
     paddingTop: 6,
     paddingBottom: 12,
     paddingLeft: 10,
@@ -343,7 +343,7 @@ const RAW_STYLES = {
     left: -10,
     right: -10,
     height: 40,
-    backgroundColor: '#1B3FA8',
+    backgroundColor: '#297C9A',
     transform: [{ rotate: '-3deg' }],
   },
   mvpHeaderRow: {
@@ -359,15 +359,15 @@ const RAW_STYLES = {
     fontSize: 40,
     lineHeight: 44,
     fontStyle: 'italic',
-    textShadowColor: '#0B0B10',
+    textShadowColor: '#0B0F10',
     textShadowOffset: { width: 0, height: 4 },
     textShadowRadius: 1,
   },
   mvpUnitName: {
-    color: '#38C8FF',
+    color: '#62B6D5',
     fontSize: 24,
     lineHeight: 30,
-    textShadowColor: '#0B0B10',
+    textShadowColor: '#0B0F10',
     textShadowOffset: { width: 0, height: 3 },
     textShadowRadius: 1,
   },
@@ -393,7 +393,7 @@ const RAW_STYLES = {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#14193F',
+    backgroundColor: '#14343F',
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 8,
@@ -436,11 +436,11 @@ const RAW_STYLES = {
     paddingBottom: 4,
   },
   winBg: {
-    backgroundColor: '#1F63E0',
+    backgroundColor: '#36A2C9',
   },
   winGlow: {
     position: 'absolute', top: -140, alignSelf: 'center', width: 360, height: 360, borderRadius: 999,
-    backgroundColor: 'rgba(80, 220, 255, 0.22)',
+    backgroundColor: 'rgba(117,191,218, 0.22)',
   },
   winGlowCore: {
     position: 'absolute', top: -60, alignSelf: 'center', width: 170, height: 200, borderRadius: 999,
@@ -469,7 +469,7 @@ const RAW_STYLES = {
     backgroundColor: '#7f1d1d',
   },
   checkerWinAlt: {
-    backgroundColor: '#1e3a8a',
+    backgroundColor: '#236b85',
   },
   titleWrap: {
     alignItems: 'center',
@@ -483,7 +483,7 @@ const RAW_STYLES = {
     bottom: '14%',
     left: -26,
     right: -26,
-    backgroundColor: '#0B0B10',
+    backgroundColor: '#0B0F10',
     transform: [{ rotate: '-3deg' }, { skewX: '-8deg' }],
   },
   battleWord: {
@@ -502,7 +502,7 @@ const RAW_STYLES = {
     letterSpacing: 1,
     marginTop: -2,
     transform: [{ rotate: '-3deg' }],
-    textShadowColor: '#0B0B10',
+    textShadowColor: '#0B0F10',
     textShadowOffset: { width: 0, height: 4 },
     textShadowRadius: 1,
   },
@@ -527,7 +527,7 @@ const RAW_STYLES = {
   rewardsHeader: {
     position: 'absolute',
     top: -14,
-    backgroundColor: '#0B0B10',
+    backgroundColor: '#0B0F10',
     paddingHorizontal: 18,
     paddingVertical: 3,
     transform: [{ rotate: '-1.5deg' }, { skewX: '-6deg' }],
@@ -553,7 +553,7 @@ const RAW_STYLES = {
     justifyContent: 'center',
   },
   rewardSlotLose: { backgroundColor: '#8E1F1F' },
-  rewardSlotWin: { backgroundColor: '#1D4FB8' },
+  rewardSlotWin: { backgroundColor: '#2D87A8' },
   rewardIcon: {
     fontSize: 24,
   },
@@ -562,7 +562,7 @@ const RAW_STYLES = {
     bottom: 2,
     color: '#ffffff',
     fontSize: 22,
-    textShadowColor: '#0B0B10',
+    textShadowColor: '#0B0F10',
     textShadowOffset: { width: 0, height: 2.5 },
     textShadowRadius: 1,
   },
@@ -581,18 +581,18 @@ const RAW_STYLES = {
     paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: 'rgba(30,6,60,0.7)',
+    borderColor: 'rgba(14,42,52,0.7)',
     borderBottomWidth: 5,
     alignItems: 'center',
     overflow: 'hidden',
-    shadowColor: '#C77DFF',
+    shadowColor: '#98D0E4',
     shadowOpacity: 0.6,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 0 },
   },
   doubleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   clapBox: {
-    width: 42, height: 38, borderRadius: 8, backgroundColor: 'rgba(30,6,60,0.45)',
+    width: 42, height: 38, borderRadius: 8, backgroundColor: 'rgba(14,42,52,0.45)',
     justifyContent: 'center', alignItems: 'center',
   },
   clapIcon: { fontSize: 22 },
@@ -613,7 +613,7 @@ const RAW_STYLES = {
     fontSize: 18,
     lineHeight: 21,
     textAlign: 'center',
-    textShadowColor: '#2A0750',
+    textShadowColor: '#123745',
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 1,
   },
@@ -625,7 +625,7 @@ const RAW_STYLES = {
     color: '#ffffff',
     fontSize: 26,
     letterSpacing: 0.6,
-    textShadowColor: '#0B0B10',
+    textShadowColor: '#0B0F10',
     textShadowOffset: { width: 0, height: 3 },
     textShadowRadius: 1,
   },

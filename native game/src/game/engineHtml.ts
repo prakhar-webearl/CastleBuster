@@ -4,6 +4,7 @@ import { EXTRA_CREW_URIS } from './extraCrewSprites';
 import { EXTRA_ROOF_URIS } from './extraRoofSprites';
 import { EXTRA_HULL_URIS } from './extraHullSprites';
 import { EXTRA_RIG_URIS, RIG_GEOM, RIG_SLOT_KINDS, RIG_TOP_KINDS } from './extraRigSprites';
+import { RIG_CAP_GEOM, RIG_CAP_URIS } from './rigCapSprites';
 import { MADMAX_HELD_URIS, MADMAX_SHOOT_URIS } from './madmaxWeaponSprites';
 
 export const ENGINE_HTML = `<!DOCTYPE html>
@@ -151,7 +152,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // War rig = tank hull + one box per deck slot. Rig keys look like 'war_rig:wwsg' (one
       // letter per box in slot order: w(ood) / s(teel) / g(reen)); the rig image is assembled
       // here from the part sprites, once per key.
-      const EXTRA_RIG_DATA = ${JSON.stringify(EXTRA_RIG_URIS)};
+      const EXTRA_RIG_DATA = ${JSON.stringify({ ...EXTRA_RIG_URIS, ...RIG_CAP_URIS })};
+      const RIG_CAP_GEOM = ${JSON.stringify(RIG_CAP_GEOM)};
       const RIG_GEOM = ${JSON.stringify(RIG_GEOM)};
       const RIG_SLOT_KINDS = ${JSON.stringify(RIG_SLOT_KINDS)};
       const RIG_TOP_KINDS = ${JSON.stringify(RIG_TOP_KINDS)};
@@ -184,30 +186,68 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function isRigKey(key) {
         return !!key && key.indexOf('war_rig') === 0;
       }
+      // Roof caps (same rule as src/features/castle/rigCaps.ts, on the boxes still standing):
+      // a column whose top standing box is on floor 3+ and whose floor-3 box is steel or
+      // better wears a cap on that top box. Returns { col: kind } for the capped columns.
+      function getRigCapKinds(team) {
+        const heights = [0, 0, 0, 0, 0];
+        const capped = [false, false, false, false, false];
+        for (const b of blocks) {
+          if (!b.alive || b.owner !== team || !b.rigMat) continue;
+          heights[b.col] = Math.max(heights[b.col], b.row + 1);
+          if (b.row === 2 && b.rigMat !== 'wood') capped[b.col] = true;
+        }
+        const cols = [];
+        for (let c = 0; c < 5; c++) if (capped[c] && heights[c] >= 3) cols.push(c);
+        const out = {};
+        if (!cols.length) return out;
+        let tallest = 0;
+        for (const c of cols) tallest = Math.max(tallest, heights[c]);
+        const tower = cols.filter((c) => heights[c] === tallest).sort((a, b) => Math.abs(a - 2) - Math.abs(b - 2) || a - b)[0];
+        for (const c of cols) {
+          out[c] = c === tower ? 'tower' : c === 0 ? 'horn_l' : c === 4 ? 'horn_r' : c === tower - 1 ? 'lamp' : c === tower + 1 ? 'exhaust' : 'spike';
+        }
+        return out;
+      }
       function parseRigMats(key) {
         const G = RIG_GEOM;
+        // One letter per deck cell (col = i % 5, row = i / 5); '-' = empty cell.
         const code = (String(key).split(':')[1] || 'w').slice(0, G.cols * G.rows);
-        return code.split('').map((c) => (c === 's' ? 'steel' : c === 'g' ? 'green' : 'wood'));
+        return code.split('').map((c) => (c === 's' ? 'steel' : c === 'g' ? 'green' : c === 'w' ? 'wood' : null));
+      }
+      // Base columns in use: the hull spans them (at least 2 columns long).
+      function getRigBaseSpan(mats) {
+        const G = RIG_GEOM;
+        let minCol = G.cols;
+        let maxCol = -1;
+        for (let c = 0; c < G.cols; c++) if (mats[c]) { minCol = Math.min(minCol, c); maxCol = Math.max(maxCol, c); }
+        if (maxCol < 0) return { minCol: 1, cols: 2 };
+        if (maxCol === minCol) maxCol = Math.min(G.cols - 1, minCol + 1);
+        return { minCol, cols: maxCol - minCol + 1 };
       }
       // Rig image space (hull px): rows of boxes stand on the deck; 'top' is the room above the hull.
-      function getRigTop(boxCount) {
+      function getRigTop(mats) {
         const G = RIG_GEOM;
-        const rows = Math.ceil(boxCount / G.cols);
+        let rows = 0;
+        mats.forEach((m, i) => { if (m) rows = Math.max(rows, Math.floor(i / G.cols) + 1); });
         return rows > 0 ? Math.max(0, Math.ceil((rows - 1) * G.rowStep + G.topH - G.deckY)) : 0;
       }
       function getRigDims(team) {
         const key = team === 'player' ? playerRig : enemyRig;
         const G = RIG_GEOM;
         const mats = parseRigMats(key);
-        const top = getRigTop(mats.length);
+        const count = mats.filter(Boolean).length;
+        const span = getRigBaseSpan(mats);
+        const minCol = span.minCol;
+        const top = getRigTop(mats);
         const k = RIG_K * Math.min(1, RIG_MAX_H / ((top + G.hullH) * RIG_K));
-        const cols = Math.min(G.cols, Math.max(2, mats.length));
+        const cols = Math.min(G.cols, Math.max(2, span.cols));
         const H = G.hulls[String(cols)];
         const rigW = H.hullW * k;
         const rigH = (top + G.hullH) * k;
         // Deck line, measured up from the tracks' bottom (world px).
         const deckUp = (G.hullH - G.deckY) * k;
-        return { G, mats, top, k, rigH, deckUp, rigW, cols, hullW: H.hullW, gear: H.gear };
+        return { G, mats, count, minCol, top, k, rigH, deckUp, rigW, cols, hullW: H.hullW, gear: H.gear };
       }
       // World y of the deck: hits below it land on the tank's armoured base and do no damage.
       function getRigDeckWorldY(team, atX) {
@@ -334,15 +374,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const G_BOXH_K = (team) => RIG_GEOM.boxH * getRigDims(team).k;
       const RIG_WIN = { x0: 0.2, x1: 0.8, y0: 0.1, y1: 0.8 }; // of the box body (bottom boxH of a part)
       function getRigBoxPlace(team, col, row, moveBob) {
-        const { G, top, k, rigH, rigW } = getRigDims(team);
+        const { G, top, k, rigH, rigW, minCol } = getRigDims(team);
         let topRow = -1;
         for (const b of blocks) if (b.alive && b.owner === team && b.col === col) topRow = Math.max(topRow, b.row);
         const box = blocks.find((b) => b.alive && b.owner === team && b.col === col && b.row === row);
         if (!box) return null;
-        const isTop = row === topRow;
+        const isTop = row === topRow && !getRigCapKinds(team)[col];
         const h = isTop ? G.topH : G.boxH;
         const key = isTop ? 'top_' + box.rigMat + '_' + RIG_TOP_KINDS[col] : 'box_' + box.rigMat + '_' + RIG_SLOT_KINDS[row][col];
-        const x = -rigW / 2 + (G.col0X + col * G.colStep) * k;
+        const x = -rigW / 2 + (G.col0X + (col - minCol) * G.colStep) * k;
         const y = 6 - rigH + (top + G.deckY - row * G.rowStep - h) * k - moveBob;
         const bodyY = y + (h - G.boxH) * k;
         const bh = G.boxH * k;
@@ -1356,8 +1396,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         let ly;
         if (isTeamWarRig(team)) {
           // Centre of deck box (col, row); the enemy rig is mirrored.
-          const { G, top, k, rigH, rigW } = getRigDims(team);
-          const xc = (G.col0X + col * G.colStep + G.boxW / 2) * k - rigW / 2;
+          const { G, top, k, rigH, rigW, minCol } = getRigDims(team);
+          const xc = (G.col0X + (col - minCol) * G.colStep + G.boxW / 2) * k - rigW / 2;
           lx = team === 'enemy' ? -xc : xc;
           ly = 6 - rigH + (top + G.deckY - row * G.rowStep - G.boxH / 2) * k;
         } else {
@@ -1377,8 +1417,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // drawing uses (feet at uy + 15). Inside a box the hero stands in its hatch; with no box
       // left there (blown away) it stands on whatever is below.
       function getRigSeatLocal(team, col, row) {
-        const { G, top, k, rigH, rigW } = getRigDims(team);
-        const xc = (G.col0X + col * G.colStep + G.boxW / 2) * k - rigW / 2;
+        const { G, top, k, rigH, rigW, minCol } = getRigDims(team);
+        const xc = (G.col0X + (col - minCol) * G.colStep + G.boxW / 2) * k - rigW / 2;
         const floorY = 6 - rigH + (top + G.deckY - row * G.rowStep) * k;
         const inBox = blocks.some((b) => b.alive && b.owner === team && b.col === col && b.row === row);
         const feet = floorY - (inBox ? G.boxH * k * 0.2 : G.boxH * k * RIG_FRAME_BASE);
@@ -1540,10 +1580,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (isTeamWarRig(owner)) {
             // War rig: every deck box is a block; the tank base itself has no block, so it
             // can't be damaged. Small rigs get tougher boxes so a 1-box rig isn't one-shot.
-            const { G, mats, k } = getRigDims(owner);
-            const hpScale = Math.max(1, 6 / Math.max(1, mats.length));
+            const { G, mats, count, k } = getRigDims(owner);
+            const hpScale = Math.max(1, 6 / Math.max(1, count));
             const mult = owner === 'player' ? playerHpMult : enemyHpMult;
             mats.forEach((m, i) => {
+              if (!m) return; // empty deck cell
               const col = i % G.cols;
               const row = Math.floor(i / G.cols);
               const tier = RIG_MAT_TIER[m] || 'wood';
@@ -1584,12 +1625,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
         // War rig crews ride in deck boxes: keep the player's chosen box, else take a free one.
         function seatRigCrew(list, team) {
-          const n = getRigDims(team).mats.length;
+          const { mats } = getRigDims(team);
+          const cells = [];
+          mats.forEach((m, i) => { if (m) cells.push(i); });
+          const n = cells.length;
           const G = RIG_GEOM;
           const used = new Set();
           const out = list.map((u) => {
             const idx = u.row * G.cols + u.col;
-            if (team === 'player' && u.col < G.cols && idx < n && !used.has(idx)) {
+            if (team === 'player' && u.col < G.cols && mats[idx] && !used.has(idx)) {
               used.add(idx);
               return { ...u };
             }
@@ -1597,9 +1641,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           });
           for (const u of out) {
             if (u._seat === undefined) continue;
-            let b = 0;
-            while (b < n && used.has(b)) b++;
-            if (b >= n) b = out.indexOf(u) % Math.max(1, n); // more crew than boxes: share
+            let b = cells.find((c) => !used.has(c));
+            if (b === undefined) b = cells[out.indexOf(u) % Math.max(1, n)] ?? 0; // more crew than boxes: share
             used.add(b);
             u.col = b % G.cols;
             u.row = Math.floor(b / G.cols);
@@ -2928,9 +2971,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         if (!forceOverview && introTimer <= 0) {
           if (winner) {
-            // Put the losing castle on the left half for the split-screen result view:
-            // your burning castle on defeat, the wrecked enemy (with RIP stone) on victory.
-            targetCamX = (winner === 'player' ? enemyX + 240 : playerX + 210);
+            // Result view always frames the player's own side in the left half:
+            // the winning rig on victory, the burning wreck on defeat.
+            targetCamX = playerX + 210;
             targetCamZoom = 1.25;
             if (Math.random() < dt * 16) {
               if (winner === 'enemy') {
@@ -3140,6 +3183,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
 
         function drawCastleSprite(cx, rock, team, shieldActive) {
+          // Nothing to draw until INIT_MATCH arrives: before it the rigs still default to
+          // 'castle', which flashed a castle when a fresh battle WebView started up.
+          if (!currentArena) return;
           const comp = team === 'player' ? playerComp : enemyComp;
           const cctx = team === 'player' ? playerCompCtx : enemyCompCtx;
 
@@ -3154,7 +3200,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.ellipse(0, 5, 152, 16, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          if (atlasReady) {
+          // A war rig whose part sprites are still loading is not drawn at all, so the
+          // castle art never flashes in its place at match start.
+          const rigStillLoading = isRigKey(team === 'player' ? playerRig : enemyRig) && rigPartsPending > 0;
+          if (atlasReady && !rigStillLoading) {
             const { drawW, drawH, upperH, hullH, floorH, topH, cellW, cellH } = getCastleDrawSize(team);
             const floors = getCastleFloors(team);
             const ox = (comp.width - drawW) / 2;
@@ -3185,7 +3234,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 cctx.clearRect(0, 0, comp.width, comp.height);
                 cctx.globalCompositeOperation = 'source-over';
 
-                const { G, top, k, rigH, rigW, cols } = getRigDims(team);
+                const { G, top, k, rigH, rigW, cols, minCol } = getRigDims(team);
                 const rx = (comp.width - rigW) / 2;
                 const ry = comp.height - rigH;
                 const flipX = (team === 'player' && RIG_PLAYER_FLIP[activeRig]) || (team === 'enemy' && !RIG_PLAYER_FLIP[activeRig]);
@@ -3202,7 +3251,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   if (b.alive || !b.rigMat) continue;
                   drawRigBrokenFrame(
                     cctx,
-                    rx + (G.col0X + b.col * G.colStep) * k,
+                    rx + (G.col0X + (b.col - minCol) * G.colStep) * k,
                     ry + (top + G.deckY - b.row * G.rowStep) * k,
                     G.boxW * k,
                     G.boxH * k
@@ -3212,23 +3261,33 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 const standing = teamBlocks.filter((b) => b.alive && b.rigMat).sort((a, b) => a.row - b.row);
                 const colTop = {};
                 for (const b of standing) colTop[b.col] = Math.max(colTop[b.col] === undefined ? -1 : colTop[b.col], b.row);
+                const capKinds = getRigCapKinds(team);
+                const capAt = [];
                 for (const b of standing) {
-                  const isTopBox = b.row === colTop[b.col];
+                  // A capped column's top box is a plain box; its cap is drawn after the boxes.
+                  const isTopBox = b.row === colTop[b.col] && !capKinds[b.col];
                   const h = isTopBox ? G.topH : G.boxH;
                   const part = rigPartImgs[isTopBox ? 'top_' + b.rigMat + '_' + RIG_TOP_KINDS[b.col] : 'box_' + b.rigMat + '_' + RIG_SLOT_KINDS[b.row][b.col]];
                   // A box that was just hit jolts away from the blast and flashes white
                   const hurt = b.hurtAt !== undefined ? Math.max(0, 1 - (nowSec - b.hurtAt) / 0.42) : 0;
                   const jx = hurt > 0 ? (Math.sin(nowSec * 90) * 3.5 + 4 * (b.hurtDir || 1) * (flipX ? -1 : 1)) * hurt : 0;
                   const jy = hurt > 0 ? Math.cos(nowSec * 77) * 2.5 * hurt : 0;
-                  const bxp = rx + (G.col0X + b.col * G.colStep) * k + jx;
+                  const bxp = rx + (G.col0X + (b.col - minCol) * G.colStep) * k + jx;
                   const byp = ry + (top + G.deckY - b.row * G.rowStep - h) * k + jy;
                   if (part) cctx.drawImage(part, bxp, byp, G.boxW * k, h * k);
+                  if (b.row === colTop[b.col] && capKinds[b.col]) capAt.push([capKinds[b.col], bxp, byp]);
                   if (hurt > 0.05) {
                     cctx.save();
                     cctx.globalCompositeOperation = 'source-atop';
                     cctx.fillStyle = 'rgba(255, 244, 214, ' + (0.7 * hurt).toFixed(2) + ')';
                     cctx.fillRect(bxp, byp, G.boxW * k, h * k);
                     cctx.restore();
+                  }
+                }
+                for (const [kind, cx0, cy0] of capAt) {
+                  const capImg = rigPartImgs['cap_' + kind];
+                  if (capImg) {
+                    cctx.drawImage(capImg, cx0 - RIG_CAP_GEOM.padX * k, cy0 - RIG_CAP_GEOM.up * k, RIG_CAP_GEOM.w * k, RIG_CAP_GEOM.h * k);
                   }
                 }
                 cctx.restore();
@@ -4043,7 +4102,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 ctx.fillRect(dx + 15, dy + 7, (cellW - 30) * hpPct, 6);
               }
             }
-          } else {
+          } else if (!isRigKey(team === 'player' ? playerRig : enemyRig)) {
+            // Castle chassis fallback while the atlas loads; never for a war rig (that was the
+            // castle flash at the start of Mad Max battles, while the fresh WebView loads its art).
             drawChassis(0, 0, team, false);
           }
 

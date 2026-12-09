@@ -24,7 +24,9 @@ import {
   decodeRigBoxes,
   encodeRigBoxes,
   getAddBoxCost,
-  getNextBoxUnlockArena,
+  addRigBoxAt,
+  getRigBuildOptions,
+  rigBoxCount,
   getRigHpMult,
   MAX_RIG_BOXES,
   normalizeWarRigId,
@@ -177,6 +179,9 @@ export default function App() {
     setCustomNotice({ title, message });
   }, []);
 
+  // The rig the arena requires, used for rendering right away so a save that is still
+  // syncing selectedRig never shows the castle at Mad Max levels.
+  const shownRig: WarRigId = currentRoadArena.id >= 29 ? 'war_rig' : 'castle';
   useEffect(() => {
     const requiredRig = currentRoadArena.id >= 29 ? 'war_rig' : 'castle';
     if (selectedRig !== requiredRig) {
@@ -361,11 +366,11 @@ export default function App() {
   // shrinks, so heroes stay equipped if the player switches back to the castle).
   useEffect(() => {
     if (!storageReady) return;
-    const want = getCrewSlotCount(selectedRig === 'war_rig', warRigBoxes.length);
+    const want = getCrewSlotCount(selectedRig === 'war_rig', rigBoxCount(warRigBoxes));
     if (equippedIds.length < want) {
       setEquippedIds((prev) => (prev.length >= want ? prev : [...prev, ...Array(want - prev.length).fill(null)]));
     }
-  }, [storageReady, selectedRig, warRigBoxes.length, equippedIds.length]);
+  }, [storageReady, selectedRig, warRigBoxes, equippedIds.length]);
 
   // Mad Max welcome bonus: paid once per save. Waits for the save to load so a
   // returning Arena 29+ player is not paid again on every app launch.
@@ -427,25 +432,25 @@ export default function App() {
   // many heroes as there are boxes ride along.
   const playerCrewSpec = useMemo(() => {
     if (selectedRig !== 'war_rig') return buildCrewFromEquipped(ownedUnits, equippedIds.slice(0, CASTLE_CREW_SLOTS));
-    const n = warRigBoxes.length;
+    const n = rigBoxCount(warRigBoxes);
     return buildCrewFromEquipped(
       ownedUnits,
       equippedIds.map((id, i) => (i < n ? id : null)),
-      getRigCrewCoords(rigCrewBoxes, n)
+      getRigCrewCoords(rigCrewBoxes, warRigBoxes)
     );
-  }, [equippedIds, ownedUnits, rigCrewBoxes, selectedRig, warRigBoxes.length]);
+  }, [equippedIds, ownedUnits, rigCrewBoxes, selectedRig, warRigBoxes]);
 
   const handleSeatRigCrew = useCallback(
     (slotIdx: number, boxIdx: number) => {
       setRigCrewBoxes((prev) => {
-        const cur = normalizeRigCrewBoxes(prev, warRigBoxes.length);
+        const cur = normalizeRigCrewBoxes(prev, warRigBoxes);
         const other = cur.indexOf(boxIdx);
         if (other !== -1) cur[other] = cur[slotIdx];
         cur[slotIdx] = boxIdx;
         return cur;
       });
     },
-    [warRigBoxes.length]
+    [warRigBoxes]
   );
 
   const startMatch = useCallback(
@@ -865,13 +870,13 @@ export default function App() {
       const openSlot = equippedIds.findIndex(
         (id, i) =>
           id === null &&
-          getSlotUnlockState(i, cLvl, arenaIdx, selectedRig === 'war_rig' ? warRigBoxes.length : undefined).status === 'open'
+          getSlotUnlockState(i, cLvl, arenaIdx, selectedRig === 'war_rig' ? rigBoxCount(warRigBoxes) : undefined).status === 'open'
       );
       if (openSlot !== -1) {
         setEquippedIds((prev) => prev.map((id, i) => (i === openSlot ? unitId : id)));
       }
     },
-    [coins, trophies, ownedUnits, playerCastle, equippedIds, selectedRig, warRigBoxes.length]
+    [coins, trophies, ownedUnits, playerCastle, equippedIds, selectedRig, warRigBoxes]
   );
 
   const handleUpgradeUnit = useCallback(
@@ -963,7 +968,7 @@ export default function App() {
           wood={wood}
           gems={gems}
           playerCastle={playerCastle}
-          selectedRig={selectedRig}
+          selectedRig={shownRig}
           warRigBoxes={warRigBoxes}
           selectedArenaId={selectedArena.id}
           arenaTheme={selectedArena.theme}
@@ -1063,7 +1068,7 @@ export default function App() {
       <View style={styles.root}>
         <StatusBar style="light" hidden />
         <UnitsScreen
-          selectedRig={selectedRig}
+          selectedRig={shownRig}
           warRigBoxes={warRigBoxes}
           coins={coins}
           castleLevel={computeCastleStats(playerCastle).level}
@@ -1098,18 +1103,18 @@ export default function App() {
           arenaTheme={selectedArena.theme}
           arenaIndex={getArenaForTrophies(trophies).id}
           castle={playerCastle}
-          selectedRig={selectedRig}
+          selectedRig={shownRig}
           warRigBoxes={warRigBoxes}
           onSelectRig={setSelectedRig}
-          onAddRigBox={() => {
-            if (warRigBoxes.length >= MAX_RIG_BOXES) return;
-            const needArena = getNextBoxUnlockArena(warRigBoxes.length);
-            if (needArena !== null && getArenaForTrophies(trophies).id < needArena) return;
-            const cost = getAddBoxCost(warRigBoxes.length);
+          onAddRigBox={(cell: number) => {
+            if (rigBoxCount(warRigBoxes) >= MAX_RIG_BOXES) return;
+            // only where the placement rules allow and the floor is unlocked
+            if (!getRigBuildOptions(warRigBoxes, getArenaForTrophies(trophies).id).open.includes(cell)) return;
+            const cost = getAddBoxCost(rigBoxCount(warRigBoxes));
             if (coins < cost.coins || wood < cost.wood) return;
             setCoins((c) => c - cost.coins);
             setWood((w) => w - cost.wood);
-            setWarRigBoxes((b) => (b.length >= MAX_RIG_BOXES ? b : [...b, 'wood']));
+            setWarRigBoxes((b) => (b[cell] ? b : addRigBoxAt(b, cell)));
           }}
           onUpgradeRigBox={(index: number) => {
             const mat = warRigBoxes[index];

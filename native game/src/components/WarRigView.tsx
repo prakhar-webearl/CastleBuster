@@ -1,7 +1,8 @@
 import React from 'react';
 import { Image, ImageSourcePropType, StyleProp, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { RIG_GEOM, RIG_PART_SPRITES } from '../features/castle/warRigParts';
-import { getNextSlotRect, getRigLayout, RigBoxes, WAR_RIG_PLAYER_FLIP } from '../features/castle/warRigsConfig';
+import { RIG_CAP_SPRITES } from '../features/castle/rigCaps';
+import { getRigLayout, RigBoxes, WAR_RIG_PLAYER_FLIP } from '../features/castle/warRigsConfig';
 
 interface Props {
   boxes: RigBoxes;
@@ -10,8 +11,9 @@ interface Props {
   /** Builder mode: tap a box to inspect / upgrade it. */
   onPressBox?: (index: number) => void;
   selectedIndex?: number | null;
-  /** Builder mode: show where the next box goes, tappable. */
-  onPressNextSlot?: () => void;
+  /** Builder mode: empty deck cells where a box can be added, shown as tappable "+" slots. */
+  ghostCells?: number[];
+  onPressGhost?: (cell: number) => void;
   style?: StyleProp<ViewStyle>;
   /** Crew portraits seated inside boxes, keyed by box index. */
   occupants?: Record<number, ImageSourcePropType | undefined>;
@@ -32,7 +34,7 @@ function Seat({ k, hero }: { k: number; hero?: ImageSourcePropType }) {
         bottom: h * 0.2,
         height: h * 0.7,
         borderRadius: 5,
-        backgroundColor: 'rgba(12,16,24,0.82)',
+        backgroundColor: 'rgba(12,21,24,0.82)',
         borderWidth: 2,
         borderColor: 'rgba(0,0,0,0.85)',
         overflow: 'hidden',
@@ -56,29 +58,25 @@ export function getWarRigViewHeight(boxes: RigBoxes, width: number) {
  * (5-column) hull would be maxW wide, so a rig with few boxes looks small and grows as
  * boxes are added; tall rigs shrink to fit the height.
  */
-export function getWarRigFitWidth(boxes: RigBoxes, maxW: number, maxH: number, withGhost = false) {
-  const layout = getRigLayout(boxes, withGhost);
-  const ghost = withGhost ? getNextSlotRect(boxes) : null;
-  const extraTop = ghost && ghost.y < 0 ? -ghost.y : 0;
-  const k = Math.min(maxW / RIG_GEOM.hullW, maxH / (layout.height + extraTop));
+export function getWarRigFitWidth(boxes: RigBoxes, maxW: number, maxH: number, ghostCells: number[] = []) {
+  const layout = getRigLayout(boxes, ghostCells);
+  const k = Math.min(maxW / RIG_GEOM.hullW, maxH / layout.height);
   return layout.width * k;
 }
 
 /** The player's war rig: the tank hull with its deck boxes, assembled from part sprites. */
-export default function WarRigView({ boxes, width, onPressBox, selectedIndex, onPressNextSlot, style, occupants, showSeats }: Props) {
-  const layout = getRigLayout(boxes, !!onPressNextSlot);
-  const ghost = onPressNextSlot ? getNextSlotRect(boxes) : null;
-  // A ghost slot on a new row sits above the current top: make room for it.
-  const extraTop = ghost && ghost.y < 0 ? -ghost.y : 0;
+export default function WarRigView({ boxes, width, onPressBox, selectedIndex, ghostCells, onPressGhost, style, occupants, showSeats }: Props) {
+  const layout = getRigLayout(boxes, onPressGhost ? ghostCells ?? [] : []);
+  const extraTop = 0;
   const k = width / layout.width;
-  const height = (layout.height + extraTop) * k;
+  const height = layout.height * k;
   const flip = WAR_RIG_PLAYER_FLIP ? { transform: [{ scaleX: -1 }] } : null;
 
   return (
     <View style={[{ width, height }, flip, style]} pointerEvents="box-none">
       <Image
         source={RIG_PART_SPRITES[layout.hullKey]}
-        style={{ position: 'absolute', left: 0, top: (layout.hullY + extraTop) * k, width, height: (layout.height - layout.hullY) * k }}
+        style={{ position: 'absolute', left: layout.hullX * k, top: (layout.hullY + extraTop) * k, width: layout.hullW * k, height: (layout.height - layout.hullY) * k }}
         resizeMode="stretch"
       />
       {layout.parts.map((p) => {
@@ -121,10 +119,21 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, on
           </TouchableOpacity>
         );
       })}
-      {ghost && (
+      {/* Roof caps sit over their column's top box (drawn after the boxes). */}
+      {layout.caps.map((cap) => (
+        <Image
+          key={`cap_${cap.col}`}
+          source={RIG_CAP_SPRITES[cap.kind]}
+          pointerEvents="none"
+          style={{ position: 'absolute', left: cap.x * k, top: (cap.y + extraTop) * k, width: cap.w * k, height: cap.h * k }}
+          resizeMode="stretch"
+        />
+      ))}
+      {layout.ghosts.map((ghost) => (
         <TouchableOpacity
+          key={`ghost_${ghost.cell}`}
           activeOpacity={0.8}
-          onPress={onPressNextSlot}
+          onPress={() => onPressGhost?.(ghost.cell)}
           style={{
             position: 'absolute',
             left: ghost.x * k,
@@ -145,7 +154,7 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, on
             <View style={{ position: 'absolute', width: '16%', height: '56%', backgroundColor: '#fff', borderRadius: 2 }} />
           </View>
         </TouchableOpacity>
-      )}
+      ))}
     </View>
   );
 }

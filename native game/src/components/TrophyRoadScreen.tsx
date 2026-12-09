@@ -200,7 +200,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
       )}
 
       <LinearGradient
-        colors={['rgba(5, 12, 27, 0.42)', 'rgba(5, 12, 27, 0.12)', 'rgba(5, 12, 27, 0)']}
+        colors={['rgba(7,20,25, 0.42)', 'rgba(7,20,25, 0.12)', 'rgba(7,20,25, 0)']}
         locations={[0, 0.6, 1]}
         style={styles.topHudScrim}
         pointerEvents="none"
@@ -220,7 +220,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
             </View>
             <View style={styles.resPill}>
               <ArenaResourceIcon type="gems" />
-              <GameText style={[styles.resText, { color: '#7DD3FC' }]}>{gems}</GameText>
+              <GameText style={[styles.resText, { color: '#96CEE3' }]}>{gems}</GameText>
             </View>
           </View>
         </View>
@@ -236,7 +236,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
           <View
             style={{
               flex: 1,
-              backgroundColor: 'rgba(2, 6, 23, 0.72)',
+              backgroundColor: 'rgba(5,16,20, 0.72)',
               justifyContent: 'center',
               alignItems: 'center',
               padding: 24,
@@ -246,7 +246,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
               style={{
                 width: '100%',
                 maxWidth: 340,
-                backgroundColor: '#0F172A',
+                backgroundColor: '#0F232A',
                 borderRadius: 20,
                 borderWidth: 2,
                 borderColor: '#FACC15',
@@ -260,27 +260,27 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
               </GameText>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginBottom: 18 }}>
                 {claimPopup && claimPopup.coins > 0 && (
-                  <View style={{ backgroundColor: '#1E293B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#FDE047' }}>
+                  <View style={{ backgroundColor: '#1E333B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#FDE047' }}>
                     <IconLabel icon="coin" size={18} textStyle={{ color: '#FDE047', fontSize: 15, fontWeight: '800' }} TextComponent={GameText}>
                       +{claimPopup.coins}
                     </IconLabel>
                   </View>
                 )}
                 {claimPopup && claimPopup.wood > 0 && (
-                  <View style={{ backgroundColor: '#1E293B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#FDBA74' }}>
+                  <View style={{ backgroundColor: '#1E333B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#FDBA74' }}>
                     <IconLabel icon="wood" size={s(18)} textStyle={{ color: '#FDBA74', fontSize: 15, fontWeight: '800' }} TextComponent={GameText}>+{claimPopup.wood}</IconLabel>
                   </View>
                 )}
                 {claimPopup && claimPopup.gems > 0 && (
-                  <View style={{ backgroundColor: '#1E293B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#7DD3FC' }}>
-                    <IconLabel icon="gem" size={18} textStyle={{ color: '#7DD3FC', fontSize: 15, fontWeight: '800' }} TextComponent={GameText}>
+                  <View style={{ backgroundColor: '#1E333B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#96CEE3' }}>
+                    <IconLabel icon="gem" size={18} textStyle={{ color: '#96CEE3', fontSize: 15, fontWeight: '800' }} TextComponent={GameText}>
                       +{claimPopup.gems}
                     </IconLabel>
                   </View>
                 )}
                 {claimPopup && claimPopup.cards > 0 && (
-                  <View style={{ backgroundColor: '#1E293B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#C4B5FD' }}>
-                    <GameText style={{ color: '#C4B5FD', fontSize: 15, fontWeight: '800' }}>🃏 +{claimPopup.cards} Cards</GameText>
+                  <View style={{ backgroundColor: '#1E333B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#C8E1EA' }}>
+                    <GameText style={{ color: '#C8E1EA', fontSize: 15, fontWeight: '800' }}>🃏 +{claimPopup.cards} Cards</GameText>
                   </View>
                 )}
               </View>
@@ -423,7 +423,7 @@ const RAW_STYLES = {
   topLeftGroup: { gap: 6 },
   resRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   resPill: {
-    backgroundColor: 'rgba(8, 20, 36, 0.96)',
+    backgroundColor: 'rgba(9,28,35, 0.96)',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -449,7 +449,7 @@ const RAW_STYLES = {
     justifyContent: 'center',
     alignItems: 'center',
   },
-  hudHexTop: { color: '#CBD5E1', fontSize: 7.5 },
+  hudHexTop: { color: '#CBDBE1', fontSize: 7.5 },
   hudHexNum: { fontSize: 17 },
   hudProgressCol: { gap: 3 },
   hudTrophyLabel: { fontSize: 11 },
@@ -464,7 +464,7 @@ const RAW_STYLES = {
   },
   hudFill: { height: '100%', backgroundColor: THEME.colors.gold },
   nextRewardCard: {
-    backgroundColor: '#13243A',
+    backgroundColor: '#13303A',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 9,
@@ -496,13 +496,13 @@ const RAW_STYLES = {
     width: 40,
     height: 40,
     borderRadius: 11,
-    backgroundColor: 'rgba(10, 28, 49, 0.96)',
+    backgroundColor: 'rgba(12,37,47, 0.96)',
     borderWidth: 1.5,
     borderBottomWidth: 3,
-    borderColor: '#55A9D1',
+    borderColor: '#55B0D1',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#38BDF8',
+    shadowColor: '#5CB4D4',
     shadowOpacity: 0.25,
     shadowRadius: 5,
   },
@@ -510,10 +510,10 @@ const RAW_STYLES = {
     width: 44,
     height: 42,
     borderRadius: 11,
-    backgroundColor: '#EAF1FF',
+    backgroundColor: '#C2621F',
     borderWidth: 1.5,
     borderBottomWidth: 3.5,
-    borderColor: 'rgba(8,12,40,0.55)',
+    borderColor: 'rgba(24,14,8,0.55)',
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#FACC15',
@@ -528,7 +528,7 @@ const RAW_STYLES = {
     gap: 6,
   },
   dbgBtn: {
-    backgroundColor: '#10233D',
+    backgroundColor: '#10313D',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 8,
@@ -539,7 +539,7 @@ const RAW_STYLES = {
   dbgText: { color: '#FEF08A', fontSize: 12 },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(2, 6, 23, 0.72)',
+    backgroundColor: 'rgba(5,16,20, 0.72)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -556,19 +556,19 @@ const RAW_STYLES = {
   infoIcon: { fontSize: 38 },
   infoTitle: { fontSize: 16, textAlign: 'center' },
   infoRange: { color: THEME.colors.gold, fontSize: 12 },
-  infoHint: { color: '#CBD5E1', fontSize: 12, textAlign: 'center', marginVertical: 4 },
+  infoHint: { color: '#CBDBE1', fontSize: 12, textAlign: 'center', marginVertical: 4 },
   heroUnlockInfo: {
     width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: '#0B1728', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8,
+    backgroundColor: '#0B2028', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8,
     borderWidth: 1.5, borderColor: '#D6A62E',
   },
   heroUnlockIcon: { fontSize: 25 },
   heroUnlockCopy: { flex: 1, gap: 2 },
-  heroUnlockLabel: { color: '#7DD3FC', fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
+  heroUnlockLabel: { color: '#96CEE3', fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
   heroUnlockName: { color: '#FFF3C4', fontSize: 12, fontWeight: '900' },
   heroUnlockCost: { color: '#FDE68A', fontSize: 9, fontWeight: '800' },
   closeBtn: {
-    backgroundColor: '#10233D',
+    backgroundColor: '#10313D',
     paddingHorizontal: 22,
     paddingVertical: 8,
     borderRadius: 10,

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Animated, Image, Modal, PanResponder, ScrollView, Text, View } from 'react-native';
+import { Animated, Image, Modal, PanResponder, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -10,7 +10,9 @@ import { canRemoveBlock, computeCastleStats } from '../features/castle/castleRul
 import {
   DEFAULT_RIG_BOXES,
   getAddBoxCost,
-  getNextBoxUnlockArena,
+  getRigBuildOptions,
+  getRigSlot,
+  rigBoxCount,
   getRigArmorPct,
   MAX_RIG_BOXES,
   RIG_BOX_ARMOR_PCT,
@@ -39,6 +41,22 @@ const TOP_ROOF_SPRITES: Record<BlockMaterial, any> = {
   reinforced: require('../../assets/castle/layers/top_roof_iron.webp'),
   roof: require('../../assets/castle/layers/top_roof_wood.webp'),
 };
+
+/** Same road strips as the home screen, so the war rig stands on a road here too. */
+const BUILDER_ROADS: Record<string, any> = {
+  jungle: require('../../assets/backgrounds/road_home_jungle.webp'),
+  desert: require('../../assets/backgrounds/road_home_desert.webp'),
+  snow: require('../../assets/backgrounds/road_home_snow.webp'),
+  crystal: require('../../assets/backgrounds/road_home_crystal.webp'),
+  lava: require('../../assets/backgrounds/road_home_lava.webp'),
+  madmax_jungle: require('../../assets/backgrounds/road_home_madmax_jungle.webp'),
+  madmax_snow: require('../../assets/backgrounds/road_home_madmax_snow.webp'),
+  madmax_crystal: require('../../assets/backgrounds/road_home_madmax_crystal.webp'),
+  madmax_lava: require('../../assets/backgrounds/road_home_madmax_lava.webp'),
+};
+
+/** Home road strip is 150 tall; the tracks sit ~63 below its top, i.e. 87 above the bottom. */
+const ROAD_TRACK_FROM_BOTTOM = 87;
 
 const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
   jungle: require('../../assets/backgrounds/bg_jungle.webp'),
@@ -70,7 +88,8 @@ interface CastleBuilderProps {
   warRigBoxes?: RigBoxes;
   onSelectRig?: (rig: WarRigId) => void;
   /** Buy the next deck box (placed in the next free slot, wood). */
-  onAddRigBox?: () => void;
+  /** Add a wood box at a deck cell (the player picks a "+" slot). */
+  onAddRigBox?: (cell: number) => void;
   /** Upgrade one deck box to its next material. */
   onUpgradeRigBox?: (index: number) => void;
   onBuildBlock: (col: number, row: number, defId: string) => void;
@@ -131,14 +150,14 @@ const CastleIcon = ({ size = 15, color = '#FFC93C' }: { size?: number; color?: s
       strokeLinejoin="round"
     />
     <Rect x={10} y={14} width={4} height={7} rx={2} fill="#6B3A0A" stroke="#0A0704" strokeWidth={1.4} />
-    <Path d="M4 9l3-4 3 4H4zM14 9l3-4 3 4h-6z" fill="#2F80D8" stroke="#0A0704" strokeWidth={1.4} strokeLinejoin="round" />
+    <Path d="M4 9l3-4 3 4H4zM14 9l3-4 3 4h-6z" fill="#3CA5CB" stroke="#0A0704" strokeWidth={1.4} strokeLinejoin="round" />
   </Svg>
 );
 
 const BrickIcon = ({ size = 15 }: { size?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Rect x={3} y={13} width={8.5} height={6} rx={1.2} fill="#E0E7EF" stroke="#0A0704" strokeWidth={1.6} />
-    <Rect x={12.5} y={13} width={8.5} height={6} rx={1.2} fill="#B8C4D2" stroke="#0A0704" strokeWidth={1.6} />
+    <Rect x={3} y={13} width={8.5} height={6} rx={1.2} fill="#E0EBEF" stroke="#0A0704" strokeWidth={1.6} />
+    <Rect x={12.5} y={13} width={8.5} height={6} rx={1.2} fill="#B8CBD2" stroke="#0A0704" strokeWidth={1.6} />
     <Rect x={7.5} y={6} width={9} height={6} rx={1.2} fill="#F8FAFC" stroke="#0A0704" strokeWidth={1.6} />
   </Svg>
 );
@@ -147,12 +166,12 @@ const ShieldIcon = ({ size = 14 }: { size?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Path
       d="M12 2L4 5.5v6c0 5.2 3.4 9.7 8 11 4.6-1.3 8-5.8 8-11v-6L12 2z"
-      fill="#7DD3FC"
+      fill="#96CEE3"
       stroke="#0A0704"
       strokeWidth={1.8}
       strokeLinejoin="round"
     />
-    <Path d="M12 4.5v15.4c3.3-1.2 5.6-4.7 5.6-8.4V7L12 4.5z" fill="#0284C7" />
+    <Path d="M12 4.5v15.4c3.3-1.2 5.6-4.7 5.6-8.4V7L12 4.5z" fill="#2A809F" />
   </Svg>
 );
 
@@ -173,7 +192,7 @@ const HammerIcon = ({ size = 14 }: { size?: number }) => (
     <Path d="M13 11L5 19" stroke="#FFE8B0" strokeWidth={3.2} strokeLinecap="round" />
     <Path
       d="M10 6l5-3 6 6-3 5-8-8z"
-      fill="#E2E8F0"
+      fill="#E2ECF0"
       stroke="#0A0704"
       strokeWidth={1.8}
       strokeLinejoin="round"
@@ -217,6 +236,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const compact = height < 420;
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const [tab, setTab] = useState<BuilderTab>('building');
+  const { height: screenH } = useWindowDimensions();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [buildTarget, setBuildTarget] = useState<{ col: number; row: number } | null>(null);
   const [inspectTarget, setInspectTarget] = useState<CastleCell | null>(null);
@@ -253,24 +273,38 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
 
   // ---- War rig deck: add boxes (row by row), upgrade each box wood -> steel -> green ----
   const rigArmor = getRigArmorPct(warRigBoxes);
-  const addCost = getAddBoxCost(warRigBoxes.length);
-  const addArena = getNextBoxUnlockArena(warRigBoxes.length);
-  const addArenaOk = addArena !== null && arenaIndex >= addArena;
+  const boxCount = rigBoxCount(warRigBoxes);
+  const addCost = getAddBoxCost(boxCount);
+  // Cells the player may build on now (base 3 -> 2nd floor 3 -> free), shown as "+" slots.
+  const buildOpts = getRigBuildOptions(warRigBoxes, arenaIndex);
+  const ghostCells = buildOpts.open;
+  const addArena: number | null = boxCount >= MAX_RIG_BOXES ? null : ghostCells.length ? arenaIndex : buildOpts.lockedArena;
+  const addArenaOk = ghostCells.length > 0;
+  const rigBuildHint =
+    [1, 2, 3].some((c) => !warRigBoxes[c]) ? 'BUILD THE BASE: 3 BOXES'
+    : [6, 7, 8].some((c) => !warRigBoxes[c]) ? '2ND FLOOR: 3 BOXES'
+    : boxCount >= MAX_RIG_BOXES ? 'DECK FULL'
+    : 'BUILD UP OR ADD A COLUMN';
+  const boxLabel = (cell: number) => {
+    const { col, row } = getRigSlot(cell);
+    return `FLOOR ${row + 1} · COL ${col + 1}`;
+  };
   const canAffordAdd = coins >= addCost.coins && wood >= addCost.wood;
   const mmLabel = (arenaId: number) => `Mad Max ${Math.floor((arenaId - 29) / 10) + 1}.${((arenaId - 29) % 10) + 1}`;
-  const addRigBox = () => {
+  const addRigBox = (cell?: number) => {
     if (addArena === null) return;
     if (!addArenaOk) {
       showToast(`Next deck row unlocks at ${mmLabel(addArena)} (Arena ${addArena}).`);
       return;
     }
+    const target = cell ?? ghostCells[0];
     if (!canAffordAdd) {
       showToast(`Need ${addCost.coins} coins and ${addCost.wood} wood.`);
       return;
     }
-    onAddRigBox?.();
-    setRigBoxSel(warRigBoxes.length);
-    showToast(`Box ${warRigBoxes.length + 1} added!`);
+    onAddRigBox?.(target);
+    setRigBoxSel(target);
+    showToast(`Box ${boxCount + 1} added!`);
   };
   const selMat = rigBoxSel !== null ? warRigBoxes[rigBoxSel] : undefined;
   const selUp = selMat ? RIG_NEXT_MATERIAL[selMat] : null;
@@ -281,7 +315,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
       return;
     }
     onUpgradeRigBox?.(rigBoxSel);
-    showToast(`Box ${rigBoxSel + 1} upgraded to ${RIG_MATERIAL_LABEL[selUp.next]}!`);
+    showToast(`${boxLabel(rigBoxSel)} upgraded to ${RIG_MATERIAL_LABEL[selUp.next]}!`);
   };
   const renderRigActions = (row = false) => (
     <View style={row ? { flexDirection: 'row', alignSelf: 'stretch', gap: 6 } : { alignSelf: 'stretch', gap: 6 }}>
@@ -290,10 +324,11 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={upgradeSelBox}
-            style={[styles.rigUpgradeButton, row && { flex: 1 }, coins >= selUp.coins && wood >= selUp.wood && styles.rigUpgradeButtonReady]}
+            style={[styles.rigUpgradeButton, row && styles.rigBtnCompact, coins >= selUp.coins && wood >= selUp.wood && styles.rigUpgradeButtonReady]}
           >
-            <GameText style={styles.rigUpgradeTitle}>
-              {`BOX ${rigBoxSel! + 1}: ${selMat.toUpperCase()} → ${selUp.next.toUpperCase()}`}
+            <View style={styles.rigBtnShine} pointerEvents="none" />
+            <GameText style={coins >= selUp.coins && wood >= selUp.wood ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
+              {`${boxLabel(rigBoxSel!)}: ${selMat.toUpperCase()} → ${selUp.next.toUpperCase()}`}
             </GameText>
             <View style={styles.rigCostRow}>
               <IconLabel icon="coin" size={s(13)} textStyle={styles.rigUpgradeSub}>{selUp.coins}</IconLabel>
@@ -303,19 +338,21 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             </View>
           </TouchableOpacity>
         ) : (
-          <View style={[styles.rigMaxBadge, row && { flex: 1, justifyContent: 'center' }]}>
-            <GameText style={styles.rigMaxText}>{`BOX ${rigBoxSel! + 1}: GREEN  •  MAX`}</GameText>
+          <View style={[styles.rigMaxBadge, row && styles.rigBtnCompact, row && { justifyContent: 'center' }]}>
+            <GameText style={styles.rigMaxText}>{`${boxLabel(rigBoxSel!)}: GREEN  •  MAX`}</GameText>
           </View>
         )
       ) : null}
-      {addArena !== null ? (
+      {/* The compact dock shows one action: the selected box's upgrade, else add box. */}
+      {row && selMat ? null : addArena !== null ? (
         <TouchableOpacity
           activeOpacity={0.85}
-          onPress={addRigBox}
-          style={[styles.rigUpgradeButton, row && { flex: 1 }, addArenaOk && canAffordAdd && styles.rigUpgradeButtonReady]}
+          onPress={() => addRigBox()}
+          style={[styles.rigUpgradeButton, { transform: [{ skewX: '-6deg' }] }, row && styles.rigBtnCompact, addArenaOk && canAffordAdd && styles.rigUpgradeButtonReady]}
         >
-          <GameText style={styles.rigUpgradeTitle}>
-            {addArenaOk ? `ADD BOX ${warRigBoxes.length + 1} / ${MAX_RIG_BOXES}` : `NEXT ROW LOCKED`}
+          <View style={styles.rigBtnShine} pointerEvents="none" />
+          <GameText style={addArenaOk && canAffordAdd ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
+            {addArenaOk ? `ADD BOX ${boxCount + 1} / ${MAX_RIG_BOXES}` : `NEXT ROW LOCKED`}
           </GameText>
           {addArenaOk ? (
             <View style={styles.rigCostRow}>
@@ -329,7 +366,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           )}
         </TouchableOpacity>
       ) : (
-        <View style={[styles.rigMaxBadge, row && { flex: 1, justifyContent: 'center' }]}>
+        <View style={[styles.rigMaxBadge, row && styles.rigBtnCompact, row && { justifyContent: 'center' }]}>
           <GameText style={styles.rigMaxText}>{`DECK FULL  •  ${MAX_RIG_BOXES} BOXES`}</GameText>
         </View>
       )}
@@ -349,6 +386,16 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     }
   }
 
+  // War rig build view: the tank stands on the home-style road at the bottom, big,
+  // and its info + add/upgrade buttons sit above it.
+  const showRigOnRoad = tab !== 'rigs' && selectedRig !== 'castle';
+  const rigFitW = getWarRigFitWidth(
+    warRigBoxes,
+    s(560),
+    Math.max(s(160), screenH - ROAD_TRACK_FROM_BOTTOM - s(14)),
+    ghostCells
+  );
+
   const openBuildAt = (row: number) => {
     setTab('building');
     setBuildTarget({ col: 1, row });
@@ -358,6 +405,14 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     <View style={styles.outerRoot}>
       {/* Arena background, crisp like the reference art */}
       <Image source={ARENA_BACKGROUNDS[arenaTheme]} style={styles.bgImage} resizeMode="cover" />
+      {showRigOnRoad && (
+        // Same road strip as the home screen, anchored to the bottom edge.
+        <Image
+          source={BUILDER_ROADS[arenaTheme] ?? BUILDER_ROADS.jungle}
+          style={styles.builderRoad}
+          resizeMode="stretch"
+        />
+      )}
       <LinearGradient
         colors={['rgba(10, 6, 2, 0.30)', 'rgba(10, 6, 2, 0.04)', 'rgba(10, 6, 2, 0.24)']}
         locations={[0, 0.55, 1]}
@@ -404,7 +459,10 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               onPress={() => setShowDebug((v) => !v)}
               activeOpacity={0.85}
             >
-              <Text style={styles.debugToggleText}>🛠️</Text>
+              <LinearGradient colors={['#2F6A80', '#173848']} style={styles.iconButtonFill}>
+                <View style={styles.iconShine} pointerEvents="none" />
+                <Text style={styles.debugToggleText}>🛠️</Text>
+              </LinearGradient>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.homeBtn}
@@ -414,7 +472,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Return to home"
             >
-              <LinearGradient colors={['#FFFFFF', '#D8E4FF']} style={styles.iconButtonFill}>
+              <LinearGradient colors={['#E07A2E', '#9A3D12']} style={styles.iconButtonFill}>
+                <View style={styles.iconShine} pointerEvents="none" />
                 <ResIcon name="home" size={s(26)} />
               </LinearGradient>
             </TouchableOpacity>
@@ -444,12 +503,12 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           <View style={styles.leftCol}>
             <View style={styles.castleBanner}>
               <View style={styles.castleBannerBg} />
-              <GameText style={styles.castleTitle}>CASTLE</GameText>
+              <GameText style={styles.castleTitle}>{selectedRig === 'war_rig' ? 'WAR RIG' : 'CASTLE'}</GameText>
               <GameText style={styles.levelText}>Level {stats.level}</GameText>
             </View>
 
             <LinearGradient
-              colors={['#8C5B2A', '#6A4019']}
+              colors={['#2F6A80', '#173848']}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
               style={styles.statBoard}
@@ -493,7 +552,12 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           </View>
 
           {/* Center: castle stack, ghost build bays, or Royal Castle vs War Rig */}
-          <View style={[styles.centerStage, tab === 'rigs' && { justifyContent: 'center', zIndex: 20 }]}>
+          <View
+            style={[
+              styles.centerStage,
+              tab === 'rigs' ? { justifyContent: 'center', zIndex: 20 } : showRigOnRoad ? { justifyContent: 'flex-start' } : null,
+            ]}
+          >
             {tab === 'rigs' ? (
               (() => {
                 const rigUnlocked = arenaIndex >= 29;
@@ -533,7 +597,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                           <Text style={styles.rigSub} numberOfLines={1}>
                             Modular deck • +{rigArmor}% Armor
                           </Text>
-                          <Text style={styles.rigSub}>{warRigBoxes.length} of {MAX_RIG_BOXES} boxes</Text>
+                          <Text style={styles.rigSub}>{boxCount} of {MAX_RIG_BOXES} boxes</Text>
                         </View>
                         <TouchableOpacity
                           activeOpacity={0.82}
@@ -562,28 +626,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 );
               })()
             ) : selectedRig !== 'castle' ? (
-              (() => {
-                const stageW = s(300);
-                const fitW = getWarRigFitWidth(warRigBoxes, stageW, s(160), addArena !== null);
-                return (
-                  <Animated.View style={[styles.verticalStack, { transform: [{ scale: popScale }] }]}>
-                    <WarRigView
-                      boxes={warRigBoxes}
-                      width={fitW}
-                      selectedIndex={rigBoxSel}
-                      onPressBox={(i) => setRigBoxSel((cur) => (cur === i ? null : i))}
-                      onPressNextSlot={addArena !== null ? addRigBox : undefined}
-                    />
-                    <View style={styles.rigPreviewLabel}>
-                      <GameText style={styles.rigPreviewTitle}>War Tanker</GameText>
-                      <Text style={styles.rigPreviewSub}>
-                        {warRigBoxes.length} / {MAX_RIG_BOXES} BOXES  •  +{rigArmor}% ARMOR  •  TAP A BOX TO UPGRADE
-                      </Text>
-                    </View>
-                    {renderRigActions(true)}
-                  </Animated.View>
-                );
-              })()
+              null
             ) : (
               <Animated.View style={[styles.verticalStack, { transform: [{ scale: popScale }] }]}>
                 {/* Empty build bays above the tower, reference style */}
@@ -743,21 +786,30 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             </View>
 
             {[
-              { label: 'Arena 3', unlocked: arenaIndex >= 3 },
-              { label: 'Arena 8', unlocked: arenaIndex >= 8 },
-              { label: 'Arena 16', unlocked: arenaIndex >= 16 },
-            ].map((ar) => (
-              <LinearGradient
-                key={ar.label}
-                colors={ar.unlocked ? ['#3E9B3A', '#24692A'] : ['#8A5A2A', '#64401A']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 0, y: 1 }}
-                style={styles.arenaCard}
-              >
-                {ar.unlocked ? <CheckBadgeIcon size={s(24)} /> : <WhiteLockIcon size={s(22)} />}
-                <GameText style={styles.arenaLockText}>{ar.label}</GameText>
-              </LinearGradient>
-            ))}
+              { label: 'Arena 3', at: 3 },
+              { label: 'Arena 8', at: 8 },
+              { label: 'Arena 16', at: 16 },
+            ].map((ar, i, all) => {
+              // Done: calm steel with a small tick. Next to unlock: rust. Later ones: dark.
+              const unlocked = arenaIndex >= ar.at;
+              const isNext = !unlocked && all.findIndex((a) => arenaIndex < a.at) === i;
+              return (
+                <LinearGradient
+                  key={ar.label}
+                  colors={unlocked ? ['#2F6A80', '#173848'] : isNext ? ['#E07A2E', '#9A3D12'] : ['#26313F', '#151C24']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 0, y: 1 }}
+                  style={[styles.arenaCard, !unlocked && !isNext && { opacity: 0.85 }]}
+                >
+                  {unlocked ? (
+                    <View style={styles.arenaTick}><CheckBadgeIcon size={s(16)} /></View>
+                  ) : (
+                    <WhiteLockIcon size={s(18)} />
+                  )}
+                  <GameText style={unlocked ? [styles.arenaLockText, styles.arenaDoneText] : styles.arenaLockText}>{ar.label}</GameText>
+                </LinearGradient>
+              );
+            })}
           </View>
         </View>
 
@@ -769,7 +821,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             activeOpacity={0.85}
           >
             <LinearGradient
-              colors={tab === 'building' ? ['#FFE55C', '#F6B514'] : ['#3D8EF0', '#1A56C4']}
+              colors={tab === 'building' ? ['#E07A2E', '#9A3D12'] : ['#2F6A80', '#173848']}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
               style={styles.tabFill}
@@ -784,7 +836,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             activeOpacity={0.85}
           >
             <LinearGradient
-              colors={tab === 'upgrading' ? ['#FFE55C', '#F6B514'] : ['#3D8EF0', '#1A56C4']}
+              colors={tab === 'upgrading' ? ['#E07A2E', '#9A3D12'] : ['#2F6A80', '#173848']}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
               style={styles.tabFill}
@@ -951,6 +1003,40 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           </View>
         </Modal>
       </View>
+
+      {showRigOnRoad && (
+        <View
+          style={[styles.rigOnRoad, { bottom: ROAD_TRACK_FROM_BOTTOM - Math.round(rigFitW * 0.04) }]}
+          pointerEvents="box-none"
+        >
+          <Animated.View style={{ transform: [{ scale: popScale }] }}>
+            <WarRigView
+              boxes={warRigBoxes}
+              width={rigFitW}
+              selectedIndex={rigBoxSel}
+              onPressBox={(i) => setRigBoxSel((cur) => (cur === i ? null : i))}
+              ghostCells={ghostCells}
+              onPressGhost={(cell) => addRigBox(cell)}
+            />
+          </Animated.View>
+        </View>
+      )}
+      {showRigOnRoad && (
+        <>
+          <View style={styles.rigInfoChip} pointerEvents="none">
+            <GameText style={styles.rigPreviewTitle}>War Tanker</GameText>
+            <Text style={styles.rigPreviewSub}>
+              {boxCount}/{MAX_RIG_BOXES} BOXES  •  +{rigArmor}% ARMOR
+            </Text>
+            <Text style={[styles.rigPreviewSub, { color: '#FFC21A' }]}>
+              {rigBuildHint}
+            </Text>
+          </View>
+          <View style={styles.rigActionDock} pointerEvents="box-none">
+            {renderRigActions(true)}
+          </View>
+        </>
+      )}
     </View>
   );
 };
@@ -960,6 +1046,16 @@ const RAW_STYLES = {
     flex: 1,
     backgroundColor: '#1A1206',
   },
+  builderRoad: { position: 'absolute', left: 0, right: 0, bottom: 0, width: '100%', height: 150 },
+  rigOnRoad: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  // Bottom corners beside the Building/Upgrading tabs, so the tank has the whole stage.
+  rigInfoChip: {
+    position: 'absolute', left: 12, bottom: 14, alignItems: 'flex-start',
+    backgroundColor: 'rgba(23,56,72,0.94)', borderRadius: 9, borderWidth: 1.5,
+    borderColor: 'rgba(24,14,8,0.7)', paddingHorizontal: 10, paddingVertical: 4,
+  },
+  rigActionDock: { position: 'absolute', right: 14, bottom: 12, width: 240, alignItems: 'stretch' },
+  rigBtnCompact: { flex: 1, minWidth: 0, minHeight: 46, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 4, marginTop: 0 },
   bgImage: {
     position: 'absolute',
     top: 0,
@@ -978,7 +1074,7 @@ const RAW_STYLES = {
     flex: 1,
     paddingHorizontal: 12,
     paddingTop: 8,
-    paddingBottom: 7,
+    paddingBottom: 14,
     justifyContent: 'space-between',
   },
 
@@ -992,7 +1088,8 @@ const RAW_STYLES = {
   resPill: {
     flexDirection: 'row', alignItems: 'center', height: 30, minWidth: 84,
     paddingRight: 10, paddingLeft: 26, marginLeft: 10, borderRadius: 9,
-    backgroundColor: 'rgba(14,16,26,0.88)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.08)',
+    transform: [{ skewX: '-6deg' }],
+    backgroundColor: 'rgba(14,23,26,0.88)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.08)',
   },
   resIconWrap: { position: 'absolute', left: -12, top: -4 },
   resPlus: {
@@ -1004,21 +1101,28 @@ const RAW_STYLES = {
   resValue: { color: '#FFFFFF', fontSize: 18, letterSpacing: 0.3 },
   resDivider: { width: 1.5, height: 14, backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 1 },
   topRightRow: { flexDirection: 'row', gap: 7, alignItems: 'center' },
+  // Header buttons share the home screen's tile look: gradient, top shine, warm dark edge.
   debugToggleBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: 'rgba(12, 11, 10, 0.82)',
+    width: 42,
+    height: 42,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: '#173848',
     borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: '#3B3B42',
+    borderBottomWidth: 4,
+    borderColor: 'rgba(24,14,8,0.7)',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  debugToggleText: { fontSize: 13 },
+  debugToggleText: { fontSize: 18 },
+  iconShine: {
+    position: 'absolute', top: 0, left: 0, right: 0, height: '46%',
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
   homeBtn: {
     width: 60, height: 42, borderRadius: 10, overflow: 'hidden',
-    borderWidth: 1.5, borderBottomWidth: 4, borderColor: 'rgba(0,0,0,0.6)',
+    transform: [{ skewX: '-6deg' }],
+    borderWidth: 1.5, borderBottomWidth: 4, borderColor: 'rgba(24,14,8,0.7)',
     shadowColor: '#000000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 5,
   },
   iconButtonFill: {
@@ -1068,7 +1172,7 @@ const RAW_STYLES = {
   },
   statBoardNotch: {
     position: 'absolute', right: -9, top: 46, width: 18, height: 18,
-    backgroundColor: '#7D4F22', transform: [{ rotate: '45deg' }],
+    backgroundColor: '#25596C', transform: [{ rotate: '45deg' }],
   },
   statBlock: { alignItems: 'center' },
   statRibbon: {
@@ -1078,15 +1182,15 @@ const RAW_STYLES = {
   },
   statIconWrap: { width: 28, alignItems: 'center' },
   statTextCol: { flex: 1 },
-  statLabel: { color: '#F3DDB8', fontSize: 10.5, letterSpacing: 0.4, marginBottom: 1 },
+  statLabel: { color: '#CFE7EF', fontSize: 10.5, letterSpacing: 0.4, marginBottom: 1 },
   statValue: { color: '#FFFFFF', fontSize: 16, flexShrink: 1 },
   statInlineRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   hintRibbon: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 4 },
   hintInfo: {
     width: 24, height: 24, borderRadius: 12, backgroundColor: '#FFFFFF',
-    borderWidth: 2, borderColor: '#2E7BEA', justifyContent: 'center', alignItems: 'center',
+    borderWidth: 2, borderColor: '#49ABCF', justifyContent: 'center', alignItems: 'center',
   },
-  hintInfoText: { color: '#1C4FA8', fontSize: 14, lineHeight: 16 },
+  hintInfoText: { color: '#297D9B', fontSize: 14, lineHeight: 16 },
   hintHighlight: { color: '#FFC93C', fontSize: 11 },
   hintText: { flex: 1, color: '#FFFFFF', fontSize: 11, lineHeight: 14 },
 
@@ -1190,7 +1294,7 @@ const RAW_STYLES = {
   },
   hammerIcon: { color: '#FFE8B0', fontSize: 10, fontWeight: '900' },
   gemFinishPill: {
-    backgroundColor: '#2F80D8',
+    backgroundColor: '#3CA5CB',
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: 6,
@@ -1218,15 +1322,15 @@ const RAW_STYLES = {
     paddingHorizontal: 6,
   },
   rigDotsRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  rigDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(148,163,184,0.45)' },
-  rigDotActive: { width: 16, backgroundColor: '#38BDF8' },
+  rigDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(148,174,184,0.45)' },
+  rigDotActive: { width: 16, backgroundColor: '#5CB4D4' },
   rigDotEquipped: { backgroundColor: '#FACC15' },
   rigStageRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 6 },
   rigArrowBtn: {
     width: 38,
     height: 54,
     borderRadius: 12,
-    backgroundColor: 'rgba(15, 23, 42, 0.88)',
+    backgroundColor: 'rgba(15,35,42, 0.88)',
     borderWidth: 2,
     borderColor: '#D6A62E',
     alignItems: 'center',
@@ -1276,40 +1380,58 @@ const RAW_STYLES = {
   rigSub: { color: '#E8D8BB', fontSize: 10.5, fontWeight: '800' },
   rigCta: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7, borderWidth: 1.5, borderColor: '#0A0704' },
   rigCtaEquipped: { backgroundColor: '#FFC93C' },
-  rigCtaOpen: { backgroundColor: '#2F80D8' },
+  rigCtaOpen: { backgroundColor: '#3CA5CB' },
   rigCtaLocked: { backgroundColor: '#2A1B0A' },
   rigCtaTxt: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
   rigCtaTxtDark: { color: '#2A1608' },
   rigPreviewLabel: {
     alignItems: 'center',
-    backgroundColor: 'rgba(10, 14, 21, 0.92)',
+    backgroundColor: 'rgba(23,56,72,0.94)',
     borderRadius: 9,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 201, 60, 0.55)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(24,14,8,0.7)',
     paddingHorizontal: 12,
     paddingVertical: 5,
     marginBottom: 4,
   },
   rigPreviewTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
   rigPreviewSub: { color: '#F3DFAF', fontSize: 10, fontWeight: '800', marginTop: 1 },
+  // Main action (add / upgrade a box): gold like BATTLE when affordable, dim steel when not.
   rigUpgradeButton: {
     minWidth: 210,
     maxWidth: '100%',
     alignItems: 'center',
-    backgroundColor: '#283548',
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderColor: '#52627A',
+    backgroundColor: '#173848',
+    borderRadius: 10,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: 'rgba(24,14,8,0.7)',
     paddingHorizontal: 12,
     paddingVertical: 6,
     marginTop: 4,
+    overflow: 'hidden',
   },
-  rigUpgradeButtonReady: { backgroundColor: '#16833A', borderColor: '#77D991' },
+  rigUpgradeButtonReady: {
+    backgroundColor: '#FFC21A',
+    borderColor: '#7A4A06',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.4, shadowRadius: 5,
+  },
+  rigBtnShine: {
+    position: 'absolute', top: 0, left: 0, right: 0, height: '48%',
+    backgroundColor: 'rgba(255,255,255,0.22)',
+  },
   rigUpgradeTitle: { color: '#FFFFFF', fontSize: 12, fontWeight: '900', textAlign: 'center' },
+  rigUpgradeTitleReady: {
+    color: '#FFFFFF', fontSize: 13,
+    textShadowColor: 'rgba(90,45,0,0.9)', textShadowOffset: { width: 0, height: 1.5 }, textShadowRadius: 1.5,
+  },
   rigCostRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 2 },
-  rigUpgradeSub: { color: '#F3DFAF', fontSize: 10, fontWeight: '800', textAlign: 'center', marginTop: 2 },
+  rigUpgradeSub: {
+    color: '#FFF3D6', fontSize: 10, fontWeight: '800', textAlign: 'center', marginTop: 2,
+    textShadowColor: 'rgba(40,20,0,0.85)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 1.5,
+  },
   rigMaxBadge: {
-    backgroundColor: 'rgba(10, 14, 21, 0.92)',
+    backgroundColor: 'rgba(10,18,21, 0.92)',
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#FACC15',
@@ -1323,6 +1445,7 @@ const RAW_STYLES = {
   rightCol: { width: 124, flexShrink: 0, alignItems: 'center', gap: 9, justifyContent: 'flex-start' },
   workerCard: {
     flexDirection: 'row', gap: 3, padding: 3, borderRadius: 9,
+    transform: [{ skewX: '-6deg' }],
     backgroundColor: '#FFE7E0', borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#F05A4B',
     shadowColor: '#000000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 4,
   },
@@ -1337,22 +1460,26 @@ const RAW_STYLES = {
   },
   workerInfoDot: {
     position: 'absolute', left: -6, top: -6, width: 15, height: 15, borderRadius: 8,
-    backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#2E7BEA',
+    backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#49ABCF',
     justifyContent: 'center', alignItems: 'center',
   },
-  workerInfoDotText: { color: '#1C4FA8', fontSize: 9, lineHeight: 11 },
+  workerInfoDotText: { color: '#297D9B', fontSize: 9, lineHeight: 11 },
   workerLvl: { color: '#FFFFFF', fontSize: 9.5 },
   arenaCard: {
-    width: 104, height: 56, borderRadius: 9, alignItems: 'center', justifyContent: 'center', gap: 3,
-    borderWidth: 1.5, borderBottomWidth: 4, borderColor: 'rgba(20,10,4,0.55)',
+    width: 104, height: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center', gap: 1,
+    transform: [{ skewX: '-6deg' }],
+    borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: 'rgba(24,14,8,0.7)',
   },
-  arenaLockText: { color: '#FFFFFF', fontSize: 14, letterSpacing: 0.3 },
+  arenaTick: { position: 'absolute', top: -6, right: -6 },
+  arenaLockText: { color: '#FFFFFF', fontSize: 13, letterSpacing: 0.3 },
+  arenaDoneText: { color: '#CFE7EF' },
 
   /* Bottom tabs */
   tabsRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingHorizontal: 2 },
   tabBtn: {
-    flex: 1, maxWidth: 200, height: 50, borderRadius: 10, overflow: 'visible',
-    borderWidth: 1.5, borderBottomWidth: 4, borderColor: 'rgba(8,12,40,0.6)', backgroundColor: 'rgba(8,12,40,0.6)',
+    flex: 1, maxWidth: 160, height: 38, borderRadius: 10, overflow: 'visible',
+    transform: [{ skewX: '-6deg' }],
+    borderWidth: 1.5, borderBottomWidth: 4, borderColor: 'rgba(24,14,8,0.6)', backgroundColor: 'rgba(24,14,8,0.6)',
   },
   tabFill: {
     flex: 1,
@@ -1363,7 +1490,7 @@ const RAW_STYLES = {
   },
   tabInnerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tabText: {
-    color: '#FFFFFF', fontSize: 20, letterSpacing: 0.3,
+    color: '#FFFFFF', fontSize: 15, letterSpacing: 0.3,
     textShadowColor: 'rgba(0, 0, 0, 0.55)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1,
   },
   redDot: {
@@ -1458,7 +1585,7 @@ const RAW_STYLES = {
   defIcon: { fontSize: 22 },
   defName: { color: '#FFFFFF', fontSize: 10, fontWeight: '900', textAlign: 'center' },
   defStats: { color: '#D9C7A6', fontSize: 8, fontWeight: '800' },
-  defTime: { color: '#93C5FD', fontSize: 8, fontWeight: '800' },
+  defTime: { color: '#AFD4E1', fontSize: 8, fontWeight: '800' },
   defCostBox: { flexDirection: 'row', gap: 4, marginTop: 2 },
   costChip: {
     flexDirection: 'row',
