@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { TouchableOpacity } from './src/components/SoundTouchable';
 import { StatusBar } from 'expo-status-bar';
@@ -30,6 +30,12 @@ import {
   normalizeWarRigId,
   RIG_NEXT_MATERIAL,
   rigBoxesFromLegacyLevel,
+  DEFAULT_RIG_CREW_BOXES,
+  RIG_STARTER_HEROES,
+  getRigCrewCoords,
+  normalizeRigCrewBoxes,
+  getCrewSlotCount,
+  CASTLE_CREW_SLOTS,
   RigBoxes,
   WarRigId,
 } from './src/features/castle/warRigsConfig';
@@ -126,10 +132,23 @@ const INITIAL_BATTLE_STATE: BattleState = {
   winner: null,
 };
 
+// Road shape for War Rig battles: rougher the deeper into Mad Max, and a bit more
+// against a stronger opponent. Castle battles keep their gentle road.
+function getRigTerrain(arenaId: number, bucket?: string) {
+  if (arenaId < 29) return { terrainRough: 0, terrainSeed: 0 };
+  const depth = Math.min(1, (arenaId - 29) / 39);
+  const bump = bucket === 'boss' ? 0.2 : bucket === 'stronger' ? 0.1 : bucket === 'weaker' ? -0.08 : 0;
+  return {
+    terrainRough: Math.max(0.4, Math.min(1, 0.5 + 0.5 * depth + bump)),
+    terrainSeed: Math.random() * Math.PI * 2,
+  };
+}
+
 export default function App() {
   const [phase, setPhase] = useState<GamePhase>('menu');
   const [showSplash, setShowSplash] = useState<boolean>(true);
   const [showVsBanner, setShowVsBanner] = useState<boolean>(false);
+  const vsPendingRef = useRef(false);
   const [trophies, setTrophies] = useState<number>(0);
   const [coins, setCoins] = useState<number>(150);
   const [wood, setWood] = useState<number>(100);
@@ -137,6 +156,8 @@ export default function App() {
   const [playerCastle, setPlayerCastle] = useState<CastleCell[]>(DEFAULT_PLAYER_CASTLE);
   const [selectedRig, setSelectedRig] = useState<WarRigId>('castle');
   const [warRigBoxes, setWarRigBoxes] = useState<RigBoxes>(DEFAULT_RIG_BOXES);
+  // Which deck box each equipped crew slot rides in (War Rig only).
+  const [rigCrewBoxes, setRigCrewBoxes] = useState<number[]>(DEFAULT_RIG_CREW_BOXES);
   const [ownedUnits, setOwnedUnits] = useState<OwnedUnit[]>([
     { defId: 'iron_ball', level: 1, cards: 2 },
     { defId: 'goblin_bomber', level: 1, cards: 2 },
@@ -232,6 +253,7 @@ export default function App() {
         } else if (typeof saved.warRigLevel === 'number' && saved.warRigLevel >= 1) {
           setWarRigBoxes(rigBoxesFromLegacyLevel(saved.warRigLevel));
         }
+        if (Array.isArray(saved.rigCrewBoxes)) setRigCrewBoxes(saved.rigCrewBoxes);
         if (Array.isArray(saved.ownedUnits) && saved.ownedUnits.length > 0) {
           setOwnedUnits(saved.ownedUnits);
         }
@@ -281,6 +303,7 @@ export default function App() {
       playerCastle,
       selectedRig,
       warRigBoxes: encodeRigBoxes(warRigBoxes),
+      rigCrewBoxes,
       ownedUnits,
       equippedIds,
       claimedRewardIds,
@@ -297,6 +320,7 @@ export default function App() {
     playerCastle,
     selectedRig,
     warRigBoxes,
+    rigCrewBoxes,
     ownedUnits,
     equippedIds,
     claimedRewardIds,
@@ -304,6 +328,44 @@ export default function App() {
     madMaxBonusClaimed,
     lastDailyClaimAt,
   ]);
+
+  // War Rig starter crew: the rig starts with two seats, so make sure two Mad Max heroes
+  // come with it (castle heroes can't ride the rig). Only missing ones are given.
+  useEffect(() => {
+    if (!storageReady || selectedRig !== 'war_rig') return;
+    const starters = RIG_STARTER_HEROES as readonly AmmoType[];
+    const missing = starters.filter((id) => !ownedUnits.some((u) => u.defId === id));
+    if (missing.length) {
+      setOwnedUnits((prev) => [
+        ...prev,
+        ...missing.filter((id) => !prev.some((u) => u.defId === id)).map((id) => ({ defId: id, level: 1, cards: 0 })),
+      ]);
+    }
+    const equippedCount = equippedIds.filter(Boolean).length;
+    if (equippedCount < starters.length) {
+      setEquippedIds((prev) => {
+        const next = [...prev];
+        for (const id of starters) {
+          if (next.filter(Boolean).length >= starters.length) break;
+          if (next.includes(id)) continue;
+          const free = next.indexOf(null);
+          if (free === -1) break;
+          next[free] = id;
+        }
+        return next;
+      });
+    }
+  }, [storageReady, selectedRig, ownedUnits, equippedIds]);
+
+  // A War Rig seats one hero per deck box: grow the crew list to match the boxes (never
+  // shrinks, so heroes stay equipped if the player switches back to the castle).
+  useEffect(() => {
+    if (!storageReady) return;
+    const want = getCrewSlotCount(selectedRig === 'war_rig', warRigBoxes.length);
+    if (equippedIds.length < want) {
+      setEquippedIds((prev) => (prev.length >= want ? prev : [...prev, ...Array(want - prev.length).fill(null)]));
+    }
+  }, [storageReady, selectedRig, warRigBoxes.length, equippedIds.length]);
 
   // Mad Max welcome bonus: paid once per save. Waits for the save to load so a
   // returning Arena 29+ player is not paid again on every app launch.
@@ -361,13 +423,38 @@ export default function App() {
     }
   }, []);
 
+  // Crew sent to battle. On the War Rig each hero sits in its chosen deck box, and only as
+  // many heroes as there are boxes ride along.
+  const playerCrewSpec = useMemo(() => {
+    if (selectedRig !== 'war_rig') return buildCrewFromEquipped(ownedUnits, equippedIds.slice(0, CASTLE_CREW_SLOTS));
+    const n = warRigBoxes.length;
+    return buildCrewFromEquipped(
+      ownedUnits,
+      equippedIds.map((id, i) => (i < n ? id : null)),
+      getRigCrewCoords(rigCrewBoxes, n)
+    );
+  }, [equippedIds, ownedUnits, rigCrewBoxes, selectedRig, warRigBoxes.length]);
+
+  const handleSeatRigCrew = useCallback(
+    (slotIdx: number, boxIdx: number) => {
+      setRigCrewBoxes((prev) => {
+        const cur = normalizeRigCrewBoxes(prev, warRigBoxes.length);
+        const other = cur.indexOf(boxIdx);
+        if (other !== -1) cur[other] = cur[slotIdx];
+        cur[slotIdx] = boxIdx;
+        return cur;
+      });
+    },
+    [warRigBoxes.length]
+  );
+
   const startMatch = useCallback(
     (arena: ArenaPreset) => {
       console.log('[App] startMatch:', arena.id, 'engineReady:', engineReady);
       setDebugError(null);
       rewardAppliedRef.current = false;
 
-      const activeCrew = buildCrewFromEquipped(ownedUnits, equippedIds);
+      const activeCrew = playerCrewSpec;
       const opp = generateOpponentMatch({
         playerCastle,
         playerCrew: activeCrew,
@@ -384,6 +471,13 @@ export default function App() {
         aiAccuracy: opp.aiAccuracy,
         difficultyBucket: opp.bucket.id,
         enemyHpMult: opp.enemyHpMult,
+        // Enemy rig matched to yours: same box count and materials or better (more on hard rolls).
+        enemyRigKey: getEnemyEngineRigKey(
+          getArenaForTrophies(trophies).id,
+          selectedRig === 'war_rig' ? warRigBoxes : undefined,
+          opp.bucket.id === 'boss' || opp.bucket.id === 'stronger' ? 1 : 0
+        ),
+        ...getRigTerrain(getArenaForTrophies(trophies).id, opp.bucket.id),
       };
 
       setMatchedOpponent(opp);
@@ -422,8 +516,8 @@ export default function App() {
         },
       });
       setPhase('playing');
-      setShowVsBanner(true);
-      playSfx('match_start');
+      // The VS screen opens when the engine says both tanks have rolled in (INTRO_VS).
+      vsPendingRef.current = true;
       if (engineReady) {
         sendToEngine({
           type: 'INIT_MATCH',
@@ -432,7 +526,7 @@ export default function App() {
           playerCastle,
           playerCrew: activeCrew,
           playerRig: getEngineRigKey(selectedRig, warRigBoxes),
-          enemyRig: getEnemyEngineRigKey(getArenaForTrophies(trophies).id),
+          enemyRig: matchArena.enemyRigKey ?? getEnemyEngineRigKey(getArenaForTrophies(trophies).id),
           playerRigHpMult: selectedRig === 'war_rig' ? getRigHpMult(warRigBoxes) : 1,
           ammoConfigs: AMMO_CONFIGS,
           blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
@@ -441,7 +535,7 @@ export default function App() {
         });
       }
     },
-    [engineReady, equippedIds, ownedUnits, playerCastle, recentResults, selectedRig, sendToEngine, trophies, warRigBoxes]
+    [engineReady, equippedIds, ownedUnits, playerCastle, playerCrewSpec, recentResults, selectedRig, sendToEngine, trophies, warRigBoxes]
   );
 
   useEffect(() => {
@@ -451,9 +545,9 @@ export default function App() {
         arena: activeMatchArena,
         arenaBgUri: ARENA_BACKGROUND_URIS[activeMatchArena.theme],
         playerCastle,
-        playerCrew: buildCrewFromEquipped(ownedUnits, equippedIds),
+        playerCrew: playerCrewSpec,
         playerRig: getEngineRigKey(selectedRig, warRigBoxes),
-        enemyRig: getEnemyEngineRigKey(currentRoadArena.id),
+        enemyRig: activeMatchArena.enemyRigKey ?? getEnemyEngineRigKey(currentRoadArena.id),
         playerRigHpMult: selectedRig === 'war_rig' ? getRigHpMult(warRigBoxes) : 1,
         ammoConfigs: AMMO_CONFIGS,
         blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
@@ -461,7 +555,7 @@ export default function App() {
         speedMultiplier: computeCastleStats(playerCastle).speedMultiplier,
       });
     }
-  }, [activeMatchArena, currentRoadArena.id, engineReady, equippedIds, ownedUnits, phase, playerCastle, selectedRig, sendToEngine, warRigBoxes]);
+  }, [activeMatchArena, currentRoadArena.id, engineReady, equippedIds, ownedUnits, phase, playerCastle, playerCrewSpec, selectedRig, sendToEngine, warRigBoxes]);
 
   const handleVsDone = useCallback(() => setShowVsBanner(false), []);
 
@@ -476,6 +570,12 @@ export default function App() {
 
       if (msg.type === 'ENGINE_READY') {
         setEngineReady(true);
+      } else if (msg.type === 'INTRO_VS') {
+        if (vsPendingRef.current) {
+          vsPendingRef.current = false;
+          setShowVsBanner(true);
+          playSfx('match_start');
+        }
       } else if (msg.type === 'FPS_UPDATE') {
         setBattleState((prev) => ({ ...prev, fps: msg.fps }));
       } else if (msg.type === 'AIM_UPDATE') {
@@ -763,13 +863,15 @@ export default function App() {
       setOwnedUnits((prev) => [...prev, { defId: unitId, level: 1, cards: 0 }]);
       const cLvl = computeCastleStats(playerCastle).level;
       const openSlot = equippedIds.findIndex(
-        (id, i) => id === null && getSlotUnlockState(i, cLvl, arenaIdx).status === 'open'
+        (id, i) =>
+          id === null &&
+          getSlotUnlockState(i, cLvl, arenaIdx, selectedRig === 'war_rig' ? warRigBoxes.length : undefined).status === 'open'
       );
       if (openSlot !== -1) {
         setEquippedIds((prev) => prev.map((id, i) => (i === openSlot ? unitId : id)));
       }
     },
-    [coins, trophies, ownedUnits, playerCastle, equippedIds]
+    [coins, trophies, ownedUnits, playerCastle, equippedIds, selectedRig, warRigBoxes.length]
   );
 
   const handleUpgradeUnit = useCallback(
@@ -900,6 +1002,7 @@ export default function App() {
               setPlayerCastle(DEFAULT_PLAYER_CASTLE);
               setSelectedRig('castle');
               setWarRigBoxes(DEFAULT_RIG_BOXES);
+              setRigCrewBoxes(DEFAULT_RIG_CREW_BOXES);
               setOwnedUnits([
                 { defId: 'iron_ball', level: 1, cards: 2 },
                 { defId: 'goblin_bomber', level: 1, cards: 2 },
@@ -971,6 +1074,8 @@ export default function App() {
           arenaTheme={selectedArena.theme}
           ownedUnits={ownedUnits}
           equippedIds={equippedIds}
+          rigCrewBoxes={rigCrewBoxes}
+          onSeatRigCrew={handleSeatRigCrew}
           onEquipSlot={handleEquipSlot}
           onBuyUnit={handleBuyUnit}
           onUpgradeUnit={handleUpgradeUnit}
@@ -1060,9 +1165,9 @@ export default function App() {
               arena: activeMatchArena,
               arenaBgUri: ARENA_BACKGROUND_URIS[activeMatchArena.theme],
               playerCastle,
-              playerCrew: buildCrewFromEquipped(ownedUnits, equippedIds),
+              playerCrew: playerCrewSpec,
               playerRig: getEngineRigKey(selectedRig, warRigBoxes),
-              enemyRig: getEnemyEngineRigKey(currentRoadArena.id),
+              enemyRig: activeMatchArena.enemyRigKey ?? getEnemyEngineRigKey(currentRoadArena.id),
               playerRigHpMult: selectedRig === 'war_rig' ? getRigHpMult(warRigBoxes) : 1,
               ammoConfigs: AMMO_CONFIGS,
               blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
@@ -1104,7 +1209,7 @@ export default function App() {
           arenaName={activeMatchArena.name}
           strengthLabel={matchedOpponent?.bucket.label}
           strengthColor={matchedOpponent?.bucket.color}
-          playerCrew={buildCrewFromEquipped(ownedUnits, equippedIds)}
+          playerCrew={playerCrewSpec}
           enemyCrew={activeMatchArena.enemyCrew}
           onDone={handleVsDone}
         />

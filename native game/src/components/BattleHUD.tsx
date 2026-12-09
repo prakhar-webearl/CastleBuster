@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Image, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
@@ -7,6 +7,88 @@ import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { IconLabel, ResIcon } from './MenuIcons';
 import { GameText } from './GameText';
 import Svg, { Path, Rect } from 'react-native-svg';
+
+/**
+ * Hold-to-drive pedal: a chunky rounded-square key with a raised steel face, a dark
+ * base edge that the face sinks into while held, and a chevron arrow.
+ */
+const DriveButton: React.FC<{ dir: -1 | 1; disabled: boolean; onDrive: (dir: -1 | 0 | 1) => void }> = ({
+  dir,
+  disabled,
+  onDrive,
+}) => (
+  <Pressable
+    onPressIn={() => !disabled && onDrive(dir)}
+    onPressOut={() => onDrive(0)}
+    accessibilityRole="button"
+    accessibilityLabel={dir < 0 ? 'Drive back' : 'Drive forward'}
+    hitSlop={6}
+    style={{ opacity: disabled ? 0.42 : 1 }}
+  >
+    {({ pressed }) => (
+      <View style={[driveStyles.base, pressed && !disabled && driveStyles.basePressed]}>
+        <View style={[driveStyles.face, pressed && !disabled && driveStyles.facePressed]}>
+          <View style={driveStyles.shine} />
+          <Svg width={22} height={22} viewBox="0 0 24 24">
+            <Path
+              d={dir < 0 ? 'M15.5 4 L7 12 L15.5 20' : 'M8.5 4 L17 12 L8.5 20'}
+              stroke="#1c1206"
+              strokeWidth={6}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
+            <Path
+              d={dir < 0 ? 'M15.5 4 L7 12 L15.5 20' : 'M8.5 4 L17 12 L8.5 20'}
+              stroke={pressed && !disabled ? '#fde68a' : '#ffffff'}
+              strokeWidth={3}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
+          </Svg>
+        </View>
+      </View>
+    )}
+  </Pressable>
+);
+
+const driveStyles = {
+  base: {
+    width: 54,
+    height: 54,
+    borderRadius: 14,
+    backgroundColor: '#1f2937',
+    borderWidth: 2,
+    borderColor: '#0b0f17',
+    paddingBottom: 5,
+    shadowColor: '#000',
+    shadowOpacity: 0.45,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 5,
+  },
+  basePressed: { paddingBottom: 1, marginTop: 4, height: 50 },
+  face: {
+    flex: 1,
+    borderRadius: 11,
+    backgroundColor: '#f59e0b',
+    borderWidth: 2,
+    borderColor: '#fcd34d',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    overflow: 'hidden' as const,
+  },
+  facePressed: { backgroundColor: '#d97706', borderColor: '#f59e0b' },
+  shine: {
+    position: 'absolute' as const,
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '42%' as const,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+  },
+};
 
 /** Small castle tower used next to each side's HP %. */
 const CastleGlyph: React.FC<{ size: number; roof: string }> = ({ size, roof }) => (
@@ -271,22 +353,8 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
               <Text style={styles.circleBtnText}>🔍</Text>
             </TouchableOpacity>
             <View style={styles.circleMoveRow}>
-              <TouchableOpacity
-                style={[styles.circleMoveBtn, fuelPct <= 1 && styles.disabledBtn]}
-                onPressIn={() => fuelPct > 1 && onMoveBoat(-1)}
-                onPressOut={() => onMoveBoat(0)}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.circleMoveText}>◀</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.circleMoveBtn, fuelPct <= 1 && styles.disabledBtn]}
-                onPressIn={() => fuelPct > 1 && onMoveBoat(1)}
-                onPressOut={() => onMoveBoat(0)}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.circleMoveText}>▶</Text>
-              </TouchableOpacity>
+              <DriveButton dir={-1} disabled={fuelPct <= 1} onDrive={onMoveBoat} />
+              <DriveButton dir={1} disabled={fuelPct <= 1} onDrive={onMoveBoat} />
             </View>
           </View>
         </View>
@@ -759,10 +827,10 @@ const RAW_STYLES = {
   circleZoomBtn: {
     width: 38,
     height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(255, 255, 255, 0.28)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.8)',
+    borderRadius: 11,
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    borderWidth: 2,
+    borderColor: 'rgba(148, 163, 184, 0.9)',
     justifyContent: 'center',
     alignItems: 'center',
   },

@@ -48,8 +48,14 @@ export function slotsFromCastleLevel(castleLevel: number): number {
 export function getSlotUnlockState(
   slotIdx: number,
   castleLevel: number,
-  arenaIndex: number
+  arenaIndex: number,
+  rigBoxCount?: number
 ): SlotUnlockState {
+  // On the War Rig every hero rides in a deck box, so seats come from boxes, not castle level.
+  if (rigBoxCount !== undefined) {
+    if (slotIdx >= rigBoxCount) return { status: 'lockedByCastle', reason: 'Add Rig Box' };
+    return { status: 'open' };
+  }
   const castleSlots = slotsFromCastleLevel(castleLevel);
   const reqArena = unitsConfig.slotUnlockArenas[slotIdx] ?? 0;
 
@@ -143,7 +149,9 @@ const SLOT_COORDS: { col: number; row: number }[] = [
 
 export function buildCrewFromEquipped(
   owned: OwnedUnit[],
-  equippedIds: (AmmoType | null)[]
+  equippedIds: (AmmoType | null)[],
+  /** Optional cell per slot (War Rig deck boxes); defaults to the castle rooms. */
+  slotCoords?: { col: number; row: number }[]
 ): CrewMemberSpec[] {
   const result: CrewMemberSpec[] = [];
   equippedIds.forEach((id, idx) => {
@@ -151,7 +159,7 @@ export function buildCrewFromEquipped(
     const u = owned.find((o) => o.defId === id);
     const lvl = Math.min(unitsConfig.maxLevel ?? 5, u ? u.level : 1);
     const st = getUnitStatsForLevel(id, lvl);
-    const pos = SLOT_COORDS[idx % SLOT_COORDS.length];
+    const pos = (slotCoords && slotCoords[idx]) || SLOT_COORDS[idx % SLOT_COORDS.length];
     result.push({
       id: `p_${id}_${idx}`,
       ammo: id,

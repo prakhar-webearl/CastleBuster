@@ -19,7 +19,7 @@ import {
   RigBoxes,
   WarRigId,
 } from '../features/castle/warRigsConfig';
-import WarRigView, { getWarRigViewHeight } from './WarRigView';
+import WarRigView, { getWarRigFitWidth } from './WarRigView';
 import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { HammerIcon as ForgeHammerIcon, IconLabel, ResIcon } from './MenuIcons';
@@ -524,7 +524,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                     <View style={[styles.rigFooterCard, { flexDirection: 'column', alignItems: 'stretch', gap: 8 }, selectedRig === 'war_rig' && styles.rigCardEquipped]}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                         <View style={[{ width: 92, height: 60, alignItems: 'center', justifyContent: 'flex-end' }, !rigUnlocked && { opacity: 0.5 }]}>
-                          <WarRigView boxes={warRigBoxes} width={Math.min(92, (60 * 92) / getWarRigViewHeight(warRigBoxes, 92))} />
+                          <WarRigView boxes={warRigBoxes} width={getWarRigFitWidth(warRigBoxes, 92, 60)} />
                         </View>
                         <View style={{ flex: 1 }}>
                           <GameText style={styles.rigName} numberOfLines={1}>
@@ -564,7 +564,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             ) : selectedRig !== 'castle' ? (
               (() => {
                 const stageW = s(300);
-                const fitW = Math.min(stageW, (s(160) * stageW) / getWarRigViewHeight(warRigBoxes, stageW));
+                const fitW = getWarRigFitWidth(warRigBoxes, stageW, s(160), addArena !== null);
                 return (
                   <Animated.View style={[styles.verticalStack, { transform: [{ scale: popScale }] }]}>
                     <WarRigView

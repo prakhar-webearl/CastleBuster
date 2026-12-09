@@ -17,6 +17,7 @@ export interface PersistedGameProgress {
   warRigLevel?: number;
   /** War rig deck boxes, one letter per box in slot order: w(ood) / s(teel) / g(reen). */
   warRigBoxes?: string;
+  rigCrewBoxes?: number[];
   ownedUnits: OwnedUnit[];
   equippedIds: (AmmoType | null)[];
   claimedRewardIds: string[];

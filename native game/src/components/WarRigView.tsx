@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, StyleProp, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { Image, ImageSourcePropType, StyleProp, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { RIG_GEOM, RIG_PART_SPRITES } from '../features/castle/warRigParts';
 import { getNextSlotRect, getRigLayout, RigBoxes, WAR_RIG_PLAYER_FLIP } from '../features/castle/warRigsConfig';
 
@@ -13,6 +13,36 @@ interface Props {
   /** Builder mode: show where the next box goes, tappable. */
   onPressNextSlot?: () => void;
   style?: StyleProp<ViewStyle>;
+  /** Crew portraits seated inside boxes, keyed by box index. */
+  occupants?: Record<number, ImageSourcePropType | undefined>;
+  /** Show an open hatch in every box, even empty ones (crew seating screen). */
+  showSeats?: boolean;
+}
+
+/** Small window in a box (bottom boxH part) with the hero seen through it; same window as in battle. */
+function Seat({ k, hero }: { k: number; hero?: ImageSourcePropType }) {
+  const h = RIG_GEOM.boxH * k;
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        left: '20%',
+        right: '20%',
+        bottom: h * 0.2,
+        height: h * 0.7,
+        borderRadius: 5,
+        backgroundColor: 'rgba(12,16,24,0.82)',
+        borderWidth: 2,
+        borderColor: 'rgba(0,0,0,0.85)',
+        overflow: 'hidden',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+      }}
+    >
+      {hero && <Image source={hero} style={{ width: '130%', height: '118%', marginBottom: -4 }} resizeMode="contain" />}
+    </View>
+  );
 }
 
 /** Height a WarRigView will take for a given width (without the builder's ghost slot). */
@@ -21,9 +51,22 @@ export function getWarRigViewHeight(boxes: RigBoxes, width: number) {
   return (layout.height * width) / layout.width;
 }
 
+/**
+ * Width to draw the rig at inside a maxW x maxH box, on one shared scale: a full-length
+ * (5-column) hull would be maxW wide, so a rig with few boxes looks small and grows as
+ * boxes are added; tall rigs shrink to fit the height.
+ */
+export function getWarRigFitWidth(boxes: RigBoxes, maxW: number, maxH: number, withGhost = false) {
+  const layout = getRigLayout(boxes, withGhost);
+  const ghost = withGhost ? getNextSlotRect(boxes) : null;
+  const extraTop = ghost && ghost.y < 0 ? -ghost.y : 0;
+  const k = Math.min(maxW / RIG_GEOM.hullW, maxH / (layout.height + extraTop));
+  return layout.width * k;
+}
+
 /** The player's war rig: the tank hull with its deck boxes, assembled from part sprites. */
-export default function WarRigView({ boxes, width, onPressBox, selectedIndex, onPressNextSlot, style }: Props) {
-  const layout = getRigLayout(boxes);
+export default function WarRigView({ boxes, width, onPressBox, selectedIndex, onPressNextSlot, style, occupants, showSeats }: Props) {
+  const layout = getRigLayout(boxes, !!onPressNextSlot);
   const ghost = onPressNextSlot ? getNextSlotRect(boxes) : null;
   // A ghost slot on a new row sits above the current top: make room for it.
   const extraTop = ghost && ghost.y < 0 ? -ghost.y : 0;
@@ -34,7 +77,7 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, on
   return (
     <View style={[{ width, height }, flip, style]} pointerEvents="box-none">
       <Image
-        source={RIG_PART_SPRITES.hull}
+        source={RIG_PART_SPRITES[layout.hullKey]}
         style={{ position: 'absolute', left: 0, top: (layout.hullY + extraTop) * k, width, height: (layout.height - layout.hullY) * k }}
         resizeMode="stretch"
       />
@@ -46,7 +89,13 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, on
           width: p.w * k,
           height: p.h * k,
         };
-        const img = <Image source={RIG_PART_SPRITES[p.key]} style={{ width: '100%', height: '100%' }} resizeMode="stretch" />;
+        const hero = occupants ? occupants[p.index] : undefined;
+        const img = (
+          <>
+            <Image source={RIG_PART_SPRITES[p.key]} style={{ width: '100%', height: '100%' }} resizeMode="stretch" />
+            {(hero || showSeats) && <Seat k={k} hero={hero} />}
+          </>
+        );
         if (!onPressBox) {
           return <View key={p.index} style={box} pointerEvents="none">{img}</View>;
         }

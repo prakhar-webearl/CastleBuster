@@ -2,12 +2,26 @@
 /* eslint-disable */
 import type { ImageSourcePropType } from 'react-native';
 
-export const RIG_GEOM = {"hullW": 840, "hullH": 191, "deckY": 54.634, "col0X": 49.512, "colStep": 112.683, "rowStep": 112.683, "cols": 5, "rows": 5, "boxW": 116, "boxH": 113, "topH": 178};
+export const RIG_GEOM = {"hullW": 840, "hullH": 191, "deckY": 54.634, "col0X": 49.512, "colStep": 112.683, "rowStep": 112.683, "cols": 5, "rows": 5, "boxW": 116, "boxH": 113, "topH": 178, "hulls": {"2": {"hullW": 502, "gear": {"lcx": 60.098, "rcx": 414.537, "cy": 148.878, "rr": 31.073, "link": 14.341, "shoeW": 11.61, "shoeH": 7.512, "wheels": [[122.927, 150.244], [214.439, 150.244], [305.951, 150.244]], "wheelR": 26.634, "sprocket": [61.463, 147.512], "idler": [413.171, 147.512]}}, "3": {"hullW": 615, "gear": {"lcx": 60.098, "rcx": 527.22, "cy": 148.878, "rr": 31.073, "link": 14.341, "shoeW": 11.61, "shoeH": 7.512, "wheels": [[122.927, 150.244], [214.439, 150.244], [305.951, 150.244], [397.463, 150.244]], "wheelR": 26.634, "sprocket": [61.463, 147.512], "idler": [525.854, 147.512]}}, "4": {"hullW": 727, "gear": {"lcx": 60.098, "rcx": 639.902, "cy": 148.878, "rr": 31.073, "link": 14.341, "shoeW": 11.61, "shoeH": 7.512, "wheels": [[122.927, 150.244], [214.439, 150.244], [305.951, 150.244], [397.463, 150.244], [488.976, 150.244]], "wheelR": 26.634, "sprocket": [61.463, 147.512], "idler": [638.537, 147.512]}}, "5": {"hullW": 840, "gear": {"lcx": 60.098, "rcx": 752.585, "cy": 148.878, "rr": 31.073, "link": 14.341, "shoeW": 11.61, "shoeH": 7.512, "wheels": [[122.927, 150.244], [214.439, 150.244], [305.951, 150.244], [397.463, 150.244], [488.976, 150.244], [580.488, 150.244], [672.0, 150.244]], "wheelR": 26.634, "sprocket": [61.463, 147.512], "idler": [751.22, 147.512]}}}};
 export const RIG_SLOT_KINDS: string[][] = [["slit", "era", "cmd", "slit", "era"], ["cmd", "slit", "era", "cmd", "slit"], ["era", "cmd", "slit", "era", "cmd"], ["slit", "era", "cmd", "slit", "era"], ["cmd", "slit", "era", "cmd", "slit"]];
 export const RIG_TOP_KINDS: string[] = ["cmd", "era", "cmd", "era", "cmd"];
 
 export const RIG_PART_SPRITES: Record<string, ImageSourcePropType> = {
-  hull: require('../../../assets/cars/rig_hull.png'),
+  hull_2: require('../../../assets/cars/rig_hull_2.png'),
+  gear_2: require('../../../assets/cars/rig_gear_2.png'),
+  body_2: require('../../../assets/cars/rig_body_2.png'),
+  hull_3: require('../../../assets/cars/rig_hull_3.png'),
+  gear_3: require('../../../assets/cars/rig_gear_3.png'),
+  body_3: require('../../../assets/cars/rig_body_3.png'),
+  hull_4: require('../../../assets/cars/rig_hull_4.png'),
+  gear_4: require('../../../assets/cars/rig_gear_4.png'),
+  body_4: require('../../../assets/cars/rig_body_4.png'),
+  hull_5: require('../../../assets/cars/rig_hull_5.png'),
+  gear_5: require('../../../assets/cars/rig_gear_5.png'),
+  body_5: require('../../../assets/cars/rig_body_5.png'),
+  wheel: require('../../../assets/cars/rig_wheel.png'),
+  sprocket: require('../../../assets/cars/rig_sprocket.png'),
+  idler: require('../../../assets/cars/rig_idler.png'),
   box_wood_slit: require('../../../assets/cars/rig_box_wood_slit.png'),
   box_wood_era: require('../../../assets/cars/rig_box_wood_era.png'),
   box_wood_cmd: require('../../../assets/cars/rig_box_wood_cmd.png'),

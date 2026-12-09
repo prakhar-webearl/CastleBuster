@@ -60,6 +60,12 @@ export interface ArenaPreset {
   aiAccuracy: number;
   difficultyBucket?: 'weaker' | 'equal' | 'stronger' | 'boss';
   enemyHpMult?: number;
+  /** Engine rig key for this match's enemy (War Rig matches; set at matchmaking). */
+  enemyRigKey?: string;
+  /** War Rig battles: how hilly the road is (0 flat .. 1 very rough). */
+  terrainRough?: number;
+  /** Per-match shift of the hills so every road looks different. */
+  terrainSeed?: number;
   enemyName: string;
   enemyTrophies: number;
   enemyCastle: CastleCell[];
@@ -113,6 +119,7 @@ export type RNToWebMessage =
 
 export type WebToRNMessage =
   | { type: 'ENGINE_READY' }
+  | { type: 'INTRO_VS' }
   | { type: 'SFX'; name: import('../audio/sfx').SfxName }
   | { type: 'AIM_UPDATE'; angleDeg: number; powerPct: number; isAiming: boolean }
   | { type: 'CREW_SELECTED'; ammo: AmmoType }

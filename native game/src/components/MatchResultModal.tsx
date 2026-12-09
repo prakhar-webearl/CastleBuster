@@ -71,6 +71,11 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
 
   const isVictory = winner === 'player';
   const [doubled, setDoubled] = useState(false);
+  // Short phone screens: shrink the whole result column so title, rewards and every
+  // button fit inside the panel instead of being cut off at the top/bottom.
+  const [panelH, setPanelH] = useState(0);
+  const [contentH, setContentH] = useState(0);
+  const fitScale = panelH > 0 && contentH > 0 ? Math.min(1, (panelH - 8) / contentH) : 1;
   const mvpCfg = AMMO_CONFIGS[mvpAmmo] || AMMO_CONFIGS.iron_ball;
 
   // 3D & Spring Entrance Animations
@@ -204,7 +209,10 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
         {/* Slanted Black Divider Edge */}
         <View style={styles.slantedEdge} pointerEvents="none" />
 
-        <View style={[styles.rightPanel, isVictory ? styles.winBg : styles.loseBg]}>
+        <View
+          style={[styles.rightPanel, isVictory ? styles.winBg : styles.loseBg]}
+          onLayout={(e) => setPanelH(e.nativeEvent.layout.height)}
+        >
           {/* Subtle Checkered Background Pattern */}
           <View style={styles.checkerOverlay} pointerEvents="none">
             {Array.from({ length: CHECKER_ROWS }).map((_, r) => (
@@ -226,6 +234,10 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
           {isVictory && <View style={styles.winGlow} pointerEvents="none" />}
           {isVictory && <View style={styles.winGlowCore} pointerEvents="none" />}
 
+          <View
+            style={[styles.fitCol, { transform: [{ scale: fitScale }] }]}
+            onLayout={(e) => setContentH(e.nativeEvent.layout.height)}
+          >
           {/* Header Banner: Tilted Black BATTLE Ribbon + FAILED / SUCCESSFUL */}
           <Animated.View style={[styles.titleWrap, { transform: [{ scale: titlePop }] }]}>
             <View style={styles.battleBanner} />
@@ -294,6 +306,7 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
             <TouchableOpacity style={styles.rematchLink} onPress={onRematch} activeOpacity={0.8}>
               <Text style={styles.rematchText}>⚔️ Rematch</Text>
             </TouchableOpacity>
+          </View>
           </View>
         </View>
       </Animated.View>
@@ -413,8 +426,14 @@ const RAW_STYLES = {
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 22,
-    paddingVertical: 14,
+    paddingVertical: 10,
     overflow: 'hidden',
+  },
+  fitCol: {
+    width: '100%',
+    alignItems: 'center',
+    paddingTop: 6,
+    paddingBottom: 4,
   },
   winBg: {
     backgroundColor: '#1F63E0',
@@ -491,7 +510,7 @@ const RAW_STYLES = {
     color: 'rgba(255,255,255,0.88)',
     fontSize: 11,
     fontWeight: '800',
-    marginBottom: 24,
+    marginBottom: 16,
     zIndex: 3,
   },
   rewardsCard: {
@@ -499,10 +518,10 @@ const RAW_STYLES = {
     backgroundColor: 'rgba(60, 0, 0, 0.28)',
     borderRadius: 12,
     paddingTop: 22,
-    paddingBottom: 16,
+    paddingBottom: 14,
     paddingHorizontal: 14,
     alignItems: 'center',
-    marginBottom: 18,
+    marginBottom: 14,
     zIndex: 3,
   },
   rewardsHeader: {

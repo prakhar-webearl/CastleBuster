@@ -113,18 +113,26 @@ export function generateOpponentMatch(params: {
   const isMadMax = arenaId >= 29;
   const mmWorld = isMadMax ? Math.min(4, Math.floor((arenaId - 29) / 10) + 1) : 0;
   const mmStage = isMadMax ? ((arenaId - 29) % 10) + 1 : 0;
-  const madMaxHeroMult = isMadMax ? 1 + mmWorld * 0.22 + mmStage * 0.045 : 1;
-  const enemyHpMult = isMadMax ? Number((1 + mmWorld * 0.25 + mmStage * 0.06).toFixed(2)) : 1;
+  // Mad Max: the enemy matches your crew's level (one level up on hard rolls) instead of
+  // stacking arena multipliers on top — so no one-shot wipes.
+  const madMaxHeroMult = 1;
+  const enemyHpMult = isMadMax ? Number((1 + mmWorld * 0.05).toFixed(2)) : 1;
   const scaledTargetPower = isMadMax ? targetPower * (1 + mmWorld * 0.12 + mmStage * 0.025) : targetPower;
 
   const arenaBaseLvl = Math.ceil(arenaId / 2);
   const bucketOffset =
     bucket.id === 'weaker' ? -1 : bucket.id === 'stronger' ? 1 : bucket.id === 'boss' ? 2 : 0;
   const maxLvl = unitsConfig.maxLevel ?? 5;
-  const enemyLevel = Math.max(1, Math.min(maxLvl, arenaBaseLvl + bucketOffset));
+  // Mad Max: the enemy crew is never below your best hero's level.
+  const playerTopLvl = playerCrew.reduce((m, u) => Math.max(m, u.level ?? 1), 1);
+  const enemyLevel = isMadMax
+    ? Math.max(1, Math.min(maxLvl, playerTopLvl + (bucket.id === 'stronger' || bucket.id === 'boss' ? 1 : 0)))
+    : Math.max(1, Math.min(maxLvl, arenaBaseLvl + bucketOffset));
 
   const themePool = isMadMax ? MADMAX_THEME_CREWS[mmWorld] : null;
-  const crewSlots = isMadMax ? (mmStage >= 6 ? Math.min(5, themePool?.length ?? 4) : Math.min(4, themePool?.length ?? 4)) : baseEnemyCrew.length;
+  const baseSlots = isMadMax ? (mmStage >= 6 ? Math.min(5, themePool?.length ?? 4) : Math.min(4, themePool?.length ?? 4)) : baseEnemyCrew.length;
+  // Mad Max: at least as many heroes as you bring.
+  const crewSlots = isMadMax ? Math.max(2, Math.min(25, playerCrew.length)) : baseSlots;
   const slotCoords: Array<{ col: number; row: number }> = [
     { col: 0, row: 0 },
     { col: 2, row: 0 },
@@ -137,8 +145,8 @@ export function generateOpponentMatch(params: {
     ? Array.from({ length: crewSlots }, (_, idx) => ({
         id: `mm_e${idx + 1}`,
         ammo: themePool[idx % themePool.length],
-        col: slotCoords[idx].col,
-        row: slotCoords[idx].row,
+        col: (slotCoords[idx] ?? { col: idx % 5 }).col,
+        row: (slotCoords[idx] ?? { row: Math.floor(idx / 5) }).row,
         hp: 150,
       }))
     : baseEnemyCrew;
@@ -147,7 +155,7 @@ export function generateOpponentMatch(params: {
     const st = getUnitStatsForLevel(u.ammo, enemyLevel);
     return {
       ...u,
-      level: isMadMax ? enemyLevel + mmWorld : enemyLevel,
+      level: enemyLevel,
       hp: Math.round(st.hp * madMaxHeroMult),
       damage: Math.round(st.damage * madMaxHeroMult),
     };

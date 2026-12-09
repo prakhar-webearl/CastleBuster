@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Image, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Animated, Image, Text, View, useWindowDimensions } from 'react-native';
+import Svg, { Defs, LinearGradient as SvgGradient, Polygon, Stop } from 'react-native-svg';
 import { AmmoType, CrewMemberSpec } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { NATIVE_DRIVER } from '../utils/animation';
@@ -35,8 +35,7 @@ const CREW_PORTRAITS: Record<AmmoType, any> = {
   molten_caster: require('../../assets/heroes/madmax/crew_molten_caster.png'),
 };
 
-const CHECKER_ROWS = 6;
-const CHECKER_COLS = 5;
+const MAX_CREW_CARDS = 5;
 
 interface VsMatchupBannerProps {
   playerTrophies: number;
@@ -50,6 +49,9 @@ interface VsMatchupBannerProps {
   onDone: () => void;
 }
 
+// Split VS screen shown once both tanks have rolled in: the battle stays visible under a
+// blue (you) / red (enemy) tint split by a slanted black line, with a VS badge slammed in
+// the middle and each side's name plate and heroes on top.
 export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
   playerTrophies,
   enemyName,
@@ -62,53 +64,37 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
   onDone,
 }) => {
   const { s, fs } = useResponsive();
+  const { width: W, height: H } = useWindowDimensions();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
 
   const opacity = useRef(new Animated.Value(1)).current;
-  const vsScale = useRef(new Animated.Value(2.0)).current;
-  const leftSlide = useRef(new Animated.Value(-220)).current;
-  const rightSlide = useRef(new Animated.Value(220)).current;
-  const tiltProg = useRef(new Animated.Value(1)).current;
-  const foundPop = useRef(new Animated.Value(0.6)).current;
+  const leftSlide = useRef(new Animated.Value(-1)).current;
+  const rightSlide = useRef(new Animated.Value(1)).current;
+  const lineGrow = useRef(new Animated.Value(0)).current;
+  const vsScale = useRef(new Animated.Value(3)).current;
+  const vsOpacity = useRef(new Animated.Value(0)).current;
+  const plateDrop = useRef(new Animated.Value(0)).current;
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
 
   useEffect(() => {
     Animated.parallel([
-      Animated.spring(leftSlide, {
-        toValue: 0,
-        friction: 7,
-        tension: 85,
-        useNativeDriver: NATIVE_DRIVER,
-      }),
-      Animated.spring(rightSlide, {
-        toValue: 0,
-        friction: 7,
-        tension: 85,
-        useNativeDriver: NATIVE_DRIVER,
-      }),
-      Animated.timing(tiltProg, {
-        toValue: 0,
-        duration: 380,
-        useNativeDriver: NATIVE_DRIVER,
-      }),
+      Animated.timing(leftSlide, { toValue: 0, duration: 260, useNativeDriver: NATIVE_DRIVER }),
+      Animated.timing(rightSlide, { toValue: 0, duration: 260, useNativeDriver: NATIVE_DRIVER }),
       Animated.sequence([
-        Animated.delay(90),
-        Animated.spring(vsScale, {
-          toValue: 1,
-          friction: 4.5,
-          tension: 140,
-          useNativeDriver: NATIVE_DRIVER,
-        }),
+        Animated.delay(180),
+        Animated.timing(lineGrow, { toValue: 1, duration: 180, useNativeDriver: NATIVE_DRIVER }),
       ]),
       Animated.sequence([
-        Animated.delay(160),
-        Animated.spring(foundPop, {
-          toValue: 1,
-          friction: 5.5,
-          tension: 110,
-          useNativeDriver: NATIVE_DRIVER,
-        }),
+        Animated.delay(260),
+        Animated.parallel([
+          Animated.timing(vsOpacity, { toValue: 1, duration: 90, useNativeDriver: NATIVE_DRIVER }),
+          Animated.spring(vsScale, { toValue: 1, friction: 4.2, tension: 170, useNativeDriver: NATIVE_DRIVER }),
+        ]),
+      ]),
+      Animated.sequence([
+        Animated.delay(320),
+        Animated.spring(plateDrop, { toValue: 1, friction: 6, tension: 120, useNativeDriver: NATIVE_DRIVER }),
       ]),
     ]).start();
 
@@ -118,164 +104,129 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
       finished = true;
       onDoneRef.current();
     };
-
     const timer = setTimeout(() => {
-      Animated.timing(opacity, {
-        toValue: 0,
-        duration: 280,
-        useNativeDriver: NATIVE_DRIVER,
-      }).start(finish);
-    }, 1550);
-
-    const fallback = setTimeout(finish, 2000);
-
+      Animated.timing(opacity, { toValue: 0, duration: 300, useNativeDriver: NATIVE_DRIVER }).start(finish);
+    }, 1650);
+    const fallback = setTimeout(finish, 2400);
     return () => {
       clearTimeout(timer);
       clearTimeout(fallback);
     };
-  }, [foundPop, leftSlide, opacity, rightSlide, tiltProg, vsScale]);
+  }, [leftSlide, lineGrow, opacity, plateDrop, rightSlide, vsOpacity, vsScale]);
 
-  const leftRotY = tiltProg.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '18deg'] });
-  const rightRotY = tiltProg.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-18deg'] });
+  // Slanted split: top edge a little right of centre, bottom edge a little left.
+  const topX = W * 0.535;
+  const botX = W * 0.465;
+  const line = Math.max(8, W * 0.012);
+  const plateY = plateDrop.interpolate({ inputRange: [0, 1], outputRange: [-s(90), 0] });
+
+  const crewRow = (crew: CrewMemberSpec[], alignRight: boolean) => {
+    const shown = crew.slice(0, MAX_CREW_CARDS);
+    const extra = crew.length - shown.length;
+    return (
+      <View style={[styles.crewRow, alignRight && styles.rowReverse]}>
+        {shown.map((c) => (
+          <View key={c.id} style={[styles.crewCard, alignRight ? styles.crewCardRed : styles.crewCardBlue]}>
+            <Image source={CREW_PORTRAITS[c.ammo]} style={styles.crewImg} resizeMode="contain" />
+            <Text style={styles.crewLvl}>LVL {c.level ?? 1}</Text>
+          </View>
+        ))}
+        {extra > 0 && (
+          <View style={[styles.crewCard, styles.crewMore]}>
+            <Text style={styles.crewMoreText}>+{extra}</Text>
+          </View>
+        )}
+      </View>
+    );
+  };
 
   return (
     <Animated.View style={[styles.overlay, { opacity }]} pointerEvents="none">
-      {/* Split Blue vs Red Checkered Background */}
-      <View style={styles.splitRow}>
-        <View style={styles.blueHalf}>
-          <LinearGradient
-            colors={['#2563eb', '#1d4ed8', '#1e3a8a']}
-            style={StyleSheet.absoluteFill}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
+      {/* Blue half (you) */}
+      <Animated.View
+        style={[styles.fill, { transform: [{ translateX: Animated.multiply(leftSlide, W * 0.6) }] }]}
+      >
+        <Svg width={W} height={H}>
+          <Defs>
+            <SvgGradient id="vsBlue" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor="#3b82f6" stopOpacity="0.62" />
+              <Stop offset="1" stopColor="#1e3a8a" stopOpacity="0.38" />
+            </SvgGradient>
+          </Defs>
+          <Polygon points={`0,0 ${topX},0 ${botX},${H} 0,${H}`} fill="url(#vsBlue)" />
+        </Svg>
+      </Animated.View>
+      {/* Red half (enemy) */}
+      <Animated.View
+        style={[styles.fill, { transform: [{ translateX: Animated.multiply(rightSlide, W * 0.6) }] }]}
+      >
+        <Svg width={W} height={H}>
+          <Defs>
+            <SvgGradient id="vsRed" x1="1" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#ef4444" stopOpacity="0.6" />
+              <Stop offset="1" stopColor="#7f1d1d" stopOpacity="0.38" />
+            </SvgGradient>
+          </Defs>
+          <Polygon points={`${topX},0 ${W},0 ${W},${H} ${botX},${H}`} fill="url(#vsRed)" />
+        </Svg>
+      </Animated.View>
+      {/* Slanted black divider */}
+      <Animated.View style={[styles.fill, { opacity: lineGrow, transform: [{ scaleY: lineGrow }] }]}>
+        <Svg width={W} height={H}>
+          <Polygon
+            points={`${topX - line / 2},0 ${topX + line / 2},0 ${botX + line / 2},${H} ${botX - line / 2},${H}`}
+            fill="#09090b"
           />
-          <View style={styles.checkerOverlay}>
-            {Array.from({ length: CHECKER_ROWS }).map((_, r) => (
-              <View key={r} style={styles.checkerRow}>
-                {Array.from({ length: CHECKER_COLS }).map((__, c) => (
-                  <View
-                    key={c}
-                    style={[styles.checkerTile, (r + c) % 2 === 0 && styles.checkerBlueAlt]}
-                  />
-                ))}
-              </View>
-            ))}
+        </Svg>
+      </Animated.View>
+
+      {/* Name plates + heroes */}
+      <Animated.View style={[styles.plateLeft, { transform: [{ translateY: plateY }] }]}>
+        <View style={[styles.plate, styles.plateBlue]}>
+          <View style={[styles.avatar, styles.avatarBlue]}>
+            <Image source={CREW_PORTRAITS[playerCrew[0]?.ammo ?? 'iron_ball']} style={styles.avatarImg} resizeMode="contain" />
+          </View>
+          <View style={styles.plateText}>
+            <Text style={styles.nameText} numberOfLines={1}>Commander</Text>
+            <IconLabel icon="trophy" size={s(14)} textStyle={styles.trophyText}>{playerTrophies}</IconLabel>
           </View>
         </View>
-        <View style={styles.redHalf}>
-          <LinearGradient
-            colors={['#ef4444', '#dc2626', '#991b1b']}
-            style={StyleSheet.absoluteFill}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-          />
-          <View style={styles.checkerOverlay}>
-            {Array.from({ length: CHECKER_ROWS }).map((_, r) => (
-              <View key={r} style={styles.checkerRow}>
-                {Array.from({ length: CHECKER_COLS }).map((__, c) => (
-                  <View
-                    key={c}
-                    style={[styles.checkerTile, (r + c) % 2 === 0 && styles.checkerRedAlt]}
-                  />
-                ))}
-              </View>
-            ))}
+        {crewRow(playerCrew, false)}
+      </Animated.View>
+      <Animated.View style={[styles.plateRight, { transform: [{ translateY: plateY }] }]}>
+        <View style={[styles.plate, styles.plateRed, styles.rowReverse]}>
+          <View style={[styles.avatar, styles.avatarRed]}>
+            <Image source={CREW_PORTRAITS[enemyCrew[0]?.ammo ?? 'goblin_bomber']} style={styles.avatarImg} resizeMode="contain" />
+          </View>
+          <View style={[styles.plateText, styles.alignEnd]}>
+            <Text style={styles.nameText} numberOfLines={1}>{enemyName}</Text>
+            <IconLabel icon="trophy" size={s(14)} textStyle={styles.trophyText}>{enemyTrophies}</IconLabel>
           </View>
         </View>
-      </View>
+        {crewRow(enemyCrew, true)}
+      </Animated.View>
 
-      {/* Slanted Black Center Divider */}
-      <View style={styles.centerLine} />
+      {/* VS badge */}
+      <Animated.View
+        style={[
+          styles.vsWrap,
+          { opacity: vsOpacity, transform: [{ scale: vsScale }, { rotate: '-7deg' }] },
+        ]}
+      >
+        <View style={styles.vsBar} />
+        <Text style={styles.vsText}>VS</Text>
+      </Animated.View>
 
-      {/* Matchup Cards */}
-      <View style={styles.cardsRow}>
-        {/* Player Side */}
-        <Animated.View
-          style={[
-            styles.sideCol,
-            {
-              transform: [
-                { perspective: 900 },
-                { translateX: leftSlide },
-                { rotateY: leftRotY },
-              ],
-            },
-          ]}
-        >
-          <View style={[styles.playerCard, styles.blueCard]}>
-            <View style={styles.avatarBox}>
-              <Image source={CREW_PORTRAITS.iron_ball} style={styles.avatarImg} resizeMode="contain" />
-            </View>
-            <View style={styles.cardInfo}>
-              <Text style={styles.nameText} numberOfLines={1}>Commander</Text>
-              <View style={styles.metaRow}>
-                <Text style={styles.arenaTag} numberOfLines={1}>🛡️ {arenaName}</Text>
-                <IconLabel icon="trophy" size={s(15)} textStyle={styles.trophyText}>{playerTrophies}</IconLabel>
-              </View>
-            </View>
-          </View>
-          <View style={styles.miniCrewRow}>
-            {playerCrew.map((c) => (
-              <View key={c.id} style={styles.miniCard}>
-                <Image source={CREW_PORTRAITS[c.ammo]} style={styles.miniImg} resizeMode="contain" />
-                <Text style={styles.miniLvl}>LVL {c.level ?? 1}</Text>
-              </View>
-            ))}
-          </View>
-        </Animated.View>
-
-        {/* Center 3D Tilted Black VS Badge */}
-        <Animated.View style={[styles.vsWrap, { transform: [{ scale: vsScale }, { rotate: '-5deg' }] }]}>
-          <Text style={styles.vsText}>VS</Text>
-        </Animated.View>
-
-        {/* Enemy Side */}
-        <Animated.View
-          style={[
-            styles.sideCol,
-            {
-              alignItems: 'flex-end',
-              transform: [
-                { perspective: 900 },
-                { translateX: rightSlide },
-                { rotateY: rightRotY },
-              ],
-            },
-          ]}
-        >
-          <View style={[styles.playerCard, styles.goldCard]}>
-            <View style={styles.enemyAvatarBox}>
-              <Image source={CREW_PORTRAITS.goblin_bomber} style={styles.avatarImg} resizeMode="contain" />
-            </View>
-            <View style={styles.cardInfo}>
-              <Text style={styles.nameText} numberOfLines={1}>{enemyName}</Text>
-              <View style={styles.metaRow}>
-                <Text style={styles.arenaTag}>⚔️ Challenger</Text>
-                <IconLabel icon="trophy" size={s(15)} textStyle={styles.trophyText}>{enemyTrophies}</IconLabel>
-              </View>
-            </View>
-          </View>
-          <View style={styles.miniCrewRow}>
-            {enemyCrew.map((c) => (
-              <View key={c.id} style={styles.miniCard}>
-                <Image source={CREW_PORTRAITS[c.ammo]} style={styles.miniImg} resizeMode="contain" />
-                <Text style={styles.miniLvl}>LVL {c.level ?? 1}</Text>
-              </View>
-            ))}
-          </View>
-        </Animated.View>
-      </View>
-
-      {/* Bottom Status */}
-      <Animated.View style={[styles.bottomBadge, { transform: [{ scale: foundPop }] }]}>
-        <Text style={styles.foundText}>Opponent Found!</Text>
-        {strengthLabel && (
+      {/* Arena + match strength */}
+      <Animated.View style={[styles.bottomInfo, { opacity: vsOpacity }]}>
+        <Text style={styles.arenaText} numberOfLines={1}>{arenaName}</Text>
+        {strengthLabel ? (
           <View style={[styles.strengthPill, { borderColor: strengthColor }]}>
             <Text style={[styles.strengthText, { color: strengthColor }]}>
               {strengthLabel.toUpperCase()} MATCH
             </Text>
           </View>
-        )}
+        ) : null}
       </Animated.View>
     </Animated.View>
   );
@@ -293,155 +244,101 @@ const RAW_STYLES = {
     alignItems: 'center',
     overflow: 'hidden',
   },
-  splitRow: {
+  fill: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    flexDirection: 'row',
   },
-  blueHalf: {
-    flex: 1,
-    backgroundColor: '#1d4ed8',
-    overflow: 'hidden',
+  rowReverse: {
+    flexDirection: 'row-reverse',
   },
-  redHalf: {
-    flex: 1,
-    backgroundColor: '#dc2626',
-    overflow: 'hidden',
+  alignEnd: {
+    alignItems: 'flex-end',
   },
-  checkerOverlay: {
+  plateLeft: {
     position: 'absolute',
-    top: -60,
-    left: -60,
-    right: -60,
-    bottom: -60,
-    transform: [{ rotate: '-10deg' }],
-    opacity: 0.24,
+    top: 10,
+    left: 14,
+    gap: 6,
+    alignItems: 'flex-start',
   },
-  checkerRow: {
-    flex: 1,
-    flexDirection: 'row',
-  },
-  checkerTile: {
-    flex: 1,
-  },
-  checkerBlueAlt: {
-    backgroundColor: '#1e3a8a',
-  },
-  checkerRedAlt: {
-    backgroundColor: '#991b1b',
-  },
-  centerLine: {
+  plateRight: {
     position: 'absolute',
-    top: -50,
-    bottom: -50,
-    width: 12,
-    backgroundColor: '#09090b',
-    transform: [{ rotate: '7deg' }],
+    top: 10,
+    right: 14,
+    gap: 6,
+    alignItems: 'flex-end',
   },
-  cardsRow: {
+  plate: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    width: '92%',
-    maxWidth: 780,
-    gap: 10,
-  },
-  sideCol: {
-    flex: 1,
-    gap: 10,
-  },
-  playerCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 14,
+    gap: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 12,
     borderWidth: 3,
     borderColor: '#09090b',
-    borderBottomWidth: 6,
-    shadowColor: '#000',
-    shadowOpacity: 0.45,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    borderBottomWidth: 5,
+    minWidth: 170,
+    maxWidth: 230,
   },
-  blueCard: {
-    backgroundColor: '#0c4a6e',
+  plateBlue: {
+    backgroundColor: '#1d4ed8',
   },
-  goldCard: {
-    backgroundColor: '#ca8a04',
+  plateRed: {
+    backgroundColor: '#b91c1c',
   },
-  avatarBox: {
-    width: 52,
-    height: 52,
-    borderRadius: 11,
-    backgroundColor: '#1e293b',
+  avatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 9,
     borderWidth: 2.5,
-    borderColor: '#38bdf8',
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
   },
-  enemyAvatarBox: {
-    width: 52,
-    height: 52,
-    borderRadius: 11,
+  avatarBlue: {
+    backgroundColor: '#0f172a',
+    borderColor: '#7dd3fc',
+  },
+  avatarRed: {
     backgroundColor: '#450a0a',
-    borderWidth: 2.5,
-    borderColor: '#facc15',
-    justifyContent: 'center',
-    alignItems: 'center',
-    overflow: 'hidden',
+    borderColor: '#fca5a5',
   },
   avatarImg: {
-    width: 48,
-    height: 48,
+    width: 40,
+    height: 40,
   },
-  cardInfo: {
-    flex: 1,
-    gap: 3,
+  plateText: {
+    flexShrink: 1,
+    gap: 1,
   },
   nameText: {
     color: '#ffffff',
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '900',
     textShadowColor: '#09090b',
     textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 2,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 6,
-  },
-  arenaTag: {
-    color: '#e0f2fe',
-    fontSize: 12,
-    fontWeight: '800',
-    flexShrink: 1,
+    textShadowRadius: 1,
   },
   trophyText: {
-    color: '#fef08a',
-    fontSize: 13,
+    color: '#fde047',
+    fontSize: 14,
     fontWeight: '900',
     textShadowColor: '#09090b',
     textShadowOffset: { width: 1, height: 1 },
-    textShadowRadius: 2,
+    textShadowRadius: 1,
   },
-  miniCrewRow: {
+  crewRow: {
     flexDirection: 'row',
-    gap: 7,
+    gap: 5,
   },
-  miniCard: {
-    width: 48,
-    height: 52,
-    borderRadius: 9,
-    backgroundColor: 'rgba(248, 250, 252, 0.94)',
+  crewCard: {
+    width: 38,
+    height: 42,
+    borderRadius: 8,
     borderWidth: 2.5,
     borderColor: '#09090b',
     borderBottomWidth: 4,
@@ -449,67 +346,85 @@ const RAW_STYLES = {
     alignItems: 'center',
     overflow: 'hidden',
   },
-  miniImg: {
-    width: 42,
-    height: 42,
+  crewCardBlue: {
+    backgroundColor: '#bfdbfe',
   },
-  miniLvl: {
+  crewCardRed: {
+    backgroundColor: '#fecaca',
+  },
+  crewImg: {
+    width: 34,
+    height: 34,
+  },
+  crewLvl: {
     position: 'absolute',
-    top: 1,
-    right: 3,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    textAlign: 'center',
     color: '#ffffff',
-    fontSize: 10,
+    fontSize: 8,
     fontWeight: '900',
-    textShadowColor: '#09090b',
-    textShadowOffset: { width: 1, height: 1 },
-    textShadowRadius: 2,
+    backgroundColor: 'rgba(9,9,11,0.7)',
+  },
+  crewMore: {
+    backgroundColor: '#1f2937',
+  },
+  crewMoreText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '900',
   },
   vsWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  vsBar: {
+    position: 'absolute',
+    width: 150,
+    height: 60,
     backgroundColor: '#09090b',
-    paddingHorizontal: 22,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 3,
-    borderColor: '#facc15',
+    transform: [{ skewX: '-14deg' }],
     shadowColor: '#000',
-    shadowOpacity: 0.65,
+    shadowOpacity: 0.6,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
     elevation: 8,
   },
   vsText: {
     color: '#ffffff',
-    fontSize: 38,
+    fontSize: 58,
     fontWeight: '900',
-    letterSpacing: 2,
-    textShadowColor: '#ef4444',
-    textShadowOffset: { width: 2, height: 2 },
-    textShadowRadius: 4,
-  },
-  bottomBadge: {
-    position: 'absolute',
-    bottom: 22,
-    alignItems: 'center',
-    gap: 5,
-  },
-  foundText: {
-    color: '#ffffff',
-    fontSize: 22,
-    fontWeight: '900',
-    letterSpacing: 0.8,
+    fontStyle: 'italic',
+    letterSpacing: 1,
     textShadowColor: '#09090b',
-    textShadowOffset: { width: 0, height: 3 },
-    textShadowRadius: 3,
+    textShadowOffset: { width: 3, height: 4 },
+    textShadowRadius: 1,
+  },
+  bottomInfo: {
+    position: 'absolute',
+    bottom: 12,
+    alignItems: 'center',
+    gap: 4,
+  },
+  arenaText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '900',
+    letterSpacing: 1,
+    textShadowColor: '#09090b',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 1,
   },
   strengthPill: {
-    backgroundColor: 'rgba(9, 9, 11, 0.9)',
-    paddingHorizontal: 14,
-    paddingVertical: 4,
+    backgroundColor: 'rgba(9, 9, 11, 0.85)',
+    paddingHorizontal: 12,
+    paddingVertical: 3,
     borderRadius: 10,
     borderWidth: 1.5,
   },
   strengthText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '900',
     letterSpacing: 0.8,
   },

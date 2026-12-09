@@ -32,6 +32,7 @@ SCALE = OUT_W / 2460
 BOX_MATS = {'wood': 'wood', 'steel': 'steel', 'green': 'modern'}
 KINDS = ('slit', 'era', 'cmd')
 SS2 = 2                  # supersampling for the deck parts
+HULL_COLS = (2, 3, 4, 5)  # hull lengths: a rig with n boxes uses min(5, max(2, n)) columns
 
 # Module materials, per level: (main, light, dark, slit/window glow, detail style)
 MATERIALS = {
@@ -61,13 +62,30 @@ def _done(img):
     return img.resize((img.width // SS2, img.height // SS2), Image.LANCZOS)
 
 
-def modern_hull():
-    """New low-profile modern tank hull, drawn from scratch in the game's cartoon style
+def wheel_list(cols):
+    """Road wheels, 268 apart from the rear, as many as fit before the front idler."""
+    last = 1968 - (COLS - cols) * B
+    out, x = [], 360
+    while x <= last + 1:
+        out.append((x, 542 - 24 - 78, 78))
+        x += 268
+    return out
+
+
+def modern_hull(layer='full', cols=COLS):
+    """layer: 'full' (everything, for menus), 'gear' (track belt, horns, wheel arms: drawn
+    first in battle), 'wheels' (sprocket, idler, road wheels: cut into spinning sprites),
+    'body' (hull + skirt: drawn over the moving track in battle).
+
+    New low-profile modern tank hull, drawn from scratch in the game's cartoon style
     (thick dark outline, flat colours, light top edges): wedge glacis, armoured side
     skirt with reactive-armour blocks, rubber track with road wheels."""
     from PIL import ImageDraw
     SS = 2
-    W, H = 2460, 560
+    # Shorter deck for fewer box columns: everything ahead of the deck slides back by
+    # one module (B) per missing column, so the tank grows as boxes are added.
+    dx = -(COLS - cols) * B
+    W, H = 2460 + dx, 560
     img = Image.new('RGBA', (W * SS, H * SS), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     k = lambda pts: [(x * SS, y * SS) for x, y in pts]
@@ -77,13 +95,16 @@ def modern_hull():
     TRACK, TRACK_L = (36, 36, 38, 255), (66, 66, 70, 255)
 
     # ---- Running gear: realistic rubber-padded track, road wheels, sprocket, idler ----
-    X0, X1, Y0, Y1 = 70, 2310, 330, 542        # track envelope
+    X0, X1, Y0, Y1 = 70, 2310 + dx, 330, 542   # track envelope
     R = (Y1 - Y0) / 2
     LCX, RCX, CY = X0 + R, X1 - R, (Y0 + Y1) / 2
+    G = layer in ('full', 'gear')
+    WH = layer in ('full', 'wheels')
+    BD = layer in ('full', 'body')
     # Outer belt
-    d.rounded_rectangle(box(X0, Y0, X1, Y1), radius=R * SS, fill=(28, 28, 30, 255), outline=INK, width=ow)
+    if G: d.rounded_rectangle(box(X0, Y0, X1, Y1), radius=R * SS, fill=(28, 28, 30, 255), outline=INK, width=ow)
     # Inner cavity (shadow between the top and bottom runs)
-    d.rounded_rectangle(box(X0 + 30, Y0 + 30, X1 - 30, Y1 - 34), radius=(R - 30) * SS, fill=(20, 20, 22, 255))
+    if G: d.rounded_rectangle(box(X0 + 30, Y0 + 30, X1 - 30, Y1 - 34), radius=(R - 30) * SS, fill=(20, 20, 22, 255))
 
     def link_pts():
         """Points every ~42 px around the track centre line of the outer band."""
@@ -103,7 +124,7 @@ def modern_hull():
             pts.append((LCX + rr * math.cos(a), CY + rr * math.sin(a), a))
         return pts
     # Track shoes: lighter rubber pad with a dark gap on each side
-    for x, y, a in link_pts():
+    for x, y, a in (link_pts() if layer == 'full' else []):
         if a == 0:
             d.rounded_rectangle(box(x - 17, y - 11, x + 17, y + 11), radius=4 * SS, fill=(62, 62, 66, 255), outline=(14, 14, 16, 255), width=3 * SS)
             d.line(k([(x - 11, y - 5), (x + 11, y - 5)]), fill=(92, 92, 96, 255), width=3 * SS)
@@ -114,12 +135,13 @@ def modern_hull():
                    (x - tx * 17 - ca * 11, y - ty * 17 - sa * 11), (x + tx * 17 - ca * 11, y + ty * 17 - sa * 11)]
             d.polygon(k(pts), fill=(62, 62, 66, 255), outline=(14, 14, 16, 255))
     # Guide horns on the inside of the bottom run, between the wheels
-    for x in range(int(LCX) + 20, int(RCX) - 10, 42):
+    for x in (range(int(LCX) + 20, int(RCX) - 10, 42) if G else []):
         d.polygon(k([(x - 8, Y1 - 34), (x - 4, Y1 - 50), (x + 4, Y1 - 50), (x + 8, Y1 - 34)]), fill=(70, 70, 74, 255), outline=INK)
 
     def road_wheel(cx, cy, r):
         # torsion arm going back to the hull
-        d.line(k([(cx, cy), (cx - 96, cy - 40)]), fill=(40, 42, 40, 255), width=22 * SS)
+        if G: d.line(k([(cx, cy), (cx - 96, cy - 40)]), fill=(40, 42, 40, 255), width=22 * SS)
+        if not WH: return
         d.ellipse(box(cx - r, cy - r, cx + r, cy + r), fill=(32, 32, 34, 255), outline=INK, width=ow)       # rubber tyre
         r2 = r - 16
         d.ellipse(box(cx - r2, cy - r2, cx + r2, cy + r2), fill=(98, 104, 96, 255), outline=INK, width=6 * SS)  # steel rim
@@ -135,6 +157,7 @@ def modern_hull():
         d.ellipse(box(cx - 5, cy - 5, cx + 5, cy + 5), fill=INK)
 
     def sprocket(cx, cy, r):
+        if not WH: return
         pts = []
         for i in range(26):
             a = i * math.pi / 13
@@ -150,6 +173,7 @@ def modern_hull():
         d.ellipse(box(cx - 18, cy - 18, cx + 18, cy + 18), fill=(124, 130, 120, 255), outline=INK, width=5 * SS)
 
     def idler(cx, cy, r):
+        if not WH: return
         d.ellipse(box(cx - r, cy - r, cx + r, cy + r), fill=(80, 86, 80, 255), outline=INK, width=ow)
         d.arc(box(cx - r + 10, cy - r + 10, cx + r - 10, cy + r - 10), 190, 280, fill=(140, 148, 136, 255), width=6 * SS)
         for i in range(5):
@@ -160,38 +184,41 @@ def modern_hull():
 
     sprocket(LCX + 4, CY - 4, 70)
     idler(RCX - 4, CY - 4, 68)
-    for i in range(7):
-        road_wheel(360 + i * 268, Y1 - 24 - 78, 78)
+    for wx, wy, wr in wheel_list(cols):
+        road_wheel(wx, wy, wr)
 
+    if not BD:
+        return img.resize((W, H), Image.LANCZOS)
     # Upper hull: flat roof, short rear bevel, long wedge glacis at the front
-    hull = [(70, 150), (1900, 150), (2400, 262), (2400, 290), (50, 290), (40, 190)]
+    G1, G2, G3 = 1900 + dx, 1960 + dx, 2400 + dx
+    hull = [(70, 150), (G1, 150), (G3, 262), (G3, 290), (50, 290), (40, 190)]
     d.polygon(k(hull), fill=BODY)
-    d.polygon(k([(70, 150), (1900, 150), (1960, 164), (78, 164)]), fill=BODY_L)          # lit roof edge
-    d.polygon(k([(1900, 150), (2400, 262), (2400, 290), (1960, 290), (1900, 164)]), fill=(104, 112, 98, 255))  # glacis
-    d.line(k([(1960, 164), (2400, 262)]), fill=BODY_L, width=10 * SS)
+    d.polygon(k([(70, 150), (G1, 150), (G2, 164), (78, 164)]), fill=BODY_L)          # lit roof edge
+    d.polygon(k([(G1, 150), (G3, 262), (G3, 290), (G2, 290), (G1, 164)]), fill=(104, 112, 98, 255))  # glacis
+    d.line(k([(G2, 164), (G3, 262)]), fill=BODY_L, width=10 * SS)
     d.line(k(hull + [hull[0]]), fill=INK, width=ow, joint='curve')
     # Rear engine grille, panel seams, bolts
     d.rounded_rectangle(box(110, 190, 420, 250), radius=10 * SS, fill=BODY_D, outline=INK, width=7 * SS)
     for x in range(132, 410, 30):
         d.line(k([(x, 198), (x + 14, 242)]), fill=INK, width=6 * SS)
-    for x in (760, 1380):
+    for x in [x for x in (760, 1380) if x < G1 - 80]:
         d.line(k([(x, 166), (x, 262)]), fill=BODY_D, width=7 * SS)
-    for x in range(520, 1880, 120):
+    for x in range(520, 1880 + dx, 120):
         d.ellipse(box(x - 7, 236 - 7, x + 7, 236 + 7), fill=INK)
     # Headlight + hazard stripes on the glacis
-    d.rounded_rectangle(box(2210, 210, 2290, 250), radius=10 * SS, fill=(250, 226, 150, 255), outline=INK, width=7 * SS)
+    d.rounded_rectangle(box(2210 + dx, 210, 2290 + dx, 250), radius=10 * SS, fill=(250, 226, 150, 255), outline=INK, width=7 * SS)
     for i in range(5):
-        x = 2030 + i * 64
+        x = 2030 + dx + i * 64
         d.polygon(k([(x, 262), (x + 30, 262), (x + 56, 290), (x + 26, 290)]), fill=(236, 180, 40, 255))
     # Exhaust pipe at the back
     d.rounded_rectangle(box(14, 200, 60, 236), radius=8 * SS, fill=BODY_D, outline=INK, width=7 * SS)
 
     # Side skirt with reactive armour blocks (covers the top of the track)
-    skirt = [(80, 272), (2230, 272), (2330, 330), (2300, 378), (100, 378), (66, 330)]
+    skirt = [(80, 272), (2230 + dx, 272), (2330 + dx, 330), (2300 + dx, 378), (100, 378), (66, 330)]
     d.polygon(k(skirt), fill=BODY_D)
     d.line(k(skirt + [skirt[0]]), fill=INK, width=ow, joint='curve')
     x = 120
-    while x + 120 < 2250:
+    while x + 120 < 2250 + dx:
         d.rounded_rectangle(box(x, 286, x + 128, 364), radius=8 * SS, fill=BODY, outline=INK, width=7 * SS)
         d.line(k([(x + 12, 296), (x + 116, 296)]), fill=BODY_L, width=6 * SS)
         for bx in (x + 22, x + 106):
@@ -334,9 +361,34 @@ def top_kind(col):
     return 'cmd' if col % 2 == 0 else 'era'
 
 
-def rig_hull():
-    """Tank hull + the two side gun pods (everything that is the same on every rig)."""
-    hull = modern_hull()
+# Running gear geometry (hull px), kept in step with modern_hull().
+TRK_X0, TRK_Y0, TRK_Y1 = 70, 330, 542
+TRK_R = (TRK_Y1 - TRK_Y0) / 2
+TRK_LCX, TRK_CY = TRK_X0 + TRK_R, (TRK_Y0 + TRK_Y1) / 2
+
+
+def gear_geom(cols):
+    dx = -(COLS - cols) * B
+    rcx = 2310 + dx - TRK_R
+    return dict(rcx=rcx, wheels=wheel_list(cols), sprocket=(TRK_LCX + 4, TRK_CY - 4, 70 + 16), idler=(rcx - 4, TRK_CY - 4, 68))
+
+
+def wheel_sprites():
+    """Spinning wheel sprites, each cut square around its centre (so it rotates in place)."""
+    layer = modern_hull('wheels')
+    out = {}
+    g = gear_geom(COLS)
+    for key, (cx, cy, r) in (('wheel', g['wheels'][0]), ('sprocket', g['sprocket']), ('idler', g['idler'])):
+        h = r + 14
+        out[key] = layer.crop((round(cx - h), round(cy - h), round(cx + h), round(cy + h)))
+    return out
+
+
+def rig_hull(layer='full', cols=COLS):
+    """Tank hull + the two side gun pods, with a deck for `cols` box columns."""
+    hull = modern_hull(layer, cols)
+    if layer == 'gear':
+        return hull
     pod = gun_pod()
     pod = scaled(pod, pod.width * 1.3)
     for x in POD_X:
@@ -346,7 +398,12 @@ def rig_hull():
 
 def make_parts():
     """All rig parts at native scale: {'hull': img, 'box_<mat>_<kind>': img, 'top_<mat>_<kind>': img}."""
-    parts = {'hull': rig_hull()}
+    parts = {}
+    for c in HULL_COLS:
+        parts[f'hull_{c}'] = rig_hull('full', c)
+        parts[f'gear_{c}'] = rig_hull('gear', c)
+        parts[f'body_{c}'] = rig_hull('body', c)
+    parts.update(wheel_sprites())
     for mat, pal in BOX_MATS.items():
         for kind in KINDS:
             parts[f'box_{mat}_{kind}'] = armour_module(kind, pal, False)
@@ -357,8 +414,8 @@ def make_parts():
 
 def compose(parts, mats):
     """Assemble a rig like the game does; mats = list of 'wood'/'steel'/'green' in slot order."""
-    hull = parts['hull']
     n = len(mats)
+    hull = parts[f'hull_{min(COLS, max(2, n))}']
     rows = (n + COLS - 1) // COLS
     head = rows * B + 200
     canvas = Image.new('RGBA', (hull.width, hull.height + head), (0, 0, 0, 0))
@@ -402,15 +459,30 @@ def main():
         uris[key] = base64.b64encode(buf.getvalue()).decode()
         sizes[key] = im.size
     total = sum(len(u) for u in uris.values()) * 3 // 4 // 1024
-    print(len(parts), 'parts,', total, 'KB of webp; hull', sizes['hull'])
+    print(len(parts), 'parts,', total, 'KB of webp; hulls', [sizes[f'hull_{c}'] for c in HULL_COLS])
 
     geom = {
-        'hullW': sizes['hull'][0], 'hullH': sizes['hull'][1],
+        'hullW': sizes['hull_5'][0], 'hullH': sizes['hull_5'][1],
         'deckY': round(DECK_Y * SCALE, 3), 'col0X': round((COL0 - 5) * SCALE, 3), 'colStep': round(B * SCALE, 3),
         'rowStep': round(B * SCALE, 3), 'cols': COLS, 'rows': ROWS,
         'boxW': sizes['box_wood_slit'][0], 'boxH': sizes['box_wood_slit'][1],
         'topH': sizes['top_wood_cmd'][1],
     }
+    sc = lambda v: round(v * SCALE, 3)
+    # One hull per deck length. Battle: track shoes run round each loop and the wheel
+    # sprites spin at these centres.
+    geom['hulls'] = {}
+    for c in HULL_COLS:
+        g = gear_geom(c)
+        geom['hulls'][str(c)] = {
+            'hullW': sizes[f'hull_{c}'][0],
+            'gear': {
+                'lcx': sc(TRK_LCX), 'rcx': sc(g['rcx']), 'cy': sc(TRK_CY), 'rr': sc(TRK_R - 15),
+                'link': sc(42), 'shoeW': sc(34), 'shoeH': sc(22),
+                'wheels': [[sc(x), sc(y)] for x, y, _ in g['wheels']], 'wheelR': sc(78),
+                'sprocket': [sc(g['sprocket'][0]), sc(g['sprocket'][1])], 'idler': [sc(g['idler'][0]), sc(g['idler'][1])],
+            },
+        }
     kinds = [[slot_kind(c, r) for c in range(COLS)] for r in range(ROWS)]
     tops = [top_kind(c) for c in range(COLS)]
     import json
@@ -422,6 +494,8 @@ def main():
         f.write(f'export const RIG_TOP_KINDS: string[] = {json.dumps(tops)};\n')
         f.write('export const EXTRA_RIG_URIS: Record<string, string> = {\n')
         for key in parts:
+            if key.startswith('hull_'):
+                continue  # battle draws the hull from its gear + body layers
             f.write(f'  {key}: "data:image/webp;base64,{uris[key]}",\n')
         f.write('};\n')
     with open(os.path.join(ROOT, 'src', 'features', 'castle', 'warRigParts.ts'), 'w') as f:

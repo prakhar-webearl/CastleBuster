@@ -16,8 +16,8 @@ import {
   OwnedUnit,
 } from '../features/units/unitsRules';
 import { AmmoType, ArenaPreset, BlockMaterial } from '../types/game';
-import { DEFAULT_RIG_BOXES, RigBoxes } from '../features/castle/warRigsConfig';
-import WarRigView, { getWarRigViewHeight } from './WarRigView';
+import { DEFAULT_RIG_BOXES, MAX_RIG_BOXES, normalizeRigCrewBoxes, RigBoxes } from '../features/castle/warRigsConfig';
+import WarRigView, { getWarRigFitWidth } from './WarRigView';
 import { GameText } from './GameText';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { IconLabel, ResIcon } from './MenuIcons';
@@ -135,6 +135,9 @@ interface UnitsScreenProps {
   arenaTheme?: ArenaPreset['theme'];
   ownedUnits: OwnedUnit[];
   equippedIds: (AmmoType | null)[];
+  /** War Rig: deck box each crew slot rides in. */
+  rigCrewBoxes?: number[];
+  onSeatRigCrew?: (slotIdx: number, boxIdx: number) => void;
   onEquipSlot: (slotIdx: number, unitId: AmmoType | null) => void;
   onBuyUnit: (unitId: AmmoType) => void;
   onUpgradeUnit: (unitId: AmmoType) => void;
@@ -154,6 +157,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   arenaTheme = 'jungle',
   ownedUnits,
   equippedIds,
+  rigCrewBoxes,
+  onSeatRigCrew,
   onEquipSlot,
   onBuyUnit,
   onUpgradeUnit,
@@ -202,6 +207,55 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   };
 
   const equippedList = equippedIds.filter((id): id is AmmoType => id !== null);
+  const isRig = selectedRig === 'war_rig';
+  // On the War Rig crew seats come from deck boxes (one hero per box).
+  const rigBoxCount = isRig ? warRigBoxes.length : undefined;
+  const rigSeats = normalizeRigCrewBoxes(rigCrewBoxes, warRigBoxes.length);
+  const rigOccupants: Record<number, any> = {};
+  if (isRig) {
+    equippedIds.forEach((id, i) => {
+      if (id && i < warRigBoxes.length && rigSeats[i] >= 0) rigOccupants[rigSeats[i]] = CREW_PORTRAITS[id];
+    });
+  }
+  const heroSlotAtBox = (boxIdx: number) =>
+    equippedIds.findIndex((id, i) => !!id && i < warRigBoxes.length && rigSeats[i] === boxIdx);
+
+  // Box picked to move its hero (first tap); a second tap on another box moves it there.
+  const [rigMoveSlot, setRigMoveSlot] = useState<number | null>(null);
+  const handleRigBoxPress = (boxIdx: number) => {
+    const heroName = (id: AmmoType | null) => unitDef(id)?.name ?? 'Hero';
+    const atBox = heroSlotAtBox(boxIdx);
+    if (rigMoveSlot !== null && equippedIds[rigMoveSlot]) {
+      const moving = equippedIds[rigMoveSlot];
+      setRigMoveSlot(null);
+      if (rigSeats[rigMoveSlot] === boxIdx) {
+        // Same box tapped twice: open that hero's details.
+        selectUnit(moving as AmmoType);
+        return;
+      }
+      onSeatRigCrew?.(rigMoveSlot, boxIdx);
+      showNotice(
+        atBox !== -1
+          ? `${heroName(moving)} ⇄ ${heroName(equippedIds[atBox])} swapped`
+          : `${heroName(moving)} moved to Box ${boxIdx + 1}`
+      );
+      return;
+    }
+    if (atBox !== -1) {
+      setRigMoveSlot(atBox);
+      showNotice(`Tap a box to move ${heroName(equippedIds[atBox])} • tap again for details`);
+      return;
+    }
+    // Empty box: equip a hero straight into it.
+    const freeSlot = equippedIds.findIndex((id, i) => !id && i < warRigBoxes.length);
+    if (freeSlot === -1) {
+      showNotice(equippedList.length >= equippedIds.length ? 'All crew slots are full' : 'Add more boxes for more crew');
+      return;
+    }
+    onSeatRigCrew?.(freeSlot, boxIdx);
+    setPickingSlotIdx(freeSlot);
+  };
+
   const selectedOwned = selectedUnitId ? ownedUnits.find((u) => u.defId === selectedUnitId) : null;
   const selectedDef = unitDef(selectedUnitId);
   const selectedStats = selectedUnitId ? getUnitStatsForLevel(selectedUnitId, selectedOwned?.level ?? 1) : null;
@@ -210,7 +264,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   const selectedUpgradeAvailable = selectedOwned ? canUpgradeUnit(selectedOwned, coins) : false;
   const selectedEquipIndex = selectedOwned ? equippedIds.indexOf(selectedOwned.defId) : -1;
   const selectedOpenSlot = selectedOwned
-    ? equippedIds.findIndex((id, i) => id === null && getSlotUnlockState(i, castleLevel, arenaIndex).status === 'open')
+    ? equippedIds.findIndex((id, i) => id === null && getSlotUnlockState(i, castleLevel, arenaIndex, rigBoxCount).status === 'open')
     : -1;
   const selectedUnlock = selectedUnitId ? getHeroUnlockRequirement(selectedUnitId) : null;
   const selectedCanBuy = selectedUnitId ? canBuyHero(selectedUnitId, ownedUnits, coins, arenaIndex) : false;
@@ -444,7 +498,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                       </View>
                       <View style={styles.slotChips}>
                         {equippedIds.map((targetId, targetIdx) => {
-                          const targetSlot = getSlotUnlockState(targetIdx, castleLevel, arenaIndex);
+                          const targetSlot = getSlotUnlockState(targetIdx, castleLevel, arenaIndex, rigBoxCount);
                           if (targetSlot.status !== 'open') return null;
                           const isSelf = targetIdx === selectedEquipIndex;
                           const targetHero = unitDef(targetId);
@@ -546,7 +600,11 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
             <View style={styles.realBoatWrap}>
               <WarRigView
                 boxes={warRigBoxes}
-                width={Math.min(s(340), (s(240) * s(340)) / getWarRigViewHeight(warRigBoxes, s(340)))}
+                width={getWarRigFitWidth(warRigBoxes, s(420), s(410))}
+                occupants={rigOccupants}
+                showSeats
+                onPressBox={handleRigBoxPress}
+                selectedIndex={rigMoveSlot !== null ? rigSeats[rigMoveSlot] : null}
               />
             </View>
           ) : (
@@ -609,8 +667,11 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.rightScroll}>
           <View style={styles.cardGrid}>
-            {Array.from({ length: 6 }).map((_, idx) => {
-              const unlock = getSlotUnlockState(idx, castleLevel, arenaIndex);
+            {Array.from({
+              // Rig: one tile per box plus one locked "Add Rig Box" tile (castle: 6 rooms)
+              length: isRig ? Math.min(MAX_RIG_BOXES, Math.max(6, warRigBoxes.length + 1)) : 6,
+            }).map((_, idx) => {
+              const unlock = getSlotUnlockState(idx, castleLevel, arenaIndex, rigBoxCount);
               const unitId = equippedIds[idx];
               const owned = unitId ? ownedUnits.find((u) => u.defId === unitId) : null;
 
