@@ -197,8 +197,9 @@ const RAW_STYLES = {
   root: { flex: 1, backgroundColor: 'rgba(7,20,25, 0.18)', paddingHorizontal: 14, paddingTop: 12, paddingBottom: 8, gap: 8 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46 },
   backButton: {
-    width: 42, height: 42, borderRadius: 12, backgroundColor: '#38A3CA',
-    borderWidth: 1.5, borderBottomWidth: 4, borderColor: 'rgba(24,14,8,0.6)', overflow: 'hidden',
+    width: 42, height: 42, borderRadius: 10, backgroundColor: '#C2621F',
+    transform: [{ skewX: '-6deg' }],
+    borderWidth: 2, borderBottomWidth: 4, borderColor: 'rgba(24,14,8,0.8)', overflow: 'hidden',
     justifyContent: 'center', alignItems: 'center',
   },
   backButtonFill: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center' },
@@ -208,14 +209,16 @@ const RAW_STYLES = {
   subtitle: { color: '#C4DFE9', fontSize: 9, letterSpacing: 0.8 },
   demoBadge: {
     paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9,
+    transform: [{ skewX: '-6deg' }],
     borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#FEF08A',
     shadowColor: '#FACC15', shadowOpacity: 0.35, shadowRadius: 7,
   },
   demoBadgeText: { color: '#FFF7AE', fontSize: 9.5 },
   content: { flex: 1, gap: 9, minHeight: 0 },
   panel: {
-    backgroundColor: '#1F5568', borderRadius: 16, borderWidth: 2, borderBottomWidth: 5,
-    borderColor: 'rgba(24,14,8,0.6)', padding: 10, minHeight: 0, overflow: 'hidden',
+    backgroundColor: '#1F4A5B', borderRadius: 14, borderWidth: 2, borderBottomWidth: 5,
+    borderTopWidth: 4, borderTopColor: '#E07A2E',
+    borderColor: 'rgba(24,14,8,0.8)', padding: 10, minHeight: 0, overflow: 'hidden',
     shadowColor: '#000000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.42, shadowRadius: 8,
   },
   podiumPanel: { flex: 1.05 },
@@ -232,6 +235,7 @@ const RAW_STYLES = {
   podiumSlot: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4, minWidth: 0 },
   avatarFrame: {
     width: 48, height: 48, borderRadius: 14, backgroundColor: '#2C7A96',
+    transform: [{ skewX: '-6deg' }],
     borderWidth: 2.5, justifyContent: 'center', alignItems: 'center', position: 'relative',
     shadowColor: '#5CB4D4', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.4, shadowRadius: 8,
   },
@@ -250,6 +254,7 @@ const RAW_STYLES = {
   podiumScore: { color: '#FDE68A', fontSize: 9.5, textAlign: 'center' },
   podiumStand: {
     width: '100%', borderTopLeftRadius: 9, borderTopRightRadius: 9,
+    transform: [{ skewX: '-6deg' }],
     borderWidth: 1.5, borderBottomWidth: 0, alignItems: 'center', justifyContent: 'center',
   },
   podiumStandFirst: { height: 42, backgroundColor: '#A16207', borderColor: '#FDE68A' },
@@ -266,6 +271,7 @@ const RAW_STYLES = {
   listContent: { paddingTop: 7, paddingBottom: 2, gap: 5 },
   listRow: {
     minHeight: 37, flexDirection: 'row', alignItems: 'center', gap: 8,
+    transform: [{ skewX: '-6deg' }],
     paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9,
     backgroundColor: '#3495B8', borderWidth: 1, borderBottomWidth: 3, borderColor: 'rgba(24,14,8,0.6)',
   },

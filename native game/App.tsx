@@ -8,8 +8,11 @@ import { OutlineText } from './src/components/GameText';
 import { BattleHUD } from './src/components/BattleHUD';
 import { CastleBuilder } from './src/components/CastleBuilder';
 import { LeaderboardScreen } from './src/components/LeaderboardScreen';
+import { ProfileScreen } from './src/components/ProfileScreen';
 import { MainMenu } from './src/components/MainMenu';
+import { HomeRewardDelta } from './src/components/HomeRewardFx';
 import { MatchResultModal } from './src/components/MatchResultModal';
+import MatchmakingScreen from './src/components/MatchmakingScreen';
 import { SplashScreen } from './src/components/SplashScreen';
 import { TrophyRoadScreen } from './src/components/TrophyRoadScreen';
 import { UnitsScreen } from './src/components/UnitsScreen';
@@ -72,6 +75,7 @@ import {
   BattleState,
   BlockMaterial,
   CastleCell,
+  CrewMemberSpec,
   GamePhase,
   GadgetType,
   RNToWebMessage,
@@ -126,6 +130,11 @@ const INITIAL_BATTLE_STATE: BattleState = {
     magma_blaster: AMMO_CONFIGS.magma_blaster.count,
     forge_hammer: AMMO_CONFIGS.forge_hammer.count,
     molten_caster: AMMO_CONFIGS.molten_caster.count,
+    crome_prophet: AMMO_CONFIGS.crome_prophet.count,
+    dune_stalker: AMMO_CONFIGS.dune_stalker.count,
+    water_keeper: AMMO_CONFIGS.water_keeper.count,
+    magnet_scavenger: AMMO_CONFIGS.magnet_scavenger.count,
+    wardrum_bruiser: AMMO_CONFIGS.wardrum_bruiser.count,
   },
   aimAngleDeg: 26,
   aimPowerPct: 72,
@@ -134,8 +143,25 @@ const INITIAL_BATTLE_STATE: BattleState = {
   winner: null,
 };
 
-// Road shape for War Rig battles: rougher the deeper into Mad Max, and a bit more
-// against a stronger opponent. Castle battles keep their gentle road.
+// Road for War Rig battles: rougher the deeper into Mad Max and against a stronger
+// opponent, and a different shape every match. Easy matches lean to flat / gentle roads
+// (or you get the high ground); hard ones to big hills and the enemy up on a plateau.
+type TerrainType = NonNullable<ArenaPreset['terrainType']>;
+const TERRAIN_WEIGHTS: Record<string, [TerrainType, number][]> = {
+  weaker: [['flat', 30], ['rolling', 28], ['classic', 18], ['player_high', 16], ['valley', 8]],
+  equal: [['flat', 10], ['rolling', 18], ['classic', 22], ['twin_hills', 14], ['valley', 14], ['big_hill', 8], ['player_high', 7], ['enemy_high', 7]],
+  stronger: [['rolling', 8], ['classic', 14], ['big_hill', 20], ['twin_hills', 15], ['enemy_high', 24], ['valley', 11], ['ridge', 8]],
+  boss: [['big_hill', 22], ['enemy_high', 32], ['twin_hills', 16], ['valley', 14], ['ridge', 16]],
+};
+function pickTerrainType(bucket?: string): TerrainType {
+  const list = TERRAIN_WEIGHTS[bucket || 'equal'] || TERRAIN_WEIGHTS.equal;
+  let roll = Math.random() * list.reduce((n, [, w]) => n + w, 0);
+  for (const [t, w] of list) {
+    roll -= w;
+    if (roll <= 0) return t;
+  }
+  return 'classic';
+}
 function getRigTerrain(arenaId: number, bucket?: string) {
   if (arenaId < 29) return { terrainRough: 0, terrainSeed: 0 };
   const depth = Math.min(1, (arenaId - 29) / 39);
@@ -143,6 +169,7 @@ function getRigTerrain(arenaId: number, bucket?: string) {
   return {
     terrainRough: Math.max(0.4, Math.min(1, 0.5 + 0.5 * depth + bump)),
     terrainSeed: Math.random() * Math.PI * 2,
+    terrainType: pickTerrainType(bucket),
   };
 }
 
@@ -150,14 +177,23 @@ export default function App() {
   const [phase, setPhase] = useState<GamePhase>('menu');
   const [showSplash, setShowSplash] = useState<boolean>(true);
   const [showVsBanner, setShowVsBanner] = useState<boolean>(false);
+  // From battle start until the VS banner is gone, taps on buttons and aiming do nothing.
+  const [introLock, setIntroLock] = useState<boolean>(false);
+  // Pre-battle "Searching for opponent" screen (holds the match it found).
+  const [matchmaking, setMatchmaking] = useState<{ arena: ArenaPreset; crew: CrewMemberSpec[]; startedAt: number; launched?: boolean } | null>(null);
   const vsPendingRef = useRef(false);
   const [trophies, setTrophies] = useState<number>(0);
+  const trophiesRef = useRef(0);
+  trophiesRef.current = trophies;
   const [coins, setCoins] = useState<number>(150);
   const [wood, setWood] = useState<number>(100);
   const [gems, setGems] = useState<number>(10);
   const [playerCastle, setPlayerCastle] = useState<CastleCell[]>(DEFAULT_PLAYER_CASTLE);
   const [selectedRig, setSelectedRig] = useState<WarRigId>('castle');
   const [warRigBoxes, setWarRigBoxes] = useState<RigBoxes>(DEFAULT_RIG_BOXES);
+  // War rig boxes under construction (cell index -> start/end ms); like castle floors,
+  // building takes time and gems finish it at once.
+  const [rigBuild, setRigBuild] = useState<Record<number, { start: number; end: number }>>({});
   // Which deck box each equipped crew slot rides in (War Rig only).
   const [rigCrewBoxes, setRigCrewBoxes] = useState<number[]>(DEFAULT_RIG_CREW_BOXES);
   const [ownedUnits, setOwnedUnits] = useState<OwnedUnit[]>([
@@ -230,6 +266,8 @@ export default function App() {
   const [activeMatchArena, setActiveMatchArena] = useState<ArenaPreset>(ARENA_PRESETS[0]);
   const [matchedOpponent, setMatchedOpponent] = useState<GeneratedOpponent | null>(null);
   const [recentResults, setRecentResults] = useState<('win' | 'loss')[]>([]);
+  // Last battle's rewards, animated on the home screen when the player gets back there.
+  const [homeRewardFx, setHomeRewardFx] = useState<HomeRewardDelta | null>(null);
   const [claimedRewardIds, setClaimedRewardIds] = useState<string[]>([]);
   const [storageReady, setStorageReady] = useState<boolean>(false);
   const [madMaxBonusClaimed, setMadMaxBonusClaimed] = useState<boolean>(false);
@@ -259,6 +297,14 @@ export default function App() {
           setWarRigBoxes(rigBoxesFromLegacyLevel(saved.warRigLevel));
         }
         if (Array.isArray(saved.rigCrewBoxes)) setRigCrewBoxes(saved.rigCrewBoxes);
+        if (saved.rigBuild && typeof saved.rigBuild === 'object') {
+          const now0 = Date.now();
+          const live: Record<number, { start: number; end: number }> = {};
+          for (const [k0, v] of Object.entries(saved.rigBuild)) {
+            if (v && typeof v.end === 'number' && v.end > now0) live[Number(k0)] = { start: Number(v.start) || now0, end: v.end };
+          }
+          setRigBuild(live);
+        }
         if (Array.isArray(saved.ownedUnits) && saved.ownedUnits.length > 0) {
           setOwnedUnits(saved.ownedUnits);
         }
@@ -309,6 +355,7 @@ export default function App() {
       selectedRig,
       warRigBoxes: encodeRigBoxes(warRigBoxes),
       rigCrewBoxes,
+      rigBuild,
       ownedUnits,
       equippedIds,
       claimedRewardIds,
@@ -326,6 +373,7 @@ export default function App() {
     selectedRig,
     warRigBoxes,
     rigCrewBoxes,
+    rigBuild,
     ownedUnits,
     equippedIds,
     claimedRewardIds,
@@ -458,6 +506,7 @@ export default function App() {
       console.log('[App] startMatch:', arena.id, 'engineReady:', engineReady);
       setDebugError(null);
       rewardAppliedRef.current = false;
+      setHomeRewardFx(null);
 
       const activeCrew = playerCrewSpec;
       const opp = generateOpponentMatch({
@@ -491,6 +540,7 @@ export default function App() {
         ...INITIAL_BATTLE_STATE,
         selectedAmmo: activeCrew[0]?.ammo ?? 'iron_ball',
         aliveCrewAmmos: activeCrew.map((c) => c.ammo),
+        enemyCrew: (matchArena.enemyCrew ?? []).map((c) => ({ ammo: c.ammo, alive: true })),
         ammoCounts: {
           iron_ball: AMMO_CONFIGS.iron_ball.count,
           goblin_bomber: AMMO_CONFIGS.goblin_bomber.count,
@@ -518,9 +568,24 @@ export default function App() {
           magma_blaster: AMMO_CONFIGS.magma_blaster.count,
           forge_hammer: AMMO_CONFIGS.forge_hammer.count,
           molten_caster: AMMO_CONFIGS.molten_caster.count,
+          crome_prophet: AMMO_CONFIGS.crome_prophet.count,
+          dune_stalker: AMMO_CONFIGS.dune_stalker.count,
+          water_keeper: AMMO_CONFIGS.water_keeper.count,
+          magnet_scavenger: AMMO_CONFIGS.magnet_scavenger.count,
+          wardrum_bruiser: AMMO_CONFIGS.wardrum_bruiser.count,
         },
       });
+      // Matchmaking screen first; the battle loads once it says "Opponent Found!".
+      setMatchmaking({ arena: matchArena, crew: activeCrew, startedAt: Date.now() });
+    },
+    [equippedIds, ownedUnits, playerCastle, playerCrewSpec, recentResults, selectedRig, trophies, warRigBoxes]
+  );
+
+  // After matchmaking: open the battle (the engine rolls the tanks in, then the VS banner).
+  const launchMatch = useCallback(
+    (matchArena: ArenaPreset, activeCrew: CrewMemberSpec[]) => {
       setPhase('playing');
+      setIntroLock(true);
       // The VS screen opens when the engine says both tanks have rolled in (INTRO_VS).
       vsPendingRef.current = true;
       if (engineReady) {
@@ -540,7 +605,7 @@ export default function App() {
         });
       }
     },
-    [engineReady, equippedIds, ownedUnits, playerCastle, playerCrewSpec, recentResults, selectedRig, sendToEngine, trophies, warRigBoxes]
+    [engineReady, playerCastle, selectedRig, sendToEngine, trophies, warRigBoxes]
   );
 
   useEffect(() => {
@@ -562,7 +627,19 @@ export default function App() {
     }
   }, [activeMatchArena, currentRoadArena.id, engineReady, equippedIds, ownedUnits, phase, playerCastle, playerCrewSpec, selectedRig, sendToEngine, warRigBoxes]);
 
-  const handleVsDone = useCallback(() => setShowVsBanner(false), []);
+  const handleVsDone = useCallback(() => {
+    setShowVsBanner(false);
+    setIntroLock(false);
+  }, []);
+  // Safety: never leave the battle locked if the banner doesn't show (e.g. engine hiccup).
+  useEffect(() => {
+    if (!introLock) return;
+    const t = setTimeout(() => setIntroLock(false), 9000);
+    return () => clearTimeout(t);
+  }, [introLock]);
+  useEffect(() => {
+    if (phase !== 'playing') setIntroLock(false);
+  }, [phase]);
 
   const handleEngineMessage = useCallback(
     (rawData: string) => {
@@ -634,6 +711,11 @@ export default function App() {
               magma_blaster: 99,
               forge_hammer: 99,
               molten_caster: 99,
+              crome_prophet: 99,
+              dune_stalker: 99,
+              water_keeper: 99,
+              magnet_scavenger: 99,
+              wardrum_bruiser: 99,
             },
           }));
         }
@@ -663,6 +745,7 @@ export default function App() {
           isResolvingShot: msg.isResolvingShot,
           selectedAmmo: msg.selectedAmmo ?? prev.selectedAmmo,
           aliveCrewAmmos: msg.aliveCrewAmmos ?? prev.aliveCrewAmmos,
+          enemyCrew: msg.enemyCrew ?? prev.enemyCrew,
           moveFuelPct: msg.moveFuelPct ?? prev.moveFuelPct,
           winner: msg.winner,
         }));
@@ -673,9 +756,15 @@ export default function App() {
           const lossMult = matchedOpponent?.bucket.trophyLossMultiplier ?? 1.0;
           setRecentResults((prev) => [...prev.slice(-9), msg.winner === 'player' ? 'win' : 'loss']);
           if (msg.winner === 'player') {
-            setTrophies((t) => t + Math.round(activeMatchArena.trophyReward * mult));
-            setCoins((c) => c + Math.round(activeMatchArena.coinReward * mult));
-            setWood((w) => w + Math.round(activeMatchArena.woodReward * mult));
+            const fx = {
+              trophies: Math.round(activeMatchArena.trophyReward * mult),
+              coins: Math.round(activeMatchArena.coinReward * mult),
+              wood: Math.round(activeMatchArena.woodReward * mult),
+            };
+            setHomeRewardFx({ id: Date.now(), win: true, ...fx });
+            setTrophies((t) => t + fx.trophies);
+            setCoins((c) => c + fx.coins);
+            setWood((w) => w + fx.wood);
             // Award config-driven unit cards on victory (scaled by bucket multiplier)
             const cardsWon = Math.max(1, Math.round((activeMatchArena.cardReward ?? 2) * mult));
             setOwnedUnits((prev) => {
@@ -688,6 +777,8 @@ export default function App() {
               return prev.map((u) => (cardAdds[u.defId] ? { ...u, cards: u.cards + (cardAdds[u.defId] ?? 0) } : u));
             });
           } else {
+            const lost = Math.min(trophiesRef.current, Math.round(10 * lossMult));
+            setHomeRewardFx({ id: Date.now(), win: false, trophies: -lost, coins: 15, wood: 5 });
             setTrophies((t) => Math.max(0, t - Math.round(10 * lossMult)));
             setCoins((c) => c + 15);
             setWood((w) => w + 5);
@@ -809,6 +900,7 @@ export default function App() {
       setGems((g) => g + 20);
     } else if (action === 'finish_all') {
       setPlayerCastle((prev) => prev.map((c) => ({ ...c, buildEndsAt: Date.now() - 1 })));
+      setRigBuild({});
     } else if (action === 'reset_castle') {
       setPlayerCastle(DEFAULT_PLAYER_CASTLE);
       const maxSlots = slotsFromCastleLevel(computeCastleStats(DEFAULT_PLAYER_CASTLE).level);
@@ -936,6 +1028,29 @@ export default function App() {
     setPhase('menu');
   }, [sendToEngine]);
 
+  const matchmakingOverlay = matchmaking ? (
+    <MatchmakingScreen
+      playerName="Commander"
+      playerTrophies={trophies}
+      playerRank={getArenaForTrophies(trophies).name}
+      playerAvatar={matchmaking.crew[0]?.ammo ?? 'iron_ball'}
+      playerCrew={matchmaking.crew.map((c) => c.ammo)}
+      enemyName={matchmaking.arena.enemyName}
+      enemyTrophies={matchmaking.arena.enemyTrophies}
+      enemyRank={getArenaForTrophies(matchmaking.arena.enemyTrophies).name}
+      enemyCrew={matchmaking.arena.enemyCrew.map((c) => c.ammo)}
+      startedAt={matchmaking.startedAt}
+      onFound={() => {
+        // launch once, even if the screen re-mounts
+        if (matchmaking.launched) return;
+        setMatchmaking((m) => (m ? { ...m, launched: true } : m));
+        launchMatch(matchmaking.arena, matchmaking.crew);
+      }}
+      ready={phase === 'playing' && engineReady}
+      onDone={() => setMatchmaking(null)}
+    />
+  ) : null;
+
   // Game-style popup used by every screen (bonuses, daily reward, equip rules).
   const noticeOverlay = customNotice ? (
     <View style={styles.noticeBackdrop}>
@@ -963,6 +1078,8 @@ export default function App() {
       <View style={styles.root}>
         <StatusBar style="light" hidden />
         <MainMenu
+          rewardFx={homeRewardFx}
+          onRewardFxDone={() => setHomeRewardFx(null)}
           trophies={trophies}
           coins={coins}
           wood={wood}
@@ -981,6 +1098,7 @@ export default function App() {
           onOpenUnits={() => setPhase('units')}
           onOpenRoad={() => setPhase('road')}
           onOpenLeaderboard={() => setPhase('leaderboard')}
+          onOpenProfile={() => setPhase('profile')}
           unitsBadgeCount={countUpgradableUnits(ownedUnits, coins)}
           castleBadgeCount={wood >= 50 && computeCastleStats(playerCastle).builtCount < computeCastleStats(playerCastle).maxBlocks ? 1 : 0}
           roadBadgeCount={getClaimableRewards(trophies, claimedRewardIds).length}
@@ -1025,6 +1143,22 @@ export default function App() {
         />
         {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
         {noticeOverlay}
+        {matchmakingOverlay}
+      </View>
+    );
+  }
+
+  if (phase === 'profile') {
+    return (
+      <View style={styles.root}>
+        <StatusBar style="light" hidden />
+        <ProfileScreen
+          trophies={trophies}
+          ownedUnits={ownedUnits}
+          equippedIds={equippedIds}
+          recentResults={recentResults}
+          onBack={() => setPhase('menu')}
+        />
       </View>
     );
   }
@@ -1038,6 +1172,7 @@ export default function App() {
           onBack={() => setPhase('menu')}
         />
         {noticeOverlay}
+        {matchmakingOverlay}
       </View>
     );
   }
@@ -1058,6 +1193,7 @@ export default function App() {
           onBack={() => setPhase('menu')}
         />
         {noticeOverlay}
+        {matchmakingOverlay}
       </View>
     );
   }
@@ -1088,6 +1224,7 @@ export default function App() {
           onBack={() => setPhase('menu')}
         />
         {noticeOverlay}
+        {matchmakingOverlay}
       </View>
     );
   }
@@ -1112,18 +1249,39 @@ export default function App() {
             if (!getRigBuildOptions(warRigBoxes, getArenaForTrophies(trophies).id).open.includes(cell)) return;
             const cost = getAddBoxCost(rigBoxCount(warRigBoxes));
             if (coins < cost.coins || wood < cost.wood) return;
+            // nothing goes on top of a box that is still being built
+            if (cell >= 5 && rigBuild[cell - 5] && rigBuild[cell - 5].end > Date.now()) return;
             setCoins((c) => c - cost.coins);
             setWood((w) => w - cost.wood);
             setWarRigBoxes((b) => (b[cell] ? b : addRigBoxAt(b, cell)));
+            // a new box takes longer the bigger the rig gets
+            const now = Date.now();
+            const sec = Math.min(60, 4 + rigBoxCount(warRigBoxes) * 2);
+            setRigBuild((m) => ({ ...m, [cell]: { start: now, end: now + sec * 1000 } }));
           }}
           onUpgradeRigBox={(index: number) => {
             const mat = warRigBoxes[index];
             const up = mat ? RIG_NEXT_MATERIAL[mat] : null;
             if (!up) return;
             if (coins < up.coins || wood < up.wood) return;
+            if (rigBuild[index] && rigBuild[index].end > Date.now()) return;
             setCoins((c) => c - up.coins);
             setWood((w) => w - up.wood);
             setWarRigBoxes((b) => b.map((m, i) => (i === index ? up.next : m)));
+            const now = Date.now();
+            const sec = up.next === 'green' ? 45 : 20;
+            setRigBuild((m) => ({ ...m, [index]: { start: now, end: now + sec * 1000 } }));
+          }}
+          rigBuild={rigBuild}
+          onFinishRigWithGems={(index: number, gemCost: number) => {
+            if (gems < gemCost) return;
+            playSfx('gem');
+            setGems((g) => g - gemCost);
+            setRigBuild((m) => {
+              const next = { ...m };
+              delete next[index];
+              return next;
+            });
           }}
           onBuildBlock={handleBuildBlock}
           onFinishWithGems={handleFinishBuildWithGems}
@@ -1133,6 +1291,7 @@ export default function App() {
           onBack={() => setPhase('menu')}
         />
         {noticeOverlay}
+        {matchmakingOverlay}
       </View>
     );
   }
@@ -1206,6 +1365,11 @@ export default function App() {
       />
       )}
 
+      {introLock && phase === 'playing' && (
+        // swallows every touch (buttons and aiming) until the VS banner has finished
+        <View style={[StyleSheet.absoluteFill, { zIndex: 100, elevation: 100 }]} pointerEvents="auto" onStartShouldSetResponder={() => true} />
+      )}
+
       {showVsBanner && phase === 'playing' && (
         <VsMatchupBanner
           playerTrophies={trophies}
@@ -1234,6 +1398,8 @@ export default function App() {
           blocksDestroyed={battleState.blocksDestroyed}
           turns={battleState.round}
           onDoubleRewards={() => {
+            // the home screen's count-up should show the doubled coins / wood too
+            setHomeRewardFx((fx) => (fx ? { ...fx, coins: fx.coins * 2, wood: fx.wood * 2 } : fx));
             if (battleState.winner === 'player') {
               const mult = matchedOpponent?.bucket.rewardMultiplier ?? 1;
               setCoins((c) => c + Math.round(activeMatchArena.coinReward * mult));
@@ -1248,6 +1414,7 @@ export default function App() {
         />
       )}
       {noticeOverlay}
+      {matchmakingOverlay}
       {debugError && (
         <View style={{ position: 'absolute', bottom: 20, left: 20, right: 20, backgroundColor: '#991b1b', padding: 12, borderRadius: 10 }}>
           <Text style={{ color: '#fff', fontWeight: '800' }}>Error: {debugError}</Text>

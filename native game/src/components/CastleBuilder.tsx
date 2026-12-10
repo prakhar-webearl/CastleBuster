@@ -22,6 +22,7 @@ import {
   WarRigId,
 } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigFitWidth } from './WarRigView';
+import BuildingFx from './BuildingFx';
 import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { HammerIcon as ForgeHammerIcon, IconLabel, ResIcon } from './MenuIcons';
@@ -92,6 +93,10 @@ interface CastleBuilderProps {
   onAddRigBox?: (cell: number) => void;
   /** Upgrade one deck box to its next material. */
   onUpgradeRigBox?: (index: number) => void;
+  /** Boxes being built / upgraded (cell index -> start/end ms). */
+  rigBuild?: Record<number, { start: number; end: number }>;
+  /** Finish a box's build right away for gems. */
+  onFinishRigWithGems?: (index: number, gemCost: number) => void;
   onBuildBlock: (col: number, row: number, defId: string) => void;
   onFinishWithGems: (col: number, row: number, gemCost: number) => void;
   onRemoveCell: (col: number, row: number) => void;
@@ -187,19 +192,6 @@ const BoltIcon = ({ size = 14 }: { size?: number }) => (
   </Svg>
 );
 
-const HammerIcon = ({ size = 14 }: { size?: number }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path d="M13 11L5 19" stroke="#FFE8B0" strokeWidth={3.2} strokeLinecap="round" />
-    <Path
-      d="M10 6l5-3 6 6-3 5-8-8z"
-      fill="#E2ECF0"
-      stroke="#0A0704"
-      strokeWidth={1.8}
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-
 const CheckBadgeIcon = ({ size = 16 }: { size?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Circle cx={12} cy={12} r={10} fill="#DCFCE7" stroke="#166534" strokeWidth={1.8} />
@@ -231,6 +223,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   onUpgradeCell,
   onDebugAction,
   onBack,
+  rigBuild = {},
+  onFinishRigWithGems,
 }) => {
   const { s, fs, height } = useResponsive();
   const compact = height < 420;
@@ -257,7 +251,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   }, [castle, warRigBoxes, popScale]);
 
   // Tick every 250ms while any block is under construction
-  const hasBuilding = castle.some((c) => c.buildEndsAt && c.buildEndsAt > nowMs);
+  const hasBuilding = castle.some((c) => c.buildEndsAt && c.buildEndsAt > nowMs) || Object.values(rigBuild).some((b) => b.end > nowMs);
   useEffect(() => {
     if (!hasBuilding) return;
     const id = setInterval(() => setNowMs(Date.now()), 250);
@@ -277,7 +271,16 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const addCost = getAddBoxCost(boxCount);
   // Cells the player may build on now (base 3 -> 2nd floor 3 -> free), shown as "+" slots.
   const buildOpts = getRigBuildOptions(warRigBoxes, arenaIndex);
-  const ghostCells = buildOpts.open;
+  // Boxes still being built: no box can go on top of one until it is done.
+  const rigBusy = (i: number) => !!rigBuild[i] && rigBuild[i].end > nowMs;
+  const ghostCells = buildOpts.open.filter((c) => c < 5 || !rigBusy(c - 5));
+  const rigBuilding: Record<number, { progress: number; remSec: number }> = {};
+  for (const key of Object.keys(rigBuild)) {
+    const i = Number(key);
+    const b = rigBuild[i];
+    if (!b || b.end <= nowMs) continue;
+    rigBuilding[i] = { progress: Math.max(0, Math.min(1, (nowMs - b.start) / Math.max(1, b.end - b.start))), remSec: Math.max(1, Math.ceil((b.end - nowMs) / 1000)) };
+  }
   const addArena: number | null = boxCount >= MAX_RIG_BOXES ? null : ghostCells.length ? arenaIndex : buildOpts.lockedArena;
   const addArenaOk = ghostCells.length > 0;
   const rigBuildHint =
@@ -308,6 +311,17 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   };
   const selMat = rigBoxSel !== null ? warRigBoxes[rigBoxSel] : undefined;
   const selUp = selMat ? RIG_NEXT_MATERIAL[selMat] : null;
+  const selBuild = rigBoxSel !== null ? rigBuilding[rigBoxSel] : undefined;
+  const selGemCost = selBuild ? Math.max(1, Math.ceil(selBuild.remSec / 2)) : 0;
+  const finishSelBox = () => {
+    if (rigBoxSel === null || !selBuild) return;
+    if (gems < selGemCost) {
+      showToast(`Need ${selGemCost} gems.`);
+      return;
+    }
+    onFinishRigWithGems?.(rigBoxSel, selGemCost);
+    showToast(`${boxLabel(rigBoxSel)} finished!`);
+  };
   const upgradeSelBox = () => {
     if (rigBoxSel === null || !selMat || !selUp) return;
     if (coins < selUp.coins || wood < selUp.wood) {
@@ -319,7 +333,23 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   };
   const renderRigActions = (row = false) => (
     <View style={row ? { flexDirection: 'row', alignSelf: 'stretch', gap: 6 } : { alignSelf: 'stretch', gap: 6 }}>
-      {selMat ? (
+      {selMat && selBuild ? (
+        // Box still being built: finish it now for gems
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={finishSelBox}
+          style={[styles.rigUpgradeButton, row && styles.rigBtnCompact, gems >= selGemCost && styles.rigUpgradeButtonReady]}
+        >
+          <View style={styles.rigBtnShine} pointerEvents="none" />
+          <GameText style={gems >= selGemCost ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
+            {`${boxLabel(rigBoxSel!)}: BUILDING ${selBuild.remSec}s`}
+          </GameText>
+          <View style={styles.rigCostRow}>
+            <Text style={styles.rigUpgradeSub}>FINISH NOW</Text>
+            <IconLabel icon="gem" size={s(13)} textStyle={styles.rigUpgradeSub}>{selGemCost}</IconLabel>
+          </View>
+        </TouchableOpacity>
+      ) : selMat ? (
         selUp ? (
           <TouchableOpacity
             activeOpacity={0.85}
@@ -697,17 +727,22 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                   if (isBuilding && cell.buildEndsAt) {
                     const remSec = Math.max(1, Math.ceil((cell.buildEndsAt - nowMs) / 1000));
                     const gemCost = Math.max(1, Math.ceil(remSec / 2));
+                    const total = cell.buildStartedAt ? cell.buildEndsAt - cell.buildStartedAt : remSec * 1000;
+                    const progress = total > 0 ? 1 - (cell.buildEndsAt - nowMs) / total : 0;
                     return (
                       <TouchableOpacity
                         key={`fl_${r}`}
-                        style={styles.floorScaffolding}
+                        style={styles.floorLayerBtn}
                         onPress={() => onFinishWithGems(cell.col, cell.row, gemCost)}
                         activeOpacity={0.85}
                       >
-                        <HammerIcon size={12} />
-                        <Text style={styles.hammerIcon}>Floor {r + 1} • {remSec}s</Text>
-                        <View style={styles.gemFinishPill}>
-                          <IconLabel icon="gem" size={s(11)} textStyle={styles.gemFinishText}>{gemCost}</IconLabel>
+                        {/* builder at work on this floor; tap to finish it now with gems */}
+                        <BuildingFx width={198} height={36} progress={progress} remSec={remSec} compact />
+                        <View style={styles.buildTag}>
+                          <Text style={styles.hammerIcon}>Floor {r + 1} • {remSec}s</Text>
+                          <View style={styles.gemFinishPill}>
+                            <IconLabel icon="gem" size={s(11)} textStyle={styles.gemFinishText}>{gemCost}</IconLabel>
+                          </View>
                         </View>
                       </TouchableOpacity>
                     );
@@ -1015,6 +1050,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               width={rigFitW}
               selectedIndex={rigBoxSel}
               onPressBox={(i) => setRigBoxSel((cur) => (cur === i ? null : i))}
+              building={rigBuilding}
               ghostCells={ghostCells}
               onPressGhost={(cell) => addRigBox(cell)}
             />
@@ -1293,6 +1329,18 @@ const RAW_STYLES = {
     zIndex: 7,
   },
   hammerIcon: { color: '#FFE8B0', fontSize: 10, fontWeight: '900' },
+  buildTag: {
+    position: 'absolute',
+    right: 4,
+    top: 3,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(10, 7, 4, 0.8)',
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
   gemFinishPill: {
     backgroundColor: '#3CA5CB',
     paddingHorizontal: 5,

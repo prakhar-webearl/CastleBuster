@@ -18,6 +18,8 @@ export interface PersistedGameProgress {
   /** War rig deck boxes, one letter per box in slot order: w(ood) / s(teel) / g(reen). */
   warRigBoxes?: string;
   rigCrewBoxes?: number[];
+  /** War rig boxes still being built / upgraded: cell index -> start/end time (ms). */
+  rigBuild?: Record<string, { start: number; end: number }>;
   ownedUnits: OwnedUnit[];
   equippedIds: (AmmoType | null)[];
   claimedRewardIds: string[];

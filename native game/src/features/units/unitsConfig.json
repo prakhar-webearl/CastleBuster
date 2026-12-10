@@ -314,6 +314,66 @@
       "dmgPerLevel": 19,
       "unlockArena": 66,
       "unlockCoins": 4500
+    },
+    "crome_prophet": {
+      "id": "crome_prophet",
+      "name": "Chrome Prophet",
+      "role": "mage",
+      "rarity": "rare",
+      "baseHp": 115,
+      "baseDamage": 60,
+      "hpPerLevel": 17,
+      "dmgPerLevel": 9,
+      "unlockArena": 30,
+      "unlockCoins": 900
+    },
+    "dune_stalker": {
+      "id": "dune_stalker",
+      "name": "Dune Stalker",
+      "role": "ranged",
+      "rarity": "common",
+      "baseHp": 105,
+      "baseDamage": 62,
+      "hpPerLevel": 16,
+      "dmgPerLevel": 9,
+      "unlockArena": 32,
+      "unlockCoins": 950
+    },
+    "water_keeper": {
+      "id": "water_keeper",
+      "name": "Water Keeper",
+      "role": "mage",
+      "rarity": "rare",
+      "baseHp": 125,
+      "baseDamage": 56,
+      "hpPerLevel": 19,
+      "dmgPerLevel": 8,
+      "unlockArena": 34,
+      "unlockCoins": 1000
+    },
+    "magnet_scavenger": {
+      "id": "magnet_scavenger",
+      "name": "Magnet Scavenger",
+      "role": "melee",
+      "rarity": "epic",
+      "baseHp": 130,
+      "baseDamage": 68,
+      "hpPerLevel": 20,
+      "dmgPerLevel": 10,
+      "unlockArena": 36,
+      "unlockCoins": 1100
+    },
+    "wardrum_bruiser": {
+      "id": "wardrum_bruiser",
+      "name": "War-Drum Bruiser",
+      "role": "tank",
+      "rarity": "legendary",
+      "baseHp": 165,
+      "baseDamage": 74,
+      "hpPerLevel": 25,
+      "dmgPerLevel": 11,
+      "unlockArena": 38,
+      "unlockCoins": 1250
     }
   }
 }

@@ -1,4 +1,4 @@
-export type AmmoType = 'iron_ball' | 'goblin_bomber' | 'archer' | 'wizard' | 'frost_golem' | 'pyro_drake' | 'scrap_raider' | 'frost_wastelander' | 'crystal_breaker' | 'lava_forged' | 'wasteland_chief' | 'ice_pickaxer' | 'arctic_harpooner' | 'frost_brawler' | 'steam_juggernaut' | 'drill_miner' | 'crystal_miner' | 'sonic_striker' | 'iron_bastion' | 'plasma_gunner' | 'amethyst_mage' | 'scrap_cleaver' | 'chain_hooker' | 'magma_blaster' | 'forge_hammer' | 'molten_caster';
+export type AmmoType = 'iron_ball' | 'goblin_bomber' | 'archer' | 'wizard' | 'frost_golem' | 'pyro_drake' | 'scrap_raider' | 'frost_wastelander' | 'crystal_breaker' | 'lava_forged' | 'wasteland_chief' | 'ice_pickaxer' | 'arctic_harpooner' | 'frost_brawler' | 'steam_juggernaut' | 'drill_miner' | 'crystal_miner' | 'sonic_striker' | 'iron_bastion' | 'plasma_gunner' | 'amethyst_mage' | 'scrap_cleaver' | 'chain_hooker' | 'magma_blaster' | 'forge_hammer' | 'molten_caster' | 'crome_prophet' | 'dune_stalker' | 'water_keeper' | 'magnet_scavenger' | 'wardrum_bruiser';
 
 export type GadgetType = 'shield' | 'hull_cannon';
 
@@ -6,7 +6,7 @@ export type BlockMaterial = 'wood' | 'stone' | 'reinforced' | 'roof';
 
 export type TurnOwner = 'player' | 'enemy';
 
-export type GamePhase = 'menu' | 'builder' | 'units' | 'road' | 'leaderboard' | 'playing' | 'gameover';
+export type GamePhase = 'menu' | 'builder' | 'units' | 'road' | 'leaderboard' | 'profile' | 'playing' | 'gameover';
 
 export interface AmmoConfig {
   id: AmmoType;
@@ -66,6 +66,8 @@ export interface ArenaPreset {
   terrainRough?: number;
   /** Per-match shift of the hills so every road looks different. */
   terrainSeed?: number;
+  /** War Rig battles: road shape for this match (picked from the difficulty). */
+  terrainType?: 'flat' | 'rolling' | 'classic' | 'big_hill' | 'twin_hills' | 'enemy_high' | 'player_high' | 'valley' | 'ridge';
   enemyName: string;
   enemyTrophies: number;
   enemyCastle: CastleCell[];
@@ -88,6 +90,8 @@ export interface BattleState {
   selectedAmmo: AmmoType;
   ammoCounts: Record<AmmoType, number>;
   aliveCrewAmmos?: AmmoType[];
+  /** Enemy heroes in battle and whether each is still standing (HUD roster). */
+  enemyCrew?: { ammo: AmmoType; alive: boolean }[];
   moveFuelPct?: number;
   aimAngleDeg: number;
   aimPowerPct: number;
@@ -139,6 +143,7 @@ export type WebToRNMessage =
       isResolvingShot: boolean;
       selectedAmmo?: AmmoType;
       aliveCrewAmmos?: AmmoType[];
+      enemyCrew?: { ammo: AmmoType; alive: boolean }[];
       moveFuelPct?: number;
       winner: TurnOwner | null;
     }

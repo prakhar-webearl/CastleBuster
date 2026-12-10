@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -22,6 +22,7 @@ import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { GameText, OutlineText } from './GameText';
 import { CoinIcon, CrewIcon, GearIcon, GemIcon, GiftIcon, HammerIcon, IconLabel, MapIcon, TrophyIcon, WoodIcon } from './MenuIcons';
 import { NATIVE_DRIVER } from '../utils/animation';
+import HomeRewardFx, { HomeRewardDelta, RewardKey, RewardTargets } from './HomeRewardFx';
 
 const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
   jungle: require('../../assets/backgrounds/bg_jungle.webp'),
@@ -82,6 +83,11 @@ const CREW_SPRITES: Record<AmmoType, any> = {
   magma_blaster: require('../../assets/heroes/madmax/crew_magma_blaster.png'),
   forge_hammer: require('../../assets/heroes/madmax/crew_forge_hammer.png'),
   molten_caster: require('../../assets/heroes/madmax/crew_molten_caster.png'),
+  crome_prophet: require('../../assets/heroes/madmax/crew_crome_prophet.png'),
+  dune_stalker: require('../../assets/heroes/madmax/crew_dune_stalker.png'),
+  water_keeper: require('../../assets/heroes/madmax/crew_water_keeper.png'),
+  magnet_scavenger: require('../../assets/heroes/madmax/crew_magnet_scavenger.png'),
+  wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.png'),
 };
 
 const CREW_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard', 'frost_golem', 'pyro_drake'];
@@ -244,6 +250,7 @@ interface MainMenuProps {
   onOpenUnits: () => void;
   onOpenRoad: () => void;
   onOpenLeaderboard: () => void;
+  onOpenProfile?: () => void;
   unitsBadgeCount?: number;
   castleBadgeCount?: number;
   roadBadgeCount?: number;
@@ -252,6 +259,9 @@ interface MainMenuProps {
   /** Epoch ms when the next Daily Reward can be claimed. */
   dailyReadyAt?: number;
   onClaimDaily?: () => void;
+  /** Last battle's rewards / losses, animated into the counters once on return. */
+  rewardFx?: HomeRewardDelta | null;
+  onRewardFxDone?: () => void;
 }
 
 export const MainMenu: React.FC<MainMenuProps> = ({
@@ -272,6 +282,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onOpenUnits,
   onOpenRoad,
   onOpenLeaderboard,
+  onOpenProfile,
   unitsBadgeCount = 0,
   castleBadgeCount = 0,
   roadBadgeCount = 0,
@@ -279,9 +290,90 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onStartBattle,
   dailyReadyAt = 0,
   onClaimDaily,
+  rewardFx = null,
+  onRewardFxDone,
 }) => {
   const { s, fs, width } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
+
+  // ---- Post-battle reward animation: counters start at the old values and count to the new ----
+  type FxRef = React.ElementRef<typeof View>;
+  const rootRef = useRef<FxRef>(null);
+  const fxRefs = { coins: useRef<FxRef>(null), wood: useRef<FxRef>(null), trophies: useRef<FxRef>(null) };
+  // rewards burst out of the Battle button
+  const battleBtnRef = useRef<FxRef>(null);
+  const [rootSize, setRootSize] = useState({ w: width, h: 0 });
+  const [fxTargets, setFxTargets] = useState<RewardTargets | null>(null);
+  // amount of each delta not yet shown in its counter
+  // (starts at the full delta so the first frame already shows the old values)
+  const [fxPending, setFxPending] = useState<Record<RewardKey, number>>(() =>
+    rewardFx ? { coins: rewardFx.coins, wood: rewardFx.wood, trophies: rewardFx.trophies } : { coins: 0, wood: 0, trophies: 0 }
+  );
+  const [fxBump] = useState<Record<RewardKey, Animated.Value>>(() => ({
+    coins: new Animated.Value(1),
+    wood: new Animated.Value(1),
+    trophies: new Animated.Value(1),
+  }));
+  const fxActiveId = useRef<number | null>(null);
+  useEffect(() => {
+    if (!rewardFx || fxActiveId.current === rewardFx.id) return;
+    fxActiveId.current = rewardFx.id;
+    setFxPending({ coins: rewardFx.coins, wood: rewardFx.wood, trophies: rewardFx.trophies });
+    setFxTargets(null);
+    // measure the counters once the HUD has laid out
+    const t = setTimeout(() => {
+      const root = rootRef.current;
+      if (!root) return;
+      root.measureInWindow((rx, ry) => {
+        const out: RewardTargets = {};
+        let left = 4;
+        const btn = battleBtnRef.current;
+        if (btn) {
+          btn.measureInWindow((x, y, w, h) => {
+            out.source = { x: x - rx + w / 2, y: y - ry + h / 2 };
+            if (--left === 0) setFxTargets({ ...out });
+          });
+        } else left--;
+        (Object.keys(fxRefs) as RewardKey[]).forEach((k) => {
+          const node = fxRefs[k].current;
+          if (!node) {
+            if (--left === 0) setFxTargets(out);
+            return;
+          }
+          node.measureInWindow((x, y, w, h) => {
+            out[k] = { x: x - rx + (k === 'trophies' ? w / 2 : s(20)), y: y - ry + h / 2 };
+            if (--left === 0) setFxTargets({ ...out });
+          });
+        });
+      });
+    }, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rewardFx?.id]);
+  const fxCountTo = (key: RewardKey, ms: number) => {
+    const startAmt = rewardFx ? rewardFx[key] : 0;
+    if (!startAmt) return;
+    const t0 = Date.now();
+    const bump = fxBump[key];
+    Animated.sequence([
+      Animated.timing(bump, { toValue: 1.25, duration: 120, useNativeDriver: NATIVE_DRIVER }),
+      Animated.spring(bump, { toValue: 1, friction: 4, useNativeDriver: NATIVE_DRIVER }),
+    ]).start();
+    const step = () => {
+      const p = Math.min(1, (Date.now() - t0) / ms);
+      setFxPending((cur) => ({ ...cur, [key]: Math.round(startAmt * (1 - p)) }));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  const finishRewardFx = () => {
+    setFxPending({ coins: 0, wood: 0, trophies: 0 });
+    setFxTargets(null);
+    onRewardFxDone?.();
+  };
+  const shownCoins = coins - fxPending.coins;
+  const shownWood = wood - fxPending.wood;
+  const shownTrophies = Math.max(0, trophies - fxPending.trophies);
   const [crewModalOpen, setCrewModalOpen] = useState(false);
   const [infoModalOpen, setInfoModalOpen] = useState(false);
 
@@ -370,7 +462,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const activePatrolOrder: AmmoType[] = useMemo(
     () =>
       selectedRig !== 'castle'
-        ? ['scrap_raider', 'frost_wastelander', 'crystal_breaker', 'lava_forged', 'wasteland_chief', 'drill_miner']
+        ? ['scrap_raider', 'crome_prophet', 'dune_stalker', 'water_keeper', 'magnet_scavenger', 'wardrum_bruiser']
         : CREW_ORDER,
     [selectedRig]
   );
@@ -514,7 +606,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     ALL_HERO_IDS[ALL_HERO_IDS.length - 1];
 
   return (
-    <View style={styles.outerRoot}>
+    <View
+      ref={rootRef}
+      style={styles.outerRoot}
+      onLayout={(e) => setRootSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+    >
       <Image
         source={ARENA_BACKGROUNDS[arenaTheme ?? currentArena.theme]}
         style={styles.bgImage}
@@ -540,10 +636,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         <Animated.View style={[styles.topBar, { opacity: hudEntrance, transform: [{ translateY: topSlideY }] }]}>
           <TouchableOpacity
             style={styles.playerCard}
-            onPress={onOpenLeaderboard}
+            onPress={onOpenProfile ?? onOpenLeaderboard}
             activeOpacity={0.9}
             accessibilityRole="button"
-            accessibilityLabel="Open leaderboard"
+            accessibilityLabel="Open profile"
           >
             <LinearGradient
               colors={['#2F6A80', '#173848']}
@@ -563,8 +659,18 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 <View style={styles.playerMetaRow}>
                   <View style={styles.rankGem} />
                   <OutlineText style={styles.playerRankText} strokeWidth={s(1.1)} numberOfLines={1}>VANGUARD</OutlineText>
-                  <TrophyIcon size={s(14)} />
-                  <OutlineText style={styles.playerTrophyVal} strokeWidth={s(1.2)}>{trophies}</OutlineText>
+                  <Animated.View
+                    ref={fxRefs.trophies}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: s(4), transform: [{ scale: fxBump.trophies }] }}
+                  >
+                    <TrophyIcon size={s(14)} />
+                    <OutlineText
+                      style={fxPending.trophies !== 0 ? [styles.playerTrophyVal, { color: fxPending.trophies > 0 ? '#7CFF6B' : '#FF6B5A' }] : styles.playerTrophyVal}
+                      strokeWidth={s(1.2)}
+                    >
+                      {shownTrophies}
+                    </OutlineText>
+                  </Animated.View>
                 </View>
               </View>
             </LinearGradient>
@@ -573,18 +679,28 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           <View style={styles.topCenter} pointerEvents="box-none">
             <View style={styles.resRow}>
               {[
-                { key: 'coins', Icon: CoinIcon, value: coins },
-                { key: 'wood', Icon: WoodIcon, value: wood },
+                { key: 'coins', Icon: CoinIcon, value: shownCoins },
+                { key: 'wood', Icon: WoodIcon, value: shownWood },
                 { key: 'gems', Icon: GemIcon, value: gems },
-              ].map(({ key, Icon, value }) => (
-                <View key={key} style={styles.resPill}>
-                  <TileFill colors={TILE.resource} style={styles.fillR6} />
-                  <View style={styles.resIconDisc}>
-                    <Icon size={s(34)} />
-                  </View>
-                  <OutlineText style={styles.resVal} strokeWidth={s(1.4)}>{value}</OutlineText>
-                </View>
-              ))}
+              ].map(({ key, Icon, value }) => {
+                const fxKey = key === 'coins' || key === 'wood' ? key : null;
+                const counting = fxKey !== null && fxPending[fxKey] !== 0;
+                return (
+                  <Animated.View
+                    key={key}
+                    ref={fxKey ? fxRefs[fxKey] : undefined}
+                    style={fxKey ? [styles.resPill, { transform: [{ skewX: '-6deg' }, { scale: fxBump[fxKey] }] }] : styles.resPill}
+                  >
+                    <TileFill colors={TILE.resource} style={styles.fillR6} />
+                    <View style={styles.resIconDisc}>
+                      <Icon size={s(34)} />
+                    </View>
+                    <OutlineText style={counting ? [styles.resVal, { color: '#7CFF6B' }] : styles.resVal} strokeWidth={s(1.4)}>
+                      {value}
+                    </OutlineText>
+                  </Animated.View>
+                );
+              })}
             </View>
 
             <TouchableOpacity style={styles.arenaBar} onPress={onOpenRoad} activeOpacity={0.92}>
@@ -1002,7 +1118,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 <OutlineText style={styles.winText} strokeWidth={s(1.1)}>+{currentArena.woodReward}</OutlineText>
               </View>
             </View>
-            <Animated.View style={{ transform: [{ scale: battlePulse }] }}>
+            <Animated.View ref={battleBtnRef} style={{ transform: [{ scale: battlePulse }] }}>
               <Pressable
                 sound="select"
                 style={({ pressed }) => [styles.battleBtn, pressed && styles.battleBtnPressed]}
@@ -1143,6 +1259,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </View>
         )}
       </View>
+      {rewardFx && fxTargets && rootSize.h > 0 && (
+        <HomeRewardFx
+          delta={rewardFx}
+          targets={fxTargets}
+          onLand={fxCountTo}
+          onDone={finishRewardFx}
+          s={s}
+          width={rootSize.w}
+          height={rootSize.h}
+        />
+      )}
     </View>
   );
 };
@@ -1412,10 +1539,10 @@ const RAW_STYLES = {
     transform: [{ skewX: '-6deg' }],
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.45, shadowRadius: 6,
   },
-  forgeIconWrap: { width: 38, height: 40, justifyContent: 'center', alignItems: 'center' },
-  forgeBody: { gap: 3, minWidth: 96 },
-  forgeHeadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  forgeTitle: { fontSize: 16, color: '#FFFFFF', letterSpacing: 0.4 },
+  forgeIconWrap: { width: 32, height: 34, justifyContent: 'center', alignItems: 'center' },
+  forgeBody: { gap: 2, minWidth: 88 },
+  forgeHeadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
+  forgeTitle: { fontSize: 14, color: '#FFFFFF', letterSpacing: 0.3 },
   forgeLvl: { fontSize: 10, color: '#FFD23F' },
   forgeTrackRow: { flexDirection: 'row', alignItems: 'center' },
   forgeLevelBox: {
@@ -1433,7 +1560,7 @@ const RAW_STYLES = {
   forgeTrackText: { fontSize: 11, color: '#FFFFFF' },
 
   squareBtn: {
-    width: 74, height: 66,
+    width: 62, height: 54,
     backgroundColor: '#2E8B3A',
     borderRadius: 10, borderWidth: 2, borderBottomWidth: 3.5, borderColor: 'rgba(24,14,8,0.7)',
     transform: [{ skewX: '-6deg' }],
@@ -1450,10 +1577,10 @@ const RAW_STYLES = {
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.45, shadowRadius: 6,
   },
   roadBtnGrad: {
-    height: 61, flexDirection: 'row', alignItems: 'center', gap: 8,
-    paddingLeft: 8, paddingRight: 16, borderRadius: 9, overflow: 'hidden',
+    height: 52, flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingLeft: 8, paddingRight: 12, borderRadius: 9, overflow: 'hidden',
   },
-  roadTitle: { fontSize: 17, color: '#FFFFFF', letterSpacing: 0.4 },
+  roadTitle: { fontSize: 14, color: '#FFFFFF', letterSpacing: 0.3 },
   roadSub: { fontSize: 10, color: '#FFD23F', letterSpacing: 0.2 },
   miniBadge: {
     position: 'absolute', top: -12, right: -10, zIndex: 10,
@@ -1498,53 +1625,58 @@ const RAW_STYLES = {
   },
   // Navy card + blue title band, same family as the Units / Home panels.
   modalCard: {
-    width: '100%', maxWidth: 540, backgroundColor: '#1F2668', overflow: 'hidden',
-    borderRadius: 16, padding: 16, paddingTop: 0, borderWidth: 2, borderBottomWidth: 6,
-    borderColor: 'rgba(8,12,40,0.7)',
+    width: '92%', maxWidth: 500, backgroundColor: '#1F4A5B', overflow: 'hidden',
+    transform: [{ skewX: '-4deg' }],
+    borderRadius: 14, paddingHorizontal: 18, paddingBottom: 14, paddingTop: 0,
+    borderWidth: 2.5, borderBottomWidth: 6, borderColor: 'rgba(24,14,8,0.85)',
+    borderTopWidth: 4, borderTopColor: '#E07A2E',
     shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.5, shadowRadius: 14,
   },
   modalHeader: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    marginHorizontal: -16, marginBottom: 14, paddingHorizontal: 16, paddingVertical: 10,
-    backgroundColor: '#3446B8', borderBottomWidth: 3, borderBottomColor: 'rgba(8,12,40,0.45)',
+    marginHorizontal: -18, marginBottom: 10, paddingHorizontal: 18, paddingVertical: 8,
+    backgroundColor: '#143644', borderBottomWidth: 2, borderBottomColor: 'rgba(24,14,8,0.6)',
   },
   modalTitle: {
-    color: '#FFFFFF', fontSize: 17, letterSpacing: 0.6,
+    color: '#FFC21A', fontSize: 17, letterSpacing: 0.6,
     textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1,
   },
   modalClose: {
-    width: 34, height: 34, borderRadius: 9, backgroundColor: '#E5484D',
-    borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: 'rgba(60,8,8,0.55)',
+    width: 32, height: 30, borderRadius: 8, backgroundColor: '#C2621F',
+    transform: [{ skewX: '-6deg' }],
+    borderWidth: 2, borderBottomWidth: 4, borderColor: 'rgba(24,14,8,0.85)',
     justifyContent: 'center', alignItems: 'center',
   },
-  modalCloseText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
+  modalCloseText: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
   audioSettings: {
-    backgroundColor: 'rgba(8,12,40,0.45)', borderRadius: 12, borderWidth: 1.5,
-    borderColor: 'rgba(120,150,255,0.22)', paddingHorizontal: 12, marginBottom: 12,
+    backgroundColor: '#143644', borderRadius: 10, borderWidth: 2,
+    borderColor: 'rgba(24,14,8,0.75)', paddingHorizontal: 12, marginBottom: 10,
   },
-  audioSettingRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  audioSettingRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   audioSettingCopy: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   audioSettingIcon: { fontSize: 21, width: 28, textAlign: 'center' },
   audioSettingTitle: { color: '#F8FAFC', fontSize: 11, letterSpacing: 0.5 },
-  audioSettingHint: { color: '#AEB9E6', fontSize: 9.5, fontWeight: '700', marginTop: 2 },
-  audioSettingDivider: { height: 1, backgroundColor: 'rgba(160,180,255,0.18)' },
+  audioSettingHint: { color: '#94CEEA', fontSize: 9.5, fontWeight: '700', marginTop: 2 },
+  audioSettingDivider: { height: 1, backgroundColor: 'rgba(148,206,227,0.18)' },
   audioToggle: {
     minWidth: 58, height: 30, justifyContent: 'center', alignItems: 'center',
-    borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: 'rgba(8,12,40,0.55)',
+    transform: [{ skewX: '-6deg' }],
+    borderRadius: 8, borderWidth: 2, borderBottomWidth: 3.5, borderColor: 'rgba(24,14,8,0.75)',
   },
   audioToggleOn: { backgroundColor: '#3CC13B' },
-  audioToggleOff: { backgroundColor: '#5A6280' },
+  audioToggleOff: { backgroundColor: '#475569' },
   audioToggleText: { color: '#F8FAFC', fontSize: 10, fontWeight: '900', letterSpacing: 0.8 },
-  settingsSectionTitle: { color: '#FACC15', fontSize: 11, marginBottom: 4, letterSpacing: 0.5 },
+  settingsSectionTitle: { color: '#FFC21A', fontSize: 11, marginBottom: 4, letterSpacing: 0.5 },
   crewGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between' },
   crewRosterItem: {
-    width: '23%', backgroundColor: '#2E3896', borderRadius: 12,
-    padding: 8, alignItems: 'center', borderWidth: 1.5, borderBottomWidth: 4, borderColor: 'rgba(8,12,40,0.55)',
+    width: '23%', backgroundColor: '#143644', borderRadius: 10,
+    transform: [{ skewX: '-6deg' }],
+    padding: 8, alignItems: 'center', borderWidth: 2, borderBottomWidth: 4, borderColor: 'rgba(24,14,8,0.75)',
   },
   rosterImg: { width: 46, height: 50 },
   rosterName: { color: '#F8FAFC', fontSize: 10.5, fontWeight: '800', marginTop: 4, textAlign: 'center' },
-  rosterStat: { color: '#C9D3F2', fontSize: 9.5, fontWeight: '700', marginTop: 2 },
-  infoBody: { color: '#E2E8FF', fontSize: 12.5, lineHeight: 20, fontWeight: '600' },
+  rosterStat: { color: '#94CEEA', fontSize: 9.5, fontWeight: '700', marginTop: 2 },
+  infoBody: { color: '#E2E8F0', fontSize: 12, lineHeight: 18, fontWeight: '600' },
   devBox: {
     marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(160,180,255,0.2)',
   },

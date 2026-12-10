@@ -6,6 +6,7 @@ import { EXTRA_HULL_URIS } from './extraHullSprites';
 import { EXTRA_RIG_URIS, RIG_GEOM, RIG_SLOT_KINDS, RIG_TOP_KINDS } from './extraRigSprites';
 import { RIG_CAP_GEOM, RIG_CAP_URIS } from './rigCapSprites';
 import { MADMAX_HELD_URIS, MADMAX_SHOOT_URIS } from './madmaxWeaponSprites';
+import { HERO_PERK_KIND } from '../features/units/heroPerks';
 
 export const ENGINE_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -55,7 +56,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         pyro_drake: 'fire', lava_forged: 'fire', magma_blaster: 'fire', molten_caster: 'fire',
         plasma_gunner: 'energy', sonic_striker: 'energy',
         scrap_cleaver: 'throw',
+        crome_prophet: 'throw',
+        dune_stalker: 'bomb',
+        water_keeper: 'frost',
+        magnet_scavenger: 'energy',
+        wardrum_bruiser: 'bomb',
       };
+      const SPRITE_HOLDS_WEAPON = { crome_prophet: true, dune_stalker: true, water_keeper: true, magnet_scavenger: true, wardrum_bruiser: true };
       const SHOT_SOUND = {
         cannon: 'shot_cannon', bomb: 'shot_bomb', arrow: 'shot_arrow', magic: 'shot_magic',
         frost: 'shot_frost', fire: 'shot_fire', energy: 'shot_energy', throw: 'shot_throw',
@@ -320,55 +327,90 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // Hero seen through a small window in its box: the box art is drawn again over the hero
       // with only that window cut out, so the box still reads as a whole box.
       const rigFrameCache = {};
-      const RIG_FRAME_BASE = 0.11; // base plank of a broken box's frame, as a share of box height
-      const RIG_FRAME_RAIL = 0.08; // its side rails, as a share of box width
+      const RIG_FRAME_BASE = 0.11; // ledge left where a box broke, as a share of box height
+      let rigBoxLayer = null;
+      let castleWallLayer = null;
       // Empty frame left where a box was blown off: dim back wall, two side rails and a base
       // plank to stand on (drawn in rig-art space on the team's comp).
-      function drawRigBrokenFrame(g, x, yBottom, w, h) {
-        const plank = Math.max(4, h * RIG_FRAME_BASE);
-        const rail = Math.max(3, w * RIG_FRAME_RAIL);
+      // Dark inner wall of a war rig box (seen on your own turn, through torn holes, and where a box broke)
+      let rigBrickTile = null;
+      function getRigBrickPattern(g) {
+        if (!rigBrickTile) {
+          const c = document.createElement('canvas');
+          c.width = 44; c.height = 22;
+          const p = c.getContext('2d');
+          p.fillStyle = '#0d0d10';
+          p.fillRect(0, 0, 44, 22);
+          const shades = ['#26252b', '#211f25', '#1c1b20', '#2a282e'];
+          for (let r = 0; r < 2; r++) {
+            const off = r ? 11 : 0;
+            for (let cc = -1; cc < 3; cc++) {
+              const x = cc * 22 + off;
+              const y = r * 11;
+              p.fillStyle = shades[(r * 3 + cc + 4) % 4];
+              p.fillRect(x + 1, y + 1, 20, 9);
+              p.fillStyle = 'rgba(255,255,255,0.07)';
+              p.fillRect(x + 1, y + 1, 20, 1.5);
+              p.fillStyle = 'rgba(0,0,0,0.25)';
+              p.fillRect(x + 1, y + 8.5, 20, 1.5);
+            }
+          }
+          rigBrickTile = c;
+        }
+        return g.createPattern(rigBrickTile, 'repeat');
+      }
+      // Path of one box's inner wall. A broken box's wall is torn: ragged top when nothing stands
+      // above it, ragged sides where no box stands next to it (so it reads as rubble, not a slab).
+      function rigInteriorPath(g, x, yBottom, w, h, rag, seed) {
+        let rs = seed * 9301 + 49297;
+        const rnd = () => { rs = (rs * 9301 + 49297) % 233280; return rs / 233280; };
+        const topY = (t) => (rag.top ? yBottom - h * (0.24 + rnd() * 0.3) : yBottom - h);
+        const sideX = (base, dir) => base + dir * w * (0.08 + rnd() * 0.2);
+        g.moveTo(rag.left ? x + w * 0.1 : x, yBottom);
+        g.lineTo(rag.right ? x + w * 0.9 : x + w, yBottom);
+        // right side, bottom to top
+        if (rag.right) {
+          for (let i = 1; i <= 3; i++) g.lineTo(sideX(x + w, -1), yBottom - (h * i) / 4);
+        }
+        // top, right to left
+        const n = rag.top ? 7 : 1;
+        for (let i = 0; i <= n; i++) {
+          const t = i / n;
+          const xr = rag.right ? x + w * 0.88 : x + w;
+          const xl = rag.left ? x + w * 0.12 : x;
+          g.lineTo(xr + (xl - xr) * t, topY(t));
+        }
+        // left side, top to bottom
+        if (rag.left) {
+          for (let i = 3; i >= 1; i--) g.lineTo(sideX(x, 1), yBottom - (h * i) / 4);
+        }
+        g.closePath();
+      }
+      // Small wooden ledge a hero stands on (yTop = its top surface).
+      function drawRigLedge(g, cx, yTop, w, selected) {
+        const t = Math.max(4, w * 0.09);
         g.save();
-        g.fillStyle = 'rgba(18, 20, 26, 0.42)';
-        g.fillRect(x + rail, yBottom - h, w - rail * 2, h - plank);
-        // scorch at the back wall
-        const sg = g.createRadialGradient(x + w / 2, yBottom - h * 0.45, 2, x + w / 2, yBottom - h * 0.45, w * 0.55);
-        sg.addColorStop(0, 'rgba(0,0,0,0.35)');
-        sg.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = sg;
-        g.fillRect(x + rail, yBottom - h, w - rail * 2, h - plank);
-        g.lineWidth = 2;
-        g.strokeStyle = '#0b0d10';
-        // side rails with bent, torn tops
-        for (const rx0 of [x, x + w - rail]) {
-          g.fillStyle = '#4b5058';
+        g.lineWidth = 1.6;
+        g.strokeStyle = '#0b0603';
+        g.fillStyle = '#3c2616';
+        for (const sx of [-1, 1]) {
+          const bx = cx + sx * w * 0.32;
           g.beginPath();
-          g.moveTo(rx0, yBottom);
-          g.lineTo(rx0, yBottom - h * 0.92);
-          g.lineTo(rx0 + rail * 0.5, yBottom - h);
-          g.lineTo(rx0 + rail, yBottom - h * 0.86);
-          g.lineTo(rx0 + rail, yBottom);
+          g.moveTo(bx - 3, yTop + t);
+          g.lineTo(bx + 3, yTop + t);
+          g.lineTo(bx + sx * 2, yTop + t * 2.6);
           g.closePath();
           g.fill();
           g.stroke();
-          g.fillStyle = '#1f2228';
-          for (const fy of [0.3, 0.62]) {
-            g.beginPath();
-            g.arc(rx0 + rail / 2, yBottom - h * fy, Math.max(1.2, rail * 0.18), 0, Math.PI * 2);
-            g.fill();
-          }
         }
-        // base plank (the floor a hero or a RIP stone stands on)
-        g.fillStyle = '#5a5f68';
-        g.fillRect(x, yBottom - plank, w, plank);
-        g.strokeRect(x, yBottom - plank, w, plank);
-        g.fillStyle = 'rgba(255,255,255,0.18)';
-        g.fillRect(x + 2, yBottom - plank + 1.5, w - 4, Math.max(1, plank * 0.22));
-        g.fillStyle = '#1f2228';
-        for (let i = 1; i <= 3; i++) {
-          g.beginPath();
-          g.arc(x + (w * i) / 4, yBottom - plank / 2, Math.max(1.2, plank * 0.16), 0, Math.PI * 2);
-          g.fill();
-        }
+        g.fillStyle = selected ? '#d97706' : '#7c4a26';
+        g.strokeStyle = selected ? '#fde047' : '#0b0603';
+        g.lineWidth = selected ? 2.2 : 1.8;
+        roundRectPath(g, cx - w / 2, yTop, w, t, 1.5);
+        g.fill();
+        g.stroke();
+        g.fillStyle = 'rgba(255, 214, 150, 0.35)';
+        g.fillRect(cx - w / 2 + 2, yTop + 1, w - 4, Math.max(1, t * 0.25));
         g.restore();
       }
       const G_BOXH_K = (team) => RIG_GEOM.boxH * getRigDims(team).k;
@@ -514,7 +556,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const PLAYER_CX = 255;
       const ENEMY_CX = 955;
       const CREW_ROOM_XS = [-68, 0, 68];
-      const MIN_PLAYER_X = 185;
+      // Every hero on a war rig is drawn at one size, whether sitting in a box or on an open frame.
+      const RIG_HERO_SCALE = 0.74;
+      // Backdrop is stretched this far past each world edge, so a reversed tank never shows a void.
+      const BG_EDGE = 360;
+      // How far the player may reverse from where the match started (world px).
+      // How far behind its starting spot the player may reverse (also needs fuel). Kept short so the
+      // camera can still frame both sides while aiming.
+      const PLAYER_BACK_LIMIT = 220; // war rig
+      const CASTLE_BACK_LIMIT = 130; // castle
+      let playerHomeX = 255;
       const MAX_PLAYER_X = 435;
       const GRAVITY = 980; // px/s^2 in virtual world
 
@@ -535,14 +586,59 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // Rough road (War Rig battles): hills only ever rise from the base road, so nothing
       // sinks off the bottom of the screen. 'terrainRough' 0..1 grows with difficulty: a
       // bigger mound in the middle blocks flat shots, and rolling bumps tilt both tanks.
+      // Open road between the two tanks at match start (world x), where hills are placed.
+      const terrainGap = { l: 560, r: 720 };
       function getGroundY(x) {
+        // Past the world edges the backdrop is drawn mirrored, so the road mirrors too.
+        if (x < 0) x = -x;
+        if (x > WORLD_W) x = 2 * WORLD_W - x;
+        x = Math.max(0, Math.min(WORLD_W, x));
         const base = getBaseGroundY(x);
         const r = currentArena ? Number(currentArena.terrainRough) || 0 : 0;
         if (r <= 0) return base;
         const seed = Number(currentArena.terrainSeed) || 0;
-        const mid = 84 * r * Math.exp(-Math.pow((x - WORLD_W * 0.5) / 100, 2));
-        const roll = 42 * r * (0.5 + 0.5 * Math.sin(x * 0.0092 + seed)) * (0.55 + 0.45 * Math.sin(x * 0.0033 + seed * 1.7));
-        return base - mid - roll;
+        const W = WORLD_W;
+        const bump = (cx, w, h) => h * Math.exp(-Math.pow((x - cx) / w, 2));
+        const ramp = (a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+        const roll = (amp) => amp * r * (0.5 + 0.5 * Math.sin(x * 0.0092 + seed)) * (0.55 + 0.45 * Math.sin(x * 0.0033 + seed * 1.7));
+        // Road shape for this match (picked at matchmaking from the difficulty). Every shape
+        // only ever rises from the base road, so nothing sinks off the bottom of the screen.
+        // Hills and steps are placed in the open road BETWEEN the two tanks (terrainGap, set
+        // at match start), so neither tank starts perched on a hump with its track in the air.
+        const gl = terrainGap.l;
+        const gr = Math.max(terrainGap.l + 80, terrainGap.r);
+        const gc = (gl + gr) / 2;
+        const gw = gr - gl;
+        let lift;
+        switch (currentArena.terrainType) {
+          case 'flat': // calm, almost level road
+            lift = roll(8);
+            break;
+          case 'rolling': // gentle waves, no mound in the middle
+            lift = roll(46);
+            break;
+          case 'big_hill': // tall mound in the gap: flat shots won't get through
+            lift = bump(gc, Math.max(55, gw * 0.42), 165 * r) + roll(14);
+            break;
+          case 'twin_hills': // bumpy road: a mound in the gap + big rolling humps that tip the tanks
+            lift = bump(gc, Math.max(45, gw * 0.35), 90 * r) + roll(70);
+            break;
+          case 'enemy_high': // the enemy sits up on a raised plateau
+            lift = 110 * r * ramp(gl + gw * 0.15, gr + 25) + roll(12);
+            break;
+          case 'player_high': // you sit up on the raised side
+            lift = 110 * r * (1 - ramp(gl - 25, gr - gw * 0.15)) + roll(12);
+            break;
+          case 'valley': // both tanks up on the rims, a deep dip between them
+            lift = 95 * r * (1 - Math.exp(-Math.pow((x - gc) / (gw * 0.45 + 40), 2))) + roll(10);
+            break;
+          case 'ridge': // a steep ridge right in front of the enemy
+            lift = bump(gl + gw * 0.72, Math.max(38, gw * 0.28), 145 * r) + roll(16);
+            break;
+          default: // classic: mound in the middle + rolling bumps
+            lift = bump(gc, Math.min(100, Math.max(55, gw * 0.5)), 84 * r) + roll(42);
+        }
+        return base - lift;
       }
 
       function getGroundSlope(x) {
@@ -568,29 +664,41 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         return playerX + getHalfW('player') + getHalfW('enemy') + MIN_TANK_GAP;
       }
 
+      const restCache = { player: null, enemy: null };
       function getRestPose(x, team) {
         if (!team || !isTeamWarRig(team)) return { y: getGroundY(x), slope: getGroundSlope(x) };
-        // The tracks follow the road: fit a straight line through the ground under the whole
-        // track (least squares), so the tank leans with the road instead of perching on one
-        // bump. Bumps above that line may press a little into the track (they're under it);
-        // bigger ones lift the tank so it never sinks into a hill.
+        const rigKey = team === 'player' ? playerRig : enemyRig;
+        const hit = restCache[team];
+        if (hit && hit.x === x && hit.arena === currentArena && hit.rig === rigKey) return hit.pose;
+        // Rest the straight track on the road. For each lean: the track goes as low as the
+        // road under most of it (median), but the highest bump may press at most SINK px into
+        // it (the road is drawn behind the track, so that's hidden). Keep the lean that leaves
+        // the least visible gap under the track: on a slope or beside the hill the tank leans
+        // down onto the road instead of sitting level on its highest point.
         const hw = Math.max(60, getRigDims(team).rigW / 2 - 24);
-        const N = 14;
-        let sxx = 0, sy = 0, sxy = 0;
+        const N = 16;
         const pts = [];
         for (let i = 0; i <= N; i++) {
           const dx = -hw + (2 * hw * i) / N;
-          const gy = getGroundY(x + dx);
-          pts.push([dx, gy]);
-          sy += gy; sxx += dx * dx; sxy += dx * gy;
+          pts.push([dx, getGroundY(x + dx)]);
         }
-        const a = sy / (N + 1);
-        let t = sxy / Math.max(1, sxx);
-        t = Math.max(-0.3, Math.min(0.3, t));
-        let minR = 0;
-        for (const [dx, gy] of pts) minR = Math.min(minR, gy - (a + t * dx));
-        const y = a + Math.min(0, minR + 7);
-        return { y, slope: Math.atan(t) };
+        // The track band is ~44 world px tall (rollers + belt) and drawn over the road, so a
+        // bump (e.g. the middle hill's flank under the tank's front end) may tuck up to 18px
+        // behind it unseen. Only bigger bumps lift the tank.
+        const SINK = Math.min(18, 44 * getRigDims(team).k / RIG_K * 0.4);
+        let best = null;
+        for (let a = -0.3; a <= 0.3001; a += 0.01) {
+          const t = Math.tan(a);
+          const rel = pts.map(([dx, gy]) => gy - t * dx).sort((p, q) => p - q);
+          const c = Math.min(rel[0] + SINK, rel[Math.floor(rel.length / 2)]);
+          let gap = 0;
+          for (const r of rel) gap += Math.max(0, r - c);
+          const score = gap / rel.length + Math.abs(a) * 3; // small cost for leaning
+          if (!best || score < best.score) best = { score, c, a };
+        }
+        const pose = { y: best.c, slope: best.a };
+        restCache[team] = { x, arena: currentArena, rig: rigKey, pose };
+        return pose;
       }
 
       // Theme-aware dust colour for wheel / impact puffs
@@ -729,6 +837,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       bgCanvas.height = WORLD_H;
       const bgCtx = bgCanvas.getContext('2d');
 
+      const ROAD_STRIP_SURF = 46;
       function paintUnevenTerrain(arena) {
         const w = WORLD_W, h = WORLD_H;
         const step = 16;
@@ -754,9 +863,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const sh = rStrip.naturalHeight;
           const slice = 4;
           for (let x = 0; x < w; x += slice) {
-            const lift = getBaseGroundY(x + slice / 2) - getGroundY(x + slice / 2);
-            const H0 = h - (GROUND_Y - 36);
-            const dy = GROUND_Y - 36 - lift;
+            // Follow the whole road line (base waves + hills), not just the hills: otherwise
+            // where the base road rises above GROUND_Y the painted surface stayed low and
+            // tanks resting on the real ground line floated over it.
+            const lift = GROUND_Y - getGroundY(x + slice / 2);
+            // The strip's painted road surface starts ~46 world px below its top edge (measured
+            // on all four strips), so offset it by that: the surface then lies exactly on the
+            // ground line the tanks stand on, with no gap under the tracks.
+            const H0 = h - (GROUND_Y - ROAD_STRIP_SURF);
+            const dy = GROUND_Y - ROAD_STRIP_SURF - lift;
             const sx = (x / w) * sw;
             const ssw = (slice / w) * sw;
             // Same scale as a flat road (so the drawn road surface sits on the hill), then
@@ -998,9 +1113,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           holeCtx.save();
           holeCtx.fillStyle = '#000000';
           holeCtx.beginPath();
+          // A number shrinks the hole (war rig boxes get a smaller torn hole than castle walls).
+          const hs = typeof cutThrough === 'number' ? cutThrough : 1;
           for (let k = 0; k < pts.length; k++) {
-            if (k === 0) holeCtx.moveTo(pts[k].x, pts[k].y);
-            else holeCtx.lineTo(pts[k].x, pts[k].y);
+            const hx = compX + (pts[k].x - compX) * hs;
+            const hy = compY + (pts[k].y - compY) * hs;
+            if (k === 0) holeCtx.moveTo(hx, hy);
+            else holeCtx.lineTo(hx, hy);
           }
           holeCtx.closePath();
           holeCtx.fill();
@@ -1150,6 +1269,35 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const compY = comp.height - 6 + (b.y - gy) + (Math.random() - 0.5) * 12;
           const r = (0.52 + Math.random() * 0.16) * Math.max(cellW, floorH * 1.4);
           stampCraterIntoLayers(b.owner, compX, compY, r, dirX, dirY, 18, true);
+        } else {
+          // War rig box breaks apart: real chunks of the box fly off, plus planks/plates and sparks.
+          const isPlayer = b.owner === 'player';
+          const comp = isPlayer ? playerComp : enemyComp;
+          const cx = isPlayer ? playerX : enemyX;
+          const gy = getRestPose(cx, b.owner).y;
+          const k = getRigDims(b.owner).k;
+          const compX = comp.width / 2 + (b.x - cx);
+          const compY = comp.height - 6 + (b.y - gy);
+          const pts = makeCraterPts(compX, compY, RIG_GEOM.boxW * k * 0.62, Math.atan2(dirY, dirX), 22);
+          spawnTextureShards(comp, pts, compX, compY, cx, gy, dirX, dirY, 18);
+          const matCol = b.rigMat === 'steel' ? '#6b7280' : b.rigMat === 'green' ? '#5f7a52' : '#9a5b2c';
+          spawnDebris(b.x, b.y, matCol, 9, dirX, -0.9);
+          spawnDebris(b.x, b.y, '#2b1d12', 5, -dirX * 0.4, -1);
+          if (b.rigMat !== 'wood') {
+            for (let i = 0; i < 14; i++) {
+              const a = Math.random() * Math.PI * 2;
+              const sp = 220 + Math.random() * 360;
+              sparks.push({ x: b.x, y: b.y, vx: Math.cos(a) * sp + dirX * 120, vy: Math.sin(a) * sp - 160, life: 0.45, maxLife: 0.45, color: i % 2 ? '#fde68a' : '#fb923c' });
+            }
+          }
+          for (let i = 0; i < 3; i++) {
+            trails.push({
+              x: b.x + (Math.random() - 0.5) * 40, y: b.y + (Math.random() - 0.5) * 30,
+              vx: (Math.random() - 0.5) * 60 + dirX * 30, vy: -20 - Math.random() * 40,
+              r: 16, maxR: 52, life: 1.0, maxLife: 1.0, isDust: true, color: '#78716c',
+            });
+          }
+          screenShake = Math.max(screenShake, 7);
         }
 
         // Secondary dust cloud & mini-bursts
@@ -1284,6 +1432,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let portal = null; // { x, y, r, used }
       let shootAnimTimer = 0;
       let lastShooterAmmo = null;
+      let enemyShootAnimTimer = 0;
+      let lastEnemyShooterAmmo = null;
+      // Throw timing (s): whole swing, and when in it the hand lets go of the shot.
+      // Short: the shot must leave right after you let go, or a moving target (the +1 ring)
+      // has already slid away from where you aimed.
+      const THROW_T = 0.42;
+      const THROW_RELEASE = 0.1;
+      let pendingShot = null;
       let isResolvingShot = false;
       let resolveTimer = 0;
       let postImpactTimer = 0;
@@ -1313,6 +1469,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let blocksDestroyed = 0;
       let playerShieldActive = false;
       let enemyShieldActive = false;
+      // Hero powers that last one shot (per team):
+      //   blinded  - Chrome Prophet's Mirror Flash: that team's next shot wobbles off target
+      //   cloaked  - Dune Stalker's Sandstorm Cloak: the next shot AT that team may miss
+      //   boosted  - War-Drum Bruiser's Thunder Beat: that team's next shot hits harder
+      let heroFx = { player: { blinded: 0, cloaked: 0, boosted: 0 }, enemy: { blinded: 0, cloaked: 0, boosted: 0 } };
       let screenShake = 0;
       let impactFlash = 0;
       let playerRock = 0;
@@ -1560,6 +1721,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         blocksDestroyed = 0;
         playerShieldActive = false;
         enemyShieldActive = false;
+        heroFx = { player: { blinded: 0, cloaked: 0, boosted: 0 }, enemy: { blinded: 0, cloaked: 0, boosted: 0 } };
+        pendingShot = null;
+        // a new match starts with no half-finished aim from the last one
+        isAiming = false;
+        aimGesturePending = false;
+        aimHadDragged = false;
+        aimCancelActive = false;
+        shootAnimTimer = 0;
+        enemyShootAnimTimer = 0;
         // A long war rig starts far enough in that its whole length is on screen.
         playerX = isTeamWarRig('player') ? Math.max(PLAYER_CX, getRigDims('player').rigW / 2 + 4) : PLAYER_CX;
         moveDir = 0;
@@ -1570,10 +1740,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         enemyX = isTeamWarRig('enemy') ? Math.min(ENEMY_CX, WORLD_W - getRigDims('enemy').rigW / 2 - 4) : ENEMY_CX;
         // Long rigs: keep the no-go gap from the first frame (player backs off if needed).
         playerX = Math.min(playerX, Math.max(getHalfW('player') + 4, getPlayerMaxX()));
+        playerHomeX = playerX;
         enemyTargetX = enemyX;
         enemyVel = 0;
         enemyWheelSpin = 0;
         camPunch = 0;
+        terrainGap.l = playerX + getHalfW('player');
+        terrainGap.r = enemyX - getHalfW('enemy');
+        restCache.player = null;
+        restCache.enemy = null;
         paintBackground(arena);
 
         function populateCastleBlocks(specList, originX, owner) {
@@ -1670,6 +1845,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function getShooterPos(owner, ammoId) {
         const u = crewUnits.find((c) => c.alive && c.owner === owner && c.ammo === ammoId)
           || crewUnits.find((c) => c.alive && c.owner === owner);
+        // the player's selected hero throws from its hand (where the object was held)
+        const hw = handWorld[owner + ':' + ammoId];
+        if (hw && nowSec - hw.t < 0.4) return { x: hw.x, y: hw.y };
         if (u) return { x: u.x, y: u.y };
         const cx = owner === 'player' ? playerX : enemyX;
         return { x: cx + (owner === 'player' ? 45 : -45), y: getGroundY(cx) - 160 };
@@ -1830,9 +2008,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const hullTopY = comp.height - hullH + 8;
           const cutLimitY = isRig ? comp.height - 42 : hullTopY;
           const craterR = (isRig ? 24 : 22) * dmgScale + (isRig ? 12 : 10);
-          // War rig: no see-through holes; a box looks whole until it breaks (then it is gone
-          // and the hero inside is exposed), like a castle room.
-          stampCraterIntoLayers(targetOwner, compX, compY, craterR, dirX, dirY, 16, !isRig && compY < cutLimitY);
+          // War rig: a hit tears a smaller hole in the box; the dark inner wall shows through it.
+          stampCraterIntoLayers(targetOwner, compX, compY, craterR, dirX, dirY, 16, compY < cutLimitY ? (isRig ? 0.55 : true) : false);
           if (isRig) {
             // Keep the tank base clean: wipe any crater edge that spilled below the deck.
             const deckCompY = Math.round(comp.height - getRigDims(targetOwner).deckUp);
@@ -1944,6 +2121,243 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         shakeTime = 0;
       }
 
+      // Per-hero body centre (fraction of sprite width) where the upper body pivots at the
+      // waist; measured from each sprite's legs. Waist sits at 55% of sprite height.
+      const HERO_RIG_PX = { crew_frost_golem: 0.545, crew_pyro_drake: 0.477, crew_scrap_raider: 0.507, crew_frost_wastelander: 0.411, crew_crystal_breaker: 0.401, crew_lava_forged: 0.306, crew_wasteland_chief: 0.367, crew_ice_pickaxer: 0.368, crew_arctic_harpooner: 0.352, crew_frost_brawler: 0.47, crew_steam_juggernaut: 0.438, crew_drill_miner: 0.394, crew_crystal_miner: 0.441, crew_sonic_striker: 0.392, crew_iron_bastion: 0.521, crew_plasma_gunner: 0.367, crew_amethyst_mage: 0.452, crew_scrap_cleaver: 0.375, crew_chain_hooker: 0.414, crew_magma_blaster: 0.441, crew_forge_hammer: 0.435, crew_molten_caster: 0.481, crew_crome_prophet: 0.459, crew_dune_stalker: 0.442, crew_water_keeper: 0.391, crew_magnet_scavenger: 0.471, crew_wardrum_bruiser: 0.516 };
+      const HERO_WAIST = 0.55;
+      // Draws a hero sprite split at the waist: legs stay put, the upper body (head, arms,
+      // weapon) rotates by upperAng around the hip. Returns the pivot (hero-local space).
+      function drawHeroRigged(crewKey, spriteSize, upperAng) {
+        const isAtlas = !!ATLAS_FRAMES[crewKey];
+        const img = isAtlas ? null : extraCrewImgs[crewKey];
+        const aspect = img && img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1;
+        const dw = isAtlas ? spriteSize : spriteSize * aspect;
+        const x0 = -dw / 2;
+        const y0 = -spriteSize;
+        const draw = () => {
+          if (isAtlas) drawAtlas(ctx, crewKey, x0, y0, dw, spriteSize);
+          else ctx.drawImage(img, x0, y0, dw, spriteSize);
+        };
+        const pivot = { x: x0 + dw * (HERO_RIG_PX[crewKey] ?? 0.5), y: y0 + spriteSize * HERO_WAIST };
+        if (Math.abs(upperAng) < 0.004) {
+          draw();
+          return pivot;
+        }
+        // legs
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x0 - dw, pivot.y, dw * 3, spriteSize);
+        ctx.clip();
+        draw();
+        ctx.restore();
+        // upper body (a few px of overlap hides the seam)
+        ctx.save();
+        ctx.translate(pivot.x, pivot.y);
+        ctx.rotate(upperAng);
+        ctx.translate(-pivot.x, -pivot.y);
+        ctx.beginPath();
+        ctx.rect(x0 - dw, y0 - spriteSize, dw * 3, pivot.y - (y0 - spriteSize) + Math.max(2, spriteSize * 0.04));
+        ctx.clip();
+        draw();
+        ctx.restore();
+        return pivot;
+      }
+
+      // World transform (camera applied) of the current frame, to turn a hand's local
+      // position into world space so the shot leaves from the hand.
+      let worldMatrix = null;
+      const handWorld = {};
+
+      // Selected hero holding the object it will throw, in its throwing hand (hero's local
+      // space; the sprite faces right). Idle: held at the hand, swaying with the hero.
+      // Aiming: the arm winds back over the shoulder, further the harder you pull.
+      function drawHandObject(team, ammoId, spriteSize, charge, aimAng, aiming) {
+        const img = madmaxShootImgs[ammoId];
+        if (!img || !img.complete || !img.naturalWidth) return;
+        const pull = aiming ? charge : 0;
+        // grip point: front hand at chest height
+        const gx = spriteSize * 0.2;
+        const gy = -spriteSize * 0.5;
+        // wind-up: back along the throw line and up over the shoulder
+        const dx = Math.cos(aimAng);
+        const dy = -Math.sin(aimAng);
+        // (the upper body already leans back; the hand only cocks a little further)
+        const back = pull * spriteSize * 0.12;
+        const hx = gx - dx * back;
+        const hy = gy - dy * back - pull * spriteSize * 0.08 + (aiming ? 0 : Math.sin(nowSec * 3.2) * 1.2);
+        const size = spriteSize * 0.3;
+        ctx.save();
+        ctx.translate(hx, hy);
+        // remember where the hand is in the world (the shot starts here)
+        if (worldMatrix && typeof ctx.getTransform === 'function') {
+          const m = worldMatrix.inverse().multiply(ctx.getTransform());
+          handWorld[team + ':' + ammoId] = { x: m.e, y: m.f, t: nowSec };
+        }
+        // held object tilts back with the arm
+        ctx.rotate(aiming ? -aimAng * 0.4 - pull * 0.5 : Math.sin(nowSec * 2.4) * 0.08);
+        // soft contact shadow so it reads as gripped, not floating
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.beginPath();
+        ctx.ellipse(1.5, size * 0.32, size * 0.36, size * 0.12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        const w = size;
+        const h = w * (img.naturalHeight / img.naturalWidth);
+        ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        ctx.restore();
+      }
+
+      // ---- Hero powers ----
+      function teamTopPos(team) {
+        const x = team === 'player' ? playerX : enemyX;
+        const h = isTeamWarRig(team) ? getRigDims(team).rigH : getCastleDrawSize(team).drawH;
+        return { x, y: getGroundY(x) - h - 26 };
+      }
+      function powerText(team, text, color) {
+        const p = teamTopPos(team);
+        floatingTexts.push({ x: p.x, y: p.y, text, color, life: 1.6, maxLife: 1.6, scale: 0.9 });
+      }
+      // ---- Level perks (same numbers as src/features/units/heroPerks.ts) ----
+      const HERO_PERK_KIND = ${JSON.stringify(HERO_PERK_KIND)};
+      const perkUp = (l) => Math.max(0, (l || 1) - 1);
+      function heroLevel(owner, ammo) {
+        const u = crewUnits.find((c) => c.owner === owner && c.ammo === ammo);
+        return (u && u.level) || 1;
+      }
+      // multiplier a shot gets against a target kind: 'wood' | 'armor' | 'crew'
+      function perkMult(cfg, kind) {
+        if (HERO_PERK_KIND[cfg.id] !== kind) return 1;
+        return 1 + 0.1 * perkUp(cfg.lvl);
+      }
+      // Status effects that bend a shot as it is fired.
+      function applyShotFx(owner, angleRad, power, cfg) {
+        const target = owner === 'player' ? 'enemy' : 'player';
+        const fxO = heroFx[owner];
+        const fxT = heroFx[target];
+        let a = angleRad;
+        let pw = power;
+        let damage = cfg.damage;
+        if (fxO.blinded > 0) {
+          const bk = 1 + 0.15 * perkUp(fxO.blinded);
+          fxO.blinded = 0;
+          a += (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.14) * bk;
+          pw = Math.max(0.2, Math.min(1, pw * (1 - (0.2 - Math.random() * 0.35) * bk)));
+          powerText(owner, '😵 BLINDED!', '#e2e8f0');
+        }
+        if (fxT.cloaked > 0) {
+          const missChance = Math.min(0.85, 0.55 + 0.06 * perkUp(fxT.cloaked));
+          fxT.cloaked = 0;
+          if (Math.random() < missChance) {
+            a += (Math.random() < 0.5 ? -1 : 1) * (0.2 + Math.random() * 0.15);
+            powerText(target, '🌪️ LOST IN SAND!', '#fde68a');
+          }
+        }
+        if (fxO.boosted > 0) {
+          damage = Math.round(damage * (1.3 + 0.05 * perkUp(fxO.boosted)));
+          fxO.boosted = 0;
+          powerText(owner, '🥁 THUNDER BOOST!', '#fb923c');
+        }
+        return { a, pw, damage };
+      }
+      // Powers that go off on firing.
+      function onHeroFired(owner, ammoId) {
+        if (ammoId === 'dune_stalker') {
+          heroFx[owner].cloaked = heroLevel(owner, 'dune_stalker');
+          powerText(owner, '🌪️ SANDSTORM CLOAK', '#fde68a');
+          const p = teamTopPos(owner);
+          for (let i = 0; i < 10; i++) {
+            trails.push({ x: p.x + (Math.random() - 0.5) * 160, y: p.y + 40 + Math.random() * 80, r: 26 + Math.random() * 18, color: 'rgba(214,163,92,0.55)', life: 0.9, maxLife: 0.9 });
+          }
+        }
+      }
+      // Powers that go off where the shot lands. Returns extra crew kills.
+      function onHeroImpact(cfg, hitX, hitY, targetOwner, castleHit, baseDmg) {
+        const shooter = targetOwner === 'enemy' ? 'player' : 'enemy';
+        let killed = 0;
+        if (cfg.id === 'crome_prophet' && castleHit) {
+          heroFx[targetOwner].blinded = cfg.lvl || 1;
+          powerText(targetOwner, '✨ MIRROR FLASH!', '#f8fafc');
+          impactFlash = Math.max(impactFlash, 0.45);
+        } else if (cfg.id === 'water_keeper') {
+          // heal own crew
+          let healed = 0;
+          for (const u of crewUnits) {
+            if (!u.alive || u.owner !== shooter) continue;
+            const add = Math.min(u.maxHp - u.hp, Math.round(u.maxHp * (0.22 + 0.04 * perkUp(cfg.lvl))));
+            if (add <= 0) continue;
+            u.hp += add;
+            healed += add;
+            floatingTexts.push({ x: u.x, y: u.y - 58, text: '+' + add, color: '#4ade80', life: 1.1, maxLife: 1.1, scale: 0.72 });
+            trails.push({ x: u.x, y: u.y - 20, r: 6, maxR: 34, color: 'rgba(56,189,248,0.85)', life: 0.5, maxLife: 0.5, isRing: true });
+          }
+          powerText(shooter, healed > 0 ? '💧 HEALING SPRAY' : '💧 CREW AT FULL HP', '#7dd3fc');
+          for (let i = 0; i < 12; i++) spawnDebris(hitX, hitY, '#38bdf8', 1, (Math.random() - 0.5) * 2, -1);
+        } else if (cfg.id === 'wardrum_bruiser') {
+          // shockwave rattles every enemy hero, and the drummer's crew fires harder next turn
+          screenShake = Math.max(screenShake, 14);
+          trails.push({ x: hitX, y: hitY, r: 20, maxR: 260, color: 'rgba(251,146,60,0.9)', life: 0.55, maxLife: 0.55, isRing: true });
+          const quake = Math.max(4, Math.round(baseDmg * (0.12 + 0.03 * perkUp(cfg.lvl))));
+          for (const u of crewUnits) {
+            if (!u.alive || u.owner !== targetOwner) continue;
+            u.hp -= quake;
+            u.hurtAt = nowSec;
+            floatingTexts.push({ x: u.x, y: u.y - 58, text: '-' + quake, color: '#fb923c', life: 0.95, maxLife: 0.95, scale: 0.68 });
+            if (u.hp <= 0) {
+              u.hp = 0;
+              u.alive = false;
+              u.diedAt = nowSec;
+              killed++;
+              spawnDebris(u.x, u.y, '#f97316', 12, 0, -1);
+            }
+          }
+          heroFx[shooter].boosted = cfg.lvl || 1;
+          powerText(shooter, '🥁 THUNDER BEAT!', '#fb923c');
+        } else if (cfg.id === 'magnet_scavenger' && castleHit) {
+          powerText(targetOwner, '🧲 ARMOUR RIPPED!', '#93c5fd');
+          for (let i = 0; i < 6; i++) {
+            sparks.push({ x: hitX, y: hitY, vx: (Math.random() - 0.5) * 420, vy: -Math.random() * 380, life: 0.4, maxLife: 0.4, color: '#93c5fd' });
+          }
+        }
+        return killed;
+      }
+      // Badges over a team while a power is waiting to go off.
+      function drawHeroFxBadges() {
+        for (const team of ['player', 'enemy']) {
+          const f = heroFx[team];
+          const tags = [];
+          if (f.blinded) tags.push(['😵 BLINDED', '#e2e8f0']);
+          if (f.cloaked) tags.push(['🌪️ CLOAKED', '#fde68a']);
+          if (f.boosted) tags.push(['🥁 BOOST', '#fb923c']);
+          if (!tags.length) continue;
+          const p = teamTopPos(team);
+          if (f.cloaked) {
+            // drifting sand haze over the cloaked team
+            ctx.save();
+            const t = nowSec;
+            for (let i = 0; i < 6; i++) {
+              ctx.globalAlpha = 0.18;
+              ctx.fillStyle = '#d6a35c';
+              ctx.beginPath();
+              ctx.ellipse(p.x + Math.sin(t * 0.8 + i * 1.7) * 70, p.y + 60 + i * 18, 70, 26, 0, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+          tags.forEach(([text, color], i) => {
+            ctx.save();
+            ctx.translate(p.x, p.y - 8 - i * 26 + Math.sin(nowSec * 3 + i) * 2);
+            ctx.font = '900 20px system-ui, -apple-system, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.lineWidth = 5;
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = '#0f172a';
+            ctx.strokeText(text, 0, 0);
+            ctx.fillStyle = color;
+            ctx.fillText(text, 0, 0);
+            ctx.restore();
+          });
+        }
+      }
+
       function applyExplosion(hitX, hitY, targetOwner, cfg, velX = 0, velY = 0) {
         const vLen = Math.hypot(velX, velY) || 1;
         const dirX = velX / vLen;
@@ -1970,7 +2384,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const shooterOwner = targetOwner === 'enemy' ? 'player' : 'enemy';
         const shooterUnit = crewUnits.find((c) => c.alive && c.owner === shooterOwner && c.ammo === cfg.id)
           || crewUnits.find((c) => c.owner === shooterOwner && c.ammo === cfg.id);
-        const baseDmg = shooterUnit && shooterUnit.damage ? shooterUnit.damage : cfg.damage;
+        // (cfg.damage already holds the shooter's level damage, plus any Thunder Boost)
+        const baseDmg = cfg.damage || (shooterUnit && shooterUnit.damage) || 0;
         const dmgMult = targetOwner === 'enemy' ? getMoveBonus() : 1.0;
         let totalDmg = 0;
         let destroyedNow = 0;
@@ -1986,7 +2401,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const dist = Math.hypot(b.x - hitX, b.y - hitY);
           if (dist <= blastPx) {
             castleHit = true;
-            const dmg = Math.round(baseDmg * dmgMult * (1 - 0.4 * (dist / blastPx)));
+            // Magnet Pull rips armour: extra damage to steel / green boxes and stone walls
+            const soft = b.material === 'wood' || b.material === 'roof';
+            const magnet = cfg.id === 'magnet_scavenger' ? (soft ? 1.15 : 1.6 + 0.1 * perkUp(cfg.lvl)) : 1;
+            // level perks: some heroes hit wood harder, some steel / stone
+            const matPerk = soft ? perkMult(cfg, 'wood') : perkMult(cfg, 'armor');
+            const dmg = Math.round(baseDmg * dmgMult * magnet * matPerk * (1 - 0.4 * (dist / blastPx)));
             b.hp -= dmg;
             b.hurtAt = nowSec;
             b.hurtDir = dirX >= 0 ? 1 : -1;
@@ -2089,7 +2509,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const shelterR = shelteredInBox ? RIG_GEOM.boxW * getRigDims(targetOwner).k * 0.55 : 0;
           if (dist <= (shelteredInBox ? shelterR : blastPx * 0.95)) {
             castleHit = true;
-            const fullDmg = baseDmg * dmgMult * (shelteredInBox ? 0.25 : 0.72);
+            const fullDmg = baseDmg * dmgMult * perkMult(cfg, 'crew') * (shelteredInBox ? 0.25 : 0.72);
             const reachNow = shelteredInBox ? shelterR : blastPx * 0.95;
             const splash = Math.max(0.06, 0.2 * (1 - dist / Math.max(1, reachNow)));
             const crewDmg = Math.max(1, Math.round(u === primaryCrew ? fullDmg : fullDmg * splash));
@@ -2132,6 +2552,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         // War rig: a broken box keeps its steel frame (base plank + side rails), so its hero —
         // or its RIP stone — stays right there on the frame's floor, out in the open.
+
+        crewKilledNow += onHeroImpact(cfg, hitX, hitY, targetOwner, castleHit, baseDmg);
 
         triggerImpact({
           x: hitX,
@@ -2176,14 +2598,48 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const shooter = crewUnits.find((c) => c.alive && c.owner === owner && c.ammo === ammoId)
           || crewUnits.find((c) => c.owner === owner && c.ammo === ammoId);
         const scaledDmg = (shooter && typeof shooter.damage === 'number') ? shooter.damage : baseCfg.damage;
-        const cfg = { ...baseCfg, damage: scaledDmg };
-        const origin = getShooterPos(owner, ammoId);
+        const shotFx = applyShotFx(owner, angleRad, power, { damage: scaledDmg });
+        angleRad = shotFx.a;
+        power = shotFx.pw;
+        // Upgraded heroes also blast a wider area (6% per level, same as the units page).
+        const shotLvl = (shooter && shooter.level) || 1;
+        const perkK = HERO_PERK_KIND[ammoId];
+        const cfg = {
+          ...baseCfg,
+          lvl: shotLvl,
+          damage: shotFx.damage,
+          // 6%/level for everyone, +8%/level more for 'blast' heroes
+          blastRadius: Math.round(baseCfg.blastRadius * (1 + 0.06 * perkUp(shotLvl)) * (perkK === 'blast' ? 1 + 0.08 * perkUp(shotLvl) : 1) * 100) / 100,
+          speedMultiplier: baseCfg.speedMultiplier * (perkK === 'speed' ? 1 + 0.04 * perkUp(shotLvl) : 1),
+        };
         const dirX = owner === 'player' ? 1 : -1;
         const speed = getShotSpeed(owner, power, cfg);
-        const count = ammoId === 'archer' ? 3 : 1;
 
+        // The hero throws first: wind back, whip forward, and the shot only leaves the
+        // hand at the release point of that swing (launchPendingShot).
+        if (owner === 'player') {
+          shootAnimTimer = THROW_T;
+          lastShooterAmmo = ammoId;
+        } else {
+          enemyShootAnimTimer = THROW_T;
+          lastEnemyShooterAmmo = ammoId;
+        }
+        pendingShot = { owner, ammoId, cfg, angleRad, power, dirX, speed, at: THROW_RELEASE };
+        onHeroFired(owner, ammoId);
+        isResolvingShot = true;
+        resolveTimer = 0;
+        syncStateToRN();
+      }
+
+      // Release: the projectile leaves the thrower's hand (+ launch blast, recoil, sound).
+      function launchPendingShot() {
+        const { owner, ammoId, cfg, angleRad, power, dirX, speed } = pendingShot;
+        pendingShot = null;
+        const origin = getShooterPos(owner, ammoId);
+        // Archer: 3 arrows, a 4th at Lvl.3 and a 5th at Lvl.5
+        const count = ammoId === 'archer' ? 3 + ((cfg.lvl || 1) >= 3 ? 1 : 0) + ((cfg.lvl || 1) >= 5 ? 1 : 0) : 1;
         for (let i = 0; i < count; i++) {
-          const spread = count === 3 ? (i - 1) * 0.08 : 0;
+          const spread = count > 1 ? (i - (count - 1) / 2) * 0.08 : 0;
           const a = angleRad + spread;
           projectiles.push({
             owner,
@@ -2196,11 +2652,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             age: 0,
             trailTimer: 0,
           });
-        }
-
-        if (owner === 'player') {
-          shootAnimTimer = 0.42;
-          lastShooterAmmo = ammoId;
         }
 
         // Launch: muzzle blast + castle recoil + small camera kick
@@ -2217,8 +2668,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         shakeTime = 0;
         camPunch = Math.max(camPunch, -0.015);
 
-        isResolvingShot = true;
-        resolveTimer = 0;
         sfx(SHOT_SOUND[soundFamily(ammoId)]);
         postToRN({ type: 'SHOT_FIRED', owner, ammo: ammoId });
         syncStateToRN();
@@ -2348,6 +2797,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           isResolvingShot: isResolvingShot || winnerRevealTimer > 0,
           selectedAmmo,
           aliveCrewAmmos,
+          // enemy roster for the HUD (dead heroes get crossed out)
+          enemyCrew: crewUnits.filter((u) => u.owner === 'enemy').map((u) => ({ ammo: u.ammo, alive: !!u.alive })),
           moveFuelPct: Math.round(moveFuel * 100),
           winner: winnerRevealTimer > 0 ? null : winner,
         });
@@ -2355,8 +2806,28 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       // --- Touch / Pointer Aiming & Crew Selection ---
       let dragDist = 0;
+      // The one finger/mouse that owns the aim (a second finger can't hijack or misfire it).
+      let aimPointerId = null;
+      let fingerDown = false;
+      const canAimNow = () => turn === 'player' && !isResolvingShot && !winner && introTimer <= 0;
+      function beginAimGesture(x, y) {
+        isAiming = false;
+        aimGesturePending = true;
+        dragDist = 0;
+        dragStart.x = x;
+        dragStart.y = y;
+        aimCurr.x = x;
+        aimCurr.y = y;
+        aimHadDragged = false;
+        aimCancelActive = false;
+      }
       canvas.addEventListener('pointerdown', (e) => {
-        if (turn !== 'player' || isResolvingShot || winner) return;
+        if (fingerDown && aimPointerId !== null && e.pointerId !== aimPointerId) return;
+        fingerDown = true;
+        aimPointerId = e.pointerId;
+        // Keep getting move/up even if the drag leaves the canvas (else the shot never fires).
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        if (!canAimNow()) return;
         const wPos = screenToWorld(e.clientX, e.clientY);
 
         // Pick the closest living hero within a forgiving hitbox; nearest-center wins where hitboxes overlap.
@@ -2381,19 +2852,29 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           selectedAmmo = pickFallbackPlayerAmmo();
         }
 
-        isAiming = false;
-        aimGesturePending = true;
-        dragDist = 0;
-        dragStart.x = e.clientX;
-        dragStart.y = e.clientY;
-        aimCurr.x = e.clientX;
-        aimCurr.y = e.clientY;
-        aimHadDragged = false;
-        aimCancelActive = false;
+        beginAimGesture(e.clientX, e.clientY);
       });
 
       canvas.addEventListener('pointermove', (e) => {
+        if (aimPointerId !== null && e.pointerId !== aimPointerId) return;
+        // Finger already down when your turn starts: the aim starts from where it is now.
+        if (!aimGesturePending && fingerDown && canAimNow()) {
+          if (!hasPlayerAmmo(selectedAmmo)) selectedAmmo = pickFallbackPlayerAmmo();
+          beginAimGesture(e.clientX, e.clientY);
+          return;
+        }
         if (!aimGesturePending) return;
+        // Turn ran out (or a shot is flying): drop the aim instead of showing it on the enemy's turn.
+        if (!canAimNow()) {
+          aimGesturePending = false;
+          if (isAiming || aimHadDragged) {
+            isAiming = false;
+            aimHadDragged = false;
+            aimCancelActive = false;
+            postToRN({ type: 'AIM_UPDATE', angleDeg: Math.round((aimAngleRad * 180) / Math.PI), powerPct: Math.round(aimPower * 100), isAiming: false });
+          }
+          return;
+        }
         aimCurr.x = e.clientX;
         aimCurr.y = e.clientY;
         const dx = dragStart.x - e.clientX;
@@ -2430,7 +2911,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         });
       });
 
-      function releaseAim() {
+      function releaseAim(e) {
+        if (e && aimPointerId !== null && e.pointerId !== aimPointerId) return;
+        fingerDown = false;
+        aimPointerId = null;
         if (!aimGesturePending) return;
         const wasCancelled = aimCancelActive;
         const shouldFire = isAiming && aimHadDragged && dragDist > 30 && !wasCancelled;
@@ -2452,7 +2936,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
       }
       canvas.addEventListener('pointerup', releaseAim);
-      canvas.addEventListener('pointercancel', () => {
+      canvas.addEventListener('pointercancel', (e) => {
+        if (aimPointerId !== null && e.pointerId !== aimPointerId) return;
+        fingerDown = false;
+        aimPointerId = null;
         const hadDragged = aimHadDragged;
         aimGesturePending = false;
         isAiming = false;
@@ -2688,6 +3175,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (introTimer === 0 && blocks.length > 0 && !winner) sfx('round_start');
         }
         if (shootAnimTimer > 0) shootAnimTimer = Math.max(0, shootAnimTimer - simDt);
+        // +1 ring sweeps up to the top and down to the road and back (~5.5 s a round trip)
+        if (portal && !portal.used && portal.baseY !== undefined) {
+          // Slows down while you aim and while a shot is flying, so a well-timed shot connects.
+          const slow = isAiming || pendingShot || projectiles.length > 0;
+          portal.phase += simDt * 1.15 * (slow ? 0.4 : 1);
+          portal.y = portal.baseY + Math.sin(portal.phase) * portal.amp;
+        }
+        if (pendingShot) {
+          pendingShot.at -= simDt;
+          if (pendingShot.at <= 0) launchPendingShot();
+        }
+        if (enemyShootAnimTimer > 0) enemyShootAnimTimer = Math.max(0, enemyShootAnimTimer - simDt);
         if (playerHitFlash > 0) playerHitFlash = Math.max(0, playerHitFlash - dt);
         if (enemyHitFlash > 0) enemyHitFlash = Math.max(0, enemyHitFlash - dt);
         playerRecoilX *= Math.pow(0.002, dt);
@@ -2706,6 +3205,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
           if (turnTimer <= 0) {
             isAiming = false;
+            aimGesturePending = false;
+            aimHadDragged = false;
+            aimCancelActive = false;
+            postToRN({ type: 'AIM_UPDATE', angleDeg: Math.round((aimAngleRad * 180) / Math.PI), powerPct: Math.round(aimPower * 100), isAiming: false });
             turn = 'enemy';
             sfx('back');
             syncStateToRN();
@@ -2713,7 +3216,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
         }
 
-        const canMove = turn === 'player' && !isResolvingShot && !winner && moveFuel > 0.01;
+        const canMove = turn === 'player' && !isResolvingShot && !winner && introTimer <= 0 && moveFuel > 0.01;
         const targetVel = canMove ? moveDir : 0;
         if (!canMove) moveDir = 0;
 
@@ -2741,7 +3244,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
         if (Math.abs(smoothVelocity) > 0.004) {
           const prevX = playerX;
-          playerX = Math.max(isTeamWarRig('player') ? Math.max(MIN_PLAYER_X, getRigDims('player').rigW / 2 + 4) : MIN_PLAYER_X, Math.min(MAX_PLAYER_X, getPlayerMaxX(), playerX + smoothVelocity * 155 * castleSpeedMult * dt));
+          // Reverse: up to PLAYER_BACK_LIMIT behind the starting spot (a long rig may roll a
+          // little past the left edge; the camera/backdrop allow for it). Forward: the gap rule.
+          // Reverse a set distance behind the starting spot (and only while fuel lasts);
+          // the backdrop is mirrored past the left edge, so there is road behind.
+          const minX = playerHomeX - (isTankBattle() ? PLAYER_BACK_LIMIT : CASTLE_BACK_LIMIT);
+          playerX = Math.max(minX, Math.min(Math.max(MAX_PLAYER_X, playerHomeX), getPlayerMaxX(), playerX + smoothVelocity * 155 * castleSpeedMult * dt));
           if (Math.abs(playerX - prevX) > 0.005) {
             wheelSpin += smoothVelocity * castleSpeedMult * dt * 8;
             moveFuel = Math.max(0, moveFuel - Math.abs(smoothVelocity) * dt * 0.45);
@@ -2911,10 +3419,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // Turn resolution: wait until explosion & exterior damage settle before switching turn!
         if (isResolvingShot) {
           resolveTimer += dt;
-          if (projectiles.length === 0) {
+          if (projectiles.length === 0 && !pendingShot) {
             postImpactTimer += dt;
           }
-          if (projectiles.length === 0 && explosions.length === 0 && postImpactTimer >= 0.75 && resolveTimer > 1.0) {
+          if (projectiles.length === 0 && !pendingShot && explosions.length === 0 && postImpactTimer >= 0.75 && resolveTimer > 1.0) {
             isResolvingShot = false;
             syncStateToRN();
             if (!winner) {
@@ -2944,7 +3452,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 moveFuel = 1.0;
                 lastFuelSent = 100;
                 // Spawn green +1 portal ring on even rounds
-                portal = round % 2 === 0 ? { x: WORLD_W * 0.5, y: 310 + Math.random() * 70, r: 44, used: false } : null;
+                if (round % 2 === 0) {
+                  // Sweeps the whole height: from up under the top HUD down to just above the road.
+                  const R = 44;
+                  const yTop = 150 + R;
+                  const yLow = getGroundY(WORLD_W * 0.5) - R * 1.15 - 8;
+                  const baseY = (yTop + yLow) / 2;
+                  portal = { x: WORLD_W * 0.5, y: baseY, baseY, amp: Math.max(20, (yLow - yTop) / 2), phase: Math.random() * 6.28, r: R, used: false, born: nowSec };
+                } else portal = null;
                 sfx('turn');
               }
               syncStateToRN();
@@ -3019,6 +3534,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 });
               }
             }
+          } else if (pendingShot) {
+            // The hero is throwing: keep the camera exactly where the aim left it (no jump
+            // back to the hero), then follow the shot once it leaves the hand.
+            targetCamX = camX;
+            targetCamZoom = camZoom - camPunch;
           } else if (projectiles.length > 0) {
             targetCamX = projectiles[0].x;
             targetCamZoom = 1.1;
@@ -3054,10 +3574,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const camMaxX = WORLD_W - halfVisW + (winner === 'player' ? halfVisW : 0);
         // The own-tank close-up may look a little past the world's left edge (the backdrop is
         // drawn 120px wider) so a tank parked at the edge can still be centred.
-        const camMinX = halfVisW - (rigFocusCam ? 110 : 0);
+        // A rig reversed past the left edge stays in view (backdrop is drawn BG_EDGE px wider).
+        const rearOver = Math.min(BG_EDGE - 20, Math.max(0, 12 - (playerX - getHalfW('player'))));
+        const camMinX = halfVisW - Math.max(rigFocusCam ? 110 : 0, rearOver);
         const clampedTargetX = Math.max(camMinX, Math.min(camMaxX, targetCamX));
         camX += (clampedTargetX - camX) * Math.min(1, dt * 6.0);
-        camX = Math.max(rigFocusCam ? camMinX : Math.min(camX, halfVisW), Math.min(camMaxX, camX));
+        camX = Math.max(rigFocusCam || rearOver > 0 ? camMinX : Math.min(camX, halfVisW), Math.min(camMaxX, camX));
         // War rigs are low: when zoomed in, slide the view down just enough that the ground
         // (and the tracks on it) stay above the bottom edge of the screen.
         let targetCamY = CAMERA_FOCUS_Y;
@@ -3089,32 +3611,98 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         ctx.translate(WORLD_W * 0.5, CAMERA_FOCUS_Y);
         ctx.scale(camZoom, camZoom);
         ctx.translate(-camX, -camY);
+        worldMatrix = typeof ctx.getTransform === 'function' ? ctx.getTransform() : null;
 
         // 1. Background (extended edges so screen shake never shows gaps)
         ctx.drawImage(bgCanvas, 0, 0);
-        ctx.drawImage(bgCanvas, 0, 0, 4, WORLD_H, -120, 0, 122, WORLD_H);
-        ctx.drawImage(bgCanvas, WORLD_W - 4, 0, 4, WORLD_H, WORLD_W - 2, 0, 122, WORLD_H);
+        // Past each edge the backdrop is mirrored (seamless), matching getGroundY.
+        ctx.save();
+        ctx.scale(-1, 1);
+        ctx.drawImage(bgCanvas, 0, 0, BG_EDGE, WORLD_H, -1, 0, BG_EDGE + 1, WORLD_H);
+        ctx.restore();
+        ctx.save();
+        ctx.translate(2 * WORLD_W, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(bgCanvas, WORLD_W - BG_EDGE, 0, BG_EDGE, WORLD_H, WORLD_W - BG_EDGE, 0, BG_EDGE + 1, WORLD_H);
+        ctx.restore();
 
-        // Green +1 Portal Ring
+        // Green +1 Portal Ring: glowing swirl with a spinning dashed rim and a "+1" badge
         if (portal && !portal.used) {
+          const R = portal.r;
+          const pop = portal.born !== undefined ? Math.min(1, (nowSec - portal.born) / 0.35) : 1;
+          const popK = pop < 1 ? 1 - Math.pow(1 - pop, 3) * (1 - 0.2 * Math.sin(pop * 9)) : 1;
+          const pulse = 1 + Math.sin(nowSec * 4) * 0.04;
           ctx.save();
-          const pulse = 1 + Math.sin(nowSec * 5) * 0.06;
           ctx.translate(portal.x, portal.y);
-          ctx.scale(0.55 * pulse, 1.05 * pulse);
-          ctx.strokeStyle = '#22c55e';
-          ctx.lineWidth = 10;
+          ctx.scale(popK, popK);
+          // soft outer glow
+          const glow = ctx.createRadialGradient(0, 0, R * 0.4, 0, 0, R * 1.9);
+          glow.addColorStop(0, 'rgba(74, 222, 128, 0.35)');
+          glow.addColorStop(1, 'rgba(74, 222, 128, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath(); ctx.arc(0, 0, R * 1.9, 0, Math.PI * 2); ctx.fill();
+          // oval portal (seen a little side-on)
+          ctx.save();
+          ctx.scale(0.62 * pulse, 1.0 * pulse);
+          const core = ctx.createRadialGradient(0, 0, 2, 0, 0, R);
+          core.addColorStop(0, 'rgba(220, 255, 230, 0.95)');
+          core.addColorStop(0.45, 'rgba(74, 222, 128, 0.55)');
+          core.addColorStop(1, 'rgba(21, 128, 61, 0.35)');
+          ctx.fillStyle = core;
+          ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+          // swirl arms
+          ctx.rotate(nowSec * 2.4);
+          ctx.strokeStyle = 'rgba(240, 255, 244, 0.75)';
+          ctx.lineWidth = 3;
+          for (let k = 0; k < 3; k++) {
+            ctx.rotate((Math.PI * 2) / 3);
+            ctx.beginPath(); ctx.arc(0, 0, R * 0.62, 0, 1.4); ctx.stroke();
+          }
+          ctx.rotate(-nowSec * 2.4);
+          // thick rim
           ctx.shadowColor = '#4ade80';
-          ctx.shadowBlur = 18;
-          ctx.fillStyle = 'rgba(74, 222, 128, 0.28)';
-          ctx.beginPath(); ctx.arc(0, 0, portal.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.shadowBlur = 16;
+          ctx.strokeStyle = '#16a34a';
+          ctx.lineWidth = 9;
+          ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
           ctx.shadowBlur = 0;
+          ctx.strokeStyle = '#86efac';
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(0, 0, R - 1, 0, Math.PI * 2); ctx.stroke();
+          // spinning dashed outer ring
+          ctx.setLineDash([10, 9]);
+          ctx.lineDashOffset = -nowSec * 40;
+          ctx.strokeStyle = 'rgba(187, 247, 208, 0.9)';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.arc(0, 0, R + 9, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
           ctx.restore();
-          ctx.font = '900 24px system-ui, sans-serif';
+          // sparkles drifting around the ring
+          for (let k = 0; k < 6; k++) {
+            const a = nowSec * 1.5 + k * 1.047;
+            const px = Math.cos(a) * R * 0.85;
+            const py = Math.sin(a) * R * 1.25;
+            const tw = 0.5 + 0.5 * Math.sin(nowSec * 6 + k * 2);
+            ctx.fillStyle = 'rgba(220, 252, 231, ' + (0.4 + 0.6 * tw).toFixed(2) + ')';
+            ctx.beginPath(); ctx.arc(px, py, 1.6 + tw * 1.6, 0, Math.PI * 2); ctx.fill();
+          }
+          // "+1" badge
+          ctx.fillStyle = 'rgba(10, 40, 20, 0.85)';
+          roundRectPath(ctx, -20, -13, 40, 26, 9);
+          ctx.fill();
+          ctx.strokeStyle = '#4ade80';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          ctx.font = '900 19px system-ui, sans-serif';
           ctx.textAlign = 'center';
-          ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 5;
-          ctx.strokeText('+1', portal.x, portal.y + 8);
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#052e16';
+          ctx.strokeText('+1', 0, 1);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('+1', portal.x, portal.y + 8);
+          ctx.fillText('+1', 0, 1);
+          ctx.textBaseline = 'alphabetic';
+          ctx.restore();
         }
 
         // 2. High-Detail Wheeled Castle PNG Sprites with Jagged Black Destruction (Image 4 style)
@@ -3224,7 +3812,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               const hitFlash = team === 'player' ? playerHitFlash : enemyHitFlash;
               // Boxes still jolting from a hit redraw every frame until they settle.
               const jolting = teamBlocks.some((b) => b.alive && b.hurtAt !== undefined && nowSec - b.hurtAt < 0.45);
-              const cacheSig = 'rig|' + activeRig + '|' + (hitFlash > 0 ? 1 : 0) + '|' + damageVersion + '|' + (jolting ? nowSec.toFixed(3) : '') + '|' + teamBlocks.map((b) => (b.alive ? Math.round(b.hp) + '@' + b.row : 0)).join(',');
+              const rigOpen = team === 'player' && showCutaway;
+              const cacheSig = 'rig|' + activeRig + '|' + (rigOpen ? 'open|' + selectedAmmo + '|' : '') + (hitFlash > 0 ? 1 : 0) + '|' + damageVersion + '|' + (jolting ? nowSec.toFixed(3) : '') + '|' + teamBlocks.map((b) => (b.alive ? Math.round(b.hp) + '@' + b.row : 0)).join(',');
               const prevSig = team === 'player' ? playerCacheKey : enemyCacheKey;
 
               if (cacheSig !== prevSig) {
@@ -3246,22 +3835,23 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 }
                 // Hull body only: the track and wheels are drawn live under it (they move).
                 cctx.drawImage(rigPartImgs['body_' + cols], rx, ry + top * k, rigW, G.hullH * k);
-                // Broken boxes leave their frame behind (base plank + rails).
-                for (const b of teamBlocks) {
-                  if (b.alive || !b.rigMat) continue;
-                  drawRigBrokenFrame(
-                    cctx,
-                    rx + (G.col0X + (b.col - minCol) * G.colStep) * k,
-                    ry + (top + G.deckY - b.row * G.rowStep) * k,
-                    G.boxW * k,
-                    G.boxH * k
-                  );
-                }
                 // Boxes still standing.
                 const standing = teamBlocks.filter((b) => b.alive && b.rigMat).sort((a, b) => a.row - b.row);
                 const colTop = {};
                 for (const b of standing) colTop[b.col] = Math.max(colTop[b.col] === undefined ? -1 : colTop[b.col], b.row);
                 const capKinds = getRigCapKinds(team);
+                // Boxes and caps go on their own layer so the open view can black them out
+                // without touching the hull and its guns.
+                if (!rigBoxLayer || rigBoxLayer.width !== comp.width || rigBoxLayer.height !== comp.height) {
+                  rigBoxLayer = document.createElement('canvas');
+                  rigBoxLayer.width = comp.width;
+                  rigBoxLayer.height = comp.height;
+                }
+                const bl = rigBoxLayer.getContext('2d');
+                bl.setTransform(1, 0, 0, 1, 0, 0);
+                bl.globalCompositeOperation = 'source-over';
+                bl.clearRect(0, 0, comp.width, comp.height);
+                if (flipX) { bl.translate(comp.width, 0); bl.scale(-1, 1); }
                 const capAt = [];
                 for (const b of standing) {
                   // A capped column's top box is a plain box; its cap is drawn after the boxes.
@@ -3274,22 +3864,56 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   const jy = hurt > 0 ? Math.cos(nowSec * 77) * 2.5 * hurt : 0;
                   const bxp = rx + (G.col0X + (b.col - minCol) * G.colStep) * k + jx;
                   const byp = ry + (top + G.deckY - b.row * G.rowStep - h) * k + jy;
-                  if (part) cctx.drawImage(part, bxp, byp, G.boxW * k, h * k);
+                  if (part) bl.drawImage(part, bxp, byp, G.boxW * k, h * k);
                   if (b.row === colTop[b.col] && capKinds[b.col]) capAt.push([capKinds[b.col], bxp, byp]);
                   if (hurt > 0.05) {
-                    cctx.save();
-                    cctx.globalCompositeOperation = 'source-atop';
-                    cctx.fillStyle = 'rgba(255, 244, 214, ' + (0.7 * hurt).toFixed(2) + ')';
-                    cctx.fillRect(bxp, byp, G.boxW * k, h * k);
-                    cctx.restore();
+                    bl.save();
+                    bl.globalCompositeOperation = 'source-atop';
+                    bl.fillStyle = 'rgba(255, 244, 214, ' + (0.7 * hurt).toFixed(2) + ')';
+                    bl.fillRect(bxp, byp, G.boxW * k, h * k);
+                    bl.restore();
                   }
                 }
                 for (const [kind, cx0, cy0] of capAt) {
                   const capImg = rigPartImgs['cap_' + kind];
                   if (capImg) {
-                    cctx.drawImage(capImg, cx0 - RIG_CAP_GEOM.padX * k, cy0 - RIG_CAP_GEOM.up * k, RIG_CAP_GEOM.w * k, RIG_CAP_GEOM.h * k);
+                    bl.drawImage(capImg, cx0 - RIG_CAP_GEOM.padX * k, cy0 - RIG_CAP_GEOM.up * k, RIG_CAP_GEOM.w * k, RIG_CAP_GEOM.h * k);
                   }
                 }
+                // Your own turn: the boxes open up into one dark room (outline kept, brick inner wall).
+                if (rigOpen) {
+                  bl.globalCompositeOperation = 'source-atop';
+                  bl.fillStyle = '#050507';
+                  bl.fillRect(0, 0, comp.width, comp.height);
+                  bl.fillStyle = getRigBrickPattern(bl);
+                  const occ = {};
+                  for (const b of standing) occ[b.col + ',' + b.row] = 1;
+                  for (const b of standing) {
+                    const x0 = rx + (G.col0X + (b.col - minCol) * G.colStep) * k;
+                    const yb = ry + (top + G.deckY - b.row * G.rowStep) * k;
+                    bl.fillRect(x0 + 4, yb - G.boxH * k + 4, G.boxW * k - 8, G.boxH * k - 6);
+                  }
+                  // Close the seams between neighbouring boxes so it reads as one room.
+                  for (const b of standing) {
+                    const x0 = rx + (G.col0X + (b.col - minCol) * G.colStep) * k;
+                    const yb = ry + (top + G.deckY - b.row * G.rowStep) * k;
+                    if (occ[(b.col + 1) + ',' + b.row]) bl.fillRect(x0 + G.boxW * k - 6, yb - G.boxH * k + 4, 14, G.boxH * k - 6);
+                    if (occ[b.col + ',' + (b.row + 1)]) bl.fillRect(x0 + 4, yb - G.boxH * k - 8, G.boxW * k - 8, 14);
+                  }
+                  bl.globalCompositeOperation = 'source-over';
+                  for (const b of standing) {
+                    const x0 = rx + (G.col0X + (b.col - minCol) * G.colStep) * k;
+                    const yb = ry + (top + G.deckY - b.row * G.rowStep) * k;
+                    const sel = crewUnits.some((u) => u.alive && u.owner === team && u.col === b.col && u.row === b.row && u.ammo === selectedAmmo);
+                    drawRigLedge(bl, x0 + (G.boxW * k) / 2, yb - G.boxH * k * 0.2, G.boxW * k * 0.62, sel);
+                  }
+                }
+                bl.setTransform(1, 0, 0, 1, 0, 0);
+                // The layer is already mirrored for the enemy, so draw it without cctx's flip.
+                cctx.save();
+                cctx.setTransform(1, 0, 0, 1, 0, 0);
+                cctx.drawImage(rigBoxLayer, 0, 0);
+                cctx.restore();
                 cctx.restore();
 
                 // Scorch marks, cracks, and craters from decalLayer
@@ -3301,6 +3925,49 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 const holeMask = team === 'player' ? playerHoleMask : enemyHoleMask;
                 cctx.globalCompositeOperation = 'destination-out';
                 cctx.drawImage(holeMask, 0, 0);
+                // Charred, torn rim around each hole
+                cctx.globalCompositeOperation = 'source-atop';
+                cctx.globalAlpha = 0.5;
+                for (const [ddx, ddy] of [[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) cctx.drawImage(holeMask, ddx, ddy);
+                cctx.globalAlpha = 1;
+
+                // The box's dark inner wall shows through torn holes, and stays where a box broke
+                // (a blown-off top box leaves a ragged wall), like a castle room's back wall.
+                {
+                  const { G, top, k, rigH, rigW, minCol } = getRigDims(team);
+                  const rx = (comp.width - rigW) / 2;
+                  const ry = comp.height - rigH;
+                  const flipX = (team === 'player' && RIG_PLAYER_FLIP[activeRig]) || (team === 'enemy' && !RIG_PLAYER_FLIP[activeRig]);
+                  const slots = teamBlocks.filter((b) => b.rigMat);
+                  if (slots.length > 0) {
+                    cctx.save();
+                    if (flipX) { cctx.translate(comp.width, 0); cctx.scale(-1, 1); }
+                    const wallPath = () => {
+                      cctx.beginPath();
+                      for (const b of slots) {
+                        const x0 = rx + (G.col0X + (b.col - minCol) * G.colStep) * k;
+                        const yb = ry + (top + G.deckY - b.row * G.rowStep) * k;
+                        // Only the box's front armour breaks; its brick back wall always stays whole.
+                        const rag = {};
+                        rigInteriorPath(cctx, x0, yb, G.boxW * k, G.boxH * k, rag, b.col * 7 + b.row * 13 + 3);
+                      }
+                    };
+                    // drawn underneath (destination-over), so it only shows through holes and broken boxes
+                    cctx.globalCompositeOperation = 'destination-over';
+                    wallPath();
+                    cctx.fillStyle = getRigBrickPattern(cctx);
+                    cctx.fill();
+                    // Ledges where a box broke (the hero, or its RIP stone, stands on it)
+                    cctx.globalCompositeOperation = 'source-over';
+                    for (const b of slots) {
+                      if (b.alive) continue;
+                      const x0 = rx + (G.col0X + (b.col - minCol) * G.colStep) * k;
+                      const yb = ry + (top + G.deckY - b.row * G.rowStep) * k;
+                      drawRigLedge(cctx, x0 + (G.boxW * k) / 2, yb - G.boxH * k * RIG_FRAME_BASE, G.boxW * k * 0.62, false);
+                    }
+                    cctx.restore();
+                  }
+                }
 
                 // Hit flash tint strictly on rig pixels
                 if (hitFlash > 0) {
@@ -3400,6 +4067,25 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               }
               cctx.restore();
 
+              // Castle's brick back wall: same shape as the castle above the hull. It never breaks;
+              // only the front walls do, so holes and broken rooms show this wall (like the war rig).
+              if (!castleWallLayer || castleWallLayer.width !== comp.width || castleWallLayer.height !== comp.height) {
+                castleWallLayer = document.createElement('canvas');
+                castleWallLayer.width = comp.width;
+                castleWallLayer.height = comp.height;
+              }
+              {
+                const wl = castleWallLayer.getContext('2d');
+                wl.globalCompositeOperation = 'source-over';
+                wl.clearRect(0, 0, comp.width, comp.height);
+                wl.drawImage(comp, 0, 0);
+                wl.globalCompositeOperation = 'source-in';
+                wl.fillStyle = getRigBrickPattern(wl);
+                wl.fillRect(0, 0, comp.width, comp.height);
+                wl.globalCompositeOperation = 'source-over';
+                wl.clearRect(0, hullY + 4, comp.width, comp.height);
+              }
+
               // Apply damage & jagged destruction ONLY onto castle pixels (source-atop!)
               cctx.globalCompositeOperation = 'source-atop';
               if (showCutaway) {
@@ -3497,7 +4183,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             } else {
               const holeMask = team === 'player' ? playerHoleMask : enemyHoleMask;
               cctx.drawImage(holeMask, 0, 0);
+              // Charred, torn rim around each hole
+              cctx.globalCompositeOperation = 'source-atop';
+              cctx.globalAlpha = 0.5;
+              for (const [ddx, ddy] of [[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) cctx.drawImage(holeMask, ddx, ddy);
+              cctx.globalAlpha = 1;
             }
+            // The brick back wall shows wherever the front was blown away.
+            cctx.globalCompositeOperation = 'destination-over';
+            cctx.drawImage(castleWallLayer, 0, 0);
             cctx.restore();
 
             // Longer, stronger white hit flash on struck castle
@@ -3512,145 +4206,116 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             // Blit full composited castle (keeps 100% original PNG tyre artwork!)
             ctx.drawImage(comp, -comp.width / 2, -comp.height + 6 - moveBob);
 
-            // Animate BOTH the outer tank tread chain links AND meshing gears in sync while rolling
-            if (team === 'player' || introTimer > 0 || Math.abs(enemyVel) > 0.02) {
+            // Castle running gear, every frame for both sides: the track links travel round the belt
+            // and every wheel turns with it (cut from the castle's own hull art, so they match it).
+            {
               const roll = team === 'player'
                 ? (introTimer > 0 ? -getIntroOffset() * 0.05 : wheelSpin)
                 : (introTimer > 0 ? getIntroOffset() * 0.05 : enemyWheelSpin);
+              const BELT_R = 17.5; // belt radius round the end sprockets (local px)
+              const hullBase = (getCastleFloors(team)[0] || {}).material || 'wood';
+              const hImg = extraHullImgs[hullBase] && extraHullImgs[hullBase].complete ? extraHullImgs[hullBase] : null;
+              const hFrame = hImg ? { x: 0, y: 0, w: hImg.naturalWidth, h: hImg.naturalHeight } : ATLAS_FRAMES.hull_and_tracks;
+              const hSrc = hImg || (atlasReady ? atlasImg : null);
+              const hullTop = 6 - hullH;
+              const mirror = team === 'enemy';
+              const spinWheel = (cx, cy, r, ang) => {
+                if (!hSrc || !hFrame) return;
+                // where this wheel sits in the hull art (the enemy's hull is drawn mirrored)
+                const ax = mirror ? -cx : cx;
+                const sx = hFrame.x + ((ax + drawW / 2) / drawW) * hFrame.w;
+                const sy = hFrame.y + ((cy - hullTop) / hullH) * hFrame.h;
+                const sr = (r / drawW) * hFrame.w;
+                ctx.save();
+                ctx.translate(cx, cy - moveBob);
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.clip();
+                ctx.rotate(ang);
+                if (mirror) ctx.scale(-1, 1);
+                ctx.drawImage(hSrc, sx - sr, sy - sr, sr * 2, sr * 2, -r, -r, r * 2, r * 2);
+                ctx.restore();
+              };
+              const drawTrack = (sgn) => {
+                // belt centre line: two top idlers and two end sprockets (clockwise)
+                const corners = sgn < 0
+                  ? [{ x: -112, y: -69, r: 8 }, { x: -57, y: -69, r: 8 }, { x: -27, y: -15, r: BELT_R }, { x: -143, y: -15, r: BELT_R }]
+                  : [{ x: 57, y: -69, r: 8 }, { x: 112, y: -69, r: 8 }, { x: 143, y: -15, r: BELT_R }, { x: 27, y: -15, r: BELT_R }];
+                // wheels turn the same way as the belt; smaller ones turn faster
+                spinWheel(sgn * 84, -44, 15, roll * 0.55);
+                spinWheel(sgn * 143, -15, 13, roll);
+                spinWheel(sgn * 27, -15, 13, roll);
+                spinWheel(sgn * 103, -12, 7, roll * (BELT_R / 9));
+                spinWheel(sgn * 66, -12, 7, roll * (BELT_R / 9));
 
-              // 1. Spin meshing bronze gears from atlas: bottom large gears clockwise, top gears anticlockwise (inverse to radius)
-              if (team === 'player' && ATLAS_FRAMES.player_castle) {
-                const pFrame = ATLAS_FRAMES.player_castle;
-                const REF_R = 14;
-                const gearSpots = [
-                  { cx: -144, cy: -14, r: 12, dir: 1 },
-                  { cx: -84,  cy: -44, r: 15, dir: -1 },
-                  { cx: -26,  cy: -14, r: 12, dir: 1 },
-                  { cx: 26,   cy: -14, r: 12, dir: 1 },
-                  { cx: 84,   cy: -44, r: 15, dir: -1 },
-                  { cx: 144,  cy: -14, r: 12, dir: 1 },
-                ];
-                for (const g of gearSpots) {
-                  const srcX = pFrame.x + ((g.cx + drawW / 2) / drawW) * pFrame.w;
-                  const srcY = pFrame.y + ((drawH + g.cy - 6) / drawH) * pFrame.h;
-                  const srcR = (g.r / drawW) * pFrame.w;
-                  ctx.save();
-                  ctx.translate(g.cx, g.cy - moveBob);
-                  ctx.beginPath();
-                  ctx.arc(0, 0, g.r, 0, Math.PI * 2);
-                  ctx.clip();
-                  ctx.rotate(roll * 1.45 * g.dir * (REF_R / g.r));
-                  ctx.drawImage(
-                    atlasImg,
-                    srcX - srcR, srcY - srcR, srcR * 2, srcR * 2,
-                    -g.r, -g.r, g.r * 2, g.r * 2
-                  );
-                  ctx.restore();
-                }
-              }
-
-              // 2. Animate the outer tank chain / tread belt around both trapezoid tracks
-              const drawTreadChain = (corners) => {
-                // Build smooth closed polyline around the 4 rounded corners (clockwise)
                 const pts = [];
-                const arcSteps = 10;
-                const edgeSteps = 12;
                 const n = corners.length;
-                // Compute tangent points for each corner arc
-                for (let i = 0; i < n; i++) {
-                  const prev = corners[(i - 1 + n) % n];
-                  const curr = corners[i];
-                  const next = corners[(i + 1) % n];
+                for (let k = 0; k < n; k++) {
+                  const prev = corners[(k - 1 + n) % n];
+                  const curr = corners[k];
+                  const next = corners[(k + 1) % n];
                   const aIn = Math.atan2(curr.y - prev.y, curr.x - prev.x) - Math.PI / 2;
                   const aOut = Math.atan2(next.y - curr.y, next.x - curr.x) - Math.PI / 2;
                   let dA = aOut - aIn;
                   while (dA < 0) dA += Math.PI * 2;
-                  while (dA > Math.PI * 2) dA -= Math.PI * 2;
-                  for (let s = 0; s <= arcSteps; s++) {
-                    const a = aIn + (dA * s) / arcSteps;
+                  for (let st = 0; st <= 8; st++) {
+                    const a = aIn + (dA * st) / 8;
                     pts.push({ x: curr.x + Math.cos(a) * curr.r, y: curr.y + Math.sin(a) * curr.r });
                   }
-                  // Straight segment to next corner's entry point
-                  const nIn = Math.atan2(next.y - curr.y, next.x - curr.x) - Math.PI / 2;
-                  const sx2 = curr.x + Math.cos(aOut) * curr.r;
-                  const sy2 = curr.y + Math.sin(aOut) * curr.r;
-                  const ex2 = next.x + Math.cos(nIn) * next.r;
-                  const ey2 = next.y + Math.sin(nIn) * next.r;
-                  for (let s = 1; s < edgeSteps; s++) {
-                    const t = s / edgeSteps;
-                    pts.push({ x: sx2 + (ex2 - sx2) * t, y: sy2 + (ey2 - sy2) * t });
-                  }
                 }
-
-                // Cumulative arc lengths
                 const cum = [0];
-                let totalLen = 0;
-                for (let i = 1; i < pts.length; i++) {
-                  totalLen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-                  cum.push(totalLen);
+                let total = 0;
+                for (let k = 1; k <= pts.length; k++) {
+                  const a = pts[k - 1];
+                  const b = pts[k % pts.length];
+                  total += Math.hypot(b.x - a.x, b.y - a.y);
+                  cum.push(total);
                 }
-                const closeLen = Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y);
-                totalLen += closeLen;
-
-                // Dark track bed under the moving links
                 ctx.save();
                 ctx.translate(0, -moveBob);
+                // belt bed (hides the painted, still links)
                 ctx.beginPath();
                 ctx.moveTo(pts[0].x, pts[0].y);
-                for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+                for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
                 ctx.closePath();
-                ctx.strokeStyle = '#0f172a';
-                ctx.lineWidth = 9;
                 ctx.lineJoin = 'round';
+                ctx.strokeStyle = '#0b0d10';
+                ctx.lineWidth = 8.5;
                 ctx.stroke();
-                ctx.strokeStyle = '#1e293b';
-                ctx.lineWidth = 5.5;
-                ctx.stroke();
-
-                // Moving rounded-rect tread dots (#d9d9d9) along the perimeter (N = 28 per track)
-                const linkCount = 28;
-                const spacing = totalLen / linkCount;
-                const phase = ((roll * 18) % spacing + spacing) % spacing;
-
-                for (let i = 0; i < linkCount; i++) {
-                  const targetD = (i * spacing + phase) % totalLen;
-                  let idx = 0;
-                  while (idx < cum.length - 1 && cum[idx + 1] < targetD) idx++;
-                  const p0 = pts[idx];
-                  const p1 = pts[(idx + 1) % pts.length];
-                  const segLen = Math.hypot(p1.x - p0.x, p1.y - p0.y) || 1;
-                  const t = (targetD - cum[idx]) / segLen;
-                  const lx = p0.x + (p1.x - p0.x) * t;
-                  const ly = p0.y + (p1.y - p0.y) * t;
-                  const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
-
+                // moving links, close together like a real chain
+                const linkCount = Math.max(12, Math.round(total / 7.2));
+                const spacing = total / linkCount;
+                const phase = ((roll * BELT_R) % spacing + spacing) % spacing;
+                let seg = 0;
+                for (let k = 0; k < linkCount; k++) {
+                  const d = k * spacing + phase;
+                  const dd = d >= total ? d - total : d;
+                  if (dd < cum[seg]) seg = 0;
+                  while (seg < pts.length - 1 && cum[seg + 1] < dd) seg++;
+                  const a = pts[seg];
+                  const b = pts[(seg + 1) % pts.length];
+                  const segLen = cum[seg + 1] - cum[seg] || 1;
+                  const t = (dd - cum[seg]) / segLen;
                   ctx.save();
-                  ctx.translate(lx, ly);
-                  ctx.rotate(ang);
-                  ctx.fillStyle = '#d9d9d9';
-                  ctx.strokeStyle = '#0f172a';
-                  ctx.lineWidth = 1.4;
-                  roundRectPath(ctx, -3.6, -2.4, 7.2, 4.8, 2);
+                  ctx.translate(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+                  ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
+                  ctx.fillStyle = '#3d424b';
+                  ctx.strokeStyle = '#0b0d10';
+                  ctx.lineWidth = 1.2;
+                  roundRectPath(ctx, -3.1, -3.4, 6.2, 6.8, 1.4);
                   ctx.fill();
                   ctx.stroke();
+                  // grouser ridge on the outside + a highlight
+                  ctx.fillStyle = '#5b616b';
+                  ctx.fillRect(-2.2, -3.2, 4.4, 1.6);
+                  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+                  ctx.fillRect(-0.4, -1.4, 0.8, 4.2);
                   ctx.restore();
                 }
                 ctx.restore();
               };
-
-              // Left tread & Right tread rounded-trapezoid corners (aligned to PNG treads)
-              drawTreadChain([
-                { x: -113, y: -61, r: 9 },
-                { x: -49,  y: -61, r: 9 },
-                { x: -26,  y: -14, r: 14 },
-                { x: -144, y: -14, r: 14 },
-              ]);
-              drawTreadChain([
-                { x: 49,   y: -61, r: 9 },
-                { x: 113,  y: -61, r: 9 },
-                { x: 144,  y: -14, r: 14 },
-                { x: 26,   y: -14, r: 14 },
-              ]);
+              drawTrack(-1);
+              drawTrack(1);
             }
             } // end !isWarRig
 
@@ -3718,13 +4383,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               let ux;
               let uy;
               const isSelected = u.alive && team === 'player' && u.ammo === selectedAmmo;
-              const isShootingNow = u.alive && team === 'player' && shootAnimTimer > 0 && u.ammo === lastShooterAmmo;
+              const isShootingNow = u.alive && (team === 'player'
+                ? shootAnimTimer > 0 && u.ammo === lastShooterAmmo
+                : enemyShootAnimTimer > 0 && u.ammo === lastEnemyShooterAmmo);
+              const throwT = team === 'player' ? shootAnimTimer : enemyShootAnimTimer;
               if (isWarRig) {
                 // War rig: the hero rides inside its own deck box, seen through an open hatch.
                 const seat = rigSeatNow;
                 ux = seat.lx;
                 uy = seat.ly - moveBob;
-                if (seat.inBox) {
+                if (seat.inBox && !(team === 'player' && showCutaway)) {
                   // Dark room behind the box window (the box frame is drawn over the hero later)
                   const p = getRigBoxPlace(team, u.col, u.row, moveBob);
                   if (p) {
@@ -3816,7 +4484,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   const impactBounce = age >= 0.45 && age < 0.7 ? -Math.abs(Math.sin(((age - 0.45) / 0.25) * Math.PI)) * 4 : 0;
                   const fadeAlpha = age > 0.95 ? Math.max(0, 1 - (age - 0.95) / 0.4) : 1;
                   const crewKey = 'crew_' + u.ammo;
-                  const spriteSize = isWarRig ? Math.round(RIG_GEOM.boxH * getRigDims(team).k * (rigSeatNow && rigSeatNow.inBox ? 0.72 : 1.0)) : floors.length >= 2 ? 40 : 48;
+                  const spriteSize = isWarRig ? Math.round(RIG_GEOM.boxH * getRigDims(team).k * RIG_HERO_SCALE) : floors.length >= 2 ? 40 : 48;
                   if ((atlasReady && ATLAS_FRAMES[crewKey]) || (extraCrewImgs[crewKey] && extraCrewImgs[crewKey].complete)) {
                     ctx.save();
                     ctx.globalAlpha = fadeAlpha;
@@ -3923,27 +4591,56 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               // Just hit: knocked back away from the blast, leaning, shaking and blinking.
               const hurtK = u.alive && u.hurtAt !== undefined ? Math.max(0, 1 - (nowSec - u.hurtAt) / 0.55) : 0;
               const knock = hurtK > 0 ? (u.hurtDir || 1) * (9 * hurtK + Math.sin(nowSec * 70) * 2.5 * hurtK) : 0;
-              const lunge = (isShootingNow ? Math.sin((shootAnimTimer / 0.42) * Math.PI) * 14 : 0) + knock;
-              const tilt = (isShootingNow ? Math.sin((shootAnimTimer / 0.42) * Math.PI) * 0.28 : 0) + (u.hurtDir || 1) * 0.35 * hurtK;
+              const teamDir = team === 'player' ? 1 : -1;
+              // swing progress 0..1; the hand lets go at relP
+              const throwP = isShootingNow ? 1 - throwT / THROW_T : 0;
+              const relP = THROW_RELEASE / THROW_T;
+              const stepK = isShootingNow && throwP > relP * 0.7 ? Math.sin(Math.min(1, (throwP - relP * 0.7) / (1 - relP * 0.7)) * Math.PI) : 0;
+              const lunge = stepK * 12 * teamDir + knock;
+              const tilt = stepK * 0.08 * teamDir + (u.hurtDir || 1) * 0.35 * hurtK;
+              // Throw pose (upper body twists at the waist, legs stay planted):
+              // aiming = wind back (more pull, more lean); firing = whip forward, then settle.
+              let upperAng = u.alive ? Math.sin(nowSec * 2.1 + u.col) * 0.02 : 0;
+              if (isShootingNow) {
+                // 1) cock back further, 2) whip forward through the release, 3) settle
+                const p = throwP;
+                const aimLean = team === 'player' ? -(0.12 + 0.24 * aimPower) : -0.2;
+                const deep = aimLean - 0.22;
+                const cockEnd = relP * 0.55;
+                if (p < cockEnd) {
+                  const k = p / cockEnd;
+                  upperAng = aimLean + (deep - aimLean) * (k * (2 - k));
+                } else if (p < relP + 0.12) {
+                  const k = (p - cockEnd) / (relP + 0.12 - cockEnd);
+                  upperAng = deep + (0.5 - deep) * (k * k * (3 - 2 * k));
+                } else {
+                  const k = (p - relP - 0.12) / (1 - relP - 0.12);
+                  upperAng = 0.5 * (1 - k) * (1 - k);
+                }
+              } else if (isSelected && isAiming && turn === 'player' && !isResolvingShot) {
+                upperAng = -(0.12 + 0.24 * aimPower);
+              } else if (isSelected && turn === 'player' && !isResolvingShot && !winner) {
+                upperAng = -0.06 + Math.sin(nowSec * 3) * 0.025; // ready stance
+              }
+              if (hurtK > 0) upperAng = 0;
               const crewKey = 'crew_' + u.ammo;
-              const spriteSize = isWarRig ? Math.round(RIG_GEOM.boxH * getRigDims(team).k * (rigSeatNow && rigSeatNow.inBox ? 0.72 : 1.0)) : floors.length >= 2 ? 40 : 48;
+              const spriteSize = isWarRig ? Math.round(RIG_GEOM.boxH * getRigDims(team).k * RIG_HERO_SCALE) : floors.length >= 2 ? 40 : 48;
               if ((atlasReady && ATLAS_FRAMES[crewKey]) || (extraCrewImgs[crewKey] && extraCrewImgs[crewKey].complete)) {
                 ctx.save();
                 ctx.translate(ux + lunge, uy + 15 + bob - 4 * hurtK);
                 ctx.rotate(tilt);
                 if (hurtK > 0 && Math.floor(nowSec * 22) % 2 === 0) ctx.globalAlpha = 0.45;
                 if (team === 'enemy') ctx.scale(-1, 1);
-                if (ATLAS_FRAMES[crewKey]) {
-                  drawAtlas(ctx, crewKey, -spriteSize / 2, -spriteSize, spriteSize, spriteSize);
-                } else {
-                  const img = extraCrewImgs[crewKey];
-                  const aspect = img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1;
-                  const drawW2 = spriteSize * aspect;
-                  ctx.drawImage(img, -drawW2 / 2, -spriteSize, drawW2, spriteSize);
-                }
+                const pivot = drawHeroRigged(crewKey, spriteSize, upperAng);
+                // Everything held moves with the upper body (arms + hands).
+                ctx.save();
+                ctx.translate(pivot.x, pivot.y);
+                ctx.rotate(upperAng);
+                ctx.translate(-pivot.x, -pivot.y);
 
                 // Live Rotating Weapon in Hand while Selected / Aiming!
-                if (isSelected) {
+                // (heroes whose sprite already holds the weapon draw no extra one)
+                if (isSelected && !SPRITE_HOLDS_WEAPON[u.ammo] && !madmaxShootImgs[u.ammo]) {
                   const weapAngle = isAiming ? -aimAngleRad : -0.35;
                   const heldImg = madmaxHeldImgs[u.ammo];
                   if (heldImg && heldImg.complete && heldImg.naturalWidth > 0) {
@@ -4012,6 +4709,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   ctx.restore();
                   }
                 }
+                // Charging object in hand: the selected hero holds the very thing it will
+                // throw (its own sprite, or a coloured orb + badge for castle heroes), bobbing,
+                // spinning and glowing harder as the aim is pulled back.
+                const holdingShot = isShootingNow && throwP < relP;
+                if (holdingShot || (isSelected && !isShootingNow && turn === 'player' && !isResolvingShot && !winner)) {
+                  drawHandObject(team, u.ammo, spriteSize, aimPower, isAiming || holdingShot ? (team === 'player' ? aimAngleRad : 0.6) : 0.5, isAiming || holdingShot);
+                }
+                ctx.restore(); // upper-body space
                 ctx.restore();
               } else {
                 const charCol =
@@ -4029,7 +4734,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               }
 
               // War rig: box frame over the hero, so only the window shows it (selected box glows)
-              if (isWarRig && rigSeatNow && rigSeatNow.inBox) {
+              if (isWarRig && rigSeatNow && rigSeatNow.inBox && !(team === 'player' && showCutaway)) {
                 drawRigBoxFrame(team, u.col, u.row, moveBob);
                 if (isSelected) {
                   const p = getRigBoxPlace(team, u.col, u.row, moveBob);
@@ -4084,6 +4789,37 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 ctx.fillRect(ux - 18, uy - 33, 36, 6);
                 ctx.fillStyle = hpPct > 0.5 ? '#4ade80' : '#ef4444';
                 ctx.fillRect(ux - 17, uy - 32, 34 * hpPct, 4);
+              }
+              // Level stars: one gold star per upgrade (Lvl.2 = 1 star ... Lvl.5 = 4), with a
+              // soft glow from Lvl.3 so upgraded heroes stand out.
+              const stars = Math.max(0, Math.min(4, (u.level || 1) - 1));
+              if (stars > 0) {
+                const sy = uy - 41;
+                const gap = 9;
+                const sx0 = ux - ((stars - 1) * gap) / 2;
+                ctx.save();
+                if (stars >= 2) {
+                  ctx.shadowColor = 'rgba(250, 204, 21, 0.9)';
+                  ctx.shadowBlur = 6 + Math.sin(nowSec * 4) * 2;
+                }
+                for (let si = 0; si < stars; si++) {
+                  const cx0 = sx0 + si * gap;
+                  ctx.beginPath();
+                  for (let k2 = 0; k2 < 10; k2++) {
+                    const r2 = k2 % 2 ? 2.2 : 5;
+                    const a2 = -Math.PI / 2 + (k2 * Math.PI) / 5;
+                    const px2 = cx0 + Math.cos(a2) * r2;
+                    const py2 = sy + Math.sin(a2) * r2;
+                    if (k2 === 0) ctx.moveTo(px2, py2); else ctx.lineTo(px2, py2);
+                  }
+                  ctx.closePath();
+                  ctx.fillStyle = '#facc15';
+                  ctx.fill();
+                  ctx.lineWidth = 1.2;
+                  ctx.strokeStyle = '#78350f';
+                  ctx.stroke();
+                }
+                ctx.restore();
               }
             }
 
@@ -4803,6 +5539,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.fillStyle = 'rgba(255, 247, 237, ' + impactFlash.toFixed(2) + ')';
           ctx.fillRect(0, 0, WORLD_W, WORLD_H);
         }
+
+        drawHeroFxBadges();
 
         // 10. Floating Damage Numbers (now with a pop-in scale animation)
         for (let i = floatingTexts.length - 1; i >= 0; i--) {

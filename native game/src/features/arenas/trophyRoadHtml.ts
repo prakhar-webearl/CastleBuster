@@ -43,6 +43,11 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         magma_blaster: 'MAGMA BLASTER',
         forge_hammer: 'FORGE HAMMER',
         molten_caster: 'MOLTEN CASTER',
+        crome_prophet: 'CHROME PROPHET',
+        dune_stalker: 'DUNE STALKER',
+        water_keeper: 'WATER KEEPER',
+        magnet_scavenger: 'MAGNET SCAVENGER',
+        wardrum_bruiser: 'WAR-DRUM BRUISER',
       };
 
       const SECTION_W = 680;

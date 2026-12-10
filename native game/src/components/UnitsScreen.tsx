@@ -1,16 +1,20 @@
-import React, { useMemo, useState } from 'react';
-import { Image, Modal, ScrollView, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Image, Modal, ScrollView, Text, View } from 'react-native';
+import { NATIVE_DRIVER } from '../utils/animation';
+import { heroPerkText } from '../features/units/heroPerks';
 import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import unitsConfig from '../features/units/unitsConfig.json';
 import {
+  getBlastRadiusForLevel,
   ALL_HERO_IDS,
   canBuyHero,
   canUpgradeUnit,
   getHeroUnlockRequirement,
   getSlotUnlockState,
+  HERO_POWERS,
   getUnitStatsForLevel,
   getUpgradeCost,
   OwnedUnit,
@@ -61,6 +65,11 @@ const CREW_PORTRAITS: Record<AmmoType, any> = {
   magma_blaster: require('../../assets/heroes/madmax/crew_magma_blaster.png'),
   forge_hammer: require('../../assets/heroes/madmax/crew_forge_hammer.png'),
   molten_caster: require('../../assets/heroes/madmax/crew_molten_caster.png'),
+  crome_prophet: require('../../assets/heroes/madmax/crew_crome_prophet.png'),
+  dune_stalker: require('../../assets/heroes/madmax/crew_dune_stalker.png'),
+  water_keeper: require('../../assets/heroes/madmax/crew_water_keeper.png'),
+  magnet_scavenger: require('../../assets/heroes/madmax/crew_magnet_scavenger.png'),
+  wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.png'),
 };
 
 const BG_JUNGLE = require('../../assets/backgrounds/bg_jungle.webp');
@@ -175,6 +184,16 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   const [pickingSlotIdx, setPickingSlotIdx] = useState<number | null>(null);
   const [showCardsModal, setShowCardsModal] = useState<boolean>(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  // Level-up celebration on the hero after an upgrade.
+  const [levelUpFx, setLevelUpFx] = useState<{ id: AmmoType; level: number; key: number } | null>(null);
+  const lvlAnim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!levelUpFx) return;
+    lvlAnim.setValue(0);
+    Animated.timing(lvlAnim, { toValue: 1, duration: 1700, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE_DRIVER }).start(({ finished }) => {
+      if (finished) setLevelUpFx((cur) => (cur && cur.key === levelUpFx.key ? null : cur));
+    });
+  }, [levelUpFx, lvlAnim]);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const noticeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -389,7 +408,71 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                 <View style={styles.heroSpriteBox}>
                   <View style={[styles.heroGlow, { backgroundColor: `${selectedRarity.color}22` }]} />
                   <View style={styles.heroShadow} />
-                  <Image source={CREW_PORTRAITS[selectedUnitId]} style={styles.heroSpriteImg} resizeMode="contain" />
+                  <Animated.Image
+                    source={CREW_PORTRAITS[selectedUnitId]}
+                    style={[
+                      styles.heroSpriteImg,
+                      levelUpFx && levelUpFx.id === selectedUnitId
+                        ? {
+                            transform: [
+                              { translateY: lvlAnim.interpolate({ inputRange: [0, 0.15, 0.3, 1], outputRange: [0, -18, 0, 0] }) },
+                              { scale: lvlAnim.interpolate({ inputRange: [0, 0.15, 0.3, 0.45, 1], outputRange: [1, 1.12, 0.96, 1.03, 1] }) },
+                            ],
+                          }
+                        : null,
+                    ]}
+                    resizeMode="contain"
+                  />
+                  {levelUpFx && levelUpFx.id === selectedUnitId && (
+                    <View pointerEvents="none" style={styles.lvlFxWrap}>
+                      {/* golden burst ring */}
+                      <Animated.View
+                        style={[
+                          styles.lvlRing,
+                          {
+                            opacity: lvlAnim.interpolate({ inputRange: [0, 0.05, 0.5], outputRange: [0, 1, 0], extrapolate: 'clamp' }),
+                            transform: [{ scale: lvlAnim.interpolate({ inputRange: [0, 0.5], outputRange: [0.3, 2.2], extrapolate: 'clamp' }) }],
+                          },
+                        ]}
+                      />
+                      {/* white flash over the hero */}
+                      <Animated.View
+                        style={[styles.lvlFlash, { opacity: lvlAnim.interpolate({ inputRange: [0, 0.06, 0.25], outputRange: [0, 0.75, 0], extrapolate: 'clamp' }) }]}
+                      />
+                      {/* rising sparkles */}
+                      {[-0.38, -0.2, 0, 0.18, 0.36, -0.28, 0.27].map((dx, i) => (
+                        <Animated.Text
+                          key={i}
+                          style={[
+                            styles.lvlSpark,
+                            {
+                              left: `${50 + dx * 100}%`,
+                              opacity: lvlAnim.interpolate({ inputRange: [0, 0.1 + i * 0.03, 0.85, 1], outputRange: [0, 1, 0.8, 0], extrapolate: 'clamp' }),
+                              transform: [{ translateY: lvlAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -(90 + (i % 3) * 40)] }) }],
+                            },
+                          ]}
+                        >
+                          {i % 2 ? '✦' : '★'}
+                        </Animated.Text>
+                      ))}
+                      {/* LEVEL UP! banner */}
+                      <Animated.View
+                        style={[
+                          styles.lvlBanner,
+                          {
+                            opacity: lvlAnim.interpolate({ inputRange: [0, 0.12, 0.8, 1], outputRange: [0, 1, 1, 0], extrapolate: 'clamp' }),
+                            transform: [
+                              { translateY: lvlAnim.interpolate({ inputRange: [0, 0.2, 1], outputRange: [20, 0, -26] }) },
+                              { scale: lvlAnim.interpolate({ inputRange: [0, 0.12, 0.22, 1], outputRange: [0.4, 1.25, 1, 1] }) },
+                            ],
+                          },
+                        ]}
+                      >
+                        <GameText style={styles.lvlBannerText}>LEVEL UP!</GameText>
+                        <GameText style={styles.lvlBannerSub}>{`Lvl. ${levelUpFx.level - 1}  →  Lvl. ${levelUpFx.level}`}</GameText>
+                      </Animated.View>
+                    </View>
+                  )}
                 </View>
 
               </View>
@@ -412,8 +495,13 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                   {
                     icon: '💥',
                     label: 'EXPLOSION',
-                    value: `${AMMO_CONFIGS[selectedUnitId]?.blastRadius ?? 0}m`,
-                    gain: 0,
+                    value: `${getBlastRadiusForLevel(AMMO_CONFIGS[selectedUnitId]?.blastRadius ?? 0, selectedOwned?.level ?? 1, selectedUnitId)}m`,
+                    gain:
+                      selectedOwned && selectedOwned.level < maxLevel
+                        ? getBlastRadiusForLevel(AMMO_CONFIGS[selectedUnitId]?.blastRadius ?? 0, selectedOwned.level + 1, selectedUnitId) -
+                          getBlastRadiusForLevel(AMMO_CONFIGS[selectedUnitId]?.blastRadius ?? 0, selectedOwned.level, selectedUnitId)
+                        : 0,
+                    unit: 'm',
                   },
                   {
                     icon: '🎯',
@@ -429,7 +517,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                       <GameText style={styles.statTileLabel}>{st.label}</GameText>
                       <GameText style={styles.statTileValue} numberOfLines={1}>
                         {st.value}
-                        {st.gain > 0 ? <Text style={styles.statTileGain}> +{st.gain}</Text> : null}
+                        {st.gain > 0 ? <Text style={styles.statTileGain}> +{Math.round(st.gain * 100) / 100}{(st as { unit?: string }).unit ?? ''}</Text> : null}
                       </GameText>
                     </View>
                   </View>
@@ -438,55 +526,14 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                 {/* Equip / position controls */}
                 {selectedOwned ? (
                   selectedEquipIndex >= 0 ? (
-                    <View style={styles.equipPanel}>
-                      <View style={styles.equipPanelHead}>
-                        <GameText style={styles.equipPanelTitle}>POSITION</GameText>
-                        <TouchableOpacity
-                          style={[styles.unequipBtn, equippedList.length <= 1 && { opacity: 0.5 }]}
-                          disabled={equippedList.length <= 1}
-                          onPress={() => onEquipSlot(selectedEquipIndex, null)}
-                          activeOpacity={0.85}
-                        >
-                          <GameText style={styles.unequipText}>UNEQUIP</GameText>
-                        </TouchableOpacity>
-                      </View>
-                      <View style={styles.slotChips}>
-                        {equippedIds.map((targetId, targetIdx) => {
-                          const targetSlot = getSlotUnlockState(targetIdx, castleLevel, arenaIndex, rigBoxCount);
-                          if (targetSlot.status !== 'open') return null;
-                          const isSelf = targetIdx === selectedEquipIndex;
-                          const targetHero = unitDef(targetId);
-                          return (
-                            <TouchableOpacity
-                              key={targetIdx}
-                              style={[styles.slotChip, isSelf && styles.slotChipActive, targetId && !isSelf && styles.slotChipSwap]}
-                              activeOpacity={isSelf ? 1 : 0.85}
-                              disabled={isSelf}
-                              accessibilityRole="button"
-                              accessibilityLabel={
-                                targetId && !isSelf
-                                  ? `Swap with ${targetHero?.name ?? 'hero'} in slot ${targetIdx + 1}`
-                                  : `Move to slot ${targetIdx + 1}`
-                              }
-                              onPress={() => {
-                                onEquipSlot(targetIdx, selectedOwned.defId);
-                                onEquipSlot(selectedEquipIndex, targetId);
-                                showNotice(
-                                  targetId ? `Swapped with ${targetHero?.name ?? 'hero'}` : `Moved to Slot ${targetIdx + 1}`
-                                );
-                              }}
-                            >
-                              <GameText style={styles.slotChipText}>
-                                {isSelf ? 'HERE' : `SLOT ${targetIdx + 1}`}
-                              </GameText>
-                              <GameText style={styles.slotChipSub} numberOfLines={1}>
-                                {targetId ? 'SWAP' : 'MOVE'}
-                              </GameText>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </View>
+                    <TouchableOpacity
+                      style={[styles.unequipBtn, { alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 6, transform: [{ skewX: '-6deg' }] }, equippedList.length <= 1 && { opacity: 0.5 }]}
+                      disabled={equippedList.length <= 1}
+                      onPress={() => onEquipSlot(selectedEquipIndex, null)}
+                      activeOpacity={0.85}
+                    >
+                      <GameText style={styles.unequipText}>UNEQUIP</GameText>
+                    </TouchableOpacity>
                   ) : selectedOpenSlot >= 0 ? (
                     <TouchableOpacity
                       style={styles.equipCta}
@@ -566,9 +613,29 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                 <Image source={CREW_PORTRAITS[selectedUnitId]} style={styles.descIcon} resizeMode="contain" />
               </View>
               <View style={styles.descDivider} />
-              <GameText style={styles.descText}>
-                {ROLE_BLURB[String(selectedDef.role ?? 'melee')] ?? ROLE_BLURB.melee}
-              </GameText>
+              <View style={{ flex: 1 }}>
+                {HERO_POWERS[selectedUnitId] ? (
+                  <GameText style={styles.descText}>
+                    <GameText style={{ color: '#FFC21A' }}>{`⚡ ${HERO_POWERS[selectedUnitId]!.name}: `}</GameText>
+                    {HERO_POWERS[selectedUnitId]!.text}
+                  </GameText>
+                ) : (
+                  <GameText style={styles.descText}>
+                    {ROLE_BLURB[String(selectedDef.role ?? 'melee')] ?? ROLE_BLURB.melee}
+                  </GameText>
+                )}
+                {(() => {
+                  // What this hero gets better at with each upgrade.
+                  const perk = heroPerkText(selectedUnitId, selectedOwned?.level ?? 1);
+                  return (
+                    <GameText style={[styles.descText, { marginTop: 2 }]} numberOfLines={1}>
+                      <GameText style={{ color: '#86EFAC' }}>{`⬆ ${perk.label}: `}</GameText>
+                      {perk.now}
+                      {perk.next ? <GameText style={{ color: '#4ADE80' }}>{`  →  ${perk.next} next level`}</GameText> : '  (MAX)'}
+                    </GameText>
+                  );
+                })()}
+              </View>
             </View>
 
           {noticeMsg && (
@@ -976,6 +1043,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                 onPress={() => {
                   if (!selectedUpgradeAvailable) return;
                   onUpgradeUnit(selectedOwned.defId);
+                  setLevelUpFx({ id: selectedOwned.defId, level: selectedOwned.level + 1, key: Date.now() });
                   setShowUpgradeModal(false);
                   setNoticeMsg(null);
                 }}
@@ -1322,6 +1390,16 @@ const RAW_STYLES = {
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
   heroSpriteImg: { width: '125%', height: '104%', marginBottom: -4 },
+  lvlFxWrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  lvlRing: { position: 'absolute', width: 120, height: 120, borderRadius: 999, borderWidth: 6, borderColor: '#FACC15' },
+  lvlFlash: { position: 'absolute', width: '70%', height: '90%', borderRadius: 999, backgroundColor: '#FFF7D6' },
+  lvlSpark: { position: 'absolute', bottom: '20%', fontSize: 22, color: '#FDE047', textShadowColor: '#B45309', textShadowRadius: 4 },
+  lvlBanner: {
+    position: 'absolute', top: '8%', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 5,
+    backgroundColor: 'rgba(20, 12, 2, 0.82)', borderRadius: 10, borderWidth: 2, borderColor: '#FACC15',
+  },
+  lvlBannerText: { color: '#FDE047', fontSize: 22, letterSpacing: 1 },
+  lvlBannerSub: { color: '#86EFAC', fontSize: 12 },
 
   heroCardBar: {
     alignSelf: 'stretch', marginLeft: 16, marginRight: 4, marginTop: 4, height: 20, borderRadius: 7,

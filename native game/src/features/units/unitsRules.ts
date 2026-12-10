@@ -1,3 +1,4 @@
+import { HERO_PERK_KIND } from './heroPerks';
 import { AmmoType, CrewMemberSpec } from '../../types/game';
 import unitsConfig from './unitsConfig.json';
 
@@ -23,6 +24,13 @@ export function canUpgradeUnit(unit: OwnedUnit, coins: number): boolean {
   if (unit.level >= maxLvl) return false;
   const cost = getUpgradeCost(unit.level);
   return unit.cards >= cost.cards && coins >= cost.coins;
+}
+
+/** Blast radius grows 6% per level above 1, and 'blast' heroes get 8% more per level (units page + battle). */
+export function getBlastRadiusForLevel(baseRadius: number, level: number, heroId?: string): number {
+  const up = Math.max(0, level - 1);
+  const extra = heroId && HERO_PERK_KIND[heroId] === 'blast' ? 1 + 0.08 * up : 1;
+  return Math.round(baseRadius * (1 + 0.06 * up) * extra * 100) / 100;
 }
 
 export function getUnitStatsForLevel(defId: AmmoType, level: number): { hp: number; damage: number } {
@@ -95,6 +103,11 @@ export const ALL_HERO_IDS: AmmoType[] = [
   'magma_blaster',
   'forge_hammer',
   'molten_caster',
+  'crome_prophet',
+  'dune_stalker',
+  'water_keeper',
+  'magnet_scavenger',
+  'wardrum_bruiser',
 ];
 
 export function getHeroUnlockRequirement(defId: AmmoType): { unlockArena: number; unlockCoins: number } {
@@ -174,3 +187,12 @@ export function buildCrewFromEquipped(
     ? result
     : [{ id: 'p_iron_ball_0', ammo: 'iron_ball', col: 0, row: 0, hp: 120, level: 1, damage: 55 }];
 }
+
+/** Special powers (battle engine: heroFx / onHeroImpact). Shown in the hero details. */
+export const HERO_POWERS: Partial<Record<AmmoType, { name: string; text: string }>> = {
+  crome_prophet: { name: 'Mirror Flash', text: 'A hit blinds the enemy crew: their next shot wobbles off target.' },
+  dune_stalker: { name: 'Sandstorm Cloak', text: 'Each shot wraps your crew in sand: the next enemy shot may miss.' },
+  water_keeper: { name: 'Healing Spray', text: 'Each splash heals every hero in your crew by 22% HP.' },
+  magnet_scavenger: { name: 'Magnet Pull', text: 'Rips armour off: +60% damage to steel and green boxes and stone walls.' },
+  wardrum_bruiser: { name: 'Thunder Beat', text: 'Shockwave hurts every enemy hero, and your next shot hits 30% harder.' },
+};

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
@@ -128,6 +128,11 @@ const CREW_PORTRAITS: Record<AmmoType, any> = {
   magma_blaster: require('../../assets/heroes/madmax/crew_magma_blaster.png'),
   forge_hammer: require('../../assets/heroes/madmax/crew_forge_hammer.png'),
   molten_caster: require('../../assets/heroes/madmax/crew_molten_caster.png'),
+  crome_prophet: require('../../assets/heroes/madmax/crew_crome_prophet.png'),
+  dune_stalker: require('../../assets/heroes/madmax/crew_dune_stalker.png'),
+  water_keeper: require('../../assets/heroes/madmax/crew_water_keeper.png'),
+  magnet_scavenger: require('../../assets/heroes/madmax/crew_magnet_scavenger.png'),
+  wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.png'),
 };
 
 interface BattleHUDProps {
@@ -169,6 +174,17 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
   const isPlayerTurn = state.turn === 'player' && !state.isResolvingShot && !state.winner;
   const fuelPct = Math.max(0, Math.min(100, state.moveFuelPct ?? 100));
   const timerPct = Math.max(0, Math.min(100, (state.turnSecondsLeft / 28) * 100));
+
+  // Enemy roster down the right edge: every enemy hero, dead ones crossed out.
+  const { height: screenH } = useWindowDimensions();
+  const enemyCrew = state.enemyCrew ?? [];
+  const rosterTop = s(80);
+  const rosterAvail = Math.max(s(120), screenH - rosterTop - s(16));
+  const rosterGap = s(5);
+  // shrink tiles to fit; past the minimum they wrap into a second column (to the left)
+  const rosterTile = Math.max(s(26), Math.min(s(38), Math.floor(rosterAvail / Math.max(1, enemyCrew.length)) - rosterGap));
+  const rosterCols = Math.max(1, Math.ceil((enemyCrew.length * (rosterTile + rosterGap)) / rosterAvail));
+  const enemyAlive = enemyCrew.filter((c) => c.alive).length;
 
   return (
     <View style={styles.container} pointerEvents="box-none">
@@ -252,6 +268,41 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
           </View>
         </View>
       </View>
+
+      {enemyCrew.length > 0 && (
+        <View
+          pointerEvents="none"
+          style={[styles.rosterWrap, { top: rosterTop, maxHeight: rosterAvail + s(22), gap: rosterGap }]}
+        >
+          <View style={styles.rosterCount}>
+            <Text style={styles.rosterCountText}>{`${enemyAlive}/${enemyCrew.length}`}</Text>
+          </View>
+          <View style={[styles.rosterGrid, { maxHeight: rosterAvail, gap: rosterGap, width: rosterCols * (rosterTile + rosterGap) }]}>
+            {enemyCrew.map((c, i) => (
+              <View
+                key={`${c.ammo}_${i}`}
+                style={[
+                  styles.rosterTile,
+                  { width: rosterTile, height: rosterTile },
+                  c.alive ? styles.rosterTileAlive : styles.rosterTileDead,
+                ]}
+              >
+                <Image
+                  source={CREW_PORTRAITS[c.ammo]}
+                  style={[styles.rosterImg, !c.alive && styles.rosterImgDead]}
+                  resizeMode="contain"
+                />
+                {!c.alive && (
+                  <View style={styles.rosterX}>
+                    <View style={[styles.rosterXBar, { transform: [{ rotate: '45deg' }] }]} />
+                    <View style={[styles.rosterXBar, { transform: [{ rotate: '-45deg' }] }]} />
+                  </View>
+                )}
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
 
       {/* Battle actions, aiming feedback, and gadgets */}
       <View style={styles.midRow} pointerEvents="box-none">
@@ -746,6 +797,27 @@ const RAW_STYLES = {
   rightDock: {
     alignItems: 'flex-end',
     gap: 8,
+    marginRight: 46, // clear of the enemy roster column
+  },
+  rosterWrap: { position: 'absolute', right: 6, alignItems: 'flex-end', zIndex: 5 },
+  rosterCount: {
+    paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8,
+    backgroundColor: 'rgba(11,11,16,0.75)', borderWidth: 1.5, borderColor: '#FF3B3B',
+  },
+  rosterCountText: { color: '#fff', fontSize: 11, fontWeight: '900' },
+  rosterGrid: { flexDirection: 'column', flexWrap: 'wrap-reverse', alignContent: 'flex-start' },
+  rosterTile: {
+    borderRadius: 6, borderWidth: 2, overflow: 'hidden',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  rosterTileAlive: { backgroundColor: '#5B2A2A', borderColor: '#FF6B5A' },
+  rosterTileDead: { backgroundColor: '#3A3A44', borderColor: '#1B1B22' },
+  rosterImg: { width: '100%', height: '100%' },
+  rosterImgDead: { opacity: 0.35 },
+  rosterX: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  rosterXBar: {
+    position: 'absolute', width: '115%', height: 4, borderRadius: 2,
+    backgroundColor: '#F2F2F5', borderWidth: 1, borderColor: '#111',
   },
   gadgetRow: {
     flexDirection: 'row',

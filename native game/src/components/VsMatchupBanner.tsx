@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Defs, LinearGradient as SvgGradient, Polygon, Stop } from 'react-native-svg';
 import { AmmoType, CrewMemberSpec } from '../types/game';
@@ -6,7 +6,7 @@ import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { IconLabel } from './MenuIcons';
 
-const CREW_PORTRAITS: Record<AmmoType, any> = {
+export const CREW_PORTRAITS: Record<AmmoType, any> = {
   iron_ball: require('../../assets/heroes/castle/crew_iron_ball.webp'),
   goblin_bomber: require('../../assets/heroes/castle/crew_goblin_bomber.webp'),
   archer: require('../../assets/heroes/castle/crew_archer.webp'),
@@ -33,9 +33,13 @@ const CREW_PORTRAITS: Record<AmmoType, any> = {
   magma_blaster: require('../../assets/heroes/madmax/crew_magma_blaster.png'),
   forge_hammer: require('../../assets/heroes/madmax/crew_forge_hammer.png'),
   molten_caster: require('../../assets/heroes/madmax/crew_molten_caster.png'),
+  crome_prophet: require('../../assets/heroes/madmax/crew_crome_prophet.png'),
+  dune_stalker: require('../../assets/heroes/madmax/crew_dune_stalker.png'),
+  water_keeper: require('../../assets/heroes/madmax/crew_water_keeper.png'),
+  magnet_scavenger: require('../../assets/heroes/madmax/crew_magnet_scavenger.png'),
+  wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.png'),
 };
 
-const MAX_CREW_CARDS = 5;
 
 interface VsMatchupBannerProps {
   playerTrophies: number;
@@ -64,7 +68,12 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
   onDone,
 }) => {
   const { s, fs } = useResponsive();
-  const { width: W, height: H } = useWindowDimensions();
+  const win = useWindowDimensions();
+  // Size of the battle area this overlay actually covers (can differ from the window,
+  // e.g. web frames / notches): measured, so the tint always reaches every edge.
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const W = Math.ceil(box?.w ?? win.width) + 2;
+  const H = Math.ceil(box?.h ?? win.height) + 2;
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
 
   const opacity = useRef(new Animated.Value(1)).current;
@@ -120,33 +129,49 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
   const line = Math.max(8, W * 0.012);
   const plateY = plateDrop.interpolate({ inputRange: [0, 1], outputRange: [-s(90), 0] });
 
-  const crewRow = (crew: CrewMemberSpec[], alignRight: boolean) => {
-    const shown = crew.slice(0, MAX_CREW_CARDS);
-    const extra = crew.length - shown.length;
-    return (
-      <View style={[styles.crewRow, alignRight && styles.rowReverse]}>
-        {shown.map((c) => (
-          <View key={c.id} style={[styles.crewCard, alignRight ? styles.crewCardRed : styles.crewCardBlue]}>
-            <Image source={CREW_PORTRAITS[c.ammo]} style={styles.crewImg} resizeMode="contain" />
-            <Text style={styles.crewLvl}>LVL {c.level ?? 1}</Text>
-          </View>
-        ))}
-        {extra > 0 && (
-          <View style={[styles.crewCard, styles.crewMore]}>
-            <Text style={styles.crewMoreText}>+{extra}</Text>
-          </View>
-        )}
-      </View>
-    );
-  };
+  // Every hero is shown (a rig can carry 25): cards shrink and wrap into up to 3 rows.
+  const crewMaxW = W * 0.4;
+  const most = Math.max(1, playerCrew.length, enemyCrew.length);
+  let cardW = 38;
+  let cardGap = 5;
+  for (; cardW > 20; cardW -= 1) {
+    cardGap = cardW < 28 ? 3 : 5;
+    const perRow = Math.max(1, Math.floor((crewMaxW + cardGap) / (cardW + cardGap)));
+    if (Math.ceil(most / perRow) <= 3) break;
+  }
+  const cardH = Math.round(cardW * 1.1);
+  const crewRow = (crew: CrewMemberSpec[], alignRight: boolean) => (
+    <View style={[styles.crewRow, alignRight && styles.rowReverse, { maxWidth: crewMaxW, gap: cardGap }]}>
+      {crew.map((c, i) => (
+        <View
+          key={`${c.id}_${i}`}
+          style={[
+            styles.crewCard,
+            alignRight ? styles.crewCardRed : styles.crewCardBlue,
+            { width: cardW, height: cardH, borderRadius: Math.max(5, cardW * 0.2), borderWidth: cardW < 28 ? 1.5 : 2.5, borderBottomWidth: cardW < 28 ? 2.5 : 4 },
+          ]}
+        >
+          <Image source={CREW_PORTRAITS[c.ammo]} style={{ width: cardW - 4, height: cardW - 4 }} resizeMode="contain" />
+          {cardW >= 28 && <Text style={styles.crewLvl}>LVL {c.level ?? 1}</Text>}
+        </View>
+      ))}
+    </View>
+  );
 
   return (
-    <Animated.View style={[styles.overlay, { opacity }]} pointerEvents="none">
+    <Animated.View
+      style={[styles.overlay, { opacity }]}
+      pointerEvents="none"
+      onLayout={(e) => {
+        const { width, height } = e.nativeEvent.layout;
+        if (!box || Math.abs(box.w - width) > 1 || Math.abs(box.h - height) > 1) setBox({ w: width, h: height });
+      }}
+    >
       {/* Blue half (you) */}
       <Animated.View
         style={[styles.fill, { transform: [{ translateX: Animated.multiply(leftSlide, W * 0.6) }] }]}
       >
-        <Svg width={W} height={H}>
+        <Svg width={W} height={H} style={styles.svgAt}>
           <Defs>
             <SvgGradient id="vsBlue" x1="0" y1="0" x2="1" y2="1">
               <Stop offset="0" stopColor="#3b82f6" stopOpacity="0.62" />
@@ -160,7 +185,7 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
       <Animated.View
         style={[styles.fill, { transform: [{ translateX: Animated.multiply(rightSlide, W * 0.6) }] }]}
       >
-        <Svg width={W} height={H}>
+        <Svg width={W} height={H} style={styles.svgAt}>
           <Defs>
             <SvgGradient id="vsRed" x1="1" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor="#ef4444" stopOpacity="0.6" />
@@ -172,7 +197,7 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
       </Animated.View>
       {/* Slanted black divider */}
       <Animated.View style={[styles.fill, { opacity: lineGrow, transform: [{ scaleY: lineGrow }] }]}>
-        <Svg width={W} height={H}>
+        <Svg width={W} height={H} style={styles.svgAt}>
           <Polygon
             points={`${topX - line / 2},0 ${topX + line / 2},0 ${botX + line / 2},${H} ${botX - line / 2},${H}`}
             fill="#09090b"
@@ -251,6 +276,8 @@ const RAW_STYLES = {
     right: 0,
     bottom: 0,
   },
+  // 1px overdraw on every side so no hairline of the battle shows at the edges
+  svgAt: { position: 'absolute', top: -1, left: -1 },
   rowReverse: {
     flexDirection: 'row-reverse',
   },
@@ -333,6 +360,7 @@ const RAW_STYLES = {
   },
   crewRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 5,
   },
   crewCard: {
@@ -352,10 +380,6 @@ const RAW_STYLES = {
   crewCardRed: {
     backgroundColor: '#fecaca',
   },
-  crewImg: {
-    width: 34,
-    height: 34,
-  },
   crewLvl: {
     position: 'absolute',
     bottom: 0,
@@ -366,14 +390,6 @@ const RAW_STYLES = {
     fontSize: 8,
     fontWeight: '900',
     backgroundColor: 'rgba(9,9,11,0.7)',
-  },
-  crewMore: {
-    backgroundColor: '#1f2937',
-  },
-  crewMoreText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '900',
   },
   vsWrap: {
     alignItems: 'center',
