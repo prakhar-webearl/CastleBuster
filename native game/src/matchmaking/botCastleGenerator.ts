@@ -1,4 +1,4 @@
-import { getArenaForTrophies } from '../features/arenas/arenaRules';
+import { GameMode, getArenaForTrophies } from '../features/arenas/arenaRules';
 import { getUnitStatsForLevel } from '../features/units/unitsRules';
 import unitsConfig from '../features/units/unitsConfig.json';
 import { AmmoType, BlockMaterial, CastleCell, CrewMemberSpec } from '../types/game';
@@ -98,18 +98,20 @@ export function generateOpponentMatch(params: {
   playerCastle: CastleCell[];
   playerCrew: CrewMemberSpec[];
   playerTrophies: number;
+  /** Main level being played; picks which arena ladder the trophies belong to. */
+  mode?: GameMode;
   baseEnemyCrew: CrewMemberSpec[];
   recentResults: ('win' | 'loss')[];
   forceBucket?: DifficultyBucket;
 }): GeneratedOpponent {
-  const { playerCastle, playerCrew, playerTrophies, baseEnemyCrew, recentResults, forceBucket } = params;
+  const { playerCastle, playerCrew, playerTrophies, baseEnemyCrew, recentResults, forceBucket, mode } = params;
   const playerPower = computePower(playerCastle, playerCrew);
   const bucket = rollDifficultyBucket(recentResults, forceBucket);
   const targetRatio = bucket.minRatio + Math.random() * (bucket.maxRatio - bucket.minRatio);
   const targetPower = playerPower * targetRatio;
 
   // Scale enemy crew level/HP/damage from arena & difficulty bucket (capped at maxLevel for base stats)
-  const arenaId = getArenaForTrophies(playerTrophies).id;
+  const arenaId = getArenaForTrophies(playerTrophies, mode).id;
   const isMadMax = arenaId >= 29;
   const mmWorld = isMadMax ? Math.min(4, Math.floor((arenaId - 29) / 10) + 1) : 0;
   const mmStage = isMadMax ? ((arenaId - 29) % 10) + 1 : 0;

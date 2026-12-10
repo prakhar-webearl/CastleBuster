@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
@@ -7,6 +7,9 @@ import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import {
   ArenaNode,
   ArenaReward,
+  BUSTER_HARBOR,
+  GameMode,
+  arenasForMode,
   getArenaForTrophies,
   getClaimableRewards,
   getNextMilestone,
@@ -19,11 +22,14 @@ import { THEME } from '../theme/theme';
 import { GameText } from './GameText';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { IconLabel, ResIcon } from './MenuIcons';
+import { CREW_PORTRAITS } from './VsMatchupBanner';
 
 const NativeWebView = WebView as unknown as React.ComponentType<any>;
 
 interface TrophyRoadScreenProps {
   trophies: number;
+  /** Which main level's road to show (each has its own trophies). */
+  mode?: GameMode;
   coins: number;
   wood: number;
   gems: number;
@@ -56,6 +62,7 @@ const ArenaResourceIcon: React.FC<{ type: ArenaResourceType }> = ({ type }) => {
 
 export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
   trophies,
+  mode = 'castle',
   coins,
   wood,
   gems,
@@ -73,9 +80,9 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
   const [infoArena, setInfoArena] = useState<ArenaNode | null>(null);
   const [showDebug, setShowDebug] = useState(false);
 
-  const currentArena = getArenaForTrophies(trophies);
-  const nextMilestone = getNextMilestone(trophies);
-  const claimable = getClaimableRewards(trophies, claimedIds);
+  const currentArena = getArenaForTrophies(trophies, mode);
+  const nextMilestone = getNextMilestone(trophies, mode);
+  const claimable = getClaimableRewards(trophies, claimedIds, mode);
   const infoHeroes = (infoArena?.heroUnlocks ?? []).map((id) => ({
     id,
     name: (unitsConfig.units as Record<string, { name: string }>)[id]?.name ?? id,
@@ -88,6 +95,8 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
         type: 'SYNC_ROAD',
         trophies,
         claimedIds,
+        arenas: arenasForMode(mode),
+        harbor: { ...BUSTER_HARBOR, trophyStart: arenasForMode(mode)[arenasForMode(mode).length - 1].trophyEnd },
         glide,
         bgUris: ARENA_BACKGROUND_URIS,
       });
@@ -97,7 +106,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
         webViewRef.current?.postMessage(payload);
       }
     },
-    [claimedIds, trophies]
+    [claimedIds, trophies, mode]
   );
 
   useEffect(() => {
@@ -233,72 +242,52 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
           animationType="fade"
           onRequestClose={() => setClaimPopup(null)}
         >
-          <View
-            style={{
-              flex: 1,
-              backgroundColor: 'rgba(5,16,20, 0.72)',
-              justifyContent: 'center',
-              alignItems: 'center',
-              padding: 24,
-            }}
-          >
-            <Animated.View
-              style={{
-                width: '100%',
-                maxWidth: 340,
-                backgroundColor: '#0F232A',
-                borderRadius: 20,
-                borderWidth: 2,
-                borderColor: '#FACC15',
-                padding: 20,
-                alignItems: 'center',
-                transform: [{ scale: popAnim }],
-              }}
-            >
-              <GameText style={{ color: '#FACC15', fontSize: 18, fontWeight: '900', marginBottom: 14 }}>
-                🎉 REWARD CLAIMED!
-              </GameText>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginBottom: 18 }}>
+          <View style={styles.modalBackdrop}>
+            <Animated.View style={[styles.claimCard, { transform: [{ scale: popAnim }] }]}>
+              <LinearGradient colors={['#2B3E63', '#121C30']} style={StyleSheet.absoluteFill} />
+              <View style={styles.claimRibbon}>
+                <LinearGradient colors={['#FFE27A', '#E39A12']} style={StyleSheet.absoluteFill} />
+                <GameText style={styles.claimRibbonText}>REWARD CLAIMED!</GameText>
+              </View>
+              <View style={styles.claimTiles}>
                 {claimPopup && claimPopup.coins > 0 && (
-                  <View style={{ backgroundColor: '#1E333B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#FDE047' }}>
-                    <IconLabel icon="coin" size={18} textStyle={{ color: '#FDE047', fontSize: 15, fontWeight: '800' }} TextComponent={GameText}>
-                      +{claimPopup.coins}
-                    </IconLabel>
+                  <View style={[styles.claimTile, { borderColor: '#F5BE2B' }]}>
+                    <ResIcon name="coin" size={34} />
+                    <GameText style={[styles.claimAmt, { color: '#FDE047' }]}>+{claimPopup.coins}</GameText>
                   </View>
                 )}
                 {claimPopup && claimPopup.wood > 0 && (
-                  <View style={{ backgroundColor: '#1E333B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#FDBA74' }}>
-                    <IconLabel icon="wood" size={s(18)} textStyle={{ color: '#FDBA74', fontSize: 15, fontWeight: '800' }} TextComponent={GameText}>+{claimPopup.wood}</IconLabel>
+                  <View style={[styles.claimTile, { borderColor: '#E08A3C' }]}>
+                    <ResIcon name="wood" size={34} />
+                    <GameText style={[styles.claimAmt, { color: '#FDBA74' }]}>+{claimPopup.wood}</GameText>
                   </View>
                 )}
                 {claimPopup && claimPopup.gems > 0 && (
-                  <View style={{ backgroundColor: '#1E333B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#96CEE3' }}>
-                    <IconLabel icon="gem" size={18} textStyle={{ color: '#96CEE3', fontSize: 15, fontWeight: '800' }} TextComponent={GameText}>
-                      +{claimPopup.gems}
-                    </IconLabel>
+                  <View style={[styles.claimTile, { borderColor: '#38BDF8' }]}>
+                    <ResIcon name="gem" size={34} />
+                    <GameText style={[styles.claimAmt, { color: '#7DD3FC' }]}>+{claimPopup.gems}</GameText>
                   </View>
                 )}
                 {claimPopup && claimPopup.cards > 0 && (
-                  <View style={{ backgroundColor: '#1E333B', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#C8E1EA' }}>
-                    <GameText style={{ color: '#C8E1EA', fontSize: 15, fontWeight: '800' }}>🃏 +{claimPopup.cards} Cards</GameText>
+                  <View style={[styles.claimTile, { borderColor: '#A35BE8' }]}>
+                    <Text style={{ fontSize: 28 }}>🃏</Text>
+                    <GameText style={[styles.claimAmt, { color: '#E3B8FF' }]}>+{claimPopup.cards}</GameText>
                   </View>
                 )}
               </View>
-              <TouchableOpacity
-                onPress={() => setClaimPopup(null)}
-                activeOpacity={0.85}
-                style={{
-                  backgroundColor: '#22C55E',
-                  borderRadius: 12,
-                  paddingHorizontal: 28,
-                  paddingVertical: 10,
-                }}
-              >
-                <GameText style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '900' }}>AWESOME!</GameText>
+              <TouchableOpacity onPress={() => setClaimPopup(null)} activeOpacity={0.85} style={styles.collectBtn}>
+                <LinearGradient colors={['#7CF06B', '#1E9E3A']} style={styles.collectGrad}>
+                  <GameText style={styles.collectText}>COLLECT</GameText>
+                </LinearGradient>
               </TouchableOpacity>
             </Animated.View>
           </View>
         </Modal>
+
+        <View style={styles.titleChip} pointerEvents="none">
+          <ResIcon name="trophy" size={20} />
+          <GameText style={styles.titleText}>{mode === 'madmax' ? 'MAD MAX ROAD' : 'CASTLE ROAD'}</GameText>
+        </View>
 
         <View style={styles.topRightGroup} pointerEvents="box-none">
           {claimable.length > 0 && (
@@ -325,7 +314,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Toggle developer controls"
           >
-            <ResIcon name="settings" size={28} />
+            <GameText style={styles.dbgIconText}>DEV</GameText>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.homeBtn}
@@ -351,9 +340,9 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.dbgBtn, { borderColor: '#f97316' }]}
-            onPress={() => onDebugTrophies(Math.max(450, 10850 - trophies))}
+            onPress={() => onDebugTrophies(1000)}
           >
-            <GameText style={[styles.dbgText, { color: '#fdba74' }]}>Mad Max 🛻</GameText>
+            <GameText style={[styles.dbgText, { color: '#fdba74' }]}>+1000</GameText>
           </TouchableOpacity>
           <TouchableOpacity style={styles.dbgBtn} onPress={() => onDebugTrophies(-200)}>
             <IconLabel icon="trophy" size={s(13)} before="-200" textStyle={styles.dbgText} TextComponent={GameText} />
@@ -364,35 +353,51 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
       {/* Arena Info Modal */}
       <Modal visible={!!infoArena} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setInfoArena(null)}>
         <View style={styles.modalBackdrop}>
-          {infoArena && (
-            <View style={styles.infoCard}>
-              <Text style={styles.infoIcon}>{infoArena.icon}</Text>
-              <GameText style={styles.infoTitle}>
-                {infoArena.id >= 29
-                  ? `MAD MAX ${((infoArena.id - 29) % 10) + 1}: ${infoArena.name.replace(/^Mad Max:\s*/i, '')}`
-                  : `ARENA ${infoArena.id}: ${infoArena.name}`}
-              </GameText>
-              <IconLabel icon="trophy" size={s(15)} textStyle={styles.infoRange} TextComponent={GameText}>{`${infoArena.trophyStart} – ${infoArena.trophyEnd} Trophies`}</IconLabel>
-              <Text style={styles.infoHint}>{infoArena.unlockHint}</Text>
-              {infoHeroes.map((hero, index) => (
-                <View key={hero.id} style={styles.heroUnlockInfo}>
-                  <Text style={styles.heroUnlockIcon}>⚔️</Text>
-                  <View style={styles.heroUnlockCopy}>
-                    <GameText style={styles.heroUnlockLabel}>
-                      {infoHeroes.length > 1 ? `NEW HERO ${index + 1} OF ${infoHeroes.length}` : 'NEW HERO AVAILABLE'}
-                    </GameText>
-                    <GameText style={styles.heroUnlockName}>{hero.name}</GameText>
-                    <IconLabel icon="coin" size={s(11)} before="Recruit in Units •" textStyle={styles.heroUnlockCost} TextComponent={GameText}>
-                      {hero.cost}
-                    </IconLabel>
-                  </View>
+          {infoArena && (() => {
+            const isMad = infoArena.id >= 29;
+            const num = isMad ? ((infoArena.id - 29) % 10) + 1 : infoArena.id;
+            const reached = trophies >= infoArena.trophyStart;
+            return (
+              <View style={[styles.infoCard, { borderColor: isMad ? '#F59E0B' : '#38BDF8' }]}>
+                <LinearGradient colors={['#22324F', '#0E1626']} style={StyleSheet.absoluteFill} />
+                <View style={styles.infoHex}>
+                  <GameText style={[styles.infoHexTop, { color: isMad ? '#FCD34D' : '#E2E8F0' }]}>{isMad ? 'MAD MAX' : 'ARENA'}</GameText>
+                  <GameText style={styles.infoHexNum}>{num}</GameText>
                 </View>
-              ))}
-              <TouchableOpacity style={styles.closeBtn} onPress={() => setInfoArena(null)}>
-                <GameText style={styles.closeBtnText}>Got it</GameText>
-              </TouchableOpacity>
-            </View>
-          )}
+                <GameText style={styles.infoTitle}>{infoArena.name.replace(/^Mad Max:\s*/i, '')}</GameText>
+                <View style={styles.infoRangePill}>
+                  <IconLabel icon="trophy" size={s(15)} textStyle={styles.infoRange} TextComponent={GameText}>{`${infoArena.trophyStart} – ${infoArena.trophyEnd}`}</IconLabel>
+                </View>
+                <View style={[styles.infoStatus, { backgroundColor: reached ? '#14532D' : '#3B1D1D', borderColor: reached ? '#22C55E' : '#F87171' }]}>
+                  <GameText style={{ color: reached ? '#86EFAC' : '#FCA5A5', fontSize: 11 }}>
+                    {reached ? '✔ UNLOCKED' : `🔒 ${Math.max(0, infoArena.trophyStart - trophies)} trophies to go`}
+                  </GameText>
+                </View>
+                {!!infoArena.unlockHint && <Text style={styles.infoHint}>{infoArena.unlockHint}</Text>}
+                {infoHeroes.length > 0 && (
+                  <View style={styles.heroRow}>
+                    {infoHeroes.map((hero) => (
+                      <View key={hero.id} style={styles.heroTile}>
+                        <GameText style={styles.heroUnlockLabel}>NEW HERO</GameText>
+                        {CREW_PORTRAITS[hero.id as keyof typeof CREW_PORTRAITS] ? (
+                          <Image source={CREW_PORTRAITS[hero.id as keyof typeof CREW_PORTRAITS]} style={styles.heroImg} resizeMode="contain" />
+                        ) : (
+                          <Text style={{ fontSize: 30 }}>⚔️</Text>
+                        )}
+                        <GameText style={styles.heroUnlockName} numberOfLines={1}>{hero.name}</GameText>
+                        <IconLabel icon="coin" size={s(11)} textStyle={styles.heroUnlockCost} TextComponent={GameText}>{hero.cost}</IconLabel>
+                      </View>
+                    ))}
+                  </View>
+                )}
+                <TouchableOpacity style={styles.closeBtn} onPress={() => setInfoArena(null)} activeOpacity={0.85}>
+                  <LinearGradient colors={['#FFE27A', '#E39A12']} style={styles.closeGrad}>
+                    <GameText style={styles.closeBtnText}>GOT IT</GameText>
+                  </LinearGradient>
+                </TouchableOpacity>
+              </View>
+            );
+          })()}
         </View>
       </Modal>
     </View>
@@ -544,37 +549,118 @@ const RAW_STYLES = {
     alignItems: 'center',
   },
   infoCard: {
-    width: 290,
-    backgroundColor: THEME.colors.panelDark,
-    borderRadius: 16,
-    padding: 20,
+    width: 320,
+    borderRadius: 18,
+    paddingHorizontal: 18,
+    paddingTop: 34,
+    paddingBottom: 16,
     alignItems: 'center',
     borderWidth: 3,
-    borderColor: THEME.colors.gold,
-    gap: 6,
+    gap: 7,
+    overflow: 'visible',
   },
-  infoIcon: { fontSize: 38 },
-  infoTitle: { fontSize: 16, textAlign: 'center' },
-  infoRange: { color: THEME.colors.gold, fontSize: 12 },
-  infoHint: { color: '#CBDBE1', fontSize: 12, textAlign: 'center', marginVertical: 4 },
-  heroUnlockInfo: {
-    width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: '#0B2028', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8,
-    borderWidth: 1.5, borderColor: '#D6A62E',
+  infoHex: {
+    position: 'absolute',
+    top: -30,
+    width: 64,
+    height: 58,
+    borderRadius: 14,
+    backgroundColor: '#141A26',
+    borderWidth: 3,
+    borderColor: '#0B1220',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  heroUnlockIcon: { fontSize: 25 },
-  heroUnlockCopy: { flex: 1, gap: 2 },
-  heroUnlockLabel: { color: '#96CEE3', fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
-  heroUnlockName: { color: '#FFF3C4', fontSize: 12, fontWeight: '900' },
-  heroUnlockCost: { color: '#FDE68A', fontSize: 9, fontWeight: '800' },
-  closeBtn: {
-    backgroundColor: '#10313D',
-    paddingHorizontal: 22,
-    paddingVertical: 8,
-    borderRadius: 10,
+  infoHexTop: { fontSize: 9 },
+  infoHexNum: { fontSize: 24, lineHeight: 26 },
+  infoTitle: { fontSize: 19, textAlign: 'center', color: '#FFFFFF', marginTop: 2 },
+  infoRangePill: {
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  infoRange: { color: '#FDE68A', fontSize: 13 },
+  infoStatus: { borderRadius: 10, borderWidth: 1.5, paddingHorizontal: 10, paddingVertical: 3 },
+  infoHint: { color: '#CBD5E1', fontSize: 12, textAlign: 'center', marginVertical: 2 },
+  heroRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, width: '100%' },
+  heroTile: {
+    width: 120,
+    alignItems: 'center',
+    backgroundColor: 'rgba(91,35,143,0.55)',
+    borderRadius: 12,
     borderWidth: 2,
-    borderColor: THEME.colors.gold,
-    marginTop: 6,
+    borderColor: '#A35BE8',
+    paddingVertical: 6,
+    gap: 2,
   },
-  closeBtnText: { fontSize: 13 },
+  heroImg: { width: 70, height: 70 },
+  heroUnlockLabel: { color: '#FDE047', fontSize: 9, letterSpacing: 0.8 },
+  heroUnlockName: { color: '#FFFFFF', fontSize: 11 },
+  heroUnlockCost: { color: '#FDE68A', fontSize: 10 },
+  closeBtn: {
+    marginTop: 6,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#0B1220',
+    overflow: 'hidden',
+  },
+  closeGrad: { paddingHorizontal: 34, paddingVertical: 9 },
+  closeBtnText: { fontSize: 15, color: '#3A2300', textShadowColor: 'transparent' },
+  claimCard: {
+    width: 330,
+    borderRadius: 18,
+    borderWidth: 3,
+    borderColor: '#F5BE2B',
+    paddingTop: 34,
+    paddingBottom: 18,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    overflow: 'visible',
+  },
+  claimRibbon: {
+    position: 'absolute',
+    top: -20,
+    paddingHorizontal: 22,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 3,
+    borderColor: '#0B1220',
+    overflow: 'hidden',
+  },
+  claimRibbonText: { fontSize: 17, color: '#FFFFFF' },
+  claimTiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginBottom: 16 },
+  claimTile: {
+    width: 78,
+    height: 84,
+    borderRadius: 14,
+    borderWidth: 2.5,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  claimAmt: { fontSize: 17 },
+  collectBtn: { borderRadius: 12, borderWidth: 2.5, borderColor: '#0B1220', overflow: 'hidden' },
+  collectGrad: { paddingHorizontal: 40, paddingVertical: 10 },
+  collectText: { fontSize: 16, color: '#FFFFFF' },
+  titleChip: {
+    position: 'absolute',
+    left: '50%',
+    marginLeft: -105,
+    top: 2,
+    width: 210,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(10,17,32,0.9)',
+    borderRadius: 14,
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+    borderColor: '#E9B949',
+    paddingVertical: 6,
+  },
+  titleText: { fontSize: 15, color: '#FDE68A', letterSpacing: 0.6 },
+  dbgIconText: { fontSize: 11, color: '#96CEE3' },
 } as const;

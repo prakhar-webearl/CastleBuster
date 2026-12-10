@@ -20,8 +20,9 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
   <canvas id="road"></canvas>
   <script>
     (function () {
-      const ARENAS = ${ARENAS_JSON};
-      const HARBOR = ${HARBOR_JSON};
+      // Replaced on SYNC_ROAD with the arenas of the main level being shown.
+      let ARENAS = ${ARENAS_JSON};
+      let HARBOR = ${HARBOR_JSON};
       const HERO_UNLOCK_LABELS = {
         scrap_raider: 'SCRAP RAIDER',
         frost_wastelander: 'FROST WASTELANDER',
@@ -51,9 +52,16 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
       };
 
       const SECTION_W = 680;
-      const TOTAL_W = ARENAS.length * SECTION_W + 680;
+      let TOTAL_W = ARENAS.length * SECTION_W + 680;
       const THEME_CYCLE = ['jungle', 'desert', 'snow', 'lava', 'jungle', 'crystal', 'desert', 'lava'];
       const MADMAX_KEYS = ['madmax_jungle', 'madmax_snow', 'madmax_crystal', 'madmax_lava'];
+      // Mad Max roads: a wasteland track per theme (base, edge, centre line).
+      const MADMAX_ROADS = [
+        { base: '#8A5A2E', edge: '#4A2C12', line: '#FCD34D' }, // Rust Jungle: packed mud track
+        { base: '#8FA9BE', edge: '#3E5468', line: '#FFFFFF' }, // Frost Dam: icy grey road
+        { base: '#7A5BB0', edge: '#34205E', line: '#F0ABFC' }, // Crystal Mine: purple ore track
+        { base: '#4B3B36', edge: '#1C1210', line: '#FB923C' }, // Molten Foundry: scorched asphalt
+      ];
 
       // Chunky 3D palettes: dirt band under the grass + deep underground shadow.
       const THEMES = [
@@ -115,8 +123,14 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
       function themeOf(a) {
         const id = a && a.id ? a.id : 33;
         const mod = (((id - 1) % 8) + 8) % 8;
-        const key = id >= 29 ? MADMAX_KEYS[Math.min(3, Math.floor((id - 29) / 10))] : THEME_CYCLE[mod];
-        return { mod: mod, theme: THEMES[mod], bgKey: key };
+        if (id >= 29) {
+          // Mad Max: every block of 10 arenas shares one theme, so its dirt,
+          // underground and road follow that theme instead of the castle cycle.
+          const t = Math.min(3, Math.floor((id - 29) / 10));
+          const themeIdx = [0, 2, 5, 3][t];
+          return { mod: themeIdx, theme: THEMES[themeIdx], bgKey: MADMAX_KEYS[t], madRoad: MADMAX_ROADS[t] };
+        }
+        return { mod: mod, theme: THEMES[mod], bgKey: THEME_CYCLE[mod] };
       }
 
       // ---------- Terrain curves: continuous in world space so the hills never break ----------
@@ -219,7 +233,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
       }
 
       // ---------- Arena hexagon badge (black plaque, white type) ----------
-      function drawArenaBadge(x, y, arenaNum) {
+      function drawArenaBadge(x, y, arenaNum, arenaName) {
         const r = 37;
         ctx.save();
         ctx.translate(x, y);
@@ -266,6 +280,33 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         const badgeNum = isMadMax ? ((arenaNum - 29) % 10) + 1 : arenaNum;
         drawPlainText(badgeLabel, 0, -13, isMadMax ? 11 : 12.5, isMadMax ? '#FCD34D' : '#F1F5F9');
         drawPlainText(String(badgeNum), 0, 12, 31, '#FFFFFF');
+
+        // name ribbon
+        if (arenaName) {
+          const name = String(arenaName).replace(/^Mad Max:\\s*/i, '').replace(/\\s+\\d+$/, '').toUpperCase();
+          const nw = Math.max(110, measureTextWidth(name, 13) + 40);
+          const ry = r + 6;
+          const rc = isMadMax ? ['#F59E0B', '#B45309', '#5A2A06'] : ['#38BDF8', '#1D6FB8', '#0B2F57'];
+          // ribbon tails
+          ctx.fillStyle = rc[2];
+          ctx.beginPath();
+          ctx.moveTo(-nw / 2 + 4, ry + 3); ctx.lineTo(-nw / 2 - 12, ry + 3); ctx.lineTo(-nw / 2 - 5, ry + 13);
+          ctx.lineTo(-nw / 2 - 12, ry + 23); ctx.lineTo(-nw / 2 + 4, ry + 23); ctx.closePath(); ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(nw / 2 - 4, ry + 3); ctx.lineTo(nw / 2 + 12, ry + 3); ctx.lineTo(nw / 2 + 5, ry + 13);
+          ctx.lineTo(nw / 2 + 12, ry + 23); ctx.lineTo(nw / 2 - 4, ry + 23); ctx.closePath(); ctx.fill();
+          const rg = ctx.createLinearGradient(0, ry, 0, ry + 22);
+          rg.addColorStop(0, rc[0]);
+          rg.addColorStop(1, rc[1]);
+          ctx.beginPath();
+          ctx.roundRect(-nw / 2, ry, nw, 22, 5);
+          ctx.fillStyle = rg;
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = '#0B1220';
+          ctx.stroke();
+          drawOutlinedText(name, 0, ry + 11.5, 13, '#FFFFFF', '#0B1220', 3.5);
+        }
         ctx.restore();
       }
 
@@ -274,7 +315,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         if (!labels.length) return;
         const isMultiple = labels.length > 1;
         const contentW = Math.max(isMultiple ? 90 : 78, Math.max(...labels.map((label) => measureTextWidth(label, 10.5))));
-        const boxW = Math.max(120, Math.min(260, contentW + 28));
+        const boxW = Math.max(110, Math.min(150, contentW + 20));
         const lineH = 14;
         const titleY = y + 12;
         const boxH = 26 + labels.length * lineH;
@@ -484,39 +525,35 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           ctx.fillStyle = '#FACC15';
           ctx.beginPath(); ctx.arc(0, 12.2, 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         } else if (type === 'unit_card') {
-          const card = ctx.createLinearGradient(0, -19, 0, 19);
-          card.addColorStop(0, '#FDE68A');
-          card.addColorStop(0.55, '#D97706');
-          card.addColorStop(1, '#92400E');
-          ctx.fillStyle = card;
-          ctx.beginPath(); ctx.roundRect(-15, -19, 30, 38, 5); ctx.fill(); ctx.stroke();
-          const art = ctx.createLinearGradient(-10, -15, 10, 5);
-          art.addColorStop(0, '#38BDF8');
-          art.addColorStop(1, '#1E3A8A');
-          ctx.fillStyle = art;
-          ctx.beginPath(); ctx.roundRect(-11, -15, 22, 26, 3); ctx.fill();
-          ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 1.5; ctx.stroke();
-          const armor = ctx.createLinearGradient(-8, -12, 8, 6);
-          armor.addColorStop(0, '#F1F5F9');
-          armor.addColorStop(0.55, '#94A3B8');
-          armor.addColorStop(1, '#475569');
-          ctx.fillStyle = armor;
-          ctx.beginPath();
-          ctx.moveTo(-9, 6); ctx.lineTo(-7, 1); ctx.lineTo(-4, -2);
-          ctx.lineTo(-4, -8); ctx.quadraticCurveTo(0, -14, 4, -8);
-          ctx.lineTo(4, -2); ctx.lineTo(7, 1); ctx.lineTo(9, 6);
-          ctx.closePath(); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#0F172A';
-          ctx.beginPath(); ctx.roundRect(-3.2, -7, 6.4, 3.4, 1.4); ctx.fill();
-          ctx.fillStyle = '#38BDF8';
-          ctx.fillRect(-2, -6, 1.2, 1);
-          ctx.fillRect(0.8, -6, 1.2, 1);
-          ctx.fillStyle = '#EF4444';
-          ctx.beginPath(); ctx.moveTo(-3, -10); ctx.lineTo(0, -16); ctx.lineTo(3, -10); ctx.closePath(); ctx.fill(); ctx.stroke();
-          ctx.fillStyle = '#FACC15';
-          for (const sx of [-6, 0, 6]) {
-            ctx.beginPath(); ctx.arc(sx, 13, 1.8, 0, Math.PI * 2); ctx.fill();
-          }
+          // Two hero cards fanned out, the front one with a mystery hero.
+          const oneCard = (rot, dx, front) => {
+            ctx.save();
+            ctx.translate(dx, 0);
+            ctx.rotate(rot);
+            const cg = ctx.createLinearGradient(0, -20, 0, 20);
+            cg.addColorStop(0, front ? '#FFF3C4' : '#E9D5FF');
+            cg.addColorStop(1, front ? '#F59E0B' : '#9333EA');
+            ctx.fillStyle = cg;
+            ctx.beginPath(); ctx.roundRect(-13, -19, 26, 38, 5); ctx.fill();
+            ctx.strokeStyle = '#1A0B2E'; ctx.lineWidth = 2.2; ctx.stroke();
+            const inner = ctx.createLinearGradient(0, -15, 0, 15);
+            inner.addColorStop(0, front ? '#7C3AED' : '#4C1D95');
+            inner.addColorStop(1, front ? '#3B0764' : '#2E1065');
+            ctx.fillStyle = inner;
+            ctx.beginPath(); ctx.roundRect(-9.5, -15, 19, 30, 3); ctx.fill();
+            if (front) {
+              ctx.fillStyle = 'rgba(255,255,255,0.18)';
+              ctx.beginPath(); ctx.arc(0, -5, 5.5, 0, Math.PI * 2); ctx.fill();
+              ctx.beginPath(); ctx.ellipse(0, 9, 8, 6, 0, Math.PI, 0); ctx.fill();
+              ctx.font = '900 17px Arial Black, Arial, sans-serif';
+              ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              ctx.lineWidth = 3.5; ctx.strokeStyle = '#1A0B2E';
+              ctx.strokeText('?', 0, 0); ctx.fillStyle = '#FDE047'; ctx.fillText('?', 0, 0);
+            }
+            ctx.restore();
+          };
+          oneCard(-0.22, -6, false);
+          oneCard(0.12, 5, true);
         }
         ctx.restore();
       }
@@ -568,116 +605,174 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.restore();
       }
 
-      // ---------- CR-style white reward card with a speech-bubble tail ----------
+      // ---------- Reward card: coloured frame per reward type ----------
+      const CARD_STYLE = {
+        coins: { top: '#FFE27A', mid: '#F2B526', bot: '#A86A0C', rim: '#5A3604', label: '' },
+        wood: { top: '#F4B675', mid: '#C9732E', bot: '#7A3E12', rim: '#3E1E07', label: '' },
+        gems: { top: '#9BF0FF', mid: '#2FB6E6', bot: '#155C9E', rim: '#082A4E', label: '' },
+        unit_card: { top: '#E3B8FF', mid: '#A35BE8', bot: '#5A238F', rim: '#2A0B47', label: 'CARDS' },
+        chest: { top: '#FFD27A', mid: '#E4862A', bot: '#8F3E10', rim: '#431A04', label: 'CHEST' },
+        power: { top: '#9CC9FF', mid: '#3F7FE8', bot: '#1C3D8F', rim: '#0B1B45', label: 'POWER' },
+      };
       function drawRewardCard(cx, tipY, rw, state, now) {
-        const isUnit = rw.type === 'unit_card';
-        const isChest = rw.type === 'chest';
-        const w = isUnit ? 64 : 60;
-        const h = isUnit ? 74 : 62;
+        const st = CARD_STYLE[rw.type] || CARD_STYLE.coins;
+        const w = 64;
+        const h = 72;
         const left = cx - w / 2;
-        const top = tipY - 13 - h;
-        const rad = 13;
+        const top = tipY - 12 - h;
+        const rad = 12;
         const pulse = state === 'claim' ? 1 + Math.sin(now * 0.007) * 0.05 : 1;
 
         ctx.save();
-        if (state === 'claimed') ctx.globalAlpha = 0.62;
         ctx.translate(cx, tipY);
         ctx.scale(pulse, pulse);
         ctx.translate(-cx, -tipY);
 
+        // glow / drop shadow
         if (state === 'claim') {
-          ctx.shadowColor = 'rgba(250, 204, 21, 0.95)';
-          ctx.shadowBlur = 22;
+          ctx.shadowColor = 'rgba(255, 214, 60, 1)';
+          ctx.shadowBlur = 26;
         } else {
-          ctx.shadowColor = 'rgba(4, 10, 20, 0.35)';
+          ctx.shadowColor = 'rgba(4, 10, 20, 0.45)';
           ctx.shadowBlur = 8;
           ctx.shadowOffsetY = 4;
         }
-
-        // bubble tail
+        // pointer to the road
         ctx.beginPath();
-        ctx.moveTo(cx - 10, top + h - 14);
-        ctx.lineTo(cx + 10, top + h - 14);
+        ctx.moveTo(cx - 9, top + h - 6);
+        ctx.lineTo(cx + 9, top + h - 6);
         ctx.lineTo(cx, tipY);
         ctx.closePath();
-        ctx.fillStyle = '#E9EFF6';
-        ctx.strokeStyle = '#16202E';
+        ctx.fillStyle = st.bot;
+        ctx.fill();
         ctx.lineWidth = 3;
         ctx.lineJoin = 'round';
-        ctx.fill();
+        ctx.strokeStyle = '#0B1220';
         ctx.stroke();
 
-        ctx.shadowBlur = 0;
-        ctx.shadowOffsetY = 0;
-
-        // card body
-        const g = ctx.createLinearGradient(0, top, 0, top + h);
-        g.addColorStop(0, '#FFFFFF');
-        g.addColorStop(0.55, '#F3F7FB');
-        g.addColorStop(1, '#D9E4EF');
+        // frame
+        const fg = ctx.createLinearGradient(0, top, 0, top + h);
+        fg.addColorStop(0, st.top);
+        fg.addColorStop(0.5, st.mid);
+        fg.addColorStop(1, st.bot);
         ctx.beginPath();
         ctx.roundRect(left, top, w, h, rad);
-        ctx.fillStyle = g;
+        ctx.fillStyle = fg;
         ctx.fill();
-        ctx.strokeStyle = '#16202E';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+        ctx.strokeStyle = '#0B1220';
         ctx.lineWidth = 3;
         ctx.stroke();
 
-        ctx.beginPath();
-        ctx.roundRect(left + 4, top + 4, w - 8, h - 8, rad - 4);
-        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-
-        // content
+        // inner panel with sun-ray backdrop
+        const ix = left + 5, iy = top + 5, iw = w - 10, ih = h - 24;
         ctx.save();
         ctx.beginPath();
-        ctx.roundRect(left + 2, top + 2, w - 4, h - 4, rad - 2);
+        ctx.roundRect(ix, iy, iw, ih, 8);
         ctx.clip();
-
-        if (isUnit) {
-          drawRewardArt('unit_card', cx, top + 26, 0.72);
-          // No "UNLOCK" copy: a padlock icon — shut and grey while the tier is locked, open and gold once reached.
-          drawPadlock(
-            cx,
-            top + h - 18.5,
-            state !== 'locked',
-            state === 'locked' ? '#A9B7C8' : '#F7B72A',
-            '#16202E'
-          );
-        } else if (isChest) {
-          drawRewardArt('chest', cx, top + h / 2 + 2, 0.98);
-        } else {
-          drawRewardArt(rw.type, cx, top + 22, 0.88);
-          let num = String(rw.amount);
-          if (rw.type === 'power') num = '+' + rw.amount;
-          drawFittedText(num, cx, top + h - 14, num.length > 3 ? 17 : 20, w - 10, '#0F172A', 13);
+        const ig = ctx.createRadialGradient(cx, iy + ih * 0.45, 2, cx, iy + ih * 0.45, iw * 0.8);
+        ig.addColorStop(0, 'rgba(255,255,255,0.75)');
+        ig.addColorStop(1, 'rgba(255,255,255,0.08)');
+        ctx.fillStyle = ig;
+        ctx.fillRect(ix, iy, iw, ih);
+        ctx.translate(cx, iy + ih * 0.45);
+        ctx.rotate(now * 0.0004);
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        for (let r = 0; r < 8; r++) {
+          ctx.rotate(Math.PI / 4);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(-5, -40);
+          ctx.lineTo(5, -40);
+          ctx.closePath();
+          ctx.fill();
         }
         ctx.restore();
+        ctx.beginPath();
+        ctx.roundRect(ix, iy, iw, ih, 8);
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
 
-        // state badge
-        if (state === 'claim' || state === 'claimed') {
-          const bx = left + w - 5;
-          const by = top + 5;
+        // icon
+        const artScale = rw.type === 'chest' ? 1.05 : rw.type === 'unit_card' ? 0.78 : 0.95;
+        drawRewardArt(rw.type, cx, iy + ih * 0.5, artScale);
+
+        // amount / label strip
+        let label = st.label;
+        if (rw.type === 'coins' || rw.type === 'wood' || rw.type === 'gems') label = String(rw.amount);
+        else if (rw.type === 'unit_card') label = 'x2';
+        else if (rw.type === 'power') label = '+' + rw.amount;
+        let ls = label.length > 4 ? 13 : 16;
+        while (ls > 10 && measureTextWidth(label, ls) > w - 10) ls -= 0.5;
+        drawOutlinedText(label, cx, top + h - 10, ls, '#FFFFFF', '#0B1220', 3.5);
+
+        // top shine
+        ctx.beginPath();
+        ctx.roundRect(left + 4, top + 3, w - 8, 6, 3);
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.fill();
+
+        // locked: dim it and add a padlock badge
+        if (state === 'locked') {
           ctx.beginPath();
-          ctx.arc(bx, by, 11, 0, Math.PI * 2);
-          ctx.fillStyle = state === 'claim' ? '#22C55E' : '#15803D';
+          ctx.roundRect(left, top, w, h, rad);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(left + w - 4, top + 4, 12, 0, Math.PI * 2);
+          ctx.fillStyle = '#1E293B';
           ctx.fill();
           ctx.strokeStyle = '#0B1220';
           ctx.lineWidth = 2.5;
           ctx.stroke();
+          drawPadlock(left + w - 4, top + 1.5, false, '#CBD5E1', '#0B1220');
+        }
+        // claimed: green tick, faded
+        if (state === 'claimed') {
+          ctx.beginPath();
+          ctx.roundRect(left, top, w, h, rad);
+          ctx.fillStyle = 'rgba(10, 30, 18, 0.45)';
+          ctx.fill();
+          const bx = cx, by = top + h * 0.42;
+          ctx.beginPath();
+          ctx.arc(bx, by, 15, 0, Math.PI * 2);
+          ctx.fillStyle = '#22C55E';
+          ctx.fill();
+          ctx.strokeStyle = '#0B1220';
+          ctx.lineWidth = 3;
+          ctx.stroke();
           ctx.strokeStyle = '#FFFFFF';
-          ctx.lineWidth = 2.6;
+          ctx.lineWidth = 3.4;
           ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.moveTo(bx - 4.5, by);
-          ctx.lineTo(bx - 1, by + 4);
-          ctx.lineTo(bx + 5, by - 4);
+          ctx.moveTo(bx - 6.5, by);
+          ctx.lineTo(bx - 1.5, by + 5.5);
+          ctx.lineTo(bx + 7, by - 5.5);
           ctx.stroke();
         }
         ctx.restore();
 
-        return { x: left - 6, y: top - 6, w: w + 12, h: tipY - top + 12 };
+        // claim: bouncing CLAIM pill above the card
+        if (state === 'claim') {
+          const py = top - 14 - Math.abs(Math.sin(now * 0.006)) * 5;
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(cx - 30, py - 11, 60, 22, 11);
+          const cg = ctx.createLinearGradient(0, py - 11, 0, py + 11);
+          cg.addColorStop(0, '#7CF06B');
+          cg.addColorStop(1, '#1E9E3A');
+          ctx.fillStyle = cg;
+          ctx.fill();
+          ctx.strokeStyle = '#0B1220';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          drawOutlinedText('CLAIM', cx, py + 1, 12.5, '#FFFFFF', '#0B3D16', 3.5);
+          ctx.restore();
+        }
+
+        return { x: left - 6, y: top - 30, w: w + 12, h: tipY - top + 36 };
       }
 
       // ---------- Road checkpoint pip ----------
@@ -1051,8 +1146,46 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.lineTo(endX - scrollX, cliffBottomYAt(endX, H));
         ctx.lineTo(sx + SECTION_W + 1, H);
         ctx.closePath();
-        ctx.fillStyle = theme.under;
+        // deep soil: fades from the dirt colour into the dark underground
+        const ug = ctx.createLinearGradient(0, H * 0.72, 0, H);
+        ug.addColorStop(0, mixHex(theme.dirtDark, '#000000', 0.1));
+        ug.addColorStop(0.55, mixHex(theme.dirtDark, '#000000', 0.45));
+        ug.addColorStop(1, mixHex(theme.dirtDark, '#000000', 0.7));
+        ctx.fillStyle = ug;
         ctx.fill();
+        // soil strata and buried stones, so the ground reads as rock, not a hole
+        ctx.save();
+        ctx.clip();
+        for (let layer = 0; layer < 3; layer++) {
+          ctx.beginPath();
+          for (let wx = startX - 12; wx <= endX + 12; wx += 14) {
+            const y = cliffBottomYAt(wx, H) + 22 + layer * 26 + Math.sin(wx * 0.011 + layer * 1.7) * 6;
+            if (wx === startX - 12) ctx.moveTo(wx - scrollX, y);
+            else ctx.lineTo(wx - scrollX, y);
+          }
+          ctx.strokeStyle = 'rgba(0,0,0,' + (0.16 + layer * 0.05) + ')';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+        for (let wx = startX + 10; wx < endX; wx += 34) {
+          const r = hash01(wx * 0.91 + 5);
+          const r2 = hash01(wx * 0.33 + 9);
+          const top = cliffBottomYAt(wx, H) + 12;
+          const sy = top + r * Math.max(10, H - top - 30);
+          const rw = 5 + r2 * 9;
+          ctx.fillStyle = mixHex(theme.dirt, '#000000', 0.35 + r * 0.25);
+          ctx.beginPath();
+          ctx.ellipse(wx - scrollX + r2 * 14, sy, rw, rw * 0.6, r * 0.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.12)';
+          ctx.beginPath();
+          ctx.ellipse(wx - scrollX + r2 * 14 - rw * 0.25, sy - rw * 0.2, rw * 0.45, rw * 0.2, r * 0.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
 
         // grass mass (ridge top -> cliff lip)
         const grassPath = () => {
@@ -1168,7 +1301,8 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.clip();
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
-        const roadColor = a.road || '#86EFAC';
+        const madRoad = themeOf(a).madRoad;
+        const roadColor = madRoad ? madRoad.base : a.road || '#86EFAC';
 
         ctx.beginPath();
         traceCurve(roadYAt, startX, endX, H, 14);
@@ -1178,7 +1312,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
 
         ctx.beginPath();
         traceCurve(roadYAt, startX, endX, H, 14);
-        ctx.strokeStyle = mixHex(roadColor, '#20301E', 0.42);
+        ctx.strokeStyle = madRoad ? madRoad.edge : mixHex(roadColor, '#20301E', 0.42);
         ctx.lineWidth = 27;
         ctx.stroke();
 
@@ -1200,9 +1334,9 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
 
         ctx.beginPath();
         traceCurve(roadYAt, startX, endX, H, 14);
-        ctx.strokeStyle = 'rgba(255,255,255,0.72)';
-        ctx.lineWidth = 2.2;
-        ctx.setLineDash([8, 14]);
+        ctx.strokeStyle = madRoad ? madRoad.line : 'rgba(255,255,255,0.72)';
+        ctx.lineWidth = madRoad ? 2.6 : 2.2;
+        ctx.setLineDash(madRoad ? [12, 12] : [8, 14]);
         ctx.lineDashOffset = -scrollX;
         ctx.stroke();
         ctx.setLineDash([]);
@@ -1242,7 +1376,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         const arenaAt = (i) => (
           i < ARENAS.length
             ? ARENAS[i]
-            : { id: 33, sky: '#7DD3FC', hill: '#0284C7', ground: '#0369A1', road: '#38BDF8' }
+            : { id: ARENAS[ARENAS.length - 1].id, sky: '#7DD3FC', hill: '#0284C7', ground: '#0369A1', road: '#38BDF8' }
         );
 
         // 1. backdrop paintings
@@ -1281,15 +1415,15 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           if (i < ARENAS.length) {
             const badgeX = startX + SECTION_W * 0.5 - scrollX;
             const badgeY = H * 0.21;
-            drawArenaBadge(badgeX, badgeY, a.id);
+            drawArenaBadge(badgeX, badgeY, a.id, a.name);
             if (a.heroUnlocks && a.heroUnlocks.length) {
-              drawHeroUnlockBadge(badgeX, badgeY + 52, a.heroUnlocks);
+              drawHeroUnlockBadge(badgeX, badgeY + 76, a.heroUnlocks);
             }
             hitBoxes.push({
               x: badgeX - 76,
               y: badgeY - 40,
               w: 152,
-              h: a.heroUnlocks && a.heroUnlocks.length ? 128 : 82,
+              h: a.heroUnlocks && a.heroUnlocks.length ? 150 : 110,
               canClaim: false,
               arena: a,
             });
@@ -1306,7 +1440,27 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         const px = worldPx - scrollX;
         const py = roadYAt(worldPx, H);
         if (px > -60 && px < W + 60) {
-          drawPlayerCastle(Math.max(24, Math.min(W - 24, px)), py - 4);
+          const mx = Math.max(30, Math.min(W - 30, px));
+          drawPlayerCastle(mx, py - 4);
+          // "YOU" pin above the castle
+          const bob = Math.sin(now * 0.004) * 2;
+          const pyy = py - 66 + bob;
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(mx - 24, pyy - 12, 48, 22, 11);
+          const yg = ctx.createLinearGradient(0, pyy - 12, 0, pyy + 10);
+          yg.addColorStop(0, '#60A5FA');
+          yg.addColorStop(1, '#1D4ED8');
+          ctx.fillStyle = yg;
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = '#0B1220';
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(mx - 6, pyy + 9); ctx.lineTo(mx + 6, pyy + 9); ctx.lineTo(mx, pyy + 16); ctx.closePath();
+          ctx.fillStyle = '#1D4ED8'; ctx.fill(); ctx.stroke();
+          drawOutlinedText('YOU', mx, pyy - 1, 12, '#FFFFFF', '#0B1220', 3.5);
+          ctx.restore();
         }
 
         // 5. reward pips + cards
@@ -1340,71 +1494,140 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           });
         }
 
-        // 6. bottom progress bar
-        const barH = 46;
-        const barY = H - barH;
-        ctx.fillStyle = '#0A1220';
-        ctx.fillRect(0, barY, W, barH);
-        ctx.fillStyle = 'rgba(255,255,255,0.08)';
-        ctx.fillRect(0, barY, W, 2);
+        // 6. bottom trophy track: a riveted metal plank with a gold progress
+        //    rail; reward checkpoints are numbered studs on the rail and the
+        //    player's trophies ride on it as a round badge. The bottom of the
+        //    plank is left clear for the phone's home indicator.
+        const panelH = 62;
+        const panelY = H - panelH;
+        const railY = panelY + 24;
+        const railH = 14;
 
-        const fillW = Math.max(0, Math.min(W, px));
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.55)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = -3;
+        const pg = ctx.createLinearGradient(0, panelY, 0, H);
+        pg.addColorStop(0, '#3B4A63');
+        pg.addColorStop(0.12, '#27344B');
+        pg.addColorStop(1, '#111A2A');
+        ctx.fillStyle = pg;
+        ctx.fillRect(0, panelY, W, panelH);
+        ctx.restore();
+        // bevel + gold trim
+        ctx.fillStyle = '#F2C14E';
+        ctx.fillRect(0, panelY, W, 3);
+        ctx.fillStyle = '#8A5A12';
+        ctx.fillRect(0, panelY + 3, W, 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fillRect(0, panelY + 5, W, 1);
+        // rivets along the plank
+        const rivOff = -(scrollX % 90);
+        for (let rx = rivOff + 20; rx < W + 20; rx += 90) {
+          for (const ry of [panelY + 10, H - 10]) {
+            ctx.beginPath();
+            ctx.arc(rx, ry, 2.6, 0, Math.PI * 2);
+            ctx.fillStyle = '#0B1220';
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(rx - 0.6, ry - 0.6, 1.2, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.35)';
+            ctx.fill();
+          }
+        }
+
+        // rail groove
+        ctx.beginPath();
+        ctx.roundRect(-20, railY - railH / 2, W + 40, railH, railH / 2);
+        ctx.fillStyle = '#060A12';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        // gold fill up to the player
+        const fillW = Math.max(0, Math.min(W + 20, px));
         if (fillW > 0) {
-          const fg = ctx.createLinearGradient(0, barY, 0, H);
-          fg.addColorStop(0, '#FFD75A');
-          fg.addColorStop(0.55, '#F3BE2B');
-          fg.addColorStop(1, '#D79A12');
-          ctx.fillStyle = fg;
-          ctx.fillRect(0, barY + 2, fillW, barH - 2);
           ctx.save();
           ctx.beginPath();
-          ctx.rect(0, barY + 2, fillW, barH - 2);
+          ctx.roundRect(-20, railY - railH / 2 + 2.5, fillW + 20, railH - 5, (railH - 5) / 2);
+          const fg = ctx.createLinearGradient(0, railY - railH / 2, 0, railY + railH / 2);
+          fg.addColorStop(0, '#FFF0A0');
+          fg.addColorStop(0.45, '#F7C433');
+          fg.addColorStop(1, '#C27F0A');
+          ctx.fillStyle = fg;
+          ctx.fill();
           ctx.clip();
-          ctx.fillStyle = 'rgba(255,255,255,0.14)';
-          for (let sx = -barH; sx < fillW + barH; sx += 30) {
+          ctx.fillStyle = 'rgba(255,255,255,0.25)';
+          const off = (now * 0.03) % 22;
+          for (let sx = -22 + off; sx < fillW + 22; sx += 22) {
             ctx.beginPath();
-            ctx.moveTo(sx, barY + 2);
-            ctx.lineTo(sx + 14, barY + 2);
-            ctx.lineTo(sx + 3, H);
-            ctx.lineTo(sx - 11, H);
+            ctx.moveTo(sx, railY - railH / 2);
+            ctx.lineTo(sx + 8, railY - railH / 2);
+            ctx.lineTo(sx + 2, railY + railH / 2);
+            ctx.lineTo(sx - 6, railY + railH / 2);
             ctx.closePath();
             ctx.fill();
           }
           ctx.restore();
         }
 
+        // arena boundaries: small flag ticks with the arena number
+        for (let i = firstIdx; i < Math.min(ARENAS.length, lastIdx + 1); i++) {
+          const bx = i * SECTION_W - scrollX;
+          if (bx < -30 || bx > W + 30 || i === 0) continue;
+          ctx.fillStyle = 'rgba(255,255,255,0.18)';
+          ctx.fillRect(bx - 1, panelY + 8, 2, panelH - 16);
+        }
+
+        // reward studs on the rail
         for (let i = firstIdx; i < Math.min(ARENAS.length, lastIdx + 1); i++) {
           for (const rw of ARENAS[i].rewards) {
             const tx = trophyToX(rw.trophies) - scrollX;
             if (tx < -40 || tx > W + 40) continue;
-            ctx.strokeStyle = 'rgba(6, 10, 18, 0.85)';
-            ctx.lineWidth = 2.5;
+            const reached = trophies >= rw.trophies;
+            const claimed = claimedIds.includes(rw.id);
+            // stud on the rail
             ctx.beginPath();
-            ctx.moveTo(tx, barY);
-            ctx.lineTo(tx, H);
+            ctx.arc(tx, railY, 8, 0, Math.PI * 2);
+            const sg = ctx.createLinearGradient(0, railY - 8, 0, railY + 8);
+            if (reached) {
+              sg.addColorStop(0, claimed ? '#86EFAC' : '#FFF3B0');
+              sg.addColorStop(1, claimed ? '#15803D' : '#D4920F');
+            } else {
+              sg.addColorStop(0, '#94A3B8');
+              sg.addColorStop(1, '#475569');
+            }
+            ctx.fillStyle = sg;
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = '#060A12';
             ctx.stroke();
-            drawOutlinedText(String(rw.trophies), tx, barY - 11, 15, '#FFFFFF', '#060A12', 5);
+            // trophy count under the stud
+            const txt = String(rw.trophies);
+            drawOutlinedText(txt, tx, railY + 21, 12.5, reached ? '#FDE68A' : '#CBD5E1', '#060A12', 3.5);
           }
         }
 
-        const markerX = Math.max(54, Math.min(W - 54, px));
+        // player's trophy badge riding on the rail
+        const markerX = Math.max(40, Math.min(W - 40, px));
+        const label = String(trophies);
+        const bw = Math.max(64, measureTextWidth(label, 15) + 46);
+        ctx.save();
+        ctx.shadowColor = 'rgba(250, 204, 21, 0.75)';
+        ctx.shadowBlur = 12;
         ctx.beginPath();
-        ctx.roundRect(markerX - 50, barY - 52, 100, 34, 10);
-        ctx.fillStyle = '#101A2B';
+        ctx.roundRect(markerX - bw / 2, railY - 15, bw, 30, 15);
+        const mg = ctx.createLinearGradient(0, railY - 15, 0, railY + 15);
+        mg.addColorStop(0, '#34507F');
+        mg.addColorStop(1, '#14213A');
+        ctx.fillStyle = mg;
         ctx.fill();
-        ctx.strokeStyle = '#E9B949';
-        ctx.lineWidth = 2.2;
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#F7C433';
         ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(markerX - 8, barY - 19);
-        ctx.lineTo(markerX + 8, barY - 19);
-        ctx.lineTo(markerX, barY - 9);
-        ctx.closePath();
-        ctx.fillStyle = '#101A2B';
-        ctx.fill();
-        ctx.strokeStyle = '#E9B949';
-        ctx.stroke();
-        drawIconText('trophy', true, String(trophies), markerX, barY - 35, 16, '#FFFFFF', '#060A12', 3.5);
+        ctx.restore();
+        drawIconText('trophy', true, label, markerX, railY + 0.5, 15, '#FFFFFF', '#060A12', 3.5);
       }
       requestAnimationFrame(render);
 
@@ -1445,6 +1668,11 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
             const firstSync = targetScrollX === null && scrollX === 0;
             trophies = msg.trophies;
             claimedIds = msg.claimedIds || [];
+            if (Array.isArray(msg.arenas) && msg.arenas.length) {
+              ARENAS = msg.arenas;
+              TOTAL_W = ARENAS.length * SECTION_W + 680;
+              if (msg.harbor) HARBOR = msg.harbor;
+            }
             if (msg.bgUris) {
               for (const entry of Object.entries(msg.bgUris)) {
                 if (entry[1] && !bgImgs[entry[0]]) {

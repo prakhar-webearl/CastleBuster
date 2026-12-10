@@ -27,22 +27,93 @@ export interface ArenaNode {
 export const ALL_ARENAS: ArenaNode[] = arenasConfig.arenas as ArenaNode[];
 export const BUSTER_HARBOR = arenasConfig.harbor;
 
-export function getArenaForTrophies(trophies: number): ArenaNode {
-  for (let i = ALL_ARENAS.length - 1; i >= 0; i--) {
-    if (trophies >= ALL_ARENAS[i].trophyStart) return ALL_ARENAS[i];
+// ---- Two main levels -------------------------------------------------------
+// Castle (arenas 1-28) and Mad Max (arenas 29+) are separate games, each with
+// its own trophy count starting at 0. Mad Max arenas keep their ids (themes,
+// hero unlocks and rig rules key off them) but their trophy numbers are
+// re-based so the first Mad Max arena starts at 0 trophies.
+export type GameMode = 'castle' | 'madmax';
+export const MADMAX_FIRST_ARENA_ID = 29;
+/** Castle trophies needed before the Mad Max level opens. */
+export const MADMAX_UNLOCK_TROPHIES = 800;
+const MADMAX_BASE = ALL_ARENAS.find((a) => a.id === MADMAX_FIRST_ARENA_ID)?.trophyStart ?? 0;
+
+export const CASTLE_ARENAS: ArenaNode[] = ALL_ARENAS.filter((a) => a.id < MADMAX_FIRST_ARENA_ID);
+export const MADMAX_ARENAS: ArenaNode[] = ALL_ARENAS.filter((a) => a.id >= MADMAX_FIRST_ARENA_ID).map((a) => ({
+  ...a,
+  trophyStart: a.trophyStart - MADMAX_BASE,
+  trophyEnd: a.trophyEnd - MADMAX_BASE,
+  rewards: a.rewards.map((r) => ({ ...r, trophies: r.trophies - MADMAX_BASE })),
+}));
+
+export function arenasForMode(mode: GameMode = 'castle'): ArenaNode[] {
+  return mode === 'madmax' ? MADMAX_ARENAS : CASTLE_ARENAS;
+}
+
+export function modeForArenaId(id: number): GameMode {
+  return id >= MADMAX_FIRST_ARENA_ID ? 'madmax' : 'castle';
+}
+
+/**
+ * Splits an old single-ladder trophy count (castle arenas then Mad Max) into
+ * the two separate counts.
+ */
+export function splitLegacyTrophies(trophies: number): { castle: number; madmax: number } {
+  return trophies >= MADMAX_BASE
+    ? { castle: MADMAX_BASE, madmax: trophies - MADMAX_BASE }
+    : { castle: trophies, madmax: 0 };
+}
+
+export function getArenaForTrophies(trophies: number, mode: GameMode = 'castle'): ArenaNode {
+  const list = arenasForMode(mode);
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (trophies >= list[i].trophyStart) return list[i];
   }
-  return ALL_ARENAS[0];
+  return list[0];
 }
 
-export function getAllRewards(): ArenaReward[] {
-  return ALL_ARENAS.flatMap((a) => a.rewards);
+export function getAllRewards(mode: GameMode = 'castle'): ArenaReward[] {
+  return arenasForMode(mode).flatMap((a) => a.rewards);
 }
 
-export function getClaimableRewards(trophies: number, claimedIds: string[]): ArenaReward[] {
-  return getAllRewards().filter((r) => trophies >= r.trophies && !claimedIds.includes(r.id));
+export function getClaimableRewards(trophies: number, claimedIds: string[], mode: GameMode = 'castle'): ArenaReward[] {
+  return getAllRewards(mode).filter((r) => trophies >= r.trophies && !claimedIds.includes(r.id));
 }
 
-export function getNextMilestone(trophies: number): ArenaReward | null {
-  const all = getAllRewards();
+export function getNextMilestone(trophies: number, mode: GameMode = 'castle'): ArenaReward | null {
+  const all = getAllRewards(mode);
   return all.find((r) => r.trophies > trophies) ?? null;
+}
+
+// ---- Battle rewards ----------------------------------------------------------
+// One smooth curve per main level, driven by how far the player is on that
+// level's road (not by the arena's art theme). Early wins buy a hero or an
+// upgrade in 2-4 games, later ones in 5-8, so there is always a next goal a few
+// games away without coins piling up.
+export interface MatchRewards {
+  trophies: number;
+  coins: number;
+  wood: number;
+  cards: number;
+}
+
+const round5 = (v: number) => Math.round(v / 5) * 5;
+
+export function getMatchRewards(arenaId: number): MatchRewards {
+  if (arenaId >= MADMAX_FIRST_ARENA_ID) {
+    const k = arenaId - MADMAX_FIRST_ARENA_ID; // 0..39
+    return {
+      trophies: 32 + Math.floor(k / 5) * 2,
+      coins: round5(120 + 10 * k),
+      wood: round5(70 + 5 * k),
+      cards: 2 + Math.floor(k / 10),
+    };
+  }
+  const n = Math.max(0, arenaId - 1); // 0..27
+  return {
+    trophies: 30 + Math.floor(n / 4) * 2,
+    coins: round5(60 + 12 * n),
+    wood: round5(35 + 7 * n),
+    cards: 2 + Math.floor(n / 10),
+  };
 }

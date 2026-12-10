@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import { TouchableOpacity } from './src/components/SoundTouchable';
 import { StatusBar } from 'expo-status-bar';
+import { NavigationBar } from 'expo-navigation-bar';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { OutlineText } from './src/components/GameText';
@@ -13,11 +15,20 @@ import { MainMenu } from './src/components/MainMenu';
 import { HomeRewardDelta } from './src/components/HomeRewardFx';
 import { MatchResultModal } from './src/components/MatchResultModal';
 import MatchmakingScreen from './src/components/MatchmakingScreen';
+import LevelSelectScreen from './src/components/LevelSelectScreen';
 import { SplashScreen } from './src/components/SplashScreen';
 import { TrophyRoadScreen } from './src/components/TrophyRoadScreen';
 import { UnitsScreen } from './src/components/UnitsScreen';
 import { VsMatchupBanner } from './src/components/VsMatchupBanner';
-import { ArenaReward, getArenaForTrophies, getClaimableRewards } from './src/features/arenas/arenaRules';
+import {
+  ArenaReward,
+  GameMode,
+  MADMAX_UNLOCK_TROPHIES,
+  getArenaForTrophies,
+  getClaimableRewards,
+  getMatchRewards,
+  splitLegacyTrophies,
+} from './src/features/arenas/arenaRules';
 import castleConfig from './src/features/castle/castleConfig.json';
 import { canBuildSlot, canRemoveBlock, computeCastleStats } from './src/features/castle/castleRules';
 import {
@@ -173,7 +184,49 @@ function getRigTerrain(arenaId: number, bucket?: string) {
   };
 }
 
+/**
+ * Root: hides the Android system navigation bar (immersive; a swipe from the
+ * edge shows it briefly) and keeps the whole game inside the safe area, so a
+ * navigation bar, gesture bar or camera cutout never covers buttons.
+ */
 export default function App() {
+  // Android shows the bar again after the app comes back from the background.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    NavigationBar.setHidden(true);
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') NavigationBar.setHidden(true);
+    });
+    return () => sub.remove();
+  }, []);
+  return (
+    <SafeAreaProvider style={{ flex: 1, backgroundColor: '#0f172a' }}>
+      {Platform.OS === 'android' && <NavigationBar hidden style="light" />}
+      <SafeGameFrame>
+        <GameApp />
+      </SafeGameFrame>
+    </SafeAreaProvider>
+  );
+}
+
+function SafeGameFrame({ children }: { children: React.ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: '#0f172a',
+        paddingLeft: insets.left,
+        paddingRight: insets.right,
+        paddingBottom: insets.bottom,
+      }}
+    >
+      {children}
+    </View>
+  );
+}
+
+function GameApp() {
   const [phase, setPhase] = useState<GamePhase>('menu');
   const [showSplash, setShowSplash] = useState<boolean>(true);
   const [showVsBanner, setShowVsBanner] = useState<boolean>(false);
@@ -182,7 +235,21 @@ export default function App() {
   // Pre-battle "Searching for opponent" screen (holds the match it found).
   const [matchmaking, setMatchmaking] = useState<{ arena: ArenaPreset; crew: CrewMemberSpec[]; startedAt: number; launched?: boolean } | null>(null);
   const vsPendingRef = useRef(false);
-  const [trophies, setTrophies] = useState<number>(0);
+  // Castle and Mad Max are two separate main levels, each with its own trophies.
+  const [castleTrophies, setCastleTrophies] = useState<number>(0);
+  const [madTrophies, setMadTrophies] = useState<number>(0);
+  const [gameMode, setGameMode] = useState<GameMode>('castle');
+  const gameModeRef = useRef<GameMode>('castle');
+  gameModeRef.current = gameMode;
+  const madMaxUnlocked = castleTrophies >= MADMAX_UNLOCK_TROPHIES || madTrophies > 0;
+  // Trophies of the level being played; everything arena-related reads this.
+  const trophies = gameMode === 'madmax' ? madTrophies : castleTrophies;
+  const setTrophies = useCallback((v: number | ((t: number) => number)) => {
+    (gameModeRef.current === 'madmax' ? setMadTrophies : setCastleTrophies)(v);
+  }, []);
+  // Each level remembers its own crew line-up.
+  const [equipByMode, setEquipByMode] = useState<Partial<Record<GameMode, (AmmoType | null)[]>>>({});
+  const [levelSelectOpen, setLevelSelectOpen] = useState(false);
   const trophiesRef = useRef(0);
   trophiesRef.current = trophies;
   const [coins, setCoins] = useState<number>(150);
@@ -208,7 +275,7 @@ export default function App() {
     null,
     null,
   ]);
-  const currentRoadArena = getArenaForTrophies(trophies);
+  const currentRoadArena = getArenaForTrophies(trophies, gameMode);
   const [customNotice, setCustomNotice] = useState<{ title: string; message: string } | null>(null);
 
   const showCustomNotice = useCallback((title: string, message: string) => {
@@ -217,9 +284,9 @@ export default function App() {
 
   // The rig the arena requires, used for rendering right away so a save that is still
   // syncing selectedRig never shows the castle at Mad Max levels.
-  const shownRig: WarRigId = currentRoadArena.id >= 29 ? 'war_rig' : 'castle';
+  const shownRig: WarRigId = gameMode === 'madmax' ? 'war_rig' : 'castle';
   useEffect(() => {
-    const requiredRig = currentRoadArena.id >= 29 ? 'war_rig' : 'castle';
+    const requiredRig = gameMode === 'madmax' ? 'war_rig' : 'castle';
     if (selectedRig !== requiredRig) {
       setSelectedRig(requiredRig);
     }
@@ -230,7 +297,7 @@ export default function App() {
           : prev
       );
     }
-  }, [currentRoadArena.id, selectedRig]);
+  }, [gameMode, selectedRig]);
   const THEME_CYCLE: ArenaPreset['theme'][] = [
     'jungle',
     'desert',
@@ -255,12 +322,18 @@ export default function App() {
   const basePreset =
     ARENA_PRESETS.find((a) => a.theme === (baseLookupTheme === 'desert' ? 'jungle' : baseLookupTheme)) ??
     ARENA_PRESETS[0];
+  const matchRewards = getMatchRewards(currentRoadArena.id);
   const selectedArena: ArenaPreset = {
     ...basePreset,
     id: `${basePreset.id}_a${currentRoadArena.id}`,
     name: currentRoadArena.name,
     subtitle: currentRoadArena.unlockHint,
     theme: currentTheme,
+    // Rewards follow progress on this level's road, not the arena's art theme.
+    trophyReward: matchRewards.trophies,
+    coinReward: matchRewards.coins,
+    woodReward: matchRewards.wood,
+    cardReward: matchRewards.cards,
   };
   const setSelectedArena = (_a: ArenaPreset) => {};
   const [activeMatchArena, setActiveMatchArena] = useState<ArenaPreset>(ARENA_PRESETS[0]);
@@ -280,7 +353,18 @@ export default function App() {
     loadGameProgress().then((saved) => {
       if (!active) return;
       if (saved) {
-        if (typeof saved.trophies === 'number') setTrophies(saved.trophies);
+        if (typeof saved.madTrophies === 'number') {
+          setCastleTrophies(typeof saved.trophies === 'number' ? saved.trophies : 0);
+          setMadTrophies(saved.madTrophies);
+          setGameMode(saved.gameMode === 'madmax' ? 'madmax' : 'castle');
+        } else if (typeof saved.trophies === 'number') {
+          // Old single ladder (castle arenas, then Mad Max): split it in two.
+          const split = splitLegacyTrophies(saved.trophies);
+          setCastleTrophies(split.castle);
+          setMadTrophies(split.madmax);
+          setGameMode(saved.trophies >= split.castle && split.madmax > 0 ? 'madmax' : 'castle');
+        }
+        if (saved.equipByMode && typeof saved.equipByMode === 'object') setEquipByMode(saved.equipByMode as Partial<Record<GameMode, (AmmoType | null)[]>>);
         if (typeof saved.coins === 'number') setCoins(saved.coins);
         if (typeof saved.wood === 'number') setWood(saved.wood);
         if (typeof saved.gems === 'number') setGems(saved.gems);
@@ -347,7 +431,10 @@ export default function App() {
   useEffect(() => {
     if (!storageReady) return;
     saveGameProgress({
-      trophies,
+      trophies: castleTrophies,
+      madTrophies,
+      gameMode,
+      equipByMode,
       coins,
       wood,
       gems,
@@ -365,7 +452,10 @@ export default function App() {
     });
   }, [
     storageReady,
-    trophies,
+    castleTrophies,
+    madTrophies,
+    gameMode,
+    equipByMode,
     coins,
     wood,
     gems,
@@ -513,6 +603,7 @@ export default function App() {
         playerCastle,
         playerCrew: activeCrew,
         playerTrophies: trophies,
+        mode: gameMode,
         baseEnemyCrew: arena.enemyCrew,
         recentResults,
       });
@@ -527,11 +618,11 @@ export default function App() {
         enemyHpMult: opp.enemyHpMult,
         // Enemy rig matched to yours: same box count and materials or better (more on hard rolls).
         enemyRigKey: getEnemyEngineRigKey(
-          getArenaForTrophies(trophies).id,
+          getArenaForTrophies(trophies, gameMode).id,
           selectedRig === 'war_rig' ? warRigBoxes : undefined,
           opp.bucket.id === 'boss' || opp.bucket.id === 'stronger' ? 1 : 0
         ),
-        ...getRigTerrain(getArenaForTrophies(trophies).id, opp.bucket.id),
+        ...getRigTerrain(getArenaForTrophies(trophies, gameMode).id, opp.bucket.id),
       };
 
       setMatchedOpponent(opp);
@@ -578,7 +669,7 @@ export default function App() {
       // Matchmaking screen first; the battle loads once it says "Opponent Found!".
       setMatchmaking({ arena: matchArena, crew: activeCrew, startedAt: Date.now() });
     },
-    [equippedIds, ownedUnits, playerCastle, playerCrewSpec, recentResults, selectedRig, trophies, warRigBoxes]
+    [equippedIds, ownedUnits, playerCastle, playerCrewSpec, recentResults, selectedRig, trophies, warRigBoxes, gameMode]
   );
 
   // After matchmaking: open the battle (the engine rolls the tanks in, then the VS banner).
@@ -596,7 +687,7 @@ export default function App() {
           playerCastle,
           playerCrew: activeCrew,
           playerRig: getEngineRigKey(selectedRig, warRigBoxes),
-          enemyRig: matchArena.enemyRigKey ?? getEnemyEngineRigKey(getArenaForTrophies(trophies).id),
+          enemyRig: matchArena.enemyRigKey ?? getEnemyEngineRigKey(getArenaForTrophies(trophies, gameMode).id),
           playerRigHpMult: selectedRig === 'war_rig' ? getRigHpMult(warRigBoxes) : 1,
           ammoConfigs: AMMO_CONFIGS,
           blockStats: castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>,
@@ -605,7 +696,7 @@ export default function App() {
         });
       }
     },
-    [engineReady, playerCastle, selectedRig, sendToEngine, trophies, warRigBoxes]
+    [engineReady, playerCastle, selectedRig, sendToEngine, trophies, warRigBoxes, gameMode]
   );
 
   useEffect(() => {
@@ -831,7 +922,7 @@ export default function App() {
     (col: number, row: number, defId: string) => {
       const def = (castleConfig.blocks as Record<string, any>)[defId];
       if (!def) return;
-      const arenaId = getArenaForTrophies(trophies).id;
+      const arenaId = getArenaForTrophies(trophies, gameMode).id;
       const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>)[def.tier] ?? 1;
       if (arenaId < reqArena) return;
       const stats = computeCastleStats(playerCastle);
@@ -858,7 +949,7 @@ export default function App() {
         },
       ]);
     },
-    [coins, playerCastle, trophies, wood]
+    [coins, playerCastle, trophies, wood, gameMode]
   );
 
   const handleFinishBuildWithGems = useCallback(
@@ -952,7 +1043,7 @@ export default function App() {
 
   const handleBuyUnit = useCallback(
     (unitId: AmmoType) => {
-      const arenaIdx = Math.max(0, getArenaForTrophies(trophies).id - 1);
+      const arenaIdx = Math.max(0, getArenaForTrophies(trophies, gameMode).id - 1);
       if (!canBuyHero(unitId, ownedUnits, coins, arenaIdx)) return;
       const { unlockCoins } = getHeroUnlockRequirement(unitId);
       setCoins((c) => c - unlockCoins);
@@ -968,7 +1059,7 @@ export default function App() {
         setEquippedIds((prev) => prev.map((id, i) => (i === openSlot ? unitId : id)));
       }
     },
-    [coins, trophies, ownedUnits, playerCastle, equippedIds, selectedRig, warRigBoxes]
+    [coins, trophies, ownedUnits, playerCastle, equippedIds, selectedRig, warRigBoxes, gameMode]
   );
 
   const handleUpgradeUnit = useCallback(
@@ -998,7 +1089,7 @@ export default function App() {
       }
       if (existing.material === 'wood' && coins >= 100) {
         const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>).stone ?? 2;
-        if (getArenaForTrophies(trophies).id < reqArena) return;
+        if (getArenaForTrophies(trophies, gameMode).id < reqArena) return;
         setCoins((c) => c - 100);
         setPlayerCastle((prev) =>
           prev.map((c) =>
@@ -1009,7 +1100,7 @@ export default function App() {
       }
       if (existing.material === 'stone' && coins >= 250) {
         const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>).reinforced ?? 4;
-        if (getArenaForTrophies(trophies).id < reqArena) return;
+        if (getArenaForTrophies(trophies, gameMode).id < reqArena) return;
         setCoins((c) => c - 250);
         setPlayerCastle((prev) =>
           prev.map((c) =>
@@ -1018,7 +1109,7 @@ export default function App() {
         );
       }
     },
-    [coins, playerCastle, trophies, wood]
+    [coins, playerCastle, trophies, wood, gameMode]
   );
 
   const handleQuitToMenu = useCallback(() => {
@@ -1028,16 +1119,42 @@ export default function App() {
     setPhase('menu');
   }, [sendToEngine]);
 
+  // Level select (the button beside BATTLE): switch to the chosen main level,
+  // with its own crew line-up. The home screen then shows that level.
+  const chooseLevel = useCallback(
+    (m: GameMode) => {
+      setLevelSelectOpen(false);
+      if (m === 'madmax' && !madMaxUnlocked) return;
+      if (m !== gameModeRef.current) {
+        const from = gameModeRef.current;
+        setEquipByMode((prev) => ({ ...prev, [from]: equippedIds }));
+        const saved = equipByMode[m];
+        if (saved) setEquippedIds(saved);
+        setGameMode(m);
+      }
+    },
+    [equipByMode, equippedIds, madMaxUnlocked]
+  );
+  const levelSelectOverlay = levelSelectOpen ? (
+    <LevelSelectScreen
+      castleTrophies={castleTrophies}
+      madTrophies={madTrophies}
+      currentMode={gameMode}
+      onSelect={chooseLevel}
+      onClose={() => setLevelSelectOpen(false)}
+    />
+  ) : null;
+
   const matchmakingOverlay = matchmaking ? (
     <MatchmakingScreen
       playerName="Commander"
       playerTrophies={trophies}
-      playerRank={getArenaForTrophies(trophies).name}
+      playerRank={getArenaForTrophies(trophies, gameMode).name}
       playerAvatar={matchmaking.crew[0]?.ammo ?? 'iron_ball'}
       playerCrew={matchmaking.crew.map((c) => c.ammo)}
       enemyName={matchmaking.arena.enemyName}
       enemyTrophies={matchmaking.arena.enemyTrophies}
-      enemyRank={getArenaForTrophies(matchmaking.arena.enemyTrophies).name}
+      enemyRank={getArenaForTrophies(matchmaking.arena.enemyTrophies, gameMode).name}
       enemyCrew={matchmaking.arena.enemyCrew.map((c) => c.ammo)}
       startedAt={matchmaking.startedAt}
       onFound={() => {
@@ -1081,6 +1198,8 @@ export default function App() {
           rewardFx={homeRewardFx}
           onRewardFxDone={() => setHomeRewardFx(null)}
           trophies={trophies}
+          gameMode={gameMode}
+          winReward={matchRewards}
           coins={coins}
           wood={wood}
           gems={gems}
@@ -1101,7 +1220,7 @@ export default function App() {
           onOpenProfile={() => setPhase('profile')}
           unitsBadgeCount={countUpgradableUnits(ownedUnits, coins)}
           castleBadgeCount={wood >= 50 && computeCastleStats(playerCastle).builtCount < computeCastleStats(playerCastle).maxBlocks ? 1 : 0}
-          roadBadgeCount={getClaimableRewards(trophies, claimedRewardIds).length}
+          roadBadgeCount={getClaimableRewards(trophies, claimedRewardIds, gameMode).length}
           onDevAction={(act) => {
             if (act === 'coins') setCoins((c) => c + 5000);
             else if (act === 'wood') setWood((w) => w + 5000);
@@ -1115,10 +1234,16 @@ export default function App() {
                 }
                 return next;
               });
-            } else if (act === 'madmax') setTrophies(10850);
+            } else if (act === 'madmax') {
+              setCastleTrophies((t) => Math.max(t, MADMAX_UNLOCK_TROPHIES));
+              setLevelSelectOpen(true);
+            }
             else if (act === 'trophies_500') setTrophies((t) => t + 500);
             else if (act === 'reset') {
-              setTrophies(0);
+              setCastleTrophies(0);
+              setMadTrophies(0);
+              setGameMode('castle');
+              setEquipByMode({});
               setCoins(150);
               setWood(100);
               setGems(10);
@@ -1138,9 +1263,12 @@ export default function App() {
             }
           }}
           onStartBattle={() => startMatch(selectedArena)}
+          canSwitchLevel={madMaxUnlocked}
+          onSwitchLevel={() => setLevelSelectOpen(true)}
           dailyReadyAt={lastDailyClaimAt + DAILY_REWARD_COOLDOWN_MS}
           onClaimDaily={handleClaimDaily}
         />
+        {levelSelectOverlay}
         {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
         {noticeOverlay}
         {matchmakingOverlay}
@@ -1183,6 +1311,7 @@ export default function App() {
         <StatusBar style="light" hidden />
         <TrophyRoadScreen
           trophies={trophies}
+          mode={gameMode}
           coins={coins}
           wood={wood}
           gems={gems}
@@ -1199,7 +1328,7 @@ export default function App() {
   }
 
   if (phase === 'units') {
-    const unlockedArenaIdx = Math.max(0, getArenaForTrophies(trophies).id - 1);
+    const unlockedArenaIdx = Math.max(0, getArenaForTrophies(trophies, gameMode).id - 1);
     return (
       <View style={styles.root}>
         <StatusBar style="light" hidden />
@@ -1238,7 +1367,7 @@ export default function App() {
           wood={wood}
           gems={gems}
           arenaTheme={selectedArena.theme}
-          arenaIndex={getArenaForTrophies(trophies).id}
+          arenaIndex={getArenaForTrophies(trophies, gameMode).id}
           castle={playerCastle}
           selectedRig={shownRig}
           warRigBoxes={warRigBoxes}
@@ -1246,7 +1375,7 @@ export default function App() {
           onAddRigBox={(cell: number) => {
             if (rigBoxCount(warRigBoxes) >= MAX_RIG_BOXES) return;
             // only where the placement rules allow and the floor is unlocked
-            if (!getRigBuildOptions(warRigBoxes, getArenaForTrophies(trophies).id).open.includes(cell)) return;
+            if (!getRigBuildOptions(warRigBoxes, getArenaForTrophies(trophies, gameMode).id).open.includes(cell)) return;
             const cost = getAddBoxCost(rigBoxCount(warRigBoxes));
             if (coins < cost.coins || wood < cost.wood) return;
             // nothing goes on top of a box that is still being built

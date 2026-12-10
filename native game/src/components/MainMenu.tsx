@@ -11,7 +11,7 @@ import {
 import { SoundPressable as Pressable, TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Polygon } from 'react-native-svg';
-import { getArenaForTrophies, getNextMilestone } from '../features/arenas/arenaRules';
+import { GameMode, getArenaForTrophies, getNextMilestone } from '../features/arenas/arenaRules';
 import { ALL_HERO_IDS, getHeroUnlockRequirement } from '../features/units/unitsRules';
 import { computeCastleStats } from '../features/castle/castleRules';
 import { DEFAULT_RIG_BOXES, RigBoxes, WarRigId } from '../features/castle/warRigsConfig';
@@ -189,6 +189,52 @@ const HERO_RIG_PARTS: Record<string, HeroRigParts> = {
   },
 };
 
+// ---- Walk rig for single-image heroes --------------------------------------
+// Mad Max heroes walk the home road in side view: their right-profile art
+// (assets/heroes/madmax/home_side, trimmed copies of right_profile_heros) is
+// sliced at runtime into a static upper body plus a back and a front leg
+// window that swing from the hip. `ar` is the image's width/height and
+// `split` the x share between the two legs. The art faces right; the crew
+// mirrors it when walking left.
+const SLICE_RIGS: Record<string, { src: any; ar: number; split: number; hip?: number }> = {
+  // Castle crew: 3/4 art already facing right; short chibi legs, so a lower hip.
+  iron_ball: { src: require('../../assets/heroes/castle/crew_iron_ball.webp'), ar: 0.7630, split: 0.566, hip: 0.758 },
+  goblin_bomber: { src: require('../../assets/heroes/castle/crew_goblin_bomber.webp'), ar: 0.8382, split: 0.455, hip: 0.746 },
+  archer: { src: require('../../assets/heroes/castle/crew_archer.webp'), ar: 0.8902, split: 0.485, hip: 0.758 },
+  wizard: { src: require('../../assets/heroes/castle/crew_wizard.webp'), ar: 0.8728, split: 0.440, hip: 0.778 },
+  frost_golem: { src: require('../../assets/heroes/castle/crew_frost_golem.webp'), ar: 0.7630, split: 0.570, hip: 0.752 },
+  pyro_drake: { src: require('../../assets/heroes/castle/crew_pyro_drake.webp'), ar: 0.7630, split: 0.536, hip: 0.789 },
+  amethyst_mage: { src: require('../../assets/heroes/madmax/home_side/crew_amethyst_mage.webp'), ar: 0.4922, split: 0.45 },
+  arctic_harpooner: { src: require('../../assets/heroes/madmax/home_side/crew_arctic_harpooner.webp'), ar: 0.6289, split: 0.326 },
+  chain_hooker: { src: require('../../assets/heroes/madmax/home_side/crew_chain_hooker.webp'), ar: 0.4648, split: 0.416 },
+  crome_prophet: { src: require('../../assets/heroes/madmax/home_side/crew_crome_prophet.webp'), ar: 0.5898, split: 0.414 },
+  crystal_breaker: { src: require('../../assets/heroes/madmax/home_side/crew_crystal_breaker.webp'), ar: 0.4492, split: 0.391 },
+  crystal_miner: { src: require('../../assets/heroes/madmax/home_side/crew_crystal_miner.webp'), ar: 0.5469, split: 0.396 },
+  drill_miner: { src: require('../../assets/heroes/madmax/home_side/crew_drill_miner.webp'), ar: 0.7305, split: 0.5 },
+  dune_stalker: { src: require('../../assets/heroes/madmax/home_side/crew_dune_stalker.webp'), ar: 0.707, split: 0.42 },
+  forge_hammer: { src: require('../../assets/heroes/madmax/home_side/crew_forge_hammer.webp'), ar: 0.5547, split: 0.398 },
+  frost_brawler: { src: require('../../assets/heroes/madmax/home_side/crew_frost_brawler.webp'), ar: 0.6445, split: 0.442 },
+  frost_wastelander: { src: require('../../assets/heroes/madmax/home_side/crew_frost_wastelander.webp'), ar: 0.6172, split: 0.405 },
+  ice_pickaxer: { src: require('../../assets/heroes/madmax/home_side/crew_ice_pickaxer.webp'), ar: 0.5859, split: 0.347 },
+  iron_bastion: { src: require('../../assets/heroes/madmax/home_side/crew_iron_bastion.webp'), ar: 0.5234, split: 0.38 },
+  lava_forged: { src: require('../../assets/heroes/madmax/home_side/crew_lava_forged.webp'), ar: 0.5469, split: 0.307 },
+  magma_blaster: { src: require('../../assets/heroes/madmax/home_side/crew_magma_blaster.webp'), ar: 0.5195, split: 0.398 },
+  magnet_scavenger: { src: require('../../assets/heroes/madmax/home_side/crew_magnet_scavenger.webp'), ar: 0.6328, split: 0.417 },
+  molten_caster: { src: require('../../assets/heroes/madmax/home_side/crew_molten_caster.webp'), ar: 0.5742, split: 0.418 },
+  plasma_gunner: { src: require('../../assets/heroes/madmax/home_side/crew_plasma_gunner.webp'), ar: 0.5, split: 0.316 },
+  scrap_cleaver: { src: require('../../assets/heroes/madmax/home_side/crew_scrap_cleaver.webp'), ar: 0.4961, split: 0.346 },
+  scrap_raider: { src: require('../../assets/heroes/madmax/home_side/crew_scrap_raider.webp'), ar: 0.5273, split: 0.426 },
+  sonic_striker: { src: require('../../assets/heroes/madmax/home_side/crew_sonic_striker.webp'), ar: 0.5742, split: 0.333 },
+  steam_juggernaut: { src: require('../../assets/heroes/madmax/home_side/crew_steam_juggernaut.webp'), ar: 0.5234, split: 0.396 },
+  wardrum_bruiser: { src: require('../../assets/heroes/madmax/home_side/crew_wardrum_bruiser.webp'), ar: 0.5625, split: 0.462 },
+  wasteland_chief: { src: require('../../assets/heroes/madmax/home_side/crew_wasteland_chief.webp'), ar: 0.5195, split: 0.312 },
+  water_keeper: { src: require('../../assets/heroes/madmax/home_side/crew_water_keeper.webp'), ar: 0.7188, split: 0.356 },
+};
+/** Hip line the legs swing from, as a share of the sprite height. */
+const SLICE_HIP = 0.63;
+/** The upper body window ends a bit below the hip and covers the leg tops. */
+const SLICE_BODY_END = 0.7;
+
 // ---- Hero walk timeline ----------------------------------------------------
 // A full loop is: pause at the left end -> walk across the whole screen to the
 // right end -> pause -> walk all the way back. Every hero has its own speed
@@ -217,7 +263,11 @@ const HERO_BODY_SCALE = [0.96, 1, 0.93, 0.99, 1.02, 0.95];
 // spacing and two heroes never walk through each other. Only the stride cadence
 // differs, which is what keeps the march from looking mechanical.
 const HERO_STEP_COUNT = [18, 20, 17, 19, 21, 18];
-const HERO_MARCH_MS = 12500;
+const HERO_MARCH_MS = 19000;
+/** Share of the loop each hero stands still at either end while turning round. */
+const MARCH_PAUSE = 0.07;
+/** Whole strides per one-way walk, so the feet are planted when a walk ends. */
+const HERO_STRIDES = [10, 11, 9, 10, 12, 9];
 
 // Fade window at either rim of the platform, as a share of the loop.
 const MARCH_FADE = 0.08;
@@ -233,6 +283,10 @@ const seg = (p: number, a: number, b: number) => clamp01((p - a) / (b - a));
 
 interface MainMenuProps {
   trophies: number;
+  /** Main level shown on the home screen (Castle or Mad Max). */
+  gameMode?: GameMode;
+  /** What the next win pays on this level (shown above BATTLE). */
+  winReward?: { trophies: number; coins: number; wood: number };
   coins: number;
   wood: number;
   gems?: number;
@@ -256,6 +310,9 @@ interface MainMenuProps {
   roadBadgeCount?: number;
   onDevAction?: (action: 'coins' | 'wood' | 'gems' | 'cards' | 'unlock_all' | 'madmax' | 'trophies_500' | 'reset') => void;
   onStartBattle: () => void;
+  /** Shown only once a second main level is open: switches Castle <-> Mad Max. */
+  canSwitchLevel?: boolean;
+  onSwitchLevel?: () => void;
   /** Epoch ms when the next Daily Reward can be claimed. */
   dailyReadyAt?: number;
   onClaimDaily?: () => void;
@@ -266,6 +323,8 @@ interface MainMenuProps {
 
 export const MainMenu: React.FC<MainMenuProps> = ({
   trophies,
+  gameMode = 'castle',
+  winReward,
   coins,
   wood,
   gems = 0,
@@ -288,6 +347,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   roadBadgeCount = 0,
   onDevAction,
   onStartBattle,
+  canSwitchLevel = false,
+  onSwitchLevel,
   dailyReadyAt = 0,
   onClaimDaily,
   rewardFx = null,
@@ -479,7 +540,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       // Two lanes on the platform: the back lane sits higher and a touch smaller,
       // so the march reads as a group walking in depth instead of a tight queue.
       const backLane = i % 2 === 1;
-      const laneOffset = backLane ? -s(11) : 0;
+      const laneOffset = backLane ? -s(11) + s(1.5) * i : s(1.5) * i;
       const bobAmt = s(1.6);
       const liftAmt = s(2.6);
       const swingDeg = 15;
@@ -487,46 +548,65 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       const sideLeanDeg = 2;
       const arcAmt = s(9);
 
+      // Each hero walks its own stretch of the road in both directions, so the
+      // crew mingles instead of marching in a single file.
+      const reach = crewReach * (0.78 + 0.22 * (((i * 37) % 6) / 5));
+      const strides = HERO_STRIDES[i % HERO_STRIDES.length];
+      const walkLen = 0.5 - MARCH_PAUSE;
+
       const pose = (t: number) => {
         const pp = (t + offset) % 1;
-        const pos = lerp(leftLimit, rightLimit, pp);
-        // Position on the platform, -1 (left rim) .. 1 (right rim).
-        const nx = Math.max(-1, Math.min(1, (pos + baseX) / Math.max(1, crewReach)));
-        // Soft fade at both rims so a hero leaving one end never pops back in
-        // fully drawn at the other.
-        const fade = Math.min(
-          smooth01(seg(pp, 0, MARCH_FADE)),
-          1 - smooth01(seg(pp, 1 - MARCH_FADE, 1))
-        );
+        // u: 0 = left end, 1 = right end. dist: strides walked so far this loop.
+        let u = 0;
+        let dist = 0;
+        let dir = 1;
+        let amp = 0;
+        if (pp < MARCH_PAUSE) {
+          // Standing at the left end; turns to face right half way through.
+          dir = pp < MARCH_PAUSE / 2 ? -1 : 1;
+        } else if (pp < 0.5) {
+          const w = (pp - MARCH_PAUSE) / walkLen;
+          u = w;
+          dist = w;
+          amp = Math.min(1, w * 9, (1 - w) * 9);
+        } else if (pp < 0.5 + MARCH_PAUSE) {
+          u = 1;
+          dist = 1;
+          dir = pp < 0.5 + MARCH_PAUSE / 2 ? 1 : -1;
+        } else {
+          const w = (pp - 0.5 - MARCH_PAUSE) / walkLen;
+          u = 1 - w;
+          dist = 1 + w;
+          dir = -1;
+          amp = Math.min(1, w * 9, (1 - w) * 9);
+        }
+        const absX = lerp(-reach, reach, u);
+        const pos = absX - baseX;
+        const nx = Math.max(-1, Math.min(1, absX / Math.max(1, crewReach)));
 
-        // Gait is driven by distance travelled, so the steps keep pace with the
-        // body instead of drifting when the loop restarts.
-        const stepPhase = pp * stepCount * TAU;
-        const sinStep = Math.sin(stepPhase);
-        const cosStep = Math.cos(stepPhase);
+        // Gait is driven by distance walked, so the feet keep pace with the body.
+        const stepPhase = dist * strides * TAU;
+        const sinStep = Math.sin(stepPhase) * amp;
+        const cosStep = Math.cos(stepPhase) * amp;
         const rise = bobAmt * Math.abs(sinStep);
         const liftL = Math.max(0, sinStep);
         const liftR = Math.max(0, -sinStep);
 
         return {
           pos,
-          // The platform is a disc seen in perspective: its rim sits a little
-          // higher than the front edge, so the crew rises as it walks outwards.
           arc: laneOffset - arcAmt * Math.pow(Math.abs(nx), 1.7),
-          // Body is lowest at foot contact and rises as the stance leg straightens.
           bodyBob: -rise,
-          bodyLean: sideLeanDeg * Math.sin(Math.PI * pp),
+          // Lean into the walk; the mirror flips it for the walk back.
+          bodyLean: sideLeanDeg * amp,
           bodySway: swayDeg * sinStep,
-          // Positive rotation swings a downward leg to the left.
           legLAngle: swingDeg * cosStep,
-          // The planted leg gets pushed down by the body rise so its sole stays
-          // on the ground, while the swinging leg lifts clear.
           legLLift: -liftAmt * liftL + rise * (1 - liftL),
           legRAngle: -swingDeg * cosStep,
           legRLift: -liftAmt * liftR + rise * (1 - liftR),
           dust: Math.pow(Math.abs(cosStep), 12),
           shadow: 1 - 0.07 * Math.abs(sinStep),
-          fade,
+          facing: dir,
+          fade: 1,
         };
       };
 
@@ -550,6 +630,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         legRRotate: interp(deg((f) => f.legRAngle)),
         legRLift: interp(num((f) => f.legRLift)),
         shadowScale: interp(num((f) => f.shadow)),
+        facing: interp(num((f) => f.facing)),
+        depth: laneOffset,
         bodyScale: HERO_BODY_SCALE[i] * (backLane ? 0.9 : 1),
       };
     });
@@ -567,8 +649,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   }, [selectedArenaId]);
 
   const currentArena = ARENA_PRESETS[arenaIndex];
-  const roadArena = getArenaForTrophies(trophies);
-  const nextRoadMilestone = getNextMilestone(trophies);
+  const roadArena = getArenaForTrophies(trophies, gameMode);
+  const nextRoadMilestone = getNextMilestone(trophies, gameMode);
   const nextMilestone = nextRoadMilestone ? nextRoadMilestone.trophies : roadArena.trophyEnd;
   const span = Math.max(1, roadArena.trophyEnd - roadArena.trophyStart);
   const progressPct = Math.max(6, Math.min(100, Math.round(((trophies - roadArena.trophyStart) / span) * 100)));
@@ -749,9 +831,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       <View key={p} style={[styles.arenaCut, { left: `${p}%` }]} pointerEvents="none" />
                     ))}
                   </View>
-                  <OutlineText style={styles.arenaBarName} strokeWidth={s(1.2)} numberOfLines={1}>
-                    {arenaDisplayName}
-                  </OutlineText>
+                  <View style={{ zIndex: 5, elevation: 5 }}>
+                    <OutlineText
+                      style={styles.arenaBarName}
+                      strokeWidth={s(1.2)}
+                      numberOfLines={1}
+                    >
+                      {arenaDisplayName}
+                    </OutlineText>
+                  </View>
                 </View>
               </View>
 
@@ -858,9 +946,82 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
           {/* Heroes in the fortress courtyard */}
           <View key={selectedRig} style={styles.crewLineup}>
-            {heroMotions.map((motion) => {
+            {[...heroMotions].sort((a, b) => a.depth - b.depth).map((motion) => {
               const rig = HERO_RIGS[motion.id];
               const parts = HERO_RIG_PARTS[motion.id];
+              const slice = SLICE_RIGS[motion.id];
+              if (slice) {
+                // Single-image hero: slice it into upper body + two swinging legs.
+                const dW = heroH * slice.ar;
+                const dH = heroH;
+                const hipFrac = slice.hip ?? SLICE_HIP;
+                const hipY = dH * hipFrac;
+                const splitX = dW * slice.split;
+                const sprite = slice.src;
+                const fullImg = (top: number, left: number) => (
+                  <Image
+                    source={sprite}
+                    style={{ position: 'absolute', left: -left, top: -top, width: dW, height: dH }}
+                    resizeMode="stretch"
+                  />
+                );
+                const legWin = (left: number, w: number, pivotX: number, rot: any, lift: any) => (
+                  <Animated.View
+                    style={{
+                      position: 'absolute',
+                      left,
+                      top: hipY,
+                      width: w,
+                      height: dH - hipY,
+                      overflow: 'hidden',
+                      transformOrigin: `${pivotX}px 0px`,
+                      transform: [{ translateY: lift }, { rotate: rot }],
+                    }}
+                  >
+                    {fullImg(hipY, left)}
+                  </Animated.View>
+                );
+                return (
+                  <Animated.View
+                    key={motion.id}
+                    style={{
+                      width: Math.max(heroSlotW, dW),
+                      height: heroH + s(7),
+                      alignItems: 'center',
+                      justifyContent: 'flex-end',
+                      opacity: motion.opacity,
+                      transform: [{ translateX: motion.patrolX }, { translateY: motion.patrolY }],
+                    }}
+                  >
+                    <Animated.View
+                      style={{
+                        width: dW,
+                        height: dH,
+                        transformOrigin: '50% 100%',
+                        transform: [{ translateY: motion.bodyBob }, { scale: motion.bodyScale }, { scaleX: motion.facing }],
+                      }}
+                    >
+                      {/* legs first, the upper body covers their tops */}
+                      {legWin(0, splitX, splitX * 0.6, motion.legLRotate, motion.legLLift)}
+                      {legWin(splitX, dW - splitX, (dW - splitX) * 0.4, motion.legRRotate, motion.legRLift)}
+                      <Animated.View
+                        style={{
+                          position: 'absolute',
+                          left: 0,
+                          top: 0,
+                          width: dW,
+                          height: dH * (hipFrac + SLICE_BODY_END - SLICE_HIP),
+                          overflow: 'hidden',
+                          transformOrigin: `${splitX}px ${hipY}px`,
+                          transform: [{ rotate: motion.bodyLean }, { rotateZ: motion.bodySway }],
+                        }}
+                      >
+                        {fullImg(0, 0)}
+                      </Animated.View>
+                    </Animated.View>
+                  </Animated.View>
+                );
+              }
               if (!rig || !parts) {
                 // Future crew members without a rig still show their sprite.
                 return (
@@ -880,7 +1041,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                         width: heroSlotW,
                         height: heroH,
                         transformOrigin: '50% 100%',
-                        transform: [{ translateY: motion.bodyBob }, { scale: motion.bodyScale }],
+                        transform: [{ translateY: motion.bodyBob }, { scale: motion.bodyScale }, { scaleX: motion.facing }],
                       }}
                     >
                       <Image source={CREW_SPRITES[motion.id]} style={{ width: heroSlotW, height: heroH }} resizeMode="contain" />
@@ -918,7 +1079,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       width: drawW,
                       height: drawH,
                       transformOrigin: '50% 100%',
-                      transform: [{ translateY: motion.bodyBob }, { scale: motion.bodyScale }],
+                      transform: [{ translateY: motion.bodyBob }, { scale: motion.bodyScale }, { scaleX: motion.facing }],
                     }}
                   >
                     {/* legs first, hidden behind the body seam */}
@@ -1107,17 +1268,39 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               <OutlineText style={styles.winLabel} strokeWidth={s(1.1)}>WIN</OutlineText>
               <View style={styles.winItem}>
                 <TrophyIcon size={s(14)} />
-                <OutlineText style={styles.winText} strokeWidth={s(1.1)}>+{currentArena.trophyReward}</OutlineText>
+                <OutlineText style={styles.winText} strokeWidth={s(1.1)}>+{winReward?.trophies ?? currentArena.trophyReward}</OutlineText>
               </View>
               <View style={styles.winItem}>
                 <CoinIcon size={s(14)} />
-                <OutlineText style={styles.winText} strokeWidth={s(1.1)}>+{currentArena.coinReward}</OutlineText>
+                <OutlineText style={styles.winText} strokeWidth={s(1.1)}>+{winReward?.coins ?? currentArena.coinReward}</OutlineText>
               </View>
               <View style={styles.winItem}>
                 <WoodIcon size={s(14)} />
-                <OutlineText style={styles.winText} strokeWidth={s(1.1)}>+{currentArena.woodReward}</OutlineText>
+                <OutlineText style={styles.winText} strokeWidth={s(1.1)}>+{winReward?.wood ?? currentArena.woodReward}</OutlineText>
               </View>
             </View>
+            <View style={styles.battleRow}>
+            {canSwitchLevel && (
+              <Pressable
+                sound="select"
+                style={({ pressed }) => [styles.levelBtn, pressed && { transform: [{ translateY: 3 }] }]}
+                onPress={onSwitchLevel}
+                accessibilityRole="button"
+                accessibilityLabel="Change level"
+              >
+                <LinearGradient
+                  colors={gameMode === 'madmax' ? ['#5EC8FF', '#1D6FB8'] : ['#FFC05C', '#C2621F']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 0, y: 1 }}
+                  style={styles.levelBtnGrad}
+                >
+                  <Text style={styles.levelBtnIcon}>⇄</Text>
+                  <OutlineText style={styles.levelBtnText} strokeWidth={s(1.4)}>
+                    {gameMode === 'madmax' ? 'CASTLE' : 'MAD MAX'}
+                  </OutlineText>
+                </LinearGradient>
+              </Pressable>
+            )}
             <Animated.View ref={battleBtnRef} style={{ transform: [{ scale: battlePulse }] }}>
               <Pressable
                 sound="select"
@@ -1137,6 +1320,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 </LinearGradient>
               </Pressable>
             </Animated.View>
+            </View>
           </View>
         </Animated.View>
 
@@ -1242,7 +1426,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('unlock_all')}>
                       <Text style={styles.devBtnText}>Unlock 6 Heroes</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[styles.devBtn, { backgroundColor: '#C2571A' }]} onPress={() => onDevAction('madmax')}>
+                    <TouchableOpacity style={[styles.devBtn, { backgroundColor: '#C2571A' }]} onPress={() => { setInfoModalOpen(false); onDevAction('madmax'); }}>
                       <Text style={styles.devBtnText}>Mad Max 🛻</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('trophies_500')}>
@@ -1399,7 +1583,7 @@ const RAW_STYLES = {
   arenaTrack: {
     height: 26, borderRadius: 4, backgroundColor: '#1C1510',
     borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#0B0806', overflow: 'hidden',
-    justifyContent: 'center', paddingLeft: 26, paddingRight: 8,
+    justifyContent: 'center', paddingLeft: 28, paddingRight: 10,
     transform: [{ skewX: '-14deg' }],
   },
   arenaChecker: { position: 'absolute', top: 0, left: 0, width: 32 * 11, height: 22, flexDirection: 'row', flexWrap: 'wrap' },
@@ -1409,9 +1593,9 @@ const RAW_STYLES = {
   arenaCut: { position: 'absolute', top: 0, bottom: 0, width: 3, marginLeft: -1.5, backgroundColor: '#0B0806' },
   // Fill starts under the hexagon so the slanted bar has no dark wedge at its start;
   // a minimum width keeps low progress visible past the hexagon.
-  arenaFillWrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
+  arenaFillWrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 1 },
   arenaFill: { height: '100%', overflow: 'hidden' },
-  arenaBarName: { color: '#FFFFFF', fontSize: 12, letterSpacing: 0.3 },
+  arenaBarName: { color: '#FFFFFF', fontSize: 12, letterSpacing: 0.3, zIndex: 2, includeFontPadding: false },
   arenaRewardChip: {
     width: 40, height: 46, borderRadius: 8,
     backgroundColor: '#2F6A80', borderWidth: 1.5, borderBottomWidth: 3, borderColor: 'rgba(24,14,8,0.7)',
@@ -1591,6 +1775,18 @@ const RAW_STYLES = {
   miniBadgeText: { color: '#FFFFFF', fontSize: 12 },
 
   battleDock: { alignItems: 'flex-end', gap: 6 },
+  battleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  levelBtn: {
+    borderRadius: 12, borderWidth: 2, borderBottomWidth: 4, borderColor: 'rgba(24,14,8,0.7)',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.45, shadowRadius: 6,
+  },
+  levelBtnGrad: {
+    width: 74, height: 54, borderRadius: 9, overflow: 'hidden',
+    justifyContent: 'center', alignItems: 'center',
+    borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)',
+  },
+  levelBtnIcon: { color: '#FFFFFF', fontSize: 18, fontWeight: '900', lineHeight: 20 },
+  levelBtnText: { color: '#FFFFFF', fontSize: 11, letterSpacing: 0.3 },
   winPill: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     backgroundColor: 'rgba(14,74,34,0.9)',

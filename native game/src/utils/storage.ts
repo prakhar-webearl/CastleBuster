@@ -26,6 +26,11 @@ export interface PersistedGameProgress {
   recentResults: ('win' | 'loss')[];
   /** One-time Mad Max welcome bonus already paid out. */
   madMaxBonusClaimed?: boolean;
+  /** Mad Max level trophies (the castle level keeps using `trophies`). */
+  madTrophies?: number;
+  gameMode?: 'castle' | 'madmax';
+  /** Crew line-up remembered per main level. */
+  equipByMode?: Partial<Record<'castle' | 'madmax', (string | null)[]>>;
   /** Epoch ms of the last Daily Reward claim (0 = never). */
   lastDailyClaimAt?: number;
 }
