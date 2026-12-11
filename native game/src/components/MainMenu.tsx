@@ -12,7 +12,7 @@ import { SoundPressable as Pressable, TouchableOpacity } from './SoundTouchable'
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Polygon } from 'react-native-svg';
 import { GameMode, getArenaForTrophies, getNextMilestone } from '../features/arenas/arenaRules';
-import { ALL_HERO_IDS, getHeroUnlockRequirement } from '../features/units/unitsRules';
+import { ALL_HERO_IDS, getHeroUnlockRequirement, getUnitStatsForLevel, isCastleOnlyHero } from '../features/units/unitsRules';
 import { computeCastleStats } from '../features/castle/castleRules';
 import { DEFAULT_RIG_BOXES, RigBoxes, WarRigId } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigFitWidth } from './WarRigView';
@@ -23,6 +23,8 @@ import { GameText, OutlineText } from './GameText';
 import { CoinIcon, CrewIcon, GearIcon, GemIcon, GiftIcon, HammerIcon, IconLabel, MapIcon, TrophyIcon, WoodIcon } from './MenuIcons';
 import { NATIVE_DRIVER } from '../utils/animation';
 import HomeRewardFx, { HomeRewardDelta, RewardKey, RewardTargets } from './HomeRewardFx';
+import { GEM_PACKS, GemPack, POWER_PACKS, PowerPack } from '../features/economy/gemShop';
+import { PowerIcon } from './PowerIcons';
 
 const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
   jungle: require('../../assets/backgrounds/bg_jungle.webp'),
@@ -285,11 +287,18 @@ interface MainMenuProps {
   trophies: number;
   /** Main level shown on the home screen (Castle or Mad Max). */
   gameMode?: GameMode;
+  /** Heroes the player has unlocked (CREW popup lists only these, for the current level). */
+  ownedUnits?: { defId: AmmoType; level: number }[];
   /** What the next win pays on this level (shown above BATTLE). */
   winReward?: { trophies: number; coins: number; wood: number };
   coins: number;
   wood: number;
   gems?: number;
+  /** Buy a coin / wood pack with gems (gem shop). */
+  onBuyGemPack?: (pack: GemPack) => void;
+  /** Owned shields / bombs, and buying more with gems. */
+  powerInv?: { shield: number; bomb: number };
+  onBuyPowerPack?: (pack: PowerPack) => void;
   playerCastle?: CastleCell[];
   selectedRig?: WarRigId;
   warRigBoxes?: RigBoxes;
@@ -324,10 +333,14 @@ interface MainMenuProps {
 export const MainMenu: React.FC<MainMenuProps> = ({
   trophies,
   gameMode = 'castle',
+  ownedUnits = [],
   winReward,
   coins,
   wood,
   gems = 0,
+  onBuyGemPack,
+  powerInv = { shield: 0, bomb: 0 },
+  onBuyPowerPack,
   playerCastle = [{ col: 1, row: 0, material: 'wood' }],
   selectedRig = 'castle',
   warRigBoxes = DEFAULT_RIG_BOXES,
@@ -436,6 +449,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const shownWood = wood - fxPending.wood;
   const shownTrophies = Math.max(0, trophies - fxPending.trophies);
   const [crewModalOpen, setCrewModalOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
+  const [shopTab, setShopTab] = useState<'coins' | 'wood' | 'powers'>('coins');
   const [infoModalOpen, setInfoModalOpen] = useState(false);
 
   // Clock for the Daily Reward countdown; a coarse tick is enough for "5H 12M".
@@ -532,7 +547,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     return activePatrolOrder.map((id, i) => {
       const clock = heroClocks[i];
       // Even spacing along the queue, so no hero can ever catch up with another.
-      const offset = i / CREW_ORDER.length;
+      // Same phase for everyone: the squad moves together and keeps its spacing.
+      const offset = 0;
       const baseX = (i - (CREW_ORDER.length - 1) / 2) * (heroSlotW + crewGap);
       const leftLimit = -crewReach - baseX;
       const rightLimit = crewReach - baseX;
@@ -540,17 +556,26 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       // Two lanes on the platform: the back lane sits higher and a touch smaller,
       // so the march reads as a group walking in depth instead of a tight queue.
       const backLane = i % 2 === 1;
-      const laneOffset = backLane ? -s(11) + s(1.5) * i : s(1.5) * i;
+      const laneOffset = backLane ? -s(5) : 0;
       const bobAmt = s(1.6);
       const liftAmt = s(2.6);
-      const swingDeg = 15;
+      // Short chibi legs (castle crew) swing less, or the feet slide out of the sprite.
+      const swingDeg = SLICE_RIGS[id]?.hip ? 11 : 15;
       const swayDeg = 1.8;
       const sideLeanDeg = 2;
-      const arcAmt = s(9);
 
-      // Each hero walks its own stretch of the road in both directions, so the
-      // crew mingles instead of marching in a single file.
-      const reach = crewReach * (0.78 + 0.22 * (((i * 37) % 6) / 5));
+      // The crew patrols as one squad with fixed spacing: walk right, turn round,
+      // walk back. Nobody can walk through anybody else. The road runs from near
+      // the left edge to just before the WIN pill / BATTLE button on the right.
+      const n = activePatrolOrder.length;
+      const spacing = s(62);
+      const halfSpan = ((n - 1) * spacing) / 2;
+      const leftBound = -(width / 2) + s(46);
+      const rightBound = width * 0.2;
+      let leftC = leftBound + halfSpan;
+      let rightC = rightBound - halfSpan;
+      if (rightC < leftC) { const mid = (leftC + rightC) / 2; leftC = mid; rightC = mid; }
+      const slotX = (i - (n - 1) / 2) * spacing;
       const strides = HERO_STRIDES[i % HERO_STRIDES.length];
       const walkLen = 0.5 - MARCH_PAUSE;
 
@@ -580,9 +605,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           dir = -1;
           amp = Math.min(1, w * 9, (1 - w) * 9);
         }
-        const absX = lerp(-reach, reach, u);
-        const pos = absX - baseX;
-        const nx = Math.max(-1, Math.min(1, absX / Math.max(1, crewReach)));
+        const absX = lerp(leftC, rightC, u) + slotX;
+        // Heroes are absolutely placed at the lineup centre, so x is the absolute offset.
+        const pos = absX;
 
         // Gait is driven by distance walked, so the feet keep pace with the body.
         const stepPhase = dist * strides * TAU;
@@ -594,7 +619,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
         return {
           pos,
-          arc: laneOffset - arcAmt * Math.pow(Math.abs(nx), 1.7),
+          // Flat on the road: the old upward arc at the ends lifted heroes off the ground.
+          arc: laneOffset,
           bodyBob: -rise,
           // Lean into the walk; the mirror flips it for the walk back.
           bodyLean: sideLeanDeg * amp,
@@ -630,12 +656,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         legRRotate: interp(deg((f) => f.legRAngle)),
         legRLift: interp(num((f) => f.legRLift)),
         shadowScale: interp(num((f) => f.shadow)),
+        dust: interp(num((f) => f.dust)),
+        dustScale: interp(num((f) => 0.6 + 0.6 * (1 - f.dust))),
         facing: interp(num((f) => f.facing)),
         depth: laneOffset,
         bodyScale: HERO_BODY_SCALE[i] * (backLane ? 0.9 : 1),
       };
     });
-  }, [activePatrolOrder, crewGap, crewReach, heroClocks, heroSlotW, s]);
+  }, [activePatrolOrder, crewGap, crewReach, heroClocks, heroSlotW, s, width]);
 
 
   const topSlideY = hudEntrance.interpolate({ inputRange: [0, 1], outputRange: [-28, 0] });
@@ -768,8 +796,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 const fxKey = key === 'coins' || key === 'wood' ? key : null;
                 const counting = fxKey !== null && fxPending[fxKey] !== 0;
                 return (
+                  <TouchableOpacity key={key} activeOpacity={0.85} onPress={() => setShopOpen(true)}>
                   <Animated.View
-                    key={key}
                     ref={fxKey ? fxRefs[fxKey] : undefined}
                     style={fxKey ? [styles.resPill, { transform: [{ skewX: '-6deg' }, { scale: fxBump[fxKey] }] }] : styles.resPill}
                   >
@@ -780,7 +808,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     <OutlineText style={counting ? [styles.resVal, { color: '#7CFF6B' }] : styles.resVal} strokeWidth={s(1.4)}>
                       {value}
                     </OutlineText>
+                    <View style={styles.resPlus} pointerEvents="none">
+                      <Text style={styles.resPlusText}>+</Text>
+                    </View>
                   </Animated.View>
+                  </TouchableOpacity>
                 );
               })}
             </View>
@@ -985,6 +1017,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   <Animated.View
                     key={motion.id}
                     style={{
+                      position: 'absolute', bottom: 0, left: '50%', marginLeft: -(Math.max(heroSlotW, dW)) / 2,
                       width: Math.max(heroSlotW, dW),
                       height: heroH + s(7),
                       alignItems: 'center',
@@ -993,6 +1026,45 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       transform: [{ translateX: motion.patrolX }, { translateY: motion.patrolY }],
                     }}
                   >
+                    {/* Contact shadow on the road, so the hero stands on it instead of floating. */}
+                    <Animated.View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        bottom: -s(4),
+                        width: dW * 0.78,
+                        height: s(9),
+                        borderRadius: s(9),
+                        backgroundColor: 'rgba(30,18,6,0.42)',
+                        transform: [{ scale: motion.bodyScale }, { scaleX: motion.shadowScale }],
+                      }}
+                    />
+                    <Animated.View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        bottom: -s(2.5),
+                        width: dW * 0.5,
+                        height: s(5),
+                        borderRadius: s(5),
+                        backgroundColor: 'rgba(20,10,2,0.35)',
+                        transform: [{ scale: motion.bodyScale }],
+                      }}
+                    />
+                    {/* Dust kicked up at each footfall, behind the hero. */}
+                    <Animated.View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        bottom: -s(2),
+                        width: s(22),
+                        height: s(10),
+                        borderRadius: s(10),
+                        backgroundColor: 'rgba(214,180,128,0.55)',
+                        opacity: motion.dust,
+                        transform: [{ scaleX: motion.facing }, { translateX: -dW * 0.32 }, { scale: motion.dustScale }],
+                      }}
+                    />
                     <Animated.View
                       style={{
                         width: dW,
@@ -1028,6 +1100,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   <Animated.View
                     key={motion.id}
                     style={{
+                      position: 'absolute', bottom: 0, left: '50%', marginLeft: -(heroSlotW) / 2,
                       width: heroSlotW,
                       height: heroH + s(7),
                       alignItems: 'center',
@@ -1066,6 +1139,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 <Animated.View
                   key={motion.id}
                   style={{
+                    position: 'absolute', bottom: 0, left: '50%', marginLeft: -(heroSlotW) / 2,
                     width: heroSlotW,
                     height: heroH + s(7),
                     alignItems: 'center',
@@ -1294,7 +1368,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   end={{ x: 0, y: 1 }}
                   style={styles.levelBtnGrad}
                 >
-                  <Text style={styles.levelBtnIcon}>⇄</Text>
+                  {/* Icon of the level you switch TO: war rig for Mad Max, castle for Castle. */}
+                  <View style={styles.levelBtnIconWrap} pointerEvents="none">
+                    {gameMode === 'madmax' ? (
+                      <Image source={PLAYER_CASTLE_SPRITE} style={styles.levelBtnCastle} resizeMode="contain" />
+                    ) : (
+                      <WarRigView boxes={warRigBoxes} width={getWarRigFitWidth(warRigBoxes, s(60), s(30))} />
+                    )}
+                  </View>
+                  <View style={styles.levelBtnSwap} pointerEvents="none">
+                    <Text style={styles.levelBtnSwapText}>⇄</Text>
+                  </View>
                   <OutlineText style={styles.levelBtnText} strokeWidth={s(1.4)}>
                     {gameMode === 'madmax' ? 'CASTLE' : 'MAD MAX'}
                   </OutlineText>
@@ -1324,28 +1408,122 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </View>
         </Animated.View>
 
+        {/* ==================== GEM SHOP ==================== */}
+        <Modal visible={shopOpen} transparent animationType="fade" onRequestClose={() => setShopOpen(false)}>
+          <View style={styles.modalBackdrop}>
+            <View style={styles.shopCardWrap}>
+              <LinearGradient colors={['#2A5E72', '#1B4252']} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+              <View style={styles.shopHeader}>
+                <GameText style={styles.shopTitle}>GEM SHOP</GameText>
+                <View style={styles.shopGemPill}>
+                  <GemIcon size={s(18)} />
+                  <Text style={styles.shopGemText}>{gems}</Text>
+                </View>
+                <TouchableOpacity style={styles.modalClose} onPress={() => setShopOpen(false)}>
+                  <Text style={styles.modalCloseText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.shopTabs}>
+                {([
+                  { id: 'coins', label: 'COINS' },
+                  { id: 'wood', label: 'WOOD' },
+                  { id: 'powers', label: 'POWERS' },
+                ] as const).map((t) => {
+                  const on = shopTab === t.id;
+                  return (
+                    <TouchableOpacity
+                      key={t.id}
+                      style={[styles.shopTab, on && styles.shopTabOn]}
+                      activeOpacity={0.85}
+                      onPress={() => setShopTab(t.id)}
+                    >
+                      {t.id === 'coins' ? <CoinIcon size={s(16)} /> : t.id === 'wood' ? <WoodIcon size={s(16)} /> : <PowerIcon kind="shield" size={s(16)} />}
+                      <Text style={[styles.shopTabText, on && styles.shopTabTextOn]}>{t.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <View style={styles.shopGrid}>
+                {(shopTab === 'powers' ? POWER_PACKS : GEM_PACKS.filter((p) => p.kind === shopTab)).map((p) => {
+                  const afford = gems >= p.gems;
+                  const isPower = p.kind === 'shield' || p.kind === 'bomb';
+                  const have = p.kind === 'shield' ? powerInv.shield : p.kind === 'bomb' ? powerInv.bomb : 0;
+                  return (
+                    <TouchableOpacity
+                      key={p.id}
+                      style={styles.shopTile}
+                      activeOpacity={0.85}
+                      disabled={!afford}
+                      onPress={() => {
+                        if (isPower) onBuyPowerPack && onBuyPowerPack(p as PowerPack);
+                        else onBuyGemPack && onBuyGemPack(p as GemPack);
+                      }}
+                    >
+                      {p.tag ? (
+                        <View style={styles.shopTag}><Text style={styles.shopTagText}>{p.tag}</Text></View>
+                      ) : null}
+                      <View style={styles.shopIconWrap}>
+                        {p.kind === 'coins' ? <CoinIcon size={s(30)} /> : p.kind === 'wood' ? <WoodIcon size={s(30)} /> : <PowerIcon kind={p.kind as 'shield' | 'bomb'} size={s(30)} />}
+                      </View>
+                      <OutlineText style={styles.shopAmount} strokeWidth={s(1.1)}>{isPower ? `x${p.amount}` : p.amount}</OutlineText>
+                      {isPower ? <Text style={styles.shopOwned}>Have {have}</Text> : null}
+                      <View style={[styles.shopPrice, !afford && styles.shopPriceOff]}>
+                        <GemIcon size={s(14)} />
+                        <Text style={styles.shopPriceText}>{p.gems}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <Text style={styles.shopNote}>
+                {shopTab === 'powers' ? 'Shield & bomb stay in your stock until used in battle.' : 'Get gems from the daily reward and the Trophy Road.'}
+              </Text>
+            </View>
+          </View>
+        </Modal>
+
 {/* ==================== CREW ROSTER MODAL ==================== */}
         <Modal visible={crewModalOpen} transparent animationType="fade">
           <View style={styles.modalBackdrop}>
             <View style={styles.modalCard}>
               <View style={styles.modalHeader}>
-                <GameText style={styles.modalTitle}>IRONFORT CREW ROSTER</GameText>
+                <GameText style={styles.modalTitle}>{gameMode === 'madmax' ? 'MAD MAX CREW' : 'CASTLE CREW'}</GameText>
                 <TouchableOpacity style={styles.modalClose} onPress={() => setCrewModalOpen(false)}>
                   <Text style={styles.modalCloseText}>✕</Text>
                 </TouchableOpacity>
               </View>
-              <View style={styles.crewGrid}>
-                {CREW_ORDER.map((id) => {
-                  const cfg = AMMO_CONFIGS[id];
+              {(() => {
+                // Only heroes the player owns, and only those that fight in this level
+                // (castle heroes in Castle, Mad Max heroes in Mad Max).
+                const mine = ownedUnits.filter((u) => (gameMode === 'madmax' ? !isCastleOnlyHero(u.defId) : isCastleOnlyHero(u.defId)) && AMMO_CONFIGS[u.defId]);
+                if (mine.length === 0) {
                   return (
-                    <View key={id} style={styles.crewRosterItem}>
-                      <Image source={CREW_SPRITES[id]} style={styles.rosterImg} resizeMode="contain" />
-                      <Text style={styles.rosterName}>{cfg.name}</Text>
-                      <Text style={styles.rosterStat}>⚔️ DMG {cfg.damage}</Text>
-                    </View>
+                    <Text style={styles.rosterEmpty}>
+                      {gameMode === 'madmax' ? 'No Mad Max heroes yet. Unlock them in UNITS.' : 'No castle heroes yet. Unlock them in UNITS.'}
+                    </Text>
                   );
-                })}
-              </View>
+                }
+                return (
+                  <ScrollView style={{ maxHeight: s(250) }} showsVerticalScrollIndicator={false}>
+                    <View style={styles.crewGrid}>
+                      {mine.map((u) => {
+                        const cfg = AMMO_CONFIGS[u.defId];
+                        const st = getUnitStatsForLevel(u.defId, u.level);
+                        return (
+                          <View key={u.defId} style={styles.crewRosterItem}>
+                            <Image source={CREW_SPRITES[u.defId]} style={styles.rosterImg} resizeMode="contain" />
+                            <Text style={styles.rosterName} numberOfLines={1}>{cfg.name}</Text>
+                            <Text style={styles.rosterStat}>Lvl {u.level} • ⚔️ {st.damage}</Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </ScrollView>
+                );
+              })()}
             </View>
           </View>
         </Modal>
@@ -1781,11 +1959,17 @@ const RAW_STYLES = {
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.45, shadowRadius: 6,
   },
   levelBtnGrad: {
-    width: 74, height: 54, borderRadius: 9, overflow: 'hidden',
-    justifyContent: 'center', alignItems: 'center',
+    width: 84, height: 60, borderRadius: 9, overflow: 'hidden',
+    justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 3,
     borderWidth: 2, borderColor: 'rgba(255,255,255,0.5)',
   },
-  levelBtnIcon: { color: '#FFFFFF', fontSize: 18, fontWeight: '900', lineHeight: 20 },
+  levelBtnIconWrap: { height: 34, width: 70, alignItems: 'center', justifyContent: 'flex-end' },
+  levelBtnCastle: { width: 46, height: 36 },
+  levelBtnSwap: {
+    position: 'absolute', top: 2, right: 2, width: 18, height: 18, borderRadius: 9,
+    backgroundColor: 'rgba(8,12,40,0.55)', alignItems: 'center', justifyContent: 'center',
+  },
+  levelBtnSwapText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', lineHeight: 13 },
   levelBtnText: { color: '#FFFFFF', fontSize: 11, letterSpacing: 0.3 },
   winPill: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
@@ -1863,7 +2047,7 @@ const RAW_STYLES = {
   audioToggleOff: { backgroundColor: '#475569' },
   audioToggleText: { color: '#F8FAFC', fontSize: 10, fontWeight: '900', letterSpacing: 0.8 },
   settingsSectionTitle: { color: '#FFC21A', fontSize: 11, marginBottom: 4, letterSpacing: 0.5 },
-  crewGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between' },
+  crewGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'flex-start' },
   crewRosterItem: {
     width: '23%', backgroundColor: '#143644', borderRadius: 10,
     transform: [{ skewX: '-6deg' }],
@@ -1872,6 +2056,60 @@ const RAW_STYLES = {
   rosterImg: { width: 46, height: 50 },
   rosterName: { color: '#F8FAFC', fontSize: 10.5, fontWeight: '800', marginTop: 4, textAlign: 'center' },
   rosterStat: { color: '#94CEEA', fontSize: 9.5, fontWeight: '700', marginTop: 2 },
+  resPlus: {
+    position: 'absolute', right: -4, bottom: -4, width: 20, height: 20, borderRadius: 10,
+    backgroundColor: '#22C55E', borderWidth: 2, borderColor: '#14532D',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  resPlusText: { color: '#fff', fontSize: 14, fontWeight: '900', lineHeight: 16 },
+  shopCardWrap: {
+    width: 430, maxWidth: '94%', borderRadius: 16, overflow: 'hidden',
+    borderWidth: 2.5, borderBottomWidth: 6, borderColor: 'rgba(24,14,8,0.85)',
+    paddingHorizontal: 14, paddingBottom: 12,
+  },
+  shopHeader: {
+    flexDirection: 'row', alignItems: 'center', marginHorizontal: -14, paddingHorizontal: 14, paddingVertical: 8,
+    backgroundColor: 'rgba(10,30,40,0.55)', borderBottomWidth: 2, borderBottomColor: 'rgba(24,14,8,0.5)',
+  },
+  shopTitle: { color: '#FFC21A', fontSize: 17, letterSpacing: 0.6 },
+  shopGemPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto', marginRight: 10,
+    backgroundColor: 'rgba(8,12,40,0.6)', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 3,
+  },
+  shopGemText: { color: '#E9D5FF', fontSize: 14, fontWeight: '900' },
+  shopTabs: { flexDirection: 'row', gap: 6, marginTop: 10, marginBottom: 10 },
+  shopTab: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
+    paddingVertical: 6, borderRadius: 10, backgroundColor: 'rgba(10,30,40,0.5)',
+    borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.08)',
+  },
+  shopTabOn: { backgroundColor: '#E07A2E', borderColor: '#7A3510', borderBottomWidth: 3 },
+  shopTabText: { color: '#9CC3D3', fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
+  shopTabTextOn: { color: '#FFFFFF' },
+  shopGrid: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
+  shopTile: {
+    width: 92, alignItems: 'center', paddingTop: 10, paddingBottom: 8, borderRadius: 12,
+    backgroundColor: '#143644', borderWidth: 2, borderBottomWidth: 4, borderColor: 'rgba(24,14,8,0.8)',
+  },
+  shopIconWrap: {
+    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+  },
+  shopTag: {
+    position: 'absolute', top: -8, zIndex: 2, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 6,
+    backgroundColor: '#22C55E', borderWidth: 1.5, borderColor: '#14532D',
+  },
+  shopTagText: { color: '#fff', fontSize: 7.5, fontWeight: '900', letterSpacing: 0.3 },
+  shopAmount: { color: '#FFE27A', fontSize: 15, marginTop: 3 },
+  shopOwned: { color: '#94CEEA', fontSize: 9, fontWeight: '800' },
+  shopPrice: {
+    flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 5, paddingHorizontal: 9, paddingVertical: 2,
+    borderRadius: 9, backgroundColor: '#7C3AED', borderWidth: 1.5, borderColor: '#3B0764',
+  },
+  shopPriceOff: { backgroundColor: '#4B5563', borderColor: '#1F2937' },
+  shopPriceText: { color: '#fff', fontSize: 12, fontWeight: '900' },
+  shopNote: { color: '#94CEEA', fontSize: 10, fontWeight: '700', textAlign: 'center', marginTop: 10 },
+  rosterEmpty: { color: '#CBD5E1', fontSize: 12, fontWeight: '700', textAlign: 'center', paddingVertical: 18 },
   infoBody: { color: '#E2E8F0', fontSize: 12, lineHeight: 18, fontWeight: '600' },
   devBox: {
     marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(160,180,255,0.2)',

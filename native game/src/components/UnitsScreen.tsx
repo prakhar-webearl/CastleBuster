@@ -1,3 +1,4 @@
+import { GEMS_PER_CARD } from '../features/economy/gemShop';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Modal, ScrollView, Text, View } from 'react-native';
 import { NATIVE_DRIVER } from '../utils/animation';
@@ -150,6 +151,9 @@ interface UnitsScreenProps {
   onEquipSlot: (slotIdx: number, unitId: AmmoType | null) => void;
   onBuyUnit: (unitId: AmmoType) => void;
   onUpgradeUnit: (unitId: AmmoType) => void;
+  /** Gems, and buying the hero cards still missing for the next upgrade. */
+  gems?: number;
+  onBuyCards?: (unitId: AmmoType, cards: number, gemCost: number) => void;
   onOpenCastle: () => void;
   onBack: () => void;
 }
@@ -171,6 +175,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   onEquipSlot,
   onBuyUnit,
   onUpgradeUnit,
+  gems = 0,
+  onBuyCards,
   onOpenCastle,
   onBack,
 }) => {
@@ -1003,6 +1009,23 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                         {selectedOwned.cards}/{selectedCost.cards}
                       </GameText>
                     </View>
+                    {(() => {
+                      // Short on cards for this upgrade: buy the rest with gems.
+                      const missing = Math.max(0, selectedCost.cards - selectedOwned.cards);
+                      if (missing <= 0 || selectedOwned.level >= maxLevel || !onBuyCards) return null;
+                      const cost = missing * GEMS_PER_CARD;
+                      const afford = gems >= cost;
+                      return (
+                        <TouchableOpacity
+                          style={[styles.buyCardsBtn, !afford && { opacity: 0.5 }]}
+                          disabled={!afford}
+                          activeOpacity={0.85}
+                          onPress={() => onBuyCards(selectedOwned.defId, missing, cost)}
+                        >
+                          <GameText style={styles.buyCardsText}>+{missing} cards  💎{cost}</GameText>
+                        </TouchableOpacity>
+                      );
+                    })()}
                   </View>
                   <View style={styles.trainCostBox}>
                     <GameText style={styles.trainCostLabel}>UPGRADE COST</GameText>
@@ -1635,6 +1658,11 @@ const RAW_STYLES = {
   },
   trainCardsFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#F59E0B' },
   trainCardsText: { color: '#FFFFFF', fontSize: 10 },
+  buyCardsBtn: {
+    marginTop: 6, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 9,
+    backgroundColor: '#7C3AED', borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#3B0764',
+  },
+  buyCardsText: { color: '#FFFFFF', fontSize: 11 },
   trainCostBox: {
     width: '42%', padding: 8, borderRadius: 10, backgroundColor: '#143644',
     transform: [{ skewX: '-6deg' }],

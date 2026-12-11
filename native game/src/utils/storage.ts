@@ -11,6 +11,8 @@ export interface PersistedGameProgress {
   coins: number;
   wood: number;
   gems: number;
+  /** Owned battle powers (shield / bomb). One of each is free once; more are bought with gems. */
+  powerInv?: { shield: number; bomb: number };
   playerCastle: CastleCell[];
   selectedRig?: WarRigId;
   /** Legacy (pre box-grid) rig level; read once to migrate old saves. */

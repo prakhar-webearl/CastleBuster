@@ -180,6 +180,26 @@ Lagataar haarne par Easy opponent zyada aate hain, lagataar jeetne par Hard.
 
 Har 24 ghante: **+150 coins, +75 wood, +2 gems**.
 
+### Shield aur bomb (battle powers)
+
+- Naye player ko **shuru mein ek baar** 1 shield aur 1 bomb free milta hai. Har battle mein free nahi milta.
+- Ye stock save rehta hai. Battle mein jitne bache hain utne use kar sakte ho (button ke kone par number).
+- Khatam ho jaayein toh GEM SHOP se ya battle mein button dabakar gems se kharido.
+
+### Gems (💎) kahan lagte hain
+
+Saare daam ek jagah: `src/features/economy/gemShop.ts`.
+
+| Kahan | Kya milta hai | Daam |
+|---|---|---|
+| Builder (castle floor / tank box) | Build turant poora | bache seconds ÷ 2 |
+| Home: coins / wood / gem counter tap → **GEM SHOP** | 200 / 550 / 1200 coins | 10 / 25 / 50 💎 |
+| GEM SHOP | 120 / 330 / 720 wood | 10 / 25 / 50 💎 |
+| GEM SHOP: shield / bomb | 1 ya 3 power | 6 / 15 💎 |
+| Battle: shield ya bomb khatam hone par (button par 💎6) | 1 power | 6 💎 |
+| Haar ki screen: **KEEP TROPHIES** | Haari hui trophies wapas | 8 💎 |
+| Units → Upgrade popup | Upgrade ke kam pade hero cards | 2 💎 per card |
+
 ---
 
 ## 10. Settings → dev buttons (sirf test ke liye)

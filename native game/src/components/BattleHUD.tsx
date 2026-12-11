@@ -1,12 +1,14 @@
 import React, { useMemo } from 'react';
-import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { IconLabel, ResIcon } from './MenuIcons';
 import { GameText } from './GameText';
-import Svg, { Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Rect, Stop } from 'react-native-svg';
+import { LinearGradient } from 'expo-linear-gradient';
+import { GADGET_REFILL_GEMS } from '../features/economy/gemShop';
 
 /**
  * Hold-to-drive pedal: a chunky rounded-square key with a raised steel face, a dark
@@ -143,6 +145,9 @@ interface BattleHUDProps {
   unitLevels?: Partial<Record<AmmoType, number>>;
   onSelectAmmo: (ammo: AmmoType) => void;
   onActivateGadget: (gadget: GadgetType) => void;
+  /** Player's gems, and buying one extra shield / bomb charge with them. */
+  gems?: number;
+  onBuyGadget?: (gadget: GadgetType) => void;
   onMoveBoat: (dir: -1 | 0 | 1) => void;
   onToggleZoom: () => void;
   onQuit: () => void;
@@ -160,6 +165,8 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
   unitLevels,
   onSelectAmmo,
   onActivateGadget,
+  gems = 0,
+  onBuyGadget,
   onMoveBoat,
   onToggleZoom,
   onQuit,
@@ -306,31 +313,8 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
 
       {/* Battle actions, aiming feedback, and gadgets */}
       <View style={styles.midRow} pointerEvents="box-none">
-        <View style={styles.leftUtility} pointerEvents="box-none">
-          <View style={styles.utilityRow}>
-            <TouchableOpacity
-              style={styles.homeButton}
-              sound="back"
-              onPress={onQuit}
-              activeOpacity={0.82}
-              accessibilityRole="button"
-              accessibilityLabel="Return to home"
-            >
-              <ResIcon name="home" size={s(20)} />
-              <Text style={styles.homeButtonLabel}>HOME</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.soundButton, sfxMuted && styles.soundButtonMuted]}
-              onPress={onToggleSfx}
-              activeOpacity={0.82}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: !sfxMuted }}
-              accessibilityLabel={sfxMuted ? 'Turn sound effects on' : 'Turn sound effects off'}
-            >
-              <Text style={styles.sfxText}>{sfxMuted ? '🔇' : '🔊'}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+        {/* Home and sound buttons removed from battle (not needed here). */}
+        <View />
 
         {state.isAiming ? (
           <View style={styles.aimBadge} pointerEvents="none">
@@ -346,40 +330,31 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
           <View />
         )}
 
-        {/* Right-Side Gadget Buttons (hidden while aiming or when not your turn) */}
-        {isPlayerTurn && !state.isAiming ? (
-          <View style={styles.rightDock} pointerEvents="box-none">
-            <View style={styles.gadgetRow}>
-              <TouchableOpacity
-                style={[
-                  styles.gadgetBtn,
-                  (!isPlayerTurn || state.shieldCharges <= 0) && styles.disabledBtn,
-                  state.playerShieldActive && styles.activeGadget,
-                ]}
-                onPress={() => isPlayerTurn && state.shieldCharges > 0 && onActivateGadget('shield')}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.gadgetIcon}>🛡️</Text>
-                <Text style={styles.gadgetCount}>{state.shieldCharges}/1</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.gadgetBtn,
-                  (!isPlayerTurn || state.hullCannonCharges <= 0) && styles.disabledBtn,
-                ]}
-                onPress={() => isPlayerTurn && state.hullCannonCharges > 0 && onActivateGadget('hull_cannon')}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.gadgetIcon}>🧨</Text>
-                <Text style={styles.gadgetCount}>{state.hullCannonCharges}/1</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        ) : (
-          <View />
-        )}
+        <View />
       </View>
+
+      {/* Bottom-right powers, mirroring the move controls on the left (hidden while aiming). */}
+      {isPlayerTurn && !state.isAiming && (
+        <View style={styles.powerDock} pointerEvents="box-none">
+          <GadgetButton
+            kind="shield"
+            charges={state.shieldCharges}
+            active={state.playerShieldActive}
+            buyPrice={!state.playerShieldActive ? GADGET_REFILL_GEMS : undefined}
+            canAfford={gems >= GADGET_REFILL_GEMS}
+            onBuy={() => onBuyGadget && onBuyGadget('shield')}
+            onPress={() => isPlayerTurn && state.shieldCharges > 0 && !state.playerShieldActive && onActivateGadget('shield')}
+          />
+          <GadgetButton
+            kind="bomb"
+            charges={state.hullCannonCharges}
+            buyPrice={GADGET_REFILL_GEMS}
+            canAfford={gems >= GADGET_REFILL_GEMS}
+            onBuy={() => onBuyGadget && onBuyGadget('hull_cannon')}
+            onPress={() => isPlayerTurn && state.hullCannonCharges > 0 && onActivateGadget('hull_cannon')}
+          />
+        </View>
+      )}
 
       {/* Bottom-Left Fuel Gauge + Circular Move/Zoom Controls (hidden while aiming) */}
       {isPlayerTurn && !state.isAiming && (
@@ -794,10 +769,13 @@ const RAW_STYLES = {
     fontSize: 12,
     fontWeight: '700',
   },
-  rightDock: {
+  powerDock: {
+    position: 'absolute',
+    right: 18,
+    bottom: 18,
+    flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 8,
-    marginRight: 46, // clear of the enemy roster column
+    gap: 14,
   },
   rosterWrap: { position: 'absolute', right: 6, alignItems: 'flex-end', zIndex: 5 },
   rosterCount: {
@@ -1047,3 +1025,126 @@ const RAW_STYLES = {
     opacity: 0.4,
   },
 } as const;
+
+/** Shield / bomb power button: glossy tile, drawn icon, charge badge. */
+function GadgetButton({ kind, charges, active, onPress, buyPrice, canAfford, onBuy }: { kind: 'shield' | 'bomb'; charges: number; active?: boolean; onPress: () => void; buyPrice?: number; canAfford?: boolean; onBuy?: () => void }) {
+  const { s, fs } = useResponsive();
+  const gadgetStyles = useMemo(() => scaleStyleSheet(GADGET_RAW, s, fs), [s, fs]);
+  const used = charges <= 0 && !active;
+  // None left in stock: one more can be bought with gems.
+  const buyable = used && buyPrice !== undefined;
+  const colors: [string, string] = active
+    ? ['#5BE36A', '#1E9E3A']
+    : used
+    ? ['#7A8090', '#4A4F5C']
+    : kind === 'shield'
+    ? ['#4FA8FF', '#1D5FD6']
+    : ['#FF9A3D', '#D6401E'];
+  const edge = active ? '#11692A' : used ? '#2E323C' : kind === 'shield' ? '#123A8C' : '#8A2412';
+  return (
+    <TouchableOpacity
+      onPress={buyable ? () => canAfford && onBuy && onBuy() : onPress}
+      activeOpacity={0.82}
+      disabled={used && (!buyable || !canAfford)}
+      accessibilityRole="button"
+      accessibilityLabel={kind === 'shield' ? 'Shield power' : 'Bomb power'}
+      style={[gadgetStyles.btn, { borderColor: edge }]}
+    >
+      <LinearGradient colors={colors} style={gadgetStyles.fill}>
+        <View style={gadgetStyles.shine} pointerEvents="none" />
+        <Svg width={s(34)} height={s(34)} viewBox="0 0 40 40" style={used ? { opacity: 0.6 } : undefined}>
+          {kind === 'shield' ? (
+            <>
+              <Defs>
+                <SvgGrad id="sh" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor="#F4F8FF" />
+                  <Stop offset="1" stopColor="#B9CCE8" />
+                </SvgGrad>
+              </Defs>
+              <Path d="M20 3 L34 8 V19 C34 28 28 34 20 37 C12 34 6 28 6 19 V8 Z" fill="#0B1B3A" />
+              <Path d="M20 6 L31 10 V19 C31 26.5 26 31.5 20 34 C14 31.5 9 26.5 9 19 V10 Z" fill="url(#sh)" />
+              <Path d="M20 6 V34 C14 31.5 9 26.5 9 19 V10 Z" fill="#8FB0DE" opacity={0.55} />
+              <Path d="M20 12 L22.2 17 L27.5 17.4 L23.4 20.8 L24.8 26 L20 23.1 L15.2 26 L16.6 20.8 L12.5 17.4 L17.8 17 Z" fill="#F5B82E" stroke="#8A5A00" strokeWidth={1} />
+            </>
+          ) : (
+            <>
+              <Path d="M26 12 C29 7 33 6 35 4" stroke="#6B4A2A" strokeWidth={2.6} fill="none" strokeLinecap="round" />
+              <Circle cx={35.5} cy={4} r={3.2} fill="#FFE066" />
+              <Circle cx={35.5} cy={4} r={1.6} fill="#FFFFFF" />
+              <Rect x={21} y={9} width={9} height={7} rx={1.5} transform="rotate(35 25.5 12.5)" fill="#3A3F4A" stroke="#0B0D12" strokeWidth={1.4} />
+              <Circle cx={18} cy={24} r={13} fill="#0B0D12" />
+              <Circle cx={18} cy={24} r={11} fill="#2C313C" />
+              <Circle cx={13.5} cy={19.5} r={3.6} fill="#FFFFFF" opacity={0.35} />
+            </>
+          )}
+        </Svg>
+      </LinearGradient>
+      {buyable ? (
+        <View style={[gadgetStyles.buyTag, !canAfford && gadgetStyles.badgeUsed]} pointerEvents="none">
+          <Text style={gadgetStyles.buyText}>💎{buyPrice}</Text>
+        </View>
+      ) : (
+        <View style={[gadgetStyles.badge, used && gadgetStyles.badgeUsed]} pointerEvents="none">
+          <Text style={gadgetStyles.badgeText}>{active ? 'ON' : charges}</Text>
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+const GADGET_RAW = StyleSheet.create({
+  btn: {
+    width: 54,
+    height: 54,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderBottomWidth: 5,
+    overflow: 'visible',
+  },
+  fill: {
+    flex: 1,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  shine: {
+    position: 'absolute',
+    top: 2,
+    left: 4,
+    right: 4,
+    height: 14,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.28)',
+  },
+  badge: {
+    position: 'absolute',
+    top: -8,
+    right: -8,
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 4,
+    borderRadius: 11,
+    backgroundColor: '#FFC21A',
+    borderWidth: 2,
+    borderColor: '#5A3A00',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buyTag: {
+    position: 'absolute',
+    bottom: -10,
+    alignSelf: 'center',
+    paddingHorizontal: 6,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#7C3AED',
+    borderWidth: 2,
+    borderColor: '#3B0764',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buyText: { color: '#fff', fontSize: 11, fontWeight: '900' },
+  badgeUsed: { backgroundColor: '#9AA0AC', borderColor: '#2E323C' },
+  badgeText: { color: '#2A1A00', fontSize: 11, fontWeight: '900' },
+});

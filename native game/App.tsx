@@ -6,6 +6,7 @@ import { NavigationBar } from 'expo-navigation-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
+import { GADGET_REFILL_GEMS, GEMS_PER_CARD, KEEP_TROPHIES_GEMS, STARTING_POWERS } from './src/features/economy/gemShop';
 import { OutlineText } from './src/components/GameText';
 import { BattleHUD } from './src/components/BattleHUD';
 import { CastleBuilder } from './src/components/CastleBuilder';
@@ -255,6 +256,10 @@ function GameApp() {
   const [coins, setCoins] = useState<number>(150);
   const [wood, setWood] = useState<number>(100);
   const [gems, setGems] = useState<number>(10);
+  // Owned shields / bombs, kept across battles. Starts at 1 each, once.
+  const [powerInv, setPowerInv] = useState<{ shield: number; bomb: number }>({ ...STARTING_POWERS });
+  const powerInvRef = useRef(powerInv);
+  powerInvRef.current = powerInv;
   const [playerCastle, setPlayerCastle] = useState<CastleCell[]>(DEFAULT_PLAYER_CASTLE);
   const [selectedRig, setSelectedRig] = useState<WarRigId>('castle');
   const [warRigBoxes, setWarRigBoxes] = useState<RigBoxes>(DEFAULT_RIG_BOXES);
@@ -368,6 +373,7 @@ function GameApp() {
         if (typeof saved.coins === 'number') setCoins(saved.coins);
         if (typeof saved.wood === 'number') setWood(saved.wood);
         if (typeof saved.gems === 'number') setGems(saved.gems);
+        if (saved.powerInv && typeof saved.powerInv.shield === 'number') setPowerInv({ shield: Math.max(0, saved.powerInv.shield), bomb: Math.max(0, saved.powerInv.bomb || 0) });
         if (Array.isArray(saved.playerCastle) && saved.playerCastle.length > 0) {
           setPlayerCastle(saved.playerCastle);
         }
@@ -438,6 +444,7 @@ function GameApp() {
       coins,
       wood,
       gems,
+      powerInv,
       playerCastle,
       selectedRig,
       warRigBoxes: encodeRigBoxes(warRigBoxes),
@@ -459,6 +466,7 @@ function GameApp() {
     coins,
     wood,
     gems,
+    powerInv,
     playerCastle,
     selectedRig,
     warRigBoxes,
@@ -629,6 +637,9 @@ function GameApp() {
       setActiveMatchArena(matchArena);
       setBattleState({
         ...INITIAL_BATTLE_STATE,
+        // Battle powers come from the saved stock (no free one per battle).
+        shieldCharges: powerInvRef.current.shield,
+        hullCannonCharges: powerInvRef.current.bomb,
         selectedAmmo: activeCrew[0]?.ammo ?? 'iron_ball',
         aliveCrewAmmos: activeCrew.map((c) => c.ammo),
         enemyCrew: (matchArena.enemyCrew ?? []).map((c) => ({ ammo: c.ammo, alive: true })),
@@ -750,7 +761,7 @@ function GameApp() {
           playSfx('match_start');
         }
       } else if (msg.type === 'FPS_UPDATE') {
-        setBattleState((prev) => ({ ...prev, fps: msg.fps }));
+        // FPS is not shown anywhere; skipping the state update saves a full re-render every second.
       } else if (msg.type === 'AIM_UPDATE') {
         setBattleState((prev) => ({
           ...prev,
@@ -812,11 +823,15 @@ function GameApp() {
         }
       } else if (msg.type === 'GADGET_USED') {
         if (msg.owner === 'player') {
+          // Each use spends one from the saved stock.
           setBattleState((prev) => ({
             ...prev,
-            shieldCharges: msg.gadget === 'shield' ? 0 : prev.shieldCharges,
-            hullCannonCharges: msg.gadget === 'hull_cannon' ? 0 : prev.hullCannonCharges,
+            shieldCharges: msg.gadget === 'shield' ? Math.max(0, prev.shieldCharges - 1) : prev.shieldCharges,
+            hullCannonCharges: msg.gadget === 'hull_cannon' ? Math.max(0, prev.hullCannonCharges - 1) : prev.hullCannonCharges,
           }));
+          setPowerInv((inv) => (msg.gadget === 'shield'
+            ? { ...inv, shield: Math.max(0, inv.shield - 1) }
+            : { ...inv, bomb: Math.max(0, inv.bomb - 1) }));
         }
       } else if (msg.type === 'IMPACT') {
         if (Platform.OS !== 'web' && (msg.intensity > 0.35 || msg.destroyedCount > 0)) {
@@ -1200,6 +1215,21 @@ function GameApp() {
           trophies={trophies}
           gameMode={gameMode}
           winReward={matchRewards}
+          powerInv={powerInv}
+          onBuyPowerPack={(pack) => {
+            if (gems < pack.gems) return;
+            playSfx('claim');
+            setGems((g) => g - pack.gems);
+            setPowerInv((inv) => (pack.kind === 'shield' ? { ...inv, shield: inv.shield + pack.amount } : { ...inv, bomb: inv.bomb + pack.amount }));
+          }}
+          onBuyGemPack={(pack) => {
+            if (gems < pack.gems) return;
+            playSfx('claim');
+            setGems((g) => g - pack.gems);
+            if (pack.kind === 'coins') setCoins((c) => c + pack.amount);
+            else setWood((w) => w + pack.amount);
+          }}
+          ownedUnits={ownedUnits}
           coins={coins}
           wood={wood}
           gems={gems}
@@ -1246,6 +1276,7 @@ function GameApp() {
               setEquipByMode({});
               setCoins(150);
               setWood(100);
+              setPowerInv({ ...STARTING_POWERS });
               setGems(10);
               setPlayerCastle(DEFAULT_PLAYER_CASTLE);
               setSelectedRig('castle');
@@ -1349,6 +1380,13 @@ function GameApp() {
           onEquipSlot={handleEquipSlot}
           onBuyUnit={handleBuyUnit}
           onUpgradeUnit={handleUpgradeUnit}
+          gems={gems}
+          onBuyCards={(unitId, cards, gemCost) => {
+            if (gems < gemCost || gemCost !== cards * GEMS_PER_CARD) return;
+            playSfx('claim');
+            setGems((g) => g - gemCost);
+            setOwnedUnits((prev) => prev.map((u) => (u.defId === unitId ? { ...u, cards: u.cards + cards } : u)));
+          }}
           onOpenCastle={() => setPhase('builder')}
           onBack={() => setPhase('menu')}
         />
@@ -1449,6 +1487,7 @@ function GameApp() {
           scrollEnabled={false}
           bounces={false}
           overScrollMode="never"
+          androidLayerType="hardware"
           onLoadStart={() => console.log('[WebView] onLoadStart')}
           onLoadEnd={() => {
             console.log('[WebView] onLoadEnd -> sending INIT_MATCH');
@@ -1486,6 +1525,17 @@ function GameApp() {
         unitLevels={Object.fromEntries(ownedUnits.map((u) => [u.defId, u.level]))}
         onSelectAmmo={handleSelectAmmo}
         onActivateGadget={handleActivateGadget}
+        gems={gems}
+        onBuyGadget={(g) => {
+          // Out of this power: buy one more with gems (added to the saved stock).
+          if (gems < GADGET_REFILL_GEMS) return;
+          playSfx('claim');
+          setGems((v) => v - GADGET_REFILL_GEMS);
+          setPowerInv((inv) => (g === 'shield' ? { ...inv, shield: inv.shield + 1 } : { ...inv, bomb: inv.bomb + 1 }));
+          setBattleState((prev) => (g === 'shield'
+            ? { ...prev, shieldCharges: prev.shieldCharges + 1 }
+            : { ...prev, hullCannonCharges: prev.hullCannonCharges + 1 }));
+        }}
         onMoveBoat={(dir) => sendToEngine({ type: 'MOVE_BOAT', dir })}
         onToggleZoom={() => sendToEngine({ type: 'TOGGLE_ZOOM' })}
         onQuit={handleQuitToMenu}
@@ -1540,6 +1590,18 @@ function GameApp() {
           }}
           onRematch={() => startMatch(selectedArena)}
           onMenu={handleQuitToMenu}
+          keepTrophiesGems={KEEP_TROPHIES_GEMS}
+          canAffordKeep={gems >= KEEP_TROPHIES_GEMS}
+          onKeepTrophies={() => {
+            // Refund the trophies this defeat took, for gems.
+            if (gems < KEEP_TROPHIES_GEMS) return;
+            const lost = homeRewardFx && !homeRewardFx.win ? -homeRewardFx.trophies : 0;
+            if (lost <= 0) return;
+            playSfx('claim');
+            setGems((g) => g - KEEP_TROPHIES_GEMS);
+            setTrophies((t) => t + lost);
+            setHomeRewardFx((fx) => (fx ? { ...fx, trophies: 0 } : fx));
+          }}
         />
       )}
       {noticeOverlay}

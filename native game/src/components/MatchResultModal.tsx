@@ -54,6 +54,10 @@ interface MatchResultModalProps {
   onDoubleRewards: () => void;
   onRematch: () => void;
   onMenu: () => void;
+  /** Defeat only: pay gems to keep the trophies you would lose. */
+  keepTrophiesGems?: number;
+  canAffordKeep?: boolean;
+  onKeepTrophies?: () => void;
 }
 
 const CHECKER_ROWS = 7;
@@ -70,12 +74,16 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
   onDoubleRewards,
   onRematch,
   onMenu,
+  keepTrophiesGems,
+  canAffordKeep = false,
+  onKeepTrophies,
 }) => {
   const { s, fs } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
 
   const isVictory = winner === 'player';
   const [doubled, setDoubled] = useState(false);
+  const [kept, setKept] = useState(false);
   // Short phone screens: shrink the whole result column so title, rewards and every
   // button fit inside the panel instead of being cut off at the top/bottom.
   const [panelH, setPanelH] = useState(0);
@@ -145,7 +153,7 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
     outputRange: ['0deg', '-18deg'],
   });
 
-  const shownTrophies = isVictory ? `+${trophyReward}` : `${trophyReward}`;
+  const shownTrophies = isVictory ? `+${trophyReward}` : kept ? '0' : `${trophyReward}`;
   const baseCoins = isVictory ? coinReward : 15;
   const baseWood = isVictory ? woodReward : 5;
   const shownCoins = doubled ? baseCoins * 2 : baseCoins;
@@ -318,6 +326,21 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
                 </View>
               </TouchableOpacity>
             </Animated.View>
+
+            {!isVictory && trophyReward < 0 && keepTrophiesGems !== undefined && onKeepTrophies && (
+              <TouchableOpacity
+                style={[styles.keepBtn, (kept || !canAffordKeep) && { opacity: kept ? 1 : 0.55 }]}
+                disabled={kept || !canAffordKeep}
+                activeOpacity={0.85}
+                onPress={() => { setKept(true); onKeepTrophies(); }}
+              >
+                <LinearGradient colors={kept ? ['#4ADE80', '#16A34A'] : ['#A855F7', '#6D28D9']} style={styles.fillAbs} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
+                <View style={styles.btnShine} pointerEvents="none" />
+                <GameText style={styles.keepText}>
+                  {kept ? '🏆 TROPHIES KEPT!' : `🏆 KEEP TROPHIES  💎${keepTrophiesGems}`}
+                </GameText>
+              </TouchableOpacity>
+            )}
 
             <View style={styles.btnRow}>
               <TouchableOpacity style={styles.rematchBtn} onPress={onRematch} activeOpacity={0.85}>
@@ -666,6 +689,19 @@ const RAW_STYLES = {
     textShadowRadius: 1,
   },
   btnRow: { flexDirection: 'row', gap: 10, marginTop: 2 },
+  keepBtn: {
+    width: 270,
+    height: 36,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderBottomWidth: 4,
+    borderColor: '#2E1065',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  keepText: { color: '#fff', fontSize: 14, letterSpacing: 0.4 },
   btnShine: { position: 'absolute', top: 0, left: 0, right: 0, height: '45%', backgroundColor: 'rgba(255,255,255,0.22)' },
   continueBtn: {
     width: 130,
