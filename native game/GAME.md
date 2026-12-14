@@ -197,7 +197,6 @@ Saare daam ek jagah: `src/features/economy/gemShop.ts`.
 | GEM SHOP | 120 / 330 / 720 wood | 10 / 25 / 50 💎 |
 | GEM SHOP: shield / bomb | 1 ya 3 power | 6 / 15 💎 |
 | Battle: shield ya bomb khatam hone par (button par 💎6) | 1 power | 6 💎 |
-| Haar ki screen: **KEEP TROPHIES** | Haari hui trophies wapas | 8 💎 |
 | Units → Upgrade popup | Upgrade ke kam pade hero cards | 2 💎 per card |
 
 ---

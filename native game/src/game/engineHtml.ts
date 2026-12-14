@@ -91,7 +91,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const playerCompCtx = playerComp.getContext('2d');
       const playerHoleMask = document.createElement('canvas');
       playerHoleMask.width = 640; playerHoleMask.height = 660;
-      const playerHoleCtx = playerHoleMask.getContext('2d', { willReadFrequently: true });
+      const playerHoleCtx = playerHoleMask.getContext('2d');
       const playerDecalLayer = document.createElement('canvas');
       playerDecalLayer.width = 640; playerDecalLayer.height = 660;
       const playerDecalCtx = playerDecalLayer.getContext('2d');
@@ -101,7 +101,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const enemyCompCtx = enemyComp.getContext('2d');
       const enemyHoleMask = document.createElement('canvas');
       enemyHoleMask.width = 640; enemyHoleMask.height = 660;
-      const enemyHoleCtx = enemyHoleMask.getContext('2d', { willReadFrequently: true });
+      const enemyHoleCtx = enemyHoleMask.getContext('2d');
       const enemyDecalLayer = document.createElement('canvas');
       enemyDecalLayer.width = 640; enemyDecalLayer.height = 660;
       const enemyDecalCtx = enemyDecalLayer.getContext('2d');
@@ -113,6 +113,28 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const floodCtx = floodCanvas.getContext('2d', { willReadFrequently: true });
       const floodVisited = new Uint8Array(FLOOD_W * FLOOD_H);
       const floodQueue = new Int32Array(FLOOD_W * FLOOD_H);
+      // CPU copy of each hole mask at 1/4 scale. Hit checks read this instead of reading
+      // the canvas back from the GPU, which stalled the frame on every hit.
+      const holeGrid = { player: new Uint8Array(FLOOD_W * FLOOD_H), enemy: new Uint8Array(FLOOD_W * FLOOD_H) };
+      function markHoleGrid(team, pts) {
+        const g = holeGrid[team];
+        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+        const q = pts.map((p) => { const x = p.x * 0.25, y = p.y * 0.25; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; return [x, y]; });
+        const ax = Math.max(0, Math.floor(x0)), bx = Math.min(FLOOD_W - 1, Math.ceil(x1));
+        const ay = Math.max(0, Math.floor(y0)), by = Math.min(FLOOD_H - 1, Math.ceil(y1));
+        for (let y = ay; y <= by; y++) {
+          const py = y + 0.5;
+          for (let x = ax; x <= bx; x++) {
+            const px = x + 0.5;
+            let inside = false;
+            for (let i = 0, j = q.length - 1; i < q.length; j = i++) {
+              const yi = q[i][1], yj = q[j][1];
+              if ((yi > py) !== (yj > py) && px < ((q[j][0] - q[i][0]) * (py - yi)) / (yj - yi) + q[i][0]) inside = !inside;
+            }
+            if (inside) g[y * FLOOD_W + x] = 1;
+          }
+        }
+      }
 
       let playerDamageVersion = 0;
       let enemyDamageVersion = 0;
@@ -1122,15 +1144,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           holeCtx.beginPath();
           // A number shrinks the hole (war rig boxes get a smaller torn hole than castle walls).
           const hs = typeof cutThrough === 'number' ? cutThrough : 1;
+          const holePts = [];
           for (let k = 0; k < pts.length; k++) {
             const hx = compX + (pts[k].x - compX) * hs;
             const hy = compY + (pts[k].y - compY) * hs;
+            holePts.push({ x: hx, y: hy });
             if (k === 0) holeCtx.moveTo(hx, hy);
             else holeCtx.lineTo(hx, hy);
           }
           holeCtx.closePath();
           holeCtx.fill();
           holeCtx.restore();
+          markHoleGrid(targetOwner, holePts);
 
           // Prune any disconnected floating islands only for modular castle walls
           if (!isRig) {
@@ -1158,7 +1183,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
 
       function pruneFloatingIslands(targetOwner, doIslands) {
-        if (!atlasReady || !floodCtx) return;
+        if (doIslands && (!atlasReady || !floodCtx)) return;
         const isPlayer = targetOwner === 'player';
         const comp = isPlayer ? playerComp : enemyComp;
         const holeMask = isPlayer ? playerHoleMask : enemyHoleMask;
@@ -1224,6 +1249,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             const idx = rowOff + x;
             if (!floodVisited[idx] && data[idx * 4 + 3] > 25) {
               holeCtx.fillRect(x * 4 - 1, y * 4 - 1, 6, 6);
+              holeGrid[targetOwner][idx] = 1;
             }
           }
         }
@@ -1235,14 +1261,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // see-through windows and arches looked "broken" after the very first hit.)
         const ox = isPlayer ? playerX : enemyX;
         const gy = getGroundY(ox);
-        floodCtx.globalCompositeOperation = 'source-over';
-        floodCtx.clearRect(0, 0, FLOOD_W, FLOOD_H);
-        floodCtx.drawImage(holeMask, 0, 0, FLOOD_W, FLOOD_H);
-        const holeData = floodCtx.getImageData(0, 0, FLOOD_W, FLOOD_H).data;
+        const grid = holeGrid[targetOwner];
         const holeAt = (px, py) => {
           px = Math.round(px); py = Math.round(py);
           if (px < 0 || py < 0 || px >= FLOOD_W || py >= FLOOD_H) return false;
-          return holeData[(py * FLOOD_W + px) * 4 + 3] > 25;
+          return grid[py * FLOOD_W + px] === 1;
         };
         const cellQ = CELL_SIZE * 0.25;
         for (const b of blocks) {
@@ -1459,7 +1482,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let postImpactTimer = 0;
       let winner = null;
       let winnerRevealTimer = 0;
-      let resultCam = null;
+      // Result camera: one eased, time-based glide from where the battle ended to the
+      // result framing (frame stalls can't make it jump).
+      let resultTween = null;
+      const RESULT_CAM_T = 1.35;
       // Zoom that fits the player's whole castle / rig in the open top-left window of the result screen.
       function getResultFitZoom() {
         const ds = getCastleDrawSize('player');
@@ -1668,6 +1694,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         for (const t of ['player', 'enemy']) {
           if (islandPruneTimer[t]) { clearTimeout(islandPruneTimer[t]); islandPruneTimer[t] = null; }
         }
+        holeGrid.player.fill(0);
+        holeGrid.enemy.fill(0);
         if (playerHoleCtx) playerHoleCtx.clearRect(0, 0, playerHoleMask.width, playerHoleMask.height);
         if (enemyHoleCtx) enemyHoleCtx.clearRect(0, 0, enemyHoleMask.width, enemyHoleMask.height);
         if (playerDecalCtx) playerDecalCtx.clearRect(0, 0, playerDecalLayer.width, playerDecalLayer.height);
@@ -1743,6 +1771,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         resolveTimer = 0;
         winner = null;
         winnerRevealTimer = 0;
+        resultTween = null;
         defeatBurn = 0;
         blocksDestroyed = 0;
         playerShieldActive = false;
@@ -3461,7 +3490,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
         playerRock *= Math.pow(0.04, dt);
         enemyRock *= Math.pow(0.04, dt);
-        screenShake *= Math.pow(0.03, dt);
+        // Shake fades out quickly and steadily (about 0.6 s from the biggest hit),
+        // instead of a long exponential buzz.
+        screenShake = Math.max(0, screenShake - dt * (10 + screenShake * 1.6));
 
         // Update projectiles
         for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -3624,7 +3655,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             // the winning rig on victory, the burning wreck on defeat.
             targetCamX = playerX + 210;
             targetCamZoom = winner === 'player' ? getResultFitZoom() : 1.25;
-            if (Math.random() < dt * 16) {
+            if (Math.random() < dt * 9) {
               if (winner === 'enemy') {
                 // Soft rising smoke & tiny sparks from the wrecked boat deck fires
                 const fx = playerX + (Math.random() - 0.5) * 220;
@@ -3701,7 +3732,17 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
         }
         targetCamZoom += camPunch;
-        camZoom += (targetCamZoom - camZoom) * Math.min(1, dt * 5.5);
+        const resultMode = !!winner && !forceOverview && introTimer <= 0;
+        if (resultMode) {
+          if (!resultTween) resultTween = { t: 0, k: 0, x0: camX, y0: camY, z0: camZoom };
+          resultTween.t += Math.min(dt, 1 / 30);
+          const u = Math.min(1, resultTween.t / RESULT_CAM_T);
+          resultTween.k = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+          camZoom = resultTween.z0 + (targetCamZoom - resultTween.z0) * resultTween.k;
+        } else {
+          resultTween = null;
+          camZoom += (targetCamZoom - camZoom) * Math.min(1, dt * 5.5);
+        }
         const halfVisW = (WORLD_W * 0.5) / camZoom;
         // On victory the right half is covered by the result panel, so let the camera
         // run past the world edge and frame the enemy wreck in the left half.
@@ -3714,6 +3755,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const clampedTargetX = Math.max(camMinX, Math.min(camMaxX, targetCamX));
         camX += (clampedTargetX - camX) * Math.min(1, dt * 6.0);
         camX = Math.max(rigFocusCam || rearOver > 0 ? camMinX : Math.min(camX, halfVisW), Math.min(camMaxX, camX));
+        if (resultTween) camX = resultTween.x0 + (clampedTargetX - resultTween.x0) * resultTween.k;
         // War rigs are low: when zoomed in, slide the view down just enough that the ground
         // (and the tracks on it) stay above the bottom edge of the screen.
         let targetCamY = CAMERA_FOCUS_Y;
@@ -3731,6 +3773,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
         }
         camY += (targetCamY - camY) * Math.min(1, dt * 6.0);
+        if (resultTween) camY = resultTween.y0 + (targetCamY - resultTween.y0) * resultTween.k;
 
         // Result screen: only the top-left of the screen stays open (the result panel covers
         // the right side, the MVP panel the bottom-left). Fit the WHOLE castle / rig, from its
@@ -3747,22 +3790,27 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const wantY = midY - ((vh * 0.30 - viewOffsetY) / viewScale - CAMERA_FOCUS_Y) / camZoom;
           // Don't look past the drawn backdrop on the left.
           const minX = -BG_EDGE + 10 - ((0 - viewOffsetX) / viewScale - WORLD_W * 0.5) / camZoom;
-          // Own smoothed values, so the normal camera clamps above don't fight this framing.
-          if (resultCam === null) resultCam = { x: camX, y: camY };
-          resultCam.x += (Math.max(minX, wantX) - resultCam.x) * Math.min(1, dt * 6.0);
-          resultCam.y += (wantY - resultCam.y) * Math.min(1, dt * 6.0);
-          camX = resultCam.x;
-          camY = resultCam.y;
-        } else {
-          resultCam = null;
+          // Same eased glide as the zoom, straight to this framing.
+          if (resultTween) {
+            camX = resultTween.x0 + (Math.max(minX, wantX) - resultTween.x0) * resultTween.k;
+            camY = resultTween.y0 + (wantY - resultTween.y0) * resultTween.k;
+          }
         }
 
         // --- Render Frame ---
         ctx.fillStyle = currentArena ? currentArena.groundColor : '#0f172a';
         ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
         ctx.save();
-        const sx = screenShake > 0.3 ? Math.sin(shakeTime * 58) * screenShake : 0;
-        const sy = screenShake > 0.3 ? Math.cos(shakeTime * 47) * screenShake * 0.75 : 0;
+        // Smooth "trauma" shake: strength eases in with the square of the trauma, and the
+        // motion is a blend of slower sine waves (no high-frequency jitter), mostly sideways.
+        let sx = 0, sy = 0;
+        if (screenShake > 0.2) {
+          const trauma = Math.min(1, screenShake / 18);
+          const amp = 10 * trauma * Math.sqrt(trauma);
+          const t = shakeTime;
+          sx = (Math.sin(t * 26 + 1.3) * 0.65 + Math.sin(t * 41 + 0.4) * 0.35) * amp;
+          sy = (Math.sin(t * 22 + 2.1) * 0.6 + Math.sin(t * 35 + 3.0) * 0.4) * amp * 0.55;
+        }
         ctx.translate(viewOffsetX + sx, viewOffsetY + sy);
         ctx.scale(viewScale, viewScale);
 
@@ -3970,10 +4018,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               const teamBlocks = blocks.filter((b) => b.owner === team);
               const damageVersion = team === 'player' ? playerDamageVersion : enemyDamageVersion;
               const hitFlash = team === 'player' ? playerHitFlash : enemyHitFlash;
-              // Boxes still jolting from a hit redraw every frame until they settle.
-              const jolting = teamBlocks.some((b) => b.alive && b.hurtAt !== undefined && nowSec - b.hurtAt < 0.45);
               const rigOpen = team === 'player' && showCutaway;
-              const cacheSig = 'rig|' + activeRig + '|' + (rigOpen ? 'open|' + selectedAmmo + '|' : '') + damageVersion + '|' + (jolting ? Math.floor(nowSec * 24) : '') + '|' + teamBlocks.map((b) => (b.alive ? Math.round(b.hp) + '@' + b.row : 0)).join(',');
+              const cacheSig = 'rig|' + activeRig + '|' + (rigOpen ? 'open|' + selectedAmmo + '|' : '') + damageVersion + '|' +  '|' + teamBlocks.map((b) => (b.alive ? Math.round(b.hp) + '@' + b.row : 0)).join(',');
               const prevSig = team === 'player' ? playerCacheKey : enemyCacheKey;
 
               if (cacheSig !== prevSig) {
@@ -4019,7 +4065,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   const h = isTopBox ? G.topH : G.boxH;
                   const part = rigPartImgs[isTopBox ? 'top_' + b.rigMat + '_' + RIG_TOP_KINDS[b.col] : 'box_' + b.rigMat + '_' + RIG_SLOT_KINDS[b.row][b.col]];
                   // A box that was just hit jolts away from the blast and flashes white
-                  const hurt = b.hurtAt !== undefined ? Math.max(0, 1 - (nowSec - b.hurtAt) / 0.42) : 0;
+                  // (The per-box jolt used to rebuild the whole rig every frame; the hit
+                  // flash, recoil and shake already sell the impact.)
+                  const hurt = 0;
                   const jx = hurt > 0 ? (Math.sin(nowSec * 90) * 3.5 + 4 * (b.hurtDir || 1) * (flipX ? -1 : 1)) * hurt : 0;
                   const jy = hurt > 0 ? Math.cos(nowSec * 77) * 2.5 * hurt : 0;
                   const bxp = rx + (G.col0X + (b.col - minCol) * G.colStep) * k + jx;

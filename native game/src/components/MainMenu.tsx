@@ -261,15 +261,15 @@ const PHASE_STEPS = 481;
 const PHASE_RANGE = Array.from({ length: PHASE_STEPS }, (_, i) => i / (PHASE_STEPS - 1));
 
 const HERO_BODY_SCALE = [0.96, 1, 0.93, 0.99, 1.02, 0.95];
-// Every hero walks the same path at the same speed, so the crew keeps its
-// spacing and two heroes never walk through each other. Only the stride cadence
-// differs, which is what keeps the march from looking mechanical.
 const HERO_STEP_COUNT = [18, 20, 17, 19, 21, 18];
-const HERO_MARCH_MS = 19000;
+// Each hero patrols the whole road on its own clock: different speed and start
+// point, so they spread out and pass each other instead of walking as one block.
+const HERO_MARCH_MS_EACH = [44000, 52000, 48000, 56000, 41000, 50000];
+const HERO_START = [0.05, 0.62, 0.31, 0.86, 0.47, 0.18];
+/** Stride length in design px, so the feet keep pace over the full road. */
+const HERO_STRIDE_PX = 30;
 /** Share of the loop each hero stands still at either end while turning round. */
 const MARCH_PAUSE = 0.07;
-/** Whole strides per one-way walk, so the feet are planted when a walk ends. */
-const HERO_STRIDES = [10, 11, 9, 10, 12, 9];
 
 // Fade window at either rim of the platform, as a share of the loop.
 const MARCH_FADE = 0.08;
@@ -488,7 +488,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       Animated.loop(
         Animated.timing(clock, {
           toValue: 1,
-          duration: HERO_MARCH_MS,
+          duration: HERO_MARCH_MS_EACH[i % HERO_MARCH_MS_EACH.length],
           easing: Easing.linear,
           useNativeDriver: NATIVE_DRIVER,
         })
@@ -512,6 +512,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         Animated.timing(glowPulse, { toValue: 0, duration: 2300, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
       ])
     );
+    // Restart each clock from 0: a loop restarted mid-way (e.g. after a level switch)
+    // would otherwise stretch the rest of its range over a full duration and walk slowly.
+    heroClocks.forEach((c) => { c.stopAnimation(); c.setValue(0); });
     walkAnims.forEach((a) => a.start());
     pulseAnim.start();
     battlePulseAnim.start();
@@ -546,17 +549,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const heroMotions = useMemo(() => {
     return activePatrolOrder.map((id, i) => {
       const clock = heroClocks[i];
-      // Even spacing along the queue, so no hero can ever catch up with another.
-      // Same phase for everyone: the squad moves together and keeps its spacing.
-      const offset = 0;
+      // Own start point on the loop, so the heroes are spread along the road.
+      const offset = HERO_START[i % HERO_START.length];
       const baseX = (i - (CREW_ORDER.length - 1) / 2) * (heroSlotW + crewGap);
       const leftLimit = -crewReach - baseX;
       const rightLimit = crewReach - baseX;
       const stepCount = HERO_STEP_COUNT[i];
       // Two lanes on the platform: the back lane sits higher and a touch smaller,
       // so the march reads as a group walking in depth instead of a tight queue.
-      const backLane = i % 2 === 1;
-      const laneOffset = backLane ? -s(5) : 0;
+      // Three depth lanes, so a faster hero passes a slower one in front or behind it.
+      const lane = i % 3;
+      const laneOffset = lane === 0 ? 0 : lane === 1 ? -s(6) : -s(11);
       const bobAmt = s(1.6);
       const liftAmt = s(2.6);
       // Short chibi legs (castle crew) swing less, or the feet slide out of the sprite.
@@ -564,19 +567,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       const swayDeg = 1.8;
       const sideLeanDeg = 2;
 
-      // The crew patrols as one squad with fixed spacing: walk right, turn round,
-      // walk back. Nobody can walk through anybody else. The road runs from near
-      // the left edge to just before the WIN pill / BATTLE button on the right.
-      const n = activePatrolOrder.length;
-      const spacing = s(62);
-      const halfSpan = ((n - 1) * spacing) / 2;
-      const leftBound = -(width / 2) + s(46);
-      const rightBound = width * 0.2;
-      let leftC = leftBound + halfSpan;
-      let rightC = rightBound - halfSpan;
-      if (rightC < leftC) { const mid = (leftC + rightC) / 2; leftC = mid; rightC = mid; }
-      const slotX = (i - (n - 1) / 2) * spacing;
-      const strides = HERO_STRIDES[i % HERO_STRIDES.length];
+      // Each hero walks the whole road, edge to edge: right, turn round, back.
+      const edge = s(40) + i * s(6); // slightly different turn points per hero
+      const leftC = -(width / 2) + edge;
+      const rightC = width / 2 - edge;
+      const slotX = 0;
+      const strides = Math.max(6, Math.round((rightC - leftC) / s(HERO_STRIDE_PX)));
       const walkLen = 0.5 - MARCH_PAUSE;
 
       const pose = (t: number) => {
@@ -660,7 +656,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         dustScale: interp(num((f) => 0.6 + 0.6 * (1 - f.dust))),
         facing: interp(num((f) => f.facing)),
         depth: laneOffset,
-        bodyScale: HERO_BODY_SCALE[i] * (backLane ? 0.9 : 1),
+        bodyScale: HERO_BODY_SCALE[i] * (lane === 0 ? 1 : lane === 1 ? 0.92 : 0.85),
       };
     });
   }, [activePatrolOrder, crewGap, crewReach, heroClocks, heroSlotW, s, width]);

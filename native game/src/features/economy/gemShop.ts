@@ -44,8 +44,6 @@ export const POWER_PACKS: PowerPack[] = [
   { id: 'bomb_3', kind: 'bomb', amount: 3, gems: 15, tag: 'SAVE 3' },
 ];
 
-/** Defeat screen: keep the trophies you would lose. */
-export const KEEP_TROPHIES_GEMS = 8;
 
 /** Units: each hero card still missing for the next upgrade. */
 export const GEMS_PER_CARD = 2;

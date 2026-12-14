@@ -6,7 +6,7 @@ import { NavigationBar } from 'expo-navigation-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
-import { GADGET_REFILL_GEMS, GEMS_PER_CARD, KEEP_TROPHIES_GEMS, STARTING_POWERS } from './src/features/economy/gemShop';
+import { GADGET_REFILL_GEMS, GEMS_PER_CARD, STARTING_POWERS } from './src/features/economy/gemShop';
 import { OutlineText } from './src/components/GameText';
 import { BattleHUD } from './src/components/BattleHUD';
 import { CastleBuilder } from './src/components/CastleBuilder';
@@ -217,8 +217,9 @@ function SafeGameFrame({ children }: { children: React.ReactNode }) {
       style={{
         flex: 1,
         backgroundColor: '#0f172a',
-        paddingLeft: insets.left,
-        paddingRight: insets.right,
+        // Full screen left/right/top (the game is drawn under the camera cutout too, like
+        // the battle HUD already was). Only the bottom keeps a gap, and only if the
+        // navigation bar is actually showing.
         paddingBottom: insets.bottom,
       }}
     >
@@ -1590,18 +1591,6 @@ function GameApp() {
           }}
           onRematch={() => startMatch(selectedArena)}
           onMenu={handleQuitToMenu}
-          keepTrophiesGems={KEEP_TROPHIES_GEMS}
-          canAffordKeep={gems >= KEEP_TROPHIES_GEMS}
-          onKeepTrophies={() => {
-            // Refund the trophies this defeat took, for gems.
-            if (gems < KEEP_TROPHIES_GEMS) return;
-            const lost = homeRewardFx && !homeRewardFx.win ? -homeRewardFx.trophies : 0;
-            if (lost <= 0) return;
-            playSfx('claim');
-            setGems((g) => g - KEEP_TROPHIES_GEMS);
-            setTrophies((t) => t + lost);
-            setHomeRewardFx((fx) => (fx ? { ...fx, trophies: 0 } : fx));
-          }}
         />
       )}
       {noticeOverlay}

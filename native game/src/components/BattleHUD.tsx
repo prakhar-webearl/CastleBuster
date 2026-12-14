@@ -359,7 +359,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
       {/* Bottom-Left Fuel Gauge + Circular Move/Zoom Controls (hidden while aiming) */}
       {isPlayerTurn && !state.isAiming && (
         <View style={styles.bottomLeftControls} pointerEvents="box-none">
-          <View style={styles.fuelCol}>
+          <View style={styles.fuelCol} pointerEvents="none">
             <View style={styles.fuelTrack}>
               <View
                 style={[
@@ -374,11 +374,11 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
             <Text style={styles.fuelIcon}>⛽</Text>
           </View>
 
-          <View style={styles.thumbCluster}>
+          <View style={styles.thumbCluster} pointerEvents="box-none">
             <TouchableOpacity style={styles.circleZoomBtn} onPress={onToggleZoom} activeOpacity={0.78}>
               <Text style={styles.circleBtnText}>🔍</Text>
             </TouchableOpacity>
-            <View style={styles.circleMoveRow}>
+            <View style={styles.circleMoveRow} pointerEvents="box-none">
               <DriveButton dir={-1} disabled={fuelPct <= 1} onDrive={onMoveBoat} />
               <DriveButton dir={1} disabled={fuelPct <= 1} onDrive={onMoveBoat} />
             </View>
@@ -392,7 +392,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
           style={[styles.bottomCrewBar, isSmallPhone && smallPhoneCrewDockStyle]}
           pointerEvents="box-none"
         >
-          <View style={[styles.crewStack, isSmallPhone && smallPhoneCrewStackStyle]}>
+          <View style={[styles.crewStack, isSmallPhone && smallPhoneCrewStackStyle]} pointerEvents="box-none">
             {AMMO_ORDER.map((id) => {
               if (state.aliveCrewAmmos && !state.aliveCrewAmmos.includes(id)) return null;
               const cfg = AMMO_CONFIGS[id];
