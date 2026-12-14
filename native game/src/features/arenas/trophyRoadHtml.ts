@@ -226,82 +226,98 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         drawPlainText(txt, x, y, useSize, fill);
       }
 
-      // ---------- Arena hexagon badge (black plaque, white type) ----------
-      function drawArenaBadge(x, y, arenaNum, arenaName) {
-        const r = 37;
-        ctx.save();
-        ctx.translate(x, y);
+      // ---------- Arena title: number and name in one row, in the arena's own colours ----------
+      const TITLE_COLORS = {
+        jungle: { top: '#2F8350', bot: '#103A23', line: '#B4F0BE' },
+        desert: { top: '#A0662A', bot: '#4A290C', line: '#FFE0A0' },
+        snow: { top: '#2F74AB', bot: '#113452', line: '#D2EEFF' },
+        lava: { top: '#AE3F25', bot: '#4B130B', line: '#FFC2A0' },
+        crystal: { top: '#7650C6', bot: '#2D1864', line: '#E2D0FF' },
+      };
+      // The row hangs right under the screen's own title bar, above the reward cards.
+      function titleRow(H) {
+        const k = Math.max(0.85, Math.min(1.2, H / 360));
+        return { k: k, y: 51 * k, h: 30 * k, bottom: 81 * k };
+      }
+      // How far a card is raised off the road: staggered, but never up into the title row.
+      const CARD_REACH = 124; // road to the top of a bouncing CLAIM pill
+      function cardLift(wx, H, rIdx) {
+        const room = roadYAt(wx, H) - CARD_REACH - (titleRow(H).bottom + 4);
+        return Math.max(-10, Math.min(rIdx % 2 === 0 ? 0 : 22, room));
+      }
+      // Full width when both neighbouring cards stay below the row, else only the gap between them.
+      function titleMaxW(startX, H) {
+        const clear = [1, 2].every((n) => {
+          const wx = startX + (SECTION_W * n) / 3;
+          return roadYAt(wx, H) - CARD_REACH - cardLift(wx, H, n - 1) >= titleRow(H).bottom;
+        });
+        return clear ? 300 : SECTION_W / 3 - 70;
+      }
+      function drawArenaTitle(x, a, H, maxW) {
+        const row = titleRow(H);
+        const k = row.k;
+        const h = row.h;
+        const isMadMax = a.id >= 29;
+        const C = TITLE_COLORS[themeOf(a).bgKey.replace('madmax_', '')] || TITLE_COLORS.jungle;
+        const tag = isMadMax ? 'MAD MAX ' + (((a.id - 29) % 10) + 1) : 'ARENA ' + a.id;
+        const name = String(a.name).replace(/^Mad Max:\\s*/i, '').replace(/\\s+\\d+$/, '').toUpperCase();
+        const slant = 9 * k;
+        const pad = 13 * k;
+        let tagSize = 14.5 * k;
+        let nameSize = 17 * k;
+        const widthNow = () => measureTextWidth(tag, tagSize) + measureTextWidth(name, nameSize) + pad * 4 + slant;
+        while (widthNow() > maxW && nameSize > 8) { nameSize -= 0.5; tagSize -= 0.4; }
+        const w = widthNow();
+        const tagW = measureTextWidth(tag, tagSize) + pad * 2;
+        const left = x - w / 2;
+        const top = row.y;
+        const mid = top + h / 2 + 0.5;
 
+        ctx.save();
+        ctx.lineJoin = 'round';
+        // plate
         ctx.beginPath();
-        for (let i = 0; i < 6; i++) {
-          const ang = (Math.PI / 3) * i - Math.PI / 6;
-          const px = Math.cos(ang) * r;
-          const py = Math.sin(ang) * r;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.shadowColor = 'rgba(4, 8, 16, 0.45)';
+        ctx.roundRect(left, top, w, h, 10 * k);
+        ctx.shadowColor = 'rgba(4, 8, 16, 0.5)';
         ctx.shadowBlur = 10;
         ctx.shadowOffsetY = 3;
-        const g = ctx.createLinearGradient(0, -r, 0, r);
-        g.addColorStop(0, '#3A4050');
-        g.addColorStop(0.45, '#1E232E');
-        g.addColorStop(1, '#0C1017');
-        ctx.fillStyle = g;
+        const bg = ctx.createLinearGradient(0, top, 0, top + h);
+        bg.addColorStop(0, C.top);
+        bg.addColorStop(1, C.bot);
+        ctx.fillStyle = bg;
         ctx.fill();
         ctx.shadowBlur = 0;
         ctx.shadowOffsetY = 0;
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#6FBAD2';
-        ctx.stroke();
-
+        // gold number end, cut on a slant like the home screen's bar
+        ctx.save();
+        ctx.clip();
         ctx.beginPath();
-        for (let i = 0; i < 6; i++) {
-          const ang = (Math.PI / 3) * i - Math.PI / 6;
-          const px = Math.cos(ang) * (r - 4);
-          const py = Math.sin(ang) * (r - 4);
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
+        ctx.moveTo(left, top);
+        ctx.lineTo(left + tagW + slant, top);
+        ctx.lineTo(left + tagW, top + h);
+        ctx.lineTo(left, top + h);
         ctx.closePath();
-        ctx.lineWidth = 1.6;
-        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+        const gold = ctx.createLinearGradient(0, top, 0, top + h);
+        gold.addColorStop(0, '#FFE27A');
+        gold.addColorStop(1, '#F0A324');
+        ctx.fillStyle = gold;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(left + tagW + slant, top);
+        ctx.lineTo(left + tagW, top + h);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = C.line;
         ctx.stroke();
-
-        const isMadMax = arenaNum >= 29;
-        const badgeLabel = isMadMax ? 'MAD MAX' : 'ARENA';
-        const badgeNum = isMadMax ? ((arenaNum - 29) % 10) + 1 : arenaNum;
-        drawPlainText(badgeLabel, 0, -13, isMadMax ? 11 : 12.5, isMadMax ? '#FCD34D' : '#F1F5F9');
-        drawPlainText(String(badgeNum), 0, 12, 31, '#FFFFFF');
-
-        // name ribbon
-        if (arenaName) {
-          const name = String(arenaName).replace(/^Mad Max:\\s*/i, '').replace(/\\s+\\d+$/, '').toUpperCase();
-          const nw = Math.max(110, measureTextWidth(name, 13) + 40);
-          const ry = r + 6;
-          const rc = isMadMax ? ['#F59E0B', '#B45309', '#5A2A06'] : ['#38BDF8', '#1D6FB8', '#0B2F57'];
-          // ribbon tails
-          ctx.fillStyle = rc[2];
-          ctx.beginPath();
-          ctx.moveTo(-nw / 2 + 4, ry + 3); ctx.lineTo(-nw / 2 - 12, ry + 3); ctx.lineTo(-nw / 2 - 5, ry + 13);
-          ctx.lineTo(-nw / 2 - 12, ry + 23); ctx.lineTo(-nw / 2 + 4, ry + 23); ctx.closePath(); ctx.fill();
-          ctx.beginPath();
-          ctx.moveTo(nw / 2 - 4, ry + 3); ctx.lineTo(nw / 2 + 12, ry + 3); ctx.lineTo(nw / 2 + 5, ry + 13);
-          ctx.lineTo(nw / 2 + 12, ry + 23); ctx.lineTo(nw / 2 - 4, ry + 23); ctx.closePath(); ctx.fill();
-          const rg = ctx.createLinearGradient(0, ry, 0, ry + 22);
-          rg.addColorStop(0, rc[0]);
-          rg.addColorStop(1, rc[1]);
-          ctx.beginPath();
-          ctx.roundRect(-nw / 2, ry, nw, 22, 5);
-          ctx.fillStyle = rg;
-          ctx.fill();
-          ctx.lineWidth = 2.5;
-          ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-          ctx.stroke();
-          drawOutlinedText(name, 0, ry + 11.5, 13, '#FFFFFF', '#0B1220', 3.5);
-        }
         ctx.restore();
+        ctx.beginPath();
+        ctx.roundRect(left, top, w, h, 10 * k);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = C.line;
+        ctx.stroke();
+        drawPlainText(tag, left + tagW / 2 + slant * 0.25, mid, tagSize, '#4A2A06');
+        drawPlainText(name, (left + tagW + slant + left + w) / 2 - 1, mid, nameSize, '#FFFFFF');
+        ctx.restore();
+        return w;
       }
 
       function drawHeroUnlockBadge(x, y, heroIds) {
@@ -749,7 +765,8 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
 
         // claim: bouncing CLAIM pill above the card
         if (state === 'claim') {
-          const py = top - 14 - Math.abs(Math.sin(now * 0.006)) * 5;
+          // sits on the card's top edge
+          const py = top - 5 - Math.abs(Math.sin(now * 0.006)) * 3;
           ctx.save();
           ctx.beginPath();
           ctx.roundRect(cx - 30, py - 11, 60, 22, 11);
@@ -1407,16 +1424,15 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
 
           if (i < ARENAS.length) {
             const badgeX = startX + SECTION_W * 0.5 - scrollX;
-            const badgeY = H * 0.21;
-            drawArenaBadge(badgeX, badgeY, a.id, a.name);
-            if (a.heroUnlocks && a.heroUnlocks.length) {
-              drawHeroUnlockBadge(badgeX, badgeY + 76, a.heroUnlocks);
-            }
+            const row = titleRow(H);
+            const titleW = drawArenaTitle(badgeX, a, H, titleMaxW(startX, H));
+            const heroes = a.heroUnlocks || [];
+            if (heroes.length) drawHeroUnlockBadge(badgeX, row.bottom + 8, heroes);
             hitBoxes.push({
-              x: badgeX - 76,
-              y: badgeY - 40,
-              w: 152,
-              h: a.heroUnlocks && a.heroUnlocks.length ? 150 : 110,
+              x: badgeX - titleW / 2,
+              y: row.y,
+              w: titleW,
+              h: row.h + (heroes.length ? 34 + heroes.length * 14 : 0),
               canClaim: false,
               arena: a,
             });
@@ -1470,7 +1486,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
 
             drawPip(sx, ry, state);
 
-            const lift = rIdx % 2 === 0 ? 0 : 22;
+            const lift = cardLift(wx, H, rIdx);
             const tipY = ry - 16 - (state === 'claim' ? Math.sin(now * 0.006) * 3 : 0) - lift;
             const box = drawRewardCard(sx, tipY, rw, state, now);
 
