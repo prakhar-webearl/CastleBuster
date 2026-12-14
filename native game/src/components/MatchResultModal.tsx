@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
+import { FlatFill } from './FlatFill';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, TurnOwner } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
@@ -263,7 +264,6 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
               ] as const).map(([icon, val, bad]) => (
                 <View key={icon} style={styles.rewardSlot}>
                   <LinearGradient colors={['#2B5F73', '#143644']} style={styles.fillAbs} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
-                  <View style={styles.rewardShine} pointerEvents="none" />
                   <View style={styles.rewardIconBox}>
                     <ResIcon name={icon} size={s(40)} />
                   </View>
@@ -284,13 +284,10 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
                 disabled={doubled}
                 activeOpacity={0.85}
               >
-                <LinearGradient
+                <FlatFill
                   colors={doubled ? ['#4ADE80', '#22A34A', '#167A36'] : ['#4E9BB5', '#2F6A80', '#1E4B5D']}
                   style={styles.fillAbs}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 0, y: 1 }}
                 />
-                <View style={styles.doubleHighlight} pointerEvents="none" />
                 <View style={styles.doubleRow}>
                   <View style={styles.clapBox}>
                     <Text style={styles.clapIcon}>{doubled ? '✨' : '🎬'}</Text>
@@ -302,13 +299,11 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
 
             <View style={styles.btnRow}>
               <TouchableOpacity style={styles.rematchBtn} onPress={onRematch} activeOpacity={0.85}>
-                <LinearGradient colors={['#E07A2E', '#9A3D12']} style={styles.fillAbs} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
-                <View style={styles.btnShine} pointerEvents="none" />
+                <FlatFill colors={['#E07A2E', '#9A3D12']} style={styles.fillAbs} />
                 <GameText style={styles.rematchText}>REMATCH</GameText>
               </TouchableOpacity>
               <TouchableOpacity sound="back" style={styles.continueBtn} onPress={onMenu} activeOpacity={0.85}>
-                <LinearGradient colors={['#FFD84A', '#FFC21A', '#E09A00']} style={styles.fillAbs} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
-                <View style={styles.btnShine} pointerEvents="none" />
+                <FlatFill colors={['#FFD84A', '#FFC21A', '#E09A00']} style={styles.fillAbs} />
                 <GameText style={styles.continueText}>CONTINUE</GameText>
               </TouchableOpacity>
             </View>
@@ -561,12 +556,10 @@ const RAW_STYLES = {
     height: 86,
     borderRadius: 12,
     borderWidth: 2,
-    borderBottomWidth: 4,
     borderColor: '#6FBAD2',
     alignItems: 'center',
     overflow: 'hidden',
   },
-  rewardShine: { position: 'absolute', top: 0, left: 0, right: 0, height: '40%', backgroundColor: 'rgba(255,255,255,0.1)' },
   rewardIconBox: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   rewardValStrip: {
     alignSelf: 'stretch', alignItems: 'center', paddingVertical: 2,
@@ -596,13 +589,8 @@ const RAW_STYLES = {
     borderRadius: 12,
     borderWidth: 2,
     borderColor: '#6FBAD2',
-    borderBottomWidth: 5,
     alignItems: 'center',
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.6,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 0 },
   },
   doubleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   clapBox: {
@@ -610,17 +598,9 @@ const RAW_STYLES = {
     justifyContent: 'center', alignItems: 'center',
   },
   clapIcon: { fontSize: 22 },
-  doubleHighlight: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '44%',
-    backgroundColor: 'rgba(255,255,255,0.16)',
-  },
   doubleDoneBtn: {
     backgroundColor: '#16a34a',
-    borderBottomColor: '#14532d',
+    borderColor: '#86EFAC',
   },
   doubleBtnText: {
     color: '#ffffff',
@@ -629,13 +609,11 @@ const RAW_STYLES = {
     textAlign: 'center',
   },
   btnRow: { flexDirection: 'row', gap: 10, marginTop: 2 },
-  btnShine: { position: 'absolute', top: 0, left: 0, right: 0, height: '45%', backgroundColor: 'rgba(255,255,255,0.22)' },
   continueBtn: {
     width: 130,
     height: 46,
     borderRadius: 12,
     borderWidth: 2,
-    borderBottomWidth: 5,
     borderColor: '#B87A00',
     alignItems: 'center',
     justifyContent: 'center',
@@ -651,7 +629,6 @@ const RAW_STYLES = {
     height: 46,
     borderRadius: 12,
     borderWidth: 2,
-    borderBottomWidth: 5,
     borderColor: '#FFB27A',
     alignItems: 'center',
     justifyContent: 'center',

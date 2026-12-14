@@ -3,6 +3,7 @@ import { Image, ImageBackground, ScrollView, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import type { ImageSourcePropType } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { FlatFill } from './FlatFill';
 import { GameText } from './GameText';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { IconLabel, ResIcon } from './MenuIcons';
@@ -79,17 +80,17 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, 
             accessibilityRole="button"
             accessibilityLabel="Back to home"
           >
-            <LinearGradient colors={['#7EC4DD', '#38A3CA']} style={styles.backButtonFill}>
+            <FlatFill colors={['#7EC4DD', '#38A3CA']} style={styles.backButtonFill}>
               <GameText style={styles.backText}>‹</GameText>
-            </LinearGradient>
+            </FlatFill>
           </TouchableOpacity>
           <View style={styles.headerCopy}>
             <GameText style={styles.title}>HALL OF CHAMPIONS</GameText>
             <GameText style={styles.subtitle}>TOP COMMANDERS • BY TROPHIES</GameText>
           </View>
-          <LinearGradient colors={['#FACC15', '#A16207']} style={styles.demoBadge}>
+          <FlatFill colors={['#FACC15', '#A16207']} style={styles.demoBadge}>
             <GameText style={styles.demoBadgeText}>DEMO DATA</GameText>
-          </LinearGradient>
+          </FlatFill>
         </View>
 
         <View style={[styles.content, { flexDirection: isLandscape ? 'row' : 'column' }]}>
@@ -199,7 +200,7 @@ const RAW_STYLES = {
   backButton: {
     width: 42, height: 42, borderRadius: 10, backgroundColor: '#C2621F',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderBottomWidth: 4, borderColor: '#803A0A', overflow: 'hidden',
+    borderWidth: 2, borderColor: '#803A0A', overflow: 'hidden',
     justifyContent: 'center', alignItems: 'center',
   },
   backButtonFill: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center' },
@@ -210,16 +211,14 @@ const RAW_STYLES = {
   demoBadge: {
     paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9,
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#FEF08A',
-    shadowColor: '#FACC15', shadowOpacity: 0.35, shadowRadius: 7,
+    borderWidth: 2, borderColor: '#FEF08A',
   },
   demoBadgeText: { color: '#FFF7AE', fontSize: 9.5 },
   content: { flex: 1, gap: 9, minHeight: 0 },
   panel: {
-    backgroundColor: '#1F4A5B', borderRadius: 14, borderWidth: 2, borderBottomWidth: 5,
+    backgroundColor: '#1F4A5B', borderRadius: 14, borderWidth: 2,
     borderTopWidth: 4, borderTopColor: '#E07A2E',
     borderColor: '#6FBAD2', padding: 10, minHeight: 0, overflow: 'hidden',
-    shadowColor: '#000000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.42, shadowRadius: 8,
   },
   podiumPanel: { flex: 1.05 },
   podiumPanelTall: { flex: 0.9, minHeight: 165 },
@@ -273,7 +272,7 @@ const RAW_STYLES = {
     minHeight: 37, flexDirection: 'row', alignItems: 'center', gap: 8,
     transform: [{ skewX: '-6deg' }],
     paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9,
-    backgroundColor: '#3495B8', borderWidth: 1, borderBottomWidth: 3, borderColor: '#1A6079',
+    backgroundColor: '#3495B8', borderWidth: 1, borderColor: '#1A6079',
   },
   listRank: { width: 25, color: '#FFFFFF', fontSize: 10.5 },
   listAvatarFrame: {
@@ -286,8 +285,7 @@ const RAW_STYLES = {
   playerRank: {
     minHeight: 45, flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
-    backgroundColor: '#38A3CA', borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#1B6985',
-    shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 6,
+    backgroundColor: '#38A3CA', borderWidth: 1.5, borderColor: '#1B6985',
   },
   playerRankBadge: {
     minWidth: 30, height: 27, paddingHorizontal: 4, borderRadius: 8,

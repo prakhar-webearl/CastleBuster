@@ -626,6 +626,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // as they use the road; only what is seen (splashes, foam, falling bits) uses the surface.
       const WATER_KEEL_Y = 626;
       const WATER_DRAFT = 79;
+      // The water's far edge lies this much above the line where the castles float, so there is open
+      // water behind them: they float out in front, not against the far shore.
+      const WATER_BEHIND = 46;
       const isWater = () => !!currentArena && !String(currentArena.theme || '').startsWith('madmax_');
       function getSurfaceY(x) {
         return isWater() ? WATER_KEEL_Y - WATER_DRAFT : getGroundY(x);
@@ -918,7 +921,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (isWater()) {
           // Far water, behind the castles. The moving water in front is drawn live (drawWaterFront).
           const C = waterColors();
-          const far = (x) => getSurfaceY(x) - 13 + Math.sin(x * 0.017 + 0.6) * 2.8 + Math.sin(x * 0.039 + 1) * 1.2;
+          const far = (x) => getSurfaceY(x) - WATER_BEHIND + Math.sin(x * 0.017 + 0.6) * 2.8 + Math.sin(x * 0.039 + 1) * 1.2;
           const trace = (dy) => {
             bgCtx.beginPath();
             for (let x = 0; x <= w; x += step) { if (x === 0) bgCtx.moveTo(x, far(x) + dy); else bgCtx.lineTo(x, far(x) + dy); }
@@ -928,16 +931,24 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           bgCtx.lineTo(w, h);
           bgCtx.lineTo(0, h);
           bgCtx.closePath();
-          const fg = bgCtx.createLinearGradient(0, getSurfaceY(0) - 16, 0, h);
-          fg.addColorStop(0, rgba(mixRgb(C.light, C.foam, 0.15), 1));
+          const fg = bgCtx.createLinearGradient(0, getSurfaceY(0) - WATER_BEHIND - 4, 0, getSurfaceY(0) + 30);
+          fg.addColorStop(0, rgba(mixRgb(C.body, C.light, 0.55), 1));
+          fg.addColorStop(0.75, rgba(mixRgb(C.body, C.light, 0.9), 1));
           fg.addColorStop(1, rgba(C.body, 1));
           bgCtx.fillStyle = fg;
           bgCtx.fill();
           bgCtx.lineJoin = 'round';
           trace(0);
           bgCtx.strokeStyle = rgba(C.foam, 0.8);
-          bgCtx.lineWidth = 3;
+          bgCtx.lineWidth = 2.5;
           bgCtx.stroke();
+          // Small ripples, longer the nearer they are.
+          bgCtx.fillStyle = rgba(C.foam, 0.4);
+          const rnd = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+          for (let i = 0; i < 34; i++) {
+            const t = rnd(i, 21);
+            bgCtx.fillRect(rnd(i, 4) * w, getSurfaceY(0) - WATER_BEHIND + 9 + t * (WATER_BEHIND - 16), 16 + t * 34, 1.4 + t);
+          }
           bgCtx.restore();
           return;
         }
@@ -1807,16 +1818,19 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // Both forts whole on screen: full width with a margin, and full height (roof to
       // tracks) in the space under the top HUD. What is left over goes to the road first,
       // then to the sky (the backdrop is continued upwards, see paintBackdrop).
+      const OVERVIEW_WATER = 84;
       function getOverviewFrame() {
         const gp = getGroundY(playerX), ge = getGroundY(enemyX);
         const top = Math.min(gp - getCastleDrawSize('player').drawH, ge - getCastleDrawSize('enemy').drawH) - 8;
-        const bottom = Math.max(gp, ge) + 30;
+        // On water only the hulls' waterline and some water in front of it must show, so the castles
+        // can come closer than tanks, whose tracks stand on the road.
+        const bottom = isWater() ? getSurfaceY(0) + OVERVIEW_WATER : Math.max(gp, ge) + 30;
         const left = playerX - getHalfW('player') - 34, right = enemyX + getHalfW('enemy') + 34;
         const visW = window.innerWidth / viewScale, visH = window.innerHeight / viewScale;
         const hud = 56 / viewScale;
         const z = Math.max(0.6, Math.min(1.35, visW / (right - left), (visH - hud) / (bottom - top)));
         // camera low enough for the road, but never so low that the roofs slide under the HUD
-        const shownBottom = Math.max(bottom, Math.min(WORLD_H - 4, top + (visH - hud) / z));
+        const shownBottom = Math.max(bottom, Math.min(isWater() ? bottom : WORLD_H - 4, top + (visH - hud) / z));
         const visBottom = (window.innerHeight - viewOffsetY) / viewScale;
         return { x: (left + right) / 2, y: shownBottom - (visBottom - CAMERA_FOCUS_Y) / z, zoom: z };
       }

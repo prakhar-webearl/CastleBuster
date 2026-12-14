@@ -182,8 +182,6 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     alignItems: 'center',
     justifyContent: 'center',
-    borderBottomWidth: 3,
-    borderBottomColor: 'rgba(255,255,255,0.45)',
   },
   lockShade: {
     backgroundColor: 'rgba(5,8,18,0.72)',

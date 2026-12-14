@@ -3,6 +3,7 @@ import { Animated, Image, Modal, PanResponder, ScrollView, View, useWindowDimens
 import { TouchableOpacity } from './SoundTouchable';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
+import { FlatFill } from './FlatFill';
 import { AppText as Text, GameText } from './GameText';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import castleConfig from '../features/castle/castleConfig.json';
@@ -343,7 +344,6 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           onPress={finishSelBox}
           style={[styles.rigUpgradeButton, row && styles.rigBtnCompact, gems >= selGemCost && styles.rigUpgradeButtonReady]}
         >
-          <View style={styles.rigBtnShine} pointerEvents="none" />
           <GameText style={gems >= selGemCost ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
             {`${boxLabel(rigBoxSel!)}: BUILDING ${selBuild.remSec}s`}
           </GameText>
@@ -359,7 +359,6 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             onPress={upgradeSelBox}
             style={[styles.rigUpgradeButton, row && styles.rigBtnCompact, coins >= selUp.coins && wood >= selUp.wood && styles.rigUpgradeButtonReady]}
           >
-            <View style={styles.rigBtnShine} pointerEvents="none" />
             <GameText style={coins >= selUp.coins && wood >= selUp.wood ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
               {`${boxLabel(rigBoxSel!)}: ${selMat.toUpperCase()} → ${selUp.next.toUpperCase()}`}
             </GameText>
@@ -383,7 +382,6 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           onPress={() => addRigBox()}
           style={[styles.rigUpgradeButton, { transform: [{ skewX: '-6deg' }] }, row && styles.rigBtnCompact, addArenaOk && canAffordAdd && styles.rigUpgradeButtonReady]}
         >
-          <View style={styles.rigBtnShine} pointerEvents="none" />
           <GameText style={addArenaOk && canAffordAdd ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
             {addArenaOk ? `ADD BOX ${boxCount + 1} / ${MAX_RIG_BOXES}` : `NEXT ROW LOCKED`}
           </GameText>
@@ -485,10 +483,9 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               onPress={() => setShowDebug((v) => !v)}
               activeOpacity={0.85}
             >
-              <LinearGradient colors={[...STEEL]} style={styles.iconButtonFill}>
-                <View style={styles.iconShine} pointerEvents="none" />
+              <FlatFill colors={[...STEEL]} style={styles.iconButtonFill}>
                 <Text style={styles.debugToggleText}>🛠️</Text>
-              </LinearGradient>
+              </FlatFill>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.homeBtn}
@@ -498,10 +495,9 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Return to home"
             >
-              <LinearGradient colors={['#E07A2E', '#9A3D12']} style={styles.iconButtonFill}>
-                <View style={styles.iconShine} pointerEvents="none" />
+              <FlatFill colors={['#E07A2E', '#9A3D12']} style={styles.iconButtonFill}>
                 <ResIcon name="home" size={s(26)} />
-              </LinearGradient>
+              </FlatFill>
             </TouchableOpacity>
           </View>
         </View>
@@ -800,17 +796,17 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           {/* Right: builder card + arena milestones (reference style) */}
           <View style={styles.rightCol}>
             <View style={styles.workerCard}>
-              <LinearGradient colors={['#6BD34A', '#2E9A2A']} style={styles.workerAvatar}>
+              <FlatFill colors={['#6BD34A', '#2E9A2A']} style={styles.workerAvatar}>
                 <Image
                   source={arenaIndex >= 29 ? BUILDER_PORTRAIT_MADMAX : BUILDER_PORTRAIT}
                   style={styles.workerAvatarImg}
                   resizeMode="contain"
                 />
-              </LinearGradient>
-              <LinearGradient colors={['#FF9A3D', '#E25A12']} style={styles.workerHammer}>
+              </FlatFill>
+              <FlatFill colors={['#FF9A3D', '#E25A12']} style={styles.workerHammer}>
                 <ForgeHammerIcon size={s(22)} />
                 <GameText style={styles.workerLvl}>LVL 1</GameText>
-              </LinearGradient>
+              </FlatFill>
               <View style={styles.workerInfoDot}>
                 <GameText style={styles.workerInfoDotText}>i</GameText>
               </View>
@@ -851,14 +847,12 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             onPress={() => setTab('building')}
             activeOpacity={0.85}
           >
-            <LinearGradient
+            <FlatFill
               colors={tab === 'building' ? ['#E07A2E', '#9A3D12'] : [...STEEL]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 0, y: 1 }}
               style={styles.tabFill}
             >
               <GameText style={styles.tabText}>Building</GameText>
-            </LinearGradient>
+            </FlatFill>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -866,15 +860,13 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             onPress={() => setTab('upgrading')}
             activeOpacity={0.85}
           >
-            <LinearGradient
+            <FlatFill
               colors={tab === 'upgrading' ? ['#E07A2E', '#9A3D12'] : [...STEEL]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 0, y: 1 }}
               style={styles.tabFill}
             >
               {hasUpgradable && tab !== 'upgrading' && <View style={styles.redDot} />}
               <GameText style={styles.tabText}>Upgrading</GameText>
-            </LinearGradient>
+            </FlatFill>
           </TouchableOpacity>
         </View>
 
@@ -1126,7 +1118,7 @@ const RAW_STYLES = {
   resValue: { color: '#FFFFFF', fontSize: 18, letterSpacing: 0.3 },
   resDivider: { width: 1.5, height: 14, backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 1 },
   topRightRow: { flexDirection: 'row', gap: 7, alignItems: 'center' },
-  // Header buttons share the home screen's tile look: gradient, top shine, warm dark edge.
+  // Header buttons share the home screen's tile look: one flat colour, warm dark edge.
   debugToggleBtn: {
     width: 42,
     height: 42,
@@ -1134,21 +1126,15 @@ const RAW_STYLES = {
     overflow: 'hidden',
     backgroundColor: '#2A677E',
     borderWidth: 1.5,
-    borderBottomWidth: 4,
     borderColor: '#1F5468',
     justifyContent: 'center',
     alignItems: 'center',
   },
   debugToggleText: { fontSize: 18 },
-  iconShine: {
-    position: 'absolute', top: 0, left: 0, right: 0, height: '46%',
-    backgroundColor: 'rgba(255,255,255,0.2)',
-  },
   homeBtn: {
     width: 60, height: 42, borderRadius: 10, overflow: 'hidden',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#8A3A10',
-    shadowColor: '#1F5468', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 5,
+    borderWidth: 1.5, borderColor: '#8A3A10',
   },
   iconButtonFill: {
     flex: 1,
@@ -1193,7 +1179,7 @@ const RAW_STYLES = {
   levelText: { color: '#FFEFC2', fontSize: 15, lineHeight: 17, marginLeft: 22, transform: [{ rotate: '-3deg' }] },
   statBoard: {
     borderRadius: 10, paddingHorizontal: 9, paddingTop: 12, paddingBottom: 9, gap: 4,
-    borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#1F5468',
+    borderWidth: 1.5, borderColor: '#1F5468',
   },
   statBoardNotch: {
     position: 'absolute', right: -9, top: 46, width: 18, height: 18,
@@ -1404,7 +1390,6 @@ const RAW_STYLES = {
     backgroundColor: 'rgba(42,103,126,0.95)',
     borderRadius: 10,
     borderWidth: 2,
-    borderBottomWidth: 4,
     borderColor: '#6FBAD2',
     paddingHorizontal: 8,
     paddingVertical: 5,
@@ -1444,7 +1429,6 @@ const RAW_STYLES = {
     backgroundColor: '#3A7F99',
     borderRadius: 10,
     borderWidth: 2,
-    borderBottomWidth: 4,
     borderColor: '#1F5468',
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -1454,11 +1438,6 @@ const RAW_STYLES = {
   rigUpgradeButtonReady: {
     backgroundColor: '#F08A1E',
     borderColor: '#9A4A08',
-    shadowColor: '#1F5468', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.4, shadowRadius: 5,
-  },
-  rigBtnShine: {
-    position: 'absolute', top: 0, left: 0, right: 0, height: '48%',
-    backgroundColor: 'rgba(255,255,255,0.22)',
   },
   rigUpgradeTitle: { color: '#FFFFFF', fontSize: 12, fontWeight: '900', textAlign: 'center' },
   rigUpgradeTitleReady: {
@@ -1484,8 +1463,7 @@ const RAW_STYLES = {
   workerCard: {
     flexDirection: 'row', gap: 3, padding: 3, borderRadius: 9,
     transform: [{ skewX: '-6deg' }],
-    backgroundColor: '#FFE7E0', borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#F05A4B',
-    shadowColor: '#1F5468', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 4,
+    backgroundColor: '#FFE7E0', borderWidth: 1.5, borderColor: '#F05A4B',
   },
   workerAvatar: {
     width: 42, height: 46, overflow: 'hidden', borderRadius: 7, alignItems: 'center', justifyContent: 'center',
@@ -1506,7 +1484,7 @@ const RAW_STYLES = {
   arenaCard: {
     width: 104, height: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center', gap: 1,
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: 'rgba(255,255,255,0.35)',
+    borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.35)',
   },
   arenaTick: { position: 'absolute', top: -6, right: -6 },
   arenaLockText: { color: '#FFFFFF', fontSize: 13, letterSpacing: 0.3 },
@@ -1517,7 +1495,7 @@ const RAW_STYLES = {
   tabBtn: {
     flex: 1, maxWidth: 160, height: 38, borderRadius: 10, overflow: 'visible',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#1F5468', backgroundColor: '#1F5468',
+    borderWidth: 1.5, borderColor: '#1F5468', backgroundColor: '#1F5468',
   },
   tabFill: {
     flex: 1,
@@ -1584,7 +1562,6 @@ const RAW_STYLES = {
     borderRadius: 16,
     padding: 12,
     borderWidth: 3,
-    borderBottomWidth: 6,
     borderColor: '#6FBAD2',
   },
   sheetHeader: {
@@ -1614,7 +1591,6 @@ const RAW_STYLES = {
     padding: 8,
     alignItems: 'center',
     borderWidth: 2,
-    borderBottomWidth: 4,
     borderColor: '#1F5468',
     gap: 2,
   },
@@ -1648,7 +1624,6 @@ const RAW_STYLES = {
     paddingTop: 22,
     alignItems: 'center',
     borderWidth: 3,
-    borderBottomWidth: 6,
     borderColor: '#6FBAD2',
   },
   inspectCloseBtn: {
@@ -1660,7 +1635,6 @@ const RAW_STYLES = {
     borderRadius: 9,
     backgroundColor: '#DC2626',
     borderWidth: 2.5,
-    borderBottomWidth: 4,
     borderColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
@@ -1686,7 +1660,6 @@ const RAW_STYLES = {
     paddingVertical: 10,
     borderRadius: 10,
     borderWidth: 2,
-    borderBottomWidth: 4,
     borderColor: '#24702F',
     alignItems: 'center',
   },
@@ -1699,7 +1672,6 @@ const RAW_STYLES = {
     paddingVertical: 9,
     borderRadius: 10,
     borderWidth: 2,
-    borderBottomWidth: 4,
     borderColor: '#7A1212',
     alignItems: 'center',
   },

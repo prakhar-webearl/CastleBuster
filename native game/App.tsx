@@ -1627,7 +1627,7 @@ const styles = StyleSheet.create({
   },
   noticeCard: {
     width: '100%', maxWidth: 380, backgroundColor: '#2B2F3D',
-    borderRadius: 16, borderWidth: 3, borderBottomWidth: 7, borderColor: '#8A91A8',
+    borderRadius: 16, borderWidth: 3, borderColor: '#8A91A8',
     alignItems: 'center', overflow: 'hidden', paddingBottom: 18,
   },
   noticeHeader: {
@@ -1640,7 +1640,7 @@ const styles = StyleSheet.create({
     lineHeight: 20, marginBottom: 16, paddingHorizontal: 20,
   },
   noticeButton: {
-    backgroundColor: '#3CC13B', borderRadius: 10, borderWidth: 3, borderBottomWidth: 6,
+    backgroundColor: '#3CC13B', borderRadius: 10, borderWidth: 3,
     borderColor: '#1F7F1E', paddingHorizontal: 34, paddingVertical: 6,
   },
   noticeButtonText: { color: '#FFFFFF', fontSize: 16, letterSpacing: 0.5 },

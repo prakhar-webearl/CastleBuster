@@ -175,7 +175,6 @@ export default function MatchmakingScreen(props: Props) {
       {list.map((id, i) => (
         <View key={`${id}_${i}`} style={[styles.tile, { width: tile, height: tile, borderRadius: Math.max(4, tile * 0.14), borderWidth: tile < 34 ? 1.5 : 2.5 }]}>
           <LinearGradient colors={RARITY_GRAD[rarityOf(id)] ?? RARITY_GRAD.common} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
-          <View style={styles.tileShine} pointerEvents="none" />
           <Image source={CREW_PORTRAITS[id]} style={[styles.tileImg, dim && { opacity: 0.5 }]} resizeMode="contain" />
         </View>
       ))}
@@ -264,11 +263,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 3,
     borderColor: 'rgba(255,255,255,0.7)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.45,
-    shadowRadius: 8,
-    elevation: 8,
   },
   cardBlue: {},
   cardRed: {},
@@ -290,13 +284,7 @@ const styles = StyleSheet.create({
     borderColor: '#F4F4F6',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.35,
-    shadowRadius: 3,
-    elevation: 4,
   },
-  tileShine: { position: 'absolute', top: 0, left: 0, right: 0, height: '42%', backgroundColor: 'rgba(255,255,255,0.18)' },
   tileImg: { width: '92%', height: '92%' },
   vsWrap: { alignSelf: 'center', marginTop: 10 },
   vsBand: { backgroundColor: '#0B0B10', transform: [{ skewX: '-8deg' }] },

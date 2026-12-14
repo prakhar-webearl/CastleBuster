@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Image, Modal, Platform, StyleSheet, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
+import { FlatFill } from './FlatFill';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import {
@@ -276,9 +277,9 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                 )}
               </View>
               <TouchableOpacity onPress={() => setClaimPopup(null)} activeOpacity={0.85} style={styles.collectBtn}>
-                <LinearGradient colors={['#7CF06B', '#1E9E3A']} style={styles.collectGrad}>
+                <FlatFill colors={['#7CF06B', '#1E9E3A']} style={styles.collectGrad}>
                   <GameText style={styles.collectText}>COLLECT</GameText>
-                </LinearGradient>
+                </FlatFill>
               </TouchableOpacity>
             </Animated.View>
           </View>
@@ -299,12 +300,12 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
               }}
               activeOpacity={0.85}
             >
-              <LinearGradient
+              <FlatFill
                 colors={['#FFDE6B', '#E9A81C']}
                 style={styles.claimAllGradient}
               >
                 <GameText style={styles.claimAllText}>🎁 Claim All ({claimable.length})</GameText>
-              </LinearGradient>
+              </FlatFill>
             </TouchableOpacity>
           )}
           <TouchableOpacity
@@ -391,9 +392,9 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                   </View>
                 )}
                 <TouchableOpacity style={styles.closeBtn} onPress={() => setInfoArena(null)} activeOpacity={0.85}>
-                  <LinearGradient colors={['#FFE27A', '#E39A12']} style={styles.closeGrad}>
+                  <FlatFill colors={['#FFE27A', '#E39A12']} style={styles.closeGrad}>
                     <GameText style={styles.closeBtnText}>GOT IT</GameText>
-                  </LinearGradient>
+                  </FlatFill>
                 </TouchableOpacity>
               </View>
             );
@@ -436,11 +437,7 @@ const RAW_STYLES = {
     paddingVertical: 5,
     borderRadius: 11,
     borderWidth: 1.5,
-    borderBottomWidth: 3,
     borderColor: '#B9872E',
-    shadowColor: '#FACC15',
-    shadowOpacity: 0.2,
-    shadowRadius: 5,
   },
   resText: { fontSize: 15 },
   arenaHudRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -483,9 +480,7 @@ const RAW_STYLES = {
   claimAllBtn: {
     borderRadius: 11,
     borderWidth: 2,
-    borderBottomWidth: 3,
     borderColor: '#FFF0B8',
-    borderBottomColor: '#B9791A',
     overflow: 'hidden',
   },
   claimAllGradient: { paddingHorizontal: 14, paddingVertical: 8 },
@@ -500,13 +495,9 @@ const RAW_STYLES = {
     borderRadius: 11,
     backgroundColor: 'rgba(12,37,47, 0.96)',
     borderWidth: 1.5,
-    borderBottomWidth: 3,
     borderColor: '#55B0D1',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#5CB4D4',
-    shadowOpacity: 0.25,
-    shadowRadius: 5,
   },
   homeBtn: {
     width: 44,
@@ -514,13 +505,9 @@ const RAW_STYLES = {
     borderRadius: 11,
     backgroundColor: '#C2621F',
     borderWidth: 1.5,
-    borderBottomWidth: 3.5,
     borderColor: '#803A0A',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#FACC15',
-    shadowOpacity: 0.22,
-    shadowRadius: 5,
   },
   debugRow: {
     position: 'absolute',
@@ -535,7 +522,6 @@ const RAW_STYLES = {
     paddingVertical: 5,
     borderRadius: 8,
     borderWidth: 1.5,
-    borderBottomWidth: 3,
     borderColor: '#D6A62E',
   },
   dbgText: { color: '#FEF08A', fontSize: 12 },
@@ -654,7 +640,6 @@ const RAW_STYLES = {
     backgroundColor: 'rgba(10,17,32,0.9)',
     borderRadius: 14,
     borderWidth: 2,
-    borderBottomWidth: 3.5,
     borderColor: '#E9B949',
     paddingVertical: 6,
   },

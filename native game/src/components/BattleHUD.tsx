@@ -7,12 +7,12 @@ import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { IconLabel, ResIcon } from './MenuIcons';
 import { AppText as Text, GameText } from './GameText';
 import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Rect, Stop } from 'react-native-svg';
-import { LinearGradient } from 'expo-linear-gradient';
+import { FlatFill } from './FlatFill';
 import { GADGET_REFILL_GEMS } from '../features/economy/gemShop';
 
 /**
- * Hold-to-drive pedal: a chunky rounded-square key with a raised steel face, a dark
- * base edge that the face sinks into while held, and a chevron arrow.
+ * Hold-to-drive pedal: a flat rounded-square key with a chevron arrow; it shrinks a little
+ * while held.
  */
 const DriveButton: React.FC<{ dir: -1 | 1; disabled: boolean; onDrive: (dir: -1 | 0 | 1) => void }> = ({
   dir,
@@ -30,7 +30,6 @@ const DriveButton: React.FC<{ dir: -1 | 1; disabled: boolean; onDrive: (dir: -1 
     {({ pressed }) => (
       <View style={[driveStyles.base, pressed && !disabled && driveStyles.basePressed]}>
         <View style={[driveStyles.face, pressed && !disabled && driveStyles.facePressed]}>
-          <View style={driveStyles.shine} />
           <Svg width={22} height={22} viewBox="0 0 24 24">
             <Path
               d={dir < 0 ? 'M15.5 4 L7 12 L15.5 20' : 'M8.5 4 L17 12 L8.5 20'}
@@ -56,24 +55,11 @@ const DriveButton: React.FC<{ dir: -1 | 1; disabled: boolean; onDrive: (dir: -1 
 );
 
 const driveStyles = {
-  base: {
-    width: 54,
-    height: 54,
-    borderRadius: 14,
-    backgroundColor: '#92400E',
-    borderWidth: 2,
-    borderColor: '#B45309',
-    paddingBottom: 5,
-    shadowColor: '#000',
-    shadowOpacity: 0.45,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 5,
-  },
-  basePressed: { paddingBottom: 1, marginTop: 4, height: 50 },
+  base: { width: 54, height: 54 },
+  basePressed: { transform: [{ scale: 0.94 }] },
   face: {
     flex: 1,
-    borderRadius: 11,
+    borderRadius: 14,
     backgroundColor: '#f59e0b',
     borderWidth: 2,
     borderColor: '#fcd34d',
@@ -82,14 +68,6 @@ const driveStyles = {
     overflow: 'hidden' as const,
   },
   facePressed: { backgroundColor: '#d97706', borderColor: '#f59e0b' },
-  shine: {
-    position: 'absolute' as const,
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '42%' as const,
-    backgroundColor: 'rgba(255,255,255,0.22)',
-  },
 };
 
 /** Magnifier button: "-" shows both forts, "+" goes back to your own. */
@@ -101,9 +79,8 @@ const ZoomButton: React.FC<{ zoomedOut: boolean; onPress: () => void }> = ({ zoo
     hitSlop={6}
   >
     {({ pressed }) => (
-      <View style={[driveStyles.base, zoomStyles.base, pressed && zoomStyles.basePressed]}>
+      <View style={[driveStyles.base, zoomStyles.base, pressed && driveStyles.basePressed]}>
         <View style={[driveStyles.face, zoomedOut ? zoomStyles.faceOn : zoomStyles.face]}>
-          <View style={driveStyles.shine} />
           <Svg width={27} height={27} viewBox="0 0 28 28">
             <Path d="M17.5 17.5 L24 24" stroke="#075985" strokeWidth={7.5} strokeLinecap="round" />
             <Path d="M18.5 18.5 L24 24" stroke="#fbbf24" strokeWidth={4} strokeLinecap="round" />
@@ -124,8 +101,7 @@ const ZoomButton: React.FC<{ zoomedOut: boolean; onPress: () => void }> = ({ zoo
 );
 
 const zoomStyles = {
-  base: { width: 48, height: 48, paddingBottom: 4, backgroundColor: '#075985', borderColor: '#0369A1' },
-  basePressed: { paddingBottom: 1, marginTop: 3, height: 45 },
+  base: { width: 48, height: 48 },
   face: { backgroundColor: '#0284c7', borderColor: '#7dd3fc' },
   faceOn: { backgroundColor: '#16a34a', borderColor: '#86efac' },
 };
@@ -576,7 +552,6 @@ const RAW_STYLES = {
     borderRadius: 11,
     backgroundColor: 'rgba(39,71,184,0.92)',
     borderWidth: 1.5,
-    borderBottomWidth: 4,
     borderColor: '#9DB5FF',
   },
   enemySide: {
@@ -652,7 +627,6 @@ const RAW_STYLES = {
     borderRadius: 11,
     backgroundColor: 'rgba(31,38,104,0.95)',
     borderWidth: 1.5,
-    borderBottomWidth: 4,
     borderColor: '#9AA6FF',
   },
   roundInfoRow: {
@@ -712,14 +686,9 @@ const RAW_STYLES = {
     borderRadius: 10,
     backgroundColor: '#EAF1FF',
     borderWidth: 1.5,
-    borderBottomWidth: 3.5,
     borderColor: '#9DB4C0',
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.4,
-    shadowRadius: 4,
   },
   homeButtonLabel: {
     color: '#1C4FA8',
@@ -733,7 +702,6 @@ const RAW_STYLES = {
     borderRadius: 10,
     backgroundColor: '#3446B8',
     borderWidth: 1.5,
-    borderBottomWidth: 3.5,
     borderColor: '#1A2779',
     justifyContent: 'center',
     alignItems: 'center',
@@ -825,7 +793,6 @@ const RAW_STYLES = {
     backgroundColor: 'rgba(31,38,104,0.92)',
     borderRadius: 10,
     borderWidth: 1.5,
-    borderBottomWidth: 3.5,
     borderColor: '#9AA6FF',
     justifyContent: 'center',
     alignItems: 'center',
@@ -919,11 +886,6 @@ const RAW_STYLES = {
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'visible',
-    shadowColor: '#000',
-    shadowOpacity: 0.45,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
   },
   checkerGrid: {
     position: 'absolute',
@@ -1010,7 +972,7 @@ const RAW_STYLES = {
   },
 } as const;
 
-/** Shield / bomb power button: glossy tile, drawn icon, charge badge. */
+/** Shield / bomb power button: flat tile, drawn icon, charge badge. */
 function GadgetButton({ kind, charges, active, onPress, buyPrice, canAfford, onBuy }: { kind: 'shield' | 'bomb'; charges: number; active?: boolean; onPress: () => void; buyPrice?: number; canAfford?: boolean; onBuy?: () => void }) {
   const { s, fs } = useResponsive();
   const gadgetStyles = useMemo(() => scaleStyleSheet(GADGET_RAW, s, fs), [s, fs]);
@@ -1034,8 +996,7 @@ function GadgetButton({ kind, charges, active, onPress, buyPrice, canAfford, onB
       accessibilityLabel={kind === 'shield' ? 'Shield power' : 'Bomb power'}
       style={[gadgetStyles.btn, { borderColor: edge }]}
     >
-      <LinearGradient colors={colors} style={gadgetStyles.fill}>
-        <View style={gadgetStyles.shine} pointerEvents="none" />
+      <FlatFill colors={colors} style={gadgetStyles.fill}>
         <Svg width={s(34)} height={s(34)} viewBox="0 0 40 40" style={used ? { opacity: 0.6 } : undefined}>
           {kind === 'shield' ? (
             <>
@@ -1062,7 +1023,7 @@ function GadgetButton({ kind, charges, active, onPress, buyPrice, canAfford, onB
             </>
           )}
         </Svg>
-      </LinearGradient>
+      </FlatFill>
       {buyable ? (
         <View style={[gadgetStyles.buyTag, !canAfford && gadgetStyles.badgeUsed]} pointerEvents="none">
           <Text style={gadgetStyles.buyText}>💎{buyPrice}</Text>
@@ -1082,24 +1043,14 @@ const GADGET_RAW = StyleSheet.create({
     height: 54,
     borderRadius: 14,
     borderWidth: 2,
-    borderBottomWidth: 5,
     overflow: 'visible',
   },
   fill: {
     flex: 1,
-    borderRadius: 11,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-  },
-  shine: {
-    position: 'absolute',
-    top: 2,
-    left: 4,
-    right: 4,
-    height: 14,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.28)',
   },
   badge: {
     position: 'absolute',

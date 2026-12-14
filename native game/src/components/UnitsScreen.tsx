@@ -5,6 +5,7 @@ import { NATIVE_DRIVER } from '../utils/animation';
 import { heroPerkText } from '../features/units/heroPerks';
 import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
+import { FlatFill } from './FlatFill';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import unitsConfig from '../features/units/unitsConfig.json';
@@ -627,7 +628,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                       activeOpacity={0.86}
                       onPress={handlePrimaryAction}
                     >
-                      <LinearGradient colors={['#8CE44F', '#3FAE19']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.heroUpgradeFill}>
+                      <FlatFill colors={['#8CE44F', '#3FAE19']} style={styles.heroUpgradeFill}>
                         {!selectedOwned && selectedCanBuy ? (
                           <IconLabel icon="coin" size={s(20)} before="Unlock" textStyle={styles.heroUpgradeText} TextComponent={GameText}>
                             {selectedUnlock?.unlockCoins ?? 0}
@@ -643,7 +644,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                                 : `Arena ${(selectedUnlock?.unlockArena ?? 0) + 1}`}
                           </GameText>
                         )}
-                      </LinearGradient>
+                      </FlatFill>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.heroInfoBtn, { transform: [{ skewX: '-6deg' }] }]}
@@ -1134,12 +1135,11 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                   setNoticeMsg(null);
                 }}
               >
-                <LinearGradient colors={['#0EA5E9', '#0284C7']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={[styles.trainConfirmFill, { paddingVertical: 8 }]}>
-                  <View style={styles.trainConfirmShine} pointerEvents="none" />
+                <FlatFill colors={['#0EA5E9', '#0284C7']} style={[styles.trainConfirmFill, { paddingVertical: 8 }]}>
                   <IconLabel icon="coin" size={s(18)} before="Upgrade" textStyle={styles.trainConfirmText} TextComponent={GameText}>
                     {selectedCost.coins}
                   </IconLabel>
-                </LinearGradient>
+                </FlatFill>
               </TouchableOpacity>
             </View>
           )}
@@ -1183,7 +1183,6 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                     activeOpacity={0.85}
                   >
                     <LinearGradient colors={RARITY_GRAD[rarityKey(u.defId)]} style={styles.tileFill} pointerEvents="none" />
-                    <View style={styles.pickShine} pointerEvents="none" />
                     <Image source={CREW_PORTRAITS[u.defId]} style={styles.pickImg} resizeMode="contain" />
                     <View style={styles.pickLvl}>
                       <GameText style={styles.pickLvlText}>{u.level}</GameText>
@@ -1284,7 +1283,7 @@ const RAW_STYLES = {
   leftTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, zIndex: 5 },
   backBtn: {
     width: 34, height: 30, borderRadius: 8, backgroundColor: '#2B4650',
-    borderWidth: 2, borderBottomWidth: 4, borderColor: SOFT_EDGE,
+    borderWidth: 2, borderColor: SOFT_EDGE,
     justifyContent: 'center', alignItems: 'center',
   },
   backIcon: { color: '#FFFFFF', fontSize: 16, lineHeight: 18 },
@@ -1355,7 +1354,7 @@ const RAW_STYLES = {
   upgradeBtn: {
     flex: 1, overflow: 'hidden', borderRadius: 8,
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderBottomWidth: 4, borderColor: SOFT_EDGE,
+    borderWidth: 2, borderColor: SOFT_EDGE,
   },
   upgradeBtnDim: { opacity: 0.72 },
   upgradeBtnFill: { paddingVertical: 7, justifyContent: 'center', alignItems: 'center' },
@@ -1363,7 +1362,7 @@ const RAW_STYLES = {
   infoBtn: {
     width: 40, borderRadius: 8, backgroundColor: '#41A7CD',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderBottomWidth: 4, borderColor: SOFT_EDGE,
+    borderWidth: 2, borderColor: SOFT_EDGE,
     justifyContent: 'center', alignItems: 'center',
   },
   infoBtnText: { color: '#FFFFFF', fontSize: 14 },
@@ -1372,7 +1371,7 @@ const RAW_STYLES = {
     flexDirection: 'row', alignItems: 'center', gap: 7,
     backgroundColor: '#3AA4CB', borderRadius: 8,
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderBottomWidth: 4, borderColor: SOFT_EDGE,
+    borderWidth: 2, borderColor: SOFT_EDGE,
     paddingHorizontal: 7, paddingVertical: 6,
   },
   blurbIconWrap: {
@@ -1390,13 +1389,13 @@ const RAW_STYLES = {
   equipPanelTitle: { color: '#D1E6ED', fontSize: 8, letterSpacing: 0.7 },
   unequipBtn: {
     paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6,
-    backgroundColor: '#B4232D', borderWidth: 1.5, borderBottomWidth: 3, borderColor: SOFT_EDGE,
+    backgroundColor: '#B4232D', borderWidth: 1.5, borderColor: SOFT_EDGE,
   },
   unequipText: { color: '#FFFFFF', fontSize: 7.5 },
   slotChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   slotChip: {
     minWidth: 58, flexGrow: 1, flexBasis: '18%', paddingVertical: 2, borderRadius: 6,
-    backgroundColor: '#349DC3', borderWidth: 1.5, borderBottomWidth: 3, borderColor: SOFT_EDGE,
+    backgroundColor: '#349DC3', borderWidth: 1.5, borderColor: SOFT_EDGE,
     alignItems: 'center',
   },
   slotChipSwap: { backgroundColor: '#8A6A16' },
@@ -1405,7 +1404,7 @@ const RAW_STYLES = {
   slotChipSub: { color: '#E2EFF4', fontSize: 6.5, letterSpacing: 0.4 },
   equipCta: {
     paddingVertical: 6, borderRadius: 8, backgroundColor: '#41A7CD',
-    borderWidth: 2, borderBottomWidth: 4, borderColor: SOFT_EDGE, alignItems: 'center',
+    borderWidth: 2, borderColor: SOFT_EDGE, alignItems: 'center',
   },
   equipCtaText: { color: '#FFFFFF', fontSize: 11 },
 
@@ -1449,7 +1448,7 @@ const RAW_STYLES = {
   heroBackBtn: {
     width: 62, height: 38, borderRadius: 10, backgroundColor: '#3A6D80',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderBottomWidth: 4, borderColor: SOFT_EDGE,
+    borderWidth: 1.5, borderColor: SOFT_EDGE,
     justifyContent: 'center', alignItems: 'center', marginRight: 6,
   },
   heroPill: {
@@ -1468,7 +1467,6 @@ const RAW_STYLES = {
     position: 'absolute', top: 0, bottom: 0, left: -20, right: '8%',
     backgroundColor: '#163A48', borderBottomWidth: 3, borderRightWidth: 2,
     borderRightColor: 'rgba(255,255,255,0.18)', transform: [{ skewX: '-16deg' }],
-    shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 4,
   },
   nameRarity: { fontSize: 13, letterSpacing: 1, transform: [{ rotate: '-4deg' }], alignSelf: 'flex-start' },
   nameText: { color: '#FFFFFF', fontSize: 22, lineHeight: 25, letterSpacing: 0.5 },
@@ -1503,20 +1501,20 @@ const RAW_STYLES = {
   heroCardText: { color: '#FFFFFF', fontSize: 12 },
   heroCardArrow: {
     position: 'absolute', left: -16, top: -5, width: 26, height: 28, borderRadius: 7,
-    backgroundColor: '#3FAE19', borderWidth: 1.5, borderBottomWidth: 3, borderColor: SOFT_EDGE,
+    backgroundColor: '#3FAE19', borderWidth: 1.5, borderColor: SOFT_EDGE,
     justifyContent: 'center', alignItems: 'center',
   },
   heroCardArrowText: { color: '#FFFFFF', fontSize: 12 },
   heroActionRow: { flexDirection: 'row', alignSelf: 'center', gap: 6, marginTop: 7 },
   heroUpgradeBtn: {
     minWidth: 150, borderRadius: 10, overflow: 'hidden',
-    borderWidth: 1.5, borderBottomWidth: 4, borderColor: SOFT_EDGE,
+    borderWidth: 1.5, borderColor: SOFT_EDGE,
   },
   heroUpgradeFill: { paddingVertical: 6, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
   heroUpgradeText: { color: '#FFFFFF', fontSize: 17, letterSpacing: 0.3 },
   heroInfoBtn: {
     width: 40, borderRadius: 10, backgroundColor: '#2F6A80',
-    borderWidth: 1.5, borderBottomWidth: 4, borderColor: SOFT_EDGE,
+    borderWidth: 1.5, borderColor: SOFT_EDGE,
     justifyContent: 'center', alignItems: 'center',
   },
   heroInfoText: { color: '#FFFFFF', fontSize: 15 },
@@ -1537,7 +1535,7 @@ const RAW_STYLES = {
   descBubble: {
     flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8,
     backgroundColor: '#2F6A80', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5,
-    borderWidth: 1.5, borderBottomWidth: 4, borderColor: SOFT_EDGE,
+    borderWidth: 1.5, borderColor: SOFT_EDGE,
   },
   descNotch: {
     position: 'absolute', top: -9, left: 60, width: 18, height: 18,
@@ -1559,7 +1557,7 @@ const RAW_STYLES = {
   homeBtn: {
     width: 44, height: 34, borderRadius: 8, backgroundColor: '#C2621F',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderBottomWidth: 4, borderColor: SOFT_EDGE,
+    borderWidth: 2, borderColor: SOFT_EDGE,
     justifyContent: 'center', alignItems: 'center',
   },
   rightScroll: { paddingBottom: 8 },
@@ -1568,7 +1566,7 @@ const RAW_STYLES = {
   unitCard: {
     width: 96, height: 96, borderRadius: 10, backgroundColor: '#1E4D5E',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: SOFT_EDGE, overflow: 'hidden',
+    borderWidth: 1.5, borderColor: SOFT_EDGE, overflow: 'hidden',
   },
   unitCardSelected: { borderColor: '#74BFDA' },
   cardFace: {
@@ -1604,7 +1602,7 @@ const RAW_STYLES = {
   lockTile: {
     width: 96, height: 96, borderRadius: 10, backgroundColor: '#1B4250', overflow: 'hidden',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: SOFT_EDGE,
+    borderWidth: 1.5, borderColor: SOFT_EDGE,
     justifyContent: 'center', alignItems: 'center', gap: 3, paddingHorizontal: 4,
   },
   lockReason: { color: '#E6F1F5', fontSize: 8.5, textAlign: 'center', lineHeight: 10.5 },
@@ -1618,12 +1616,12 @@ const RAW_STYLES = {
   emptyTile: {
     width: 96, height: 96, borderRadius: 10, backgroundColor: 'rgba(60,163,200,0.22)',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderBottomWidth: 4, borderColor: '#9AD0E4', borderStyle: 'dashed',
+    borderWidth: 2, borderColor: '#9AD0E4', borderStyle: 'dashed',
     justifyContent: 'center', alignItems: 'center',
   },
   emptyPlusDisc: {
     width: 36, height: 36, borderRadius: 18, marginBottom: 3,
-    backgroundColor: '#FFC21A', borderWidth: 1.5, borderBottomWidth: 3, borderColor: SOFT_EDGE,
+    backgroundColor: '#FFC21A', borderWidth: 1.5, borderColor: SOFT_EDGE,
     justifyContent: 'center', alignItems: 'center',
   },
   emptyPlus: { color: '#FFFFFF', fontSize: 22, lineHeight: 24 },
@@ -1646,7 +1644,7 @@ const RAW_STYLES = {
   collTile: {
     width: 58, height: 62, borderRadius: 8, backgroundColor: '#1E4D5E',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderBottomWidth: 4, borderColor: SOFT_EDGE,
+    borderWidth: 2, borderColor: SOFT_EDGE,
     alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
   collTileEquipped: { borderColor: '#FFD24A' },
@@ -1676,7 +1674,7 @@ const RAW_STYLES = {
   modalCard: {
     width: '90%', maxWidth: 470, backgroundColor: '#1F4A5B', borderRadius: 14,
     transform: [{ skewX: '-4deg' }],
-    borderWidth: 2.5, borderBottomWidth: 6, borderColor: '#6FBAD2',
+    borderWidth: 2.5, borderColor: '#6FBAD2',
     borderTopWidth: 4, borderTopColor: '#E07A2E',
     paddingHorizontal: 16, paddingVertical: 12, gap: 8,
   },
@@ -1686,7 +1684,7 @@ const RAW_STYLES = {
   modalClose: {
     width: 30, height: 28, borderRadius: 7, backgroundColor: '#C2621F',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderBottomWidth: 4, borderColor: '#803A0A',
+    borderWidth: 2, borderColor: '#803A0A',
     justifyContent: 'center', alignItems: 'center',
   },
   modalCloseText: { color: '#FFFFFF', fontSize: 12 },
@@ -1730,7 +1728,7 @@ const RAW_STYLES = {
   trainCardsText: { color: '#FFFFFF', fontSize: 10 },
   buyCardsBtn: {
     marginTop: 6, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 9,
-    backgroundColor: '#7C3AED', borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#3B0764',
+    backgroundColor: '#7C3AED', borderWidth: 1.5, borderColor: '#3B0764',
   },
   buyCardsText: { color: '#FFFFFF', fontSize: 11 },
   trainCostBox: {
@@ -1759,10 +1757,9 @@ const RAW_STYLES = {
   },
   trainConfirm: {
     borderRadius: 10, overflow: 'hidden',
-    borderWidth: 2.5, borderBottomWidth: 5, borderColor: '#7A4A06',
+    borderWidth: 2.5, borderColor: '#7A4A06',
   },
   trainConfirmFill: { paddingVertical: 9, alignItems: 'center' },
-  trainConfirmShine: { position: 'absolute', top: 0, left: 0, right: 0, height: '48%', backgroundColor: 'rgba(255,255,255,0.22)' },
   trainConfirmText: {
     color: '#FFFFFF', fontSize: 15,
   },
@@ -1770,11 +1767,10 @@ const RAW_STYLES = {
   pickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingVertical: 2 },
   pickTile: {
     width: 62, height: 62, borderRadius: 9, overflow: 'hidden',
-    borderWidth: 2, borderBottomWidth: 4, borderColor: 'rgba(255,255,255,0.6)',
+    borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)',
     justifyContent: 'center', alignItems: 'center',
   },
   pickTileUsed: { opacity: 0.45 },
-  pickShine: { position: 'absolute', top: 0, left: 0, right: 0, height: '45%', backgroundColor: 'rgba(255,255,255,0.16)' },
   pickUsedTag: {
     position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 1,
     backgroundColor: 'rgba(11,21,24,0.8)', alignItems: 'center',

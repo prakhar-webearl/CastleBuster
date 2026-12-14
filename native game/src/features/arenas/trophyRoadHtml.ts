@@ -658,14 +658,10 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.scale(pulse, pulse);
         ctx.translate(-cx, -tipY);
 
-        // glow / drop shadow
+        // gold glow only when it can be claimed
         if (state === 'claim') {
           ctx.shadowColor = 'rgba(255, 214, 60, 1)';
           ctx.shadowBlur = 26;
-        } else {
-          ctx.shadowColor = 'rgba(4, 10, 20, 0.45)';
-          ctx.shadowBlur = 8;
-          ctx.shadowOffsetY = 4;
         }
         // pointer to the road
         ctx.beginPath();
@@ -673,7 +669,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.lineTo(cx + 9, top + h - 6);
         ctx.lineTo(cx, tipY);
         ctx.closePath();
-        ctx.fillStyle = st.bot;
+        ctx.fillStyle = st.mid;
         ctx.fill();
         ctx.lineWidth = 3;
         ctx.lineJoin = 'round';
@@ -681,13 +677,9 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.stroke();
 
         // frame
-        const fg = ctx.createLinearGradient(0, top, 0, top + h);
-        fg.addColorStop(0, st.top);
-        fg.addColorStop(0.5, st.mid);
-        fg.addColorStop(1, st.bot);
         ctx.beginPath();
         ctx.roundRect(left, top, w, h, rad);
-        ctx.fillStyle = fg;
+        ctx.fillStyle = st.mid;
         ctx.fill();
         ctx.shadowBlur = 0;
         ctx.shadowOffsetY = 0;

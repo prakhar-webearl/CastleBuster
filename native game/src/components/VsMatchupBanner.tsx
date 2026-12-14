@@ -149,7 +149,7 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
           style={[
             styles.crewCard,
             alignRight ? styles.crewCardRed : styles.crewCardBlue,
-            { width: cardW, height: cardH, borderRadius: Math.max(5, cardW * 0.2), borderWidth: cardW < 28 ? 1.5 : 2.5, borderBottomWidth: cardW < 28 ? 2.5 : 4 },
+            { width: cardW, height: cardH, borderRadius: Math.max(5, cardW * 0.2), borderWidth: cardW < 28 ? 1.5 : 2.5 },
           ]}
         >
           <Image source={CREW_PORTRAITS[c.ammo]} style={{ width: cardW - 4, height: cardW - 4 }} resizeMode="contain" />
@@ -308,7 +308,6 @@ const RAW_STYLES = {
     borderRadius: 12,
     borderWidth: 3,
     borderColor: '#FFFFFF',
-    borderBottomWidth: 5,
     minWidth: 170,
     maxWidth: 230,
   },
@@ -364,7 +363,6 @@ const RAW_STYLES = {
     borderRadius: 8,
     borderWidth: 2.5,
     borderColor: '#FFFFFF',
-    borderBottomWidth: 4,
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
