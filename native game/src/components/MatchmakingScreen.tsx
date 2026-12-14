@@ -253,7 +253,7 @@ export default function MatchmakingScreen(props: Props) {
 
 const styles = StyleSheet.create({
   root: { zIndex: 200, overflow: 'hidden' },
-  blueHalf: { position: 'absolute', transform: [{ skewX: '-10deg' }], overflow: 'hidden', borderRightWidth: 6, borderRightColor: '#0B0B10' },
+  blueHalf: { position: 'absolute', transform: [{ skewX: '-10deg' }], overflow: 'hidden', borderRightWidth: 6, borderRightColor: '#FFFFFF' },
   checker: { opacity: 1 },
   titleWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   titleBand: { backgroundColor: '#0B0B10', transform: [{ rotate: '-3deg' }, { skewX: '-8deg' }] },
@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     overflow: 'hidden',
     borderWidth: 3,
-    borderColor: '#0B0B10',
+    borderColor: 'rgba(255,255,255,0.7)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 5 },
     shadowOpacity: 0.45,
@@ -275,14 +275,14 @@ const styles = StyleSheet.create({
   avatarBox: {
     backgroundColor: '#2A2F3D',
     borderWidth: 2,
-    borderColor: '#0B0B10',
+    borderColor: '#6FBAD2',
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarImg: { width: '100%', height: '100%' },
   metaRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.35)' },
-  rankGem: { borderRadius: 3, backgroundColor: '#E07A2E', borderWidth: 1.5, borderColor: 'rgba(24,14,8,0.8)', transform: [{ rotate: '45deg' }] },
+  rankGem: { borderRadius: 3, backgroundColor: '#E07A2E', borderWidth: 1.5, borderColor: '#944A13', transform: [{ rotate: '45deg' }] },
   crewGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
   tile: {
     overflow: 'hidden',

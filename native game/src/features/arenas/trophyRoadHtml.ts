@@ -201,12 +201,6 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.font = '900 ' + size + 'px system-ui, -apple-system, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.lineJoin = 'round';
-        if (stroke) {
-          ctx.strokeStyle = stroke;
-          ctx.lineWidth = lw || 3;
-          ctx.strokeText(txt, x, y);
-        }
         ctx.fillStyle = fill || '#FFFFFF';
         ctx.fillText(txt, x, y);
       }
@@ -259,7 +253,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.shadowBlur = 0;
         ctx.shadowOffsetY = 0;
         ctx.lineWidth = 3;
-        ctx.strokeStyle = '#090C12';
+        ctx.strokeStyle = '#6FBAD2';
         ctx.stroke();
 
         ctx.beginPath();
@@ -303,7 +297,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           ctx.fillStyle = rg;
           ctx.fill();
           ctx.lineWidth = 2.5;
-          ctx.strokeStyle = '#0B1220';
+          ctx.strokeStyle = 'rgba(255,255,255,0.8)';
           ctx.stroke();
           drawOutlinedText(name, 0, ry + 11.5, 13, '#FFFFFF', '#0B1220', 3.5);
         }
@@ -545,10 +539,9 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
               ctx.fillStyle = 'rgba(255,255,255,0.18)';
               ctx.beginPath(); ctx.arc(0, -5, 5.5, 0, Math.PI * 2); ctx.fill();
               ctx.beginPath(); ctx.ellipse(0, 9, 8, 6, 0, Math.PI, 0); ctx.fill();
-              ctx.font = '900 17px Arial Black, Arial, sans-serif';
+              ctx.font = '900 17px system-ui, -apple-system, sans-serif';
               ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-              ctx.lineWidth = 3.5; ctx.strokeStyle = '#1A0B2E';
-              ctx.strokeText('?', 0, 0); ctx.fillStyle = '#FDE047'; ctx.fillText('?', 0, 0);
+              ctx.fillStyle = '#FDE047'; ctx.fillText('?', 0, 0);
             }
             ctx.restore();
           };
@@ -647,7 +640,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.fill();
         ctx.lineWidth = 3;
         ctx.lineJoin = 'round';
-        ctx.strokeStyle = '#0B1220';
+        ctx.strokeStyle = '#FFFFFF';
         ctx.stroke();
 
         // frame
@@ -661,7 +654,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.fill();
         ctx.shadowBlur = 0;
         ctx.shadowOffsetY = 0;
-        ctx.strokeStyle = '#0B1220';
+        ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 3;
         ctx.stroke();
 
@@ -724,7 +717,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           ctx.arc(left + w - 4, top + 4, 12, 0, Math.PI * 2);
           ctx.fillStyle = '#1E293B';
           ctx.fill();
-          ctx.strokeStyle = '#0B1220';
+          ctx.strokeStyle = '#94A3B8';
           ctx.lineWidth = 2.5;
           ctx.stroke();
           drawPadlock(left + w - 4, top + 1.5, false, '#CBD5E1', '#0B1220');
@@ -740,7 +733,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           ctx.arc(bx, by, 15, 0, Math.PI * 2);
           ctx.fillStyle = '#22C55E';
           ctx.fill();
-          ctx.strokeStyle = '#0B1220';
+          ctx.strokeStyle = '#15803D';
           ctx.lineWidth = 3;
           ctx.stroke();
           ctx.strokeStyle = '#FFFFFF';
@@ -765,7 +758,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           cg.addColorStop(1, '#1E9E3A');
           ctx.fillStyle = cg;
           ctx.fill();
-          ctx.strokeStyle = '#0B1220';
+          ctx.strokeStyle = '#14702A';
           ctx.lineWidth = 2.5;
           ctx.stroke();
           drawOutlinedText('CLAIM', cx, py + 1, 12.5, '#FFFFFF', '#0B3D16', 3.5);
@@ -801,7 +794,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.fillStyle = g;
         ctx.fill();
         ctx.shadowBlur = 0;
-        ctx.strokeStyle = '#0B1220';
+        ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 2.4;
         ctx.stroke();
         ctx.restore();
@@ -1454,7 +1447,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           ctx.fillStyle = yg;
           ctx.fill();
           ctx.lineWidth = 2.5;
-          ctx.strokeStyle = '#0B1220';
+          ctx.strokeStyle = '#BFDBFE';
           ctx.stroke();
           ctx.beginPath();
           ctx.moveTo(mx - 6, pyy + 9); ctx.lineTo(mx + 6, pyy + 9); ctx.lineTo(mx, pyy + 16); ctx.closePath();
@@ -1600,7 +1593,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
             ctx.fillStyle = sg;
             ctx.fill();
             ctx.lineWidth = 2.5;
-            ctx.strokeStyle = '#060A12';
+            ctx.strokeStyle = '#FFFFFF';
             ctx.stroke();
             // trophy count under the stud
             const txt = String(rw.trophies);

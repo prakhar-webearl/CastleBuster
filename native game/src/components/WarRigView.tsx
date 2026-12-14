@@ -42,7 +42,7 @@ function Seat({ k, hero }: { k: number; hero?: ImageSourcePropType }) {
         borderRadius: 5,
         backgroundColor: 'rgba(12,21,24,0.82)',
         borderWidth: 2,
-        borderColor: 'rgba(0,0,0,0.85)',
+        borderColor: '#8FA3B5',
         overflow: 'hidden',
         alignItems: 'center',
         justifyContent: 'flex-end',
@@ -75,13 +75,13 @@ function Ledge({ cx, top, w, selected }: { cx: number; top: number; w: number; s
   const t = Math.max(3, w * 0.09);
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: cx - w / 2, top, width: w, height: t * 2.6 }}>
-      <View style={{ position: 'absolute', left: w * 0.18 - 2, top: t, width: 4, height: t * 1.5, backgroundColor: '#3c2616', borderWidth: 1, borderColor: '#0b0603' }} />
-      <View style={{ position: 'absolute', right: w * 0.18 - 2, top: t, width: 4, height: t * 1.5, backgroundColor: '#3c2616', borderWidth: 1, borderColor: '#0b0603' }} />
+      <View style={{ position: 'absolute', left: w * 0.18 - 2, top: t, width: 4, height: t * 1.5, backgroundColor: '#3c2616', borderWidth: 1, borderColor: '#8A5A32' }} />
+      <View style={{ position: 'absolute', right: w * 0.18 - 2, top: t, width: 4, height: t * 1.5, backgroundColor: '#3c2616', borderWidth: 1, borderColor: '#8A5A32' }} />
       <View
         style={{
           position: 'absolute', left: 0, right: 0, top: 0, height: t, borderRadius: 2,
           backgroundColor: selected ? '#d97706' : '#7c4a26',
-          borderWidth: selected ? 1.6 : 1.2, borderColor: selected ? '#fde047' : '#0b0603',
+          borderWidth: selected ? 1.6 : 1.2, borderColor: selected ? '#fde047' : '#8A5A32',
         }}
       />
     </View>
@@ -271,7 +271,7 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
             justifyContent: 'center',
           }}
         >
-          <View style={{ width: '34%', aspectRatio: 1, borderRadius: 999, backgroundColor: '#3ecf5c', borderWidth: 2, borderColor: '#14361c', alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: '34%', aspectRatio: 1, borderRadius: 999, backgroundColor: '#3ecf5c', borderWidth: 2, borderColor: '#1F7A2C', alignItems: 'center', justifyContent: 'center' }}>
             <View style={{ position: 'absolute', width: '56%', height: '16%', backgroundColor: '#fff', borderRadius: 2 }} />
             <View style={{ position: 'absolute', width: '16%', height: '56%', backgroundColor: '#fff', borderRadius: 2 }} />
           </View>

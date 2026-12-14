@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Image, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, StyleSheet, View } from 'react-native';
+import { AppText as Text } from './GameText';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { NATIVE_DRIVER } from '../utils/animation';
 
@@ -133,9 +134,6 @@ const RAW_STYLES = {
     fontWeight: '900',
     letterSpacing: 1.8,
     marginBottom: 6,
-    textShadowColor: '#0f172a',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
   },
   track: {
     width: '100%',

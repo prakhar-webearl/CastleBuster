@@ -3,7 +3,6 @@ import {
   Image,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   TouchableOpacity,
   View,
@@ -12,21 +11,21 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { OwnedUnit } from '../features/units/unitsRules';
 import { AmmoType } from '../types/game';
-import { GameText } from './GameText';
+import { AppText as Text, GameText } from './GameText';
 
 const PencilSvg = () => (
   <Svg width={13} height={13} viewBox="0 0 24 24" fill="none">
-    <Path d="M4 20h4l10-10-4-4L4 16v4z" fill="#FACC15" stroke="#0F172A" strokeWidth={1.6} />
+    <Path d="M4 20h4l10-10-4-4L4 16v4z" fill="#FACC15" stroke="#2A677E" strokeWidth={1.6} />
   </Svg>
 );
 const HomeSvg = () => (
   <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-    <Path d="M3 10.5L12 3l9 7.5V20h-6v-5H9v5H3v-9.5z" fill="#F8FAFC" stroke="#0F172A" strokeWidth={1.4} />
+    <Path d="M3 10.5L12 3l9 7.5V20h-6v-5H9v5H3v-9.5z" fill="#F8FAFC" stroke="#2A677E" strokeWidth={1.4} />
   </Svg>
 );
 const CopySvg = () => (
   <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-    <Rect x={8} y={8} width={12} height={12} rx={2} fill="#38BDF8" stroke="#0F172A" strokeWidth={1.5} />
+    <Rect x={8} y={8} width={12} height={12} rx={2} fill="#38BDF8" stroke="#2A677E" strokeWidth={1.5} />
     <Path d="M4 16V4h12" stroke="#94A3B8" strokeWidth={2} strokeLinecap="round" />
   </Svg>
 );
@@ -48,7 +47,7 @@ const CrownSvg = () => (
 );
 const ShieldSvg = () => (
   <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-    <Path d="M12 3l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-3z" fill="#A855F7" stroke="#0F172A" strokeWidth={1.5} />
+    <Path d="M12 3l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-3z" fill="#A855F7" stroke="#2A677E" strokeWidth={1.5} />
   </Svg>
 );
 

@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Animated, Image, Modal, PanResponder, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Image, Modal, PanResponder, ScrollView, View, useWindowDimensions } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
-import { GameText } from './GameText';
+import { AppText as Text, GameText } from './GameText';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import castleConfig from '../features/castle/castleConfig.json';
 import { canRemoveBlock, computeCastleStats } from '../features/castle/castleRules';
@@ -27,14 +27,17 @@ import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { HammerIcon as ForgeHammerIcon, IconLabel, ResIcon } from './MenuIcons';
 
+/** Steel-blue fill of every panel, tile and idle tab on this page (no black surfaces). */
+const STEEL = ['#3A7F99', '#265F76'] as const;
+
 const BUILDER_PORTRAIT = require('../../assets/heroes/castle/crew_goblin_bomber.webp');
 const BUILDER_PORTRAIT_MADMAX = require('../../assets/heroes/madmax/crew_forge_hammer.png');
 
 const HULL_SPRITES: Record<BlockMaterial, any> = {
-  wood: require('../../assets/sprites/hull_and_tracks.webp'),
-  stone: require('../../assets/sprites/hull_and_tracks_stone.webp'),
-  reinforced: require('../../assets/sprites/hull_and_tracks_iron.webp'),
-  roof: require('../../assets/sprites/hull_and_tracks.webp'),
+  wood: require('../../assets/castle/layers/hull_front.webp'),
+  stone: require('../../assets/castle/layers/hull_front_stone.webp'),
+  reinforced: require('../../assets/castle/layers/hull_front_iron.webp'),
+  roof: require('../../assets/castle/layers/hull_front.webp'),
 };
 const TOP_ROOF_SPRITES: Record<BlockMaterial, any> = {
   wood: require('../../assets/castle/layers/top_roof_wood.webp'),
@@ -138,10 +141,10 @@ const WhiteLockIcon = ({ size = 15 }: { size?: number }) => (
       height={12}
       rx={3}
       fill="#ffffff"
-      stroke="#0A0704"
+      stroke="#1F5468"
       strokeWidth={1.8}
     />
-    <Circle cx={12} cy={16} r={1.8} fill="#0A0704" />
+    <Circle cx={12} cy={16} r={1.8} fill="#1F5468" />
   </Svg>
 );
 
@@ -150,20 +153,20 @@ const CastleIcon = ({ size = 15, color = '#FFC93C' }: { size?: number; color?: s
     <Path
       d="M4 21V9h3V5h2v2h2V4h2v3h2V5h2v4h3v12H4z"
       fill={color}
-      stroke="#0A0704"
+      stroke="#1F5468"
       strokeWidth={1.8}
       strokeLinejoin="round"
     />
-    <Rect x={10} y={14} width={4} height={7} rx={2} fill="#6B3A0A" stroke="#0A0704" strokeWidth={1.4} />
-    <Path d="M4 9l3-4 3 4H4zM14 9l3-4 3 4h-6z" fill="#3CA5CB" stroke="#0A0704" strokeWidth={1.4} strokeLinejoin="round" />
+    <Rect x={10} y={14} width={4} height={7} rx={2} fill="#6B3A0A" stroke="#1F5468" strokeWidth={1.4} />
+    <Path d="M4 9l3-4 3 4H4zM14 9l3-4 3 4h-6z" fill="#3CA5CB" stroke="#1F5468" strokeWidth={1.4} strokeLinejoin="round" />
   </Svg>
 );
 
 const BrickIcon = ({ size = 15 }: { size?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Rect x={3} y={13} width={8.5} height={6} rx={1.2} fill="#E0EBEF" stroke="#0A0704" strokeWidth={1.6} />
-    <Rect x={12.5} y={13} width={8.5} height={6} rx={1.2} fill="#B8CBD2" stroke="#0A0704" strokeWidth={1.6} />
-    <Rect x={7.5} y={6} width={9} height={6} rx={1.2} fill="#F8FAFC" stroke="#0A0704" strokeWidth={1.6} />
+    <Rect x={3} y={13} width={8.5} height={6} rx={1.2} fill="#E0EBEF" stroke="#1F5468" strokeWidth={1.6} />
+    <Rect x={12.5} y={13} width={8.5} height={6} rx={1.2} fill="#B8CBD2" stroke="#1F5468" strokeWidth={1.6} />
+    <Rect x={7.5} y={6} width={9} height={6} rx={1.2} fill="#F8FAFC" stroke="#1F5468" strokeWidth={1.6} />
   </Svg>
 );
 
@@ -172,7 +175,7 @@ const ShieldIcon = ({ size = 14 }: { size?: number }) => (
     <Path
       d="M12 2L4 5.5v6c0 5.2 3.4 9.7 8 11 4.6-1.3 8-5.8 8-11v-6L12 2z"
       fill="#96CEE3"
-      stroke="#0A0704"
+      stroke="#1F5468"
       strokeWidth={1.8}
       strokeLinejoin="round"
     />
@@ -185,7 +188,7 @@ const BoltIcon = ({ size = 14 }: { size?: number }) => (
     <Polygon
       points="13,2 4,14 11,14 10,22 20,10 13,10"
       fill="#FFC93C"
-      stroke="#0A0704"
+      stroke="#1F5468"
       strokeWidth={1.8}
       strokeLinejoin="round"
     />
@@ -443,13 +446,6 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           resizeMode="stretch"
         />
       )}
-      <LinearGradient
-        colors={['rgba(10, 6, 2, 0.30)', 'rgba(10, 6, 2, 0.04)', 'rgba(10, 6, 2, 0.24)']}
-        locations={[0, 0.55, 1]}
-        style={styles.bgScrim}
-        pointerEvents="none"
-      />
-
       <View style={styles.container}>
         {/* Top chunky resource bar + home */}
         <View style={styles.topBar}>
@@ -489,7 +485,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               onPress={() => setShowDebug((v) => !v)}
               activeOpacity={0.85}
             >
-              <LinearGradient colors={['#2F6A80', '#173848']} style={styles.iconButtonFill}>
+              <LinearGradient colors={[...STEEL]} style={styles.iconButtonFill}>
                 <View style={styles.iconShine} pointerEvents="none" />
                 <Text style={styles.debugToggleText}>🛠️</Text>
               </LinearGradient>
@@ -538,7 +534,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             </View>
 
             <LinearGradient
-              colors={['#2F6A80', '#173848']}
+              colors={[...STEEL]}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
               style={styles.statBoard}
@@ -732,12 +728,12 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                     return (
                       <TouchableOpacity
                         key={`fl_${r}`}
-                        style={styles.floorLayerBtn}
+                        style={[styles.floorLayerBtn, styles.floorBuilding]}
                         onPress={() => onFinishWithGems(cell.col, cell.row, gemCost)}
                         activeOpacity={0.85}
                       >
                         {/* builder at work on this floor; tap to finish it now with gems */}
-                        <BuildingFx width={198} height={36} progress={progress} remSec={remSec} compact />
+                        <BuildingFx width={s(198)} height={s(36)} progress={progress} remSec={remSec} compact builderHeight={s(62)} builderAt={0.24} />
                         <View style={styles.buildTag}>
                           <Text style={styles.hammerIcon}>Floor {r + 1} • {remSec}s</Text>
                           <View style={styles.gemFinishPill}>
@@ -751,7 +747,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                   return (
                     <TouchableOpacity
                       key={`fl_${r}`}
-                      style={[styles.floorLayerBtn, tab === 'upgrading' && upgrade && styles.floorUpgradeGlow]}
+                      style={[styles.floorLayerBtn, { zIndex: 3 + r }, tab === 'upgrading' && upgrade && styles.floorUpgradeGlow]}
                       onPress={() => setInspectTarget(cell)}
                       activeOpacity={0.85}
                     >
@@ -831,7 +827,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               return (
                 <LinearGradient
                   key={ar.label}
-                  colors={unlocked ? ['#2F6A80', '#173848'] : isNext ? ['#E07A2E', '#9A3D12'] : ['#26313F', '#151C24']}
+                  colors={unlocked ? [...STEEL] : isNext ? ['#E07A2E', '#9A3D12'] : ['#7C98A4', '#57727E']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 0, y: 1 }}
                   style={[styles.arenaCard, !unlocked && !isNext && { opacity: 0.85 }]}
@@ -856,7 +852,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             activeOpacity={0.85}
           >
             <LinearGradient
-              colors={tab === 'building' ? ['#E07A2E', '#9A3D12'] : ['#2F6A80', '#173848']}
+              colors={tab === 'building' ? ['#E07A2E', '#9A3D12'] : [...STEEL]}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
               style={styles.tabFill}
@@ -871,7 +867,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             activeOpacity={0.85}
           >
             <LinearGradient
-              colors={tab === 'upgrading' ? ['#E07A2E', '#9A3D12'] : ['#2F6A80', '#173848']}
+              colors={tab === 'upgrading' ? ['#E07A2E', '#9A3D12'] : [...STEEL]}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
               style={styles.tabFill}
@@ -1064,7 +1060,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             <Text style={styles.rigPreviewSub}>
               {boxCount}/{MAX_RIG_BOXES} BOXES  •  +{rigArmor}% ARMOR
             </Text>
-            <Text style={[styles.rigPreviewSub, { color: '#FFC21A' }]}>
+            <Text style={[styles.rigPreviewSub, styles.rigPreviewHint]}>
               {rigBuildHint}
             </Text>
           </View>
@@ -1080,15 +1076,15 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
 const RAW_STYLES = {
   outerRoot: {
     flex: 1,
-    backgroundColor: '#1A1206',
+    backgroundColor: '#2A677E',
   },
   builderRoad: { position: 'absolute', left: 0, right: 0, bottom: 0, width: '100%', height: 150 },
   rigOnRoad: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   // Bottom corners beside the Building/Upgrading tabs, so the tank has the whole stage.
   rigInfoChip: {
     position: 'absolute', left: 12, bottom: 14, alignItems: 'flex-start',
-    backgroundColor: 'rgba(23,56,72,0.94)', borderRadius: 9, borderWidth: 1.5,
-    borderColor: 'rgba(24,14,8,0.7)', paddingHorizontal: 10, paddingVertical: 4,
+    backgroundColor: 'rgba(42,103,126,0.95)', borderRadius: 9, borderWidth: 1.5,
+    borderColor: '#6FBAD2', paddingHorizontal: 10, paddingVertical: 4,
   },
   rigActionDock: { position: 'absolute', right: 14, bottom: 12, width: 240, alignItems: 'stretch' },
   rigBtnCompact: { flex: 1, minWidth: 0, minHeight: 46, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 4, marginTop: 0 },
@@ -1098,13 +1094,6 @@ const RAW_STYLES = {
     left: 0,
     width: '100%',
     height: '100%',
-  },
-  bgScrim: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
   },
   container: {
     flex: 1,
@@ -1125,12 +1114,12 @@ const RAW_STYLES = {
     flexDirection: 'row', alignItems: 'center', height: 30, minWidth: 84,
     paddingRight: 10, paddingLeft: 26, marginLeft: 10, borderRadius: 9,
     transform: [{ skewX: '-6deg' }],
-    backgroundColor: 'rgba(14,23,26,0.88)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(42,103,126,0.95)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.35)',
   },
   resIconWrap: { position: 'absolute', left: -12, top: -4 },
   resPlus: {
     position: 'absolute', left: -2, bottom: -3, width: 15, height: 15, borderRadius: 8,
-    backgroundColor: '#3CC13B', borderWidth: 1.5, borderColor: 'rgba(8,20,8,0.6)',
+    backgroundColor: '#3CC13B', borderWidth: 1.5, borderColor: '#FFFFFF',
     justifyContent: 'center', alignItems: 'center',
   },
   resPlusText: { color: '#FFFFFF', fontSize: 12, lineHeight: 13, fontWeight: '900' },
@@ -1143,10 +1132,10 @@ const RAW_STYLES = {
     height: 42,
     borderRadius: 10,
     overflow: 'hidden',
-    backgroundColor: '#173848',
+    backgroundColor: '#2A677E',
     borderWidth: 1.5,
     borderBottomWidth: 4,
-    borderColor: 'rgba(24,14,8,0.7)',
+    borderColor: '#1F5468',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1158,8 +1147,8 @@ const RAW_STYLES = {
   homeBtn: {
     width: 60, height: 42, borderRadius: 10, overflow: 'hidden',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderBottomWidth: 4, borderColor: 'rgba(24,14,8,0.7)',
-    shadowColor: '#000000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 5,
+    borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#8A3A10',
+    shadowColor: '#1F5468', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.35, shadowRadius: 5,
   },
   iconButtonFill: {
     flex: 1,
@@ -1177,7 +1166,7 @@ const RAW_STYLES = {
     marginTop: 3,
   },
   dbgBtn: {
-    backgroundColor: 'rgba(12, 11, 10, 0.9)',
+    backgroundColor: 'rgba(42,103,126,0.95)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 7,
@@ -1198,27 +1187,27 @@ const RAW_STYLES = {
   castleBanner: { paddingLeft: 10, paddingTop: 4, paddingBottom: 5, marginBottom: -6, zIndex: 2 },
   castleBannerBg: {
     position: 'absolute', top: 0, bottom: 0, left: -14, right: 4,
-    backgroundColor: '#0D0B0A', transform: [{ skewX: '-10deg' }, { rotate: '-3deg' }],
+    backgroundColor: '#D9621F', transform: [{ skewX: '-10deg' }, { rotate: '-3deg' }],
   },
   castleTitle: { color: '#FFFFFF', fontSize: 26, lineHeight: 29, letterSpacing: 0.8, transform: [{ rotate: '-3deg' }] },
-  levelText: { color: '#FFC93C', fontSize: 15, lineHeight: 17, marginLeft: 22, transform: [{ rotate: '-3deg' }] },
+  levelText: { color: '#FFEFC2', fontSize: 15, lineHeight: 17, marginLeft: 22, transform: [{ rotate: '-3deg' }] },
   statBoard: {
     borderRadius: 10, paddingHorizontal: 9, paddingTop: 12, paddingBottom: 9, gap: 4,
-    borderWidth: 1.5, borderBottomWidth: 4, borderColor: 'rgba(20,10,4,0.55)',
+    borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#1F5468',
   },
   statBoardNotch: {
     position: 'absolute', right: -9, top: 46, width: 18, height: 18,
-    backgroundColor: '#25596C', transform: [{ rotate: '45deg' }],
+    backgroundColor: '#33738C', transform: [{ rotate: '45deg' }],
   },
   statBlock: { alignItems: 'center' },
   statRibbon: {
     flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: 8,
-    backgroundColor: '#14100C', borderRadius: 8, paddingHorizontal: 8, height: 32,
+    backgroundColor: '#1F5468', borderRadius: 8, paddingHorizontal: 8, height: 32,
     transform: [{ skewX: '-4deg' }],
   },
   statIconWrap: { width: 28, alignItems: 'center' },
   statTextCol: { flex: 1 },
-  statLabel: { color: '#CFE7EF', fontSize: 10.5, letterSpacing: 0.4, marginBottom: 1 },
+  statLabel: { color: '#FFFFFF', fontSize: 11, letterSpacing: 0.4, marginBottom: 1 },
   statValue: { color: '#FFFFFF', fontSize: 16, flexShrink: 1 },
   statInlineRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   hintRibbon: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 4 },
@@ -1249,7 +1238,7 @@ const RAW_STYLES = {
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+    backgroundColor: 'rgba(42,103,126,0.78)',
     borderRadius: 4,
     marginBottom: 4,
     paddingHorizontal: 6,
@@ -1265,17 +1254,17 @@ const RAW_STYLES = {
     borderRadius: 10,
     backgroundColor: '#FFC93C',
     borderWidth: 1.6,
-    borderColor: '#0A0704',
+    borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
   ghostPlusTxt: { color: '#2A1608', fontSize: 13, fontWeight: '900', lineHeight: 15 },
-  ghostLabel: { color: 'rgba(255,255,255,0.85)', fontSize: 10, letterSpacing: 0.6, marginRight: 4 },
+  ghostLabel: { color: '#FFFFFF', fontSize: 11, letterSpacing: 0.6, marginRight: 4 },
   ghostCostPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: 'rgba(10, 8, 6, 0.8)',
+    backgroundColor: 'rgba(42,103,126,0.95)',
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: 6,
@@ -1285,39 +1274,40 @@ const RAW_STYLES = {
   ghostCostIcon: { fontSize: 9 },
   ghostCostTxt: {
     color: '#FFFFFF', fontSize: 16,
-    textShadowColor: 'rgba(0,0,0,0.75)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1,
   },
-  ghostCostBad: { color: '#F87171' },
-  ghostSlotLocked: { borderColor: 'rgba(255, 255, 255, 0.5)', backgroundColor: 'rgba(12, 10, 8, 0.2)' },
+  ghostCostBad: { color: '#FFB3AB' },
+  ghostSlotLocked: { borderColor: 'rgba(255, 255, 255, 0.5)', backgroundColor: 'rgba(87,114,126,0.72)' },
   ghostPlusLocked: { backgroundColor: '#8A7A62' },
-  roofBtn: { zIndex: 6, marginBottom: -2, transform: [{ translateX: 2 }] },
+  roofBtn: { zIndex: 8, marginBottom: -2.2, transform: [{ translateX: 2 }] },
   topRoofImg: { width: 177, height: 73 },
   floorLayerBtn: {
     width: 198,
     height: 36,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: -3.5,
-    transform: [{ translateX: 14.5 }],
-    zIndex: 4,
+    // upper floors stand on the lower ones (zIndex is set per floor)
+    marginBottom: -2.2,
+    transform: [{ translateX: 12.4 }],
   },
+  // in front of the roof and the floor above, so the builder is never hidden behind them
+  floorBuilding: { zIndex: 9 },
   floorImg: { width: 198, height: 36 },
   floorUpgradeGlow: { borderWidth: 2, borderColor: '#FFC93C', borderRadius: 6 },
   floorUpgradeBadge: {
     position: 'absolute',
-    backgroundColor: 'rgba(10, 8, 6, 0.92)',
+    backgroundColor: 'rgba(42,103,126,0.95)',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
     borderWidth: 1.2,
     borderColor: '#FFC93C',
   },
-  tierBadgeText: { color: '#FFE8B0', fontSize: 8, fontWeight: '900' },
+  tierBadgeText: { color: '#FFFFFF', fontSize: 9.5, fontWeight: '900' },
   floorScaffolding: {
     width: 162,
     height: 35,
     transform: [{ translateX: 14 }],
-    backgroundColor: '#3F2A11',
+    backgroundColor: '#2A677E',
     borderWidth: 2,
     borderColor: '#FFC93C',
     borderRadius: 6,
@@ -1328,15 +1318,15 @@ const RAW_STYLES = {
     marginBottom: 2,
     zIndex: 7,
   },
-  hammerIcon: { color: '#FFE8B0', fontSize: 10, fontWeight: '900' },
+  hammerIcon: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
   buildTag: {
     position: 'absolute',
-    right: 4,
-    top: 3,
+    right: 6,
+    top: 6,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(10, 7, 4, 0.8)',
+    backgroundColor: 'rgba(42,103,126,0.95)',
     borderRadius: 6,
     paddingHorizontal: 5,
     paddingVertical: 1,
@@ -1347,15 +1337,16 @@ const RAW_STYLES = {
     paddingVertical: 1,
     borderRadius: 6,
     borderWidth: 1.2,
-    borderColor: '#0A0704',
+    borderColor: '#FFFFFF',
   },
-  gemFinishText: { color: '#FFFFFF', fontSize: 9, fontWeight: '900' },
-  hullTracksImg: { width: 189, height: 104, marginTop: -3, zIndex: 2 },
+  gemFinishText: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
+  // its iron rail is in front of the first floor, so the castle sits inside the base
+  hullTracksImg: { width: 189, height: 104, marginTop: -4.7, zIndex: 7 },
   groundShadow: {
     width: 150,
     height: 7,
     borderRadius: 4,
-    backgroundColor: 'rgba(0, 0, 0, 0.28)',
+    backgroundColor: 'rgba(74,58,36,0.25)',
     marginTop: 1,
   },
 
@@ -1378,7 +1369,7 @@ const RAW_STYLES = {
     width: 38,
     height: 54,
     borderRadius: 12,
-    backgroundColor: 'rgba(15,35,42, 0.88)',
+    backgroundColor: 'rgba(42,103,126,0.95)',
     borderWidth: 2,
     borderColor: '#D6A62E',
     alignItems: 'center',
@@ -1392,10 +1383,10 @@ const RAW_STYLES = {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(14, 11, 8, 0.92)',
+    backgroundColor: 'rgba(42,103,126,0.95)',
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: '#D6A62E',
+    borderColor: '#6FBAD2',
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
@@ -1404,65 +1395,66 @@ const RAW_STYLES = {
     paddingVertical: 8,
     borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: '#0A0704',
+    borderColor: '#1F5468',
   },
   rigsList: { gap: 6, paddingVertical: 4, paddingHorizontal: 4 },
   rigCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(14, 11, 8, 0.92)',
+    backgroundColor: 'rgba(42,103,126,0.95)',
     borderRadius: 10,
     borderWidth: 2,
     borderBottomWidth: 4,
-    borderColor: '#0A0704',
+    borderColor: '#6FBAD2',
     paddingHorizontal: 8,
     paddingVertical: 5,
     gap: 8,
   },
-  rigCardEquipped: { borderColor: '#FFC93C', backgroundColor: 'rgba(60, 40, 10, 0.92)' },
+  rigCardEquipped: { borderColor: '#FFC93C', backgroundColor: 'rgba(58,127,153,0.97)' },
   rigCardLocked: { opacity: 0.72 },
   rigThumb: { width: 58, height: 38, alignItems: 'center', justifyContent: 'center' },
   rigThumbImg: { width: 58, height: 38 },
   rigInfo: { flex: 1 },
   rigName: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
-  rigSub: { color: '#E8D8BB', fontSize: 10.5, fontWeight: '800' },
-  rigCta: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7, borderWidth: 1.5, borderColor: '#0A0704' },
+  rigSub: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '800' },
+  rigCta: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7, borderWidth: 1.5, borderColor: '#1F5468' },
   rigCtaEquipped: { backgroundColor: '#FFC93C' },
   rigCtaOpen: { backgroundColor: '#3CA5CB' },
-  rigCtaLocked: { backgroundColor: '#2A1B0A' },
-  rigCtaTxt: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
+  rigCtaLocked: { backgroundColor: '#57727E' },
+  rigCtaTxt: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
   rigCtaTxtDark: { color: '#2A1608' },
   rigPreviewLabel: {
     alignItems: 'center',
-    backgroundColor: 'rgba(23,56,72,0.94)',
+    backgroundColor: 'rgba(42,103,126,0.95)',
     borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: 'rgba(24,14,8,0.7)',
+    borderColor: '#6FBAD2',
     paddingHorizontal: 12,
     paddingVertical: 5,
     marginBottom: 4,
   },
   rigPreviewTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
-  rigPreviewSub: { color: '#F3DFAF', fontSize: 10, fontWeight: '800', marginTop: 1 },
+  rigPreviewHint: { color: '#FFE08A' },
+  rigPreviewSub: { color: '#FFFFFF', fontSize: 10, fontWeight: '800', marginTop: 1 },
   // Main action (add / upgrade a box): gold like BATTLE when affordable, dim steel when not.
   rigUpgradeButton: {
     minWidth: 210,
     maxWidth: '100%',
     alignItems: 'center',
-    backgroundColor: '#173848',
+    backgroundColor: '#3A7F99',
     borderRadius: 10,
     borderWidth: 2,
     borderBottomWidth: 4,
-    borderColor: 'rgba(24,14,8,0.7)',
+    borderColor: '#1F5468',
     paddingHorizontal: 12,
     paddingVertical: 6,
     marginTop: 4,
     overflow: 'hidden',
   },
   rigUpgradeButtonReady: {
-    backgroundColor: '#FFC21A',
-    borderColor: '#7A4A06',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.4, shadowRadius: 5,
+    backgroundColor: '#F08A1E',
+    borderColor: '#9A4A08',
+    shadowColor: '#1F5468', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.4, shadowRadius: 5,
   },
   rigBtnShine: {
     position: 'absolute', top: 0, left: 0, right: 0, height: '48%',
@@ -1471,15 +1463,13 @@ const RAW_STYLES = {
   rigUpgradeTitle: { color: '#FFFFFF', fontSize: 12, fontWeight: '900', textAlign: 'center' },
   rigUpgradeTitleReady: {
     color: '#FFFFFF', fontSize: 13,
-    textShadowColor: 'rgba(90,45,0,0.9)', textShadowOffset: { width: 0, height: 1.5 }, textShadowRadius: 1.5,
   },
   rigCostRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 2 },
   rigUpgradeSub: {
     color: '#FFF3D6', fontSize: 10, fontWeight: '800', textAlign: 'center', marginTop: 2,
-    textShadowColor: 'rgba(40,20,0,0.85)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 1.5,
   },
   rigMaxBadge: {
-    backgroundColor: 'rgba(10,18,21, 0.92)',
+    backgroundColor: 'rgba(42,103,126,0.95)',
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#FACC15',
@@ -1495,16 +1485,16 @@ const RAW_STYLES = {
     flexDirection: 'row', gap: 3, padding: 3, borderRadius: 9,
     transform: [{ skewX: '-6deg' }],
     backgroundColor: '#FFE7E0', borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#F05A4B',
-    shadowColor: '#000000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 4,
+    shadowColor: '#1F5468', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 4,
   },
   workerAvatar: {
     width: 42, height: 46, overflow: 'hidden', borderRadius: 7, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1.5, borderColor: 'rgba(10,40,10,0.45)',
+    borderWidth: 1.5, borderColor: '#1F7A2C',
   },
   workerAvatarImg: { width: 44, height: 50, marginTop: 6 },
   workerHammer: {
     width: 42, height: 46, borderRadius: 7, alignItems: 'center', justifyContent: 'center', gap: 2,
-    borderWidth: 1.5, borderColor: 'rgba(60,20,0,0.45)',
+    borderWidth: 1.5, borderColor: '#A8400C',
   },
   workerInfoDot: {
     position: 'absolute', left: -6, top: -6, width: 15, height: 15, borderRadius: 8,
@@ -1516,18 +1506,18 @@ const RAW_STYLES = {
   arenaCard: {
     width: 104, height: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center', gap: 1,
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: 'rgba(24,14,8,0.7)',
+    borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: 'rgba(255,255,255,0.35)',
   },
   arenaTick: { position: 'absolute', top: -6, right: -6 },
   arenaLockText: { color: '#FFFFFF', fontSize: 13, letterSpacing: 0.3 },
-  arenaDoneText: { color: '#CFE7EF' },
+  arenaDoneText: { color: '#FFFFFF' },
 
   /* Bottom tabs */
   tabsRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingHorizontal: 2 },
   tabBtn: {
     flex: 1, maxWidth: 160, height: 38, borderRadius: 10, overflow: 'visible',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderBottomWidth: 4, borderColor: 'rgba(24,14,8,0.6)', backgroundColor: 'rgba(24,14,8,0.6)',
+    borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#1F5468', backgroundColor: '#1F5468',
   },
   tabFill: {
     flex: 1,
@@ -1539,7 +1529,6 @@ const RAW_STYLES = {
   tabInnerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tabText: {
     color: '#FFFFFF', fontSize: 15, letterSpacing: 0.3,
-    textShadowColor: 'rgba(0, 0, 0, 0.55)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1,
   },
   redDot: {
     position: 'absolute',
@@ -1550,7 +1539,7 @@ const RAW_STYLES = {
     borderRadius: 6,
     backgroundColor: '#EF4444',
     borderWidth: 1.8,
-    borderColor: '#0A0704',
+    borderColor: '#FFFFFF',
   },
   tabLockBadge: {
     position: 'absolute',
@@ -1561,7 +1550,7 @@ const RAW_STYLES = {
     borderRadius: 10,
     backgroundColor: '#FFC93C',
     borderWidth: 2,
-    borderColor: '#0A0704',
+    borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1571,19 +1560,19 @@ const RAW_STYLES = {
     position: 'absolute',
     top: 44,
     alignSelf: 'center',
-    backgroundColor: 'rgba(12, 11, 10, 0.94)',
+    backgroundColor: 'rgba(42,103,126,0.95)',
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 10,
     borderWidth: 2,
     borderColor: '#FFC93C',
   },
-  toastText: { color: '#FFE8B0', fontSize: 11, fontWeight: '800' },
+  toastText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
 
   /* Modals */
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(6, 4, 2, 0.78)',
+    backgroundColor: 'rgba(24,74,94,0.72)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 14,
@@ -1591,12 +1580,12 @@ const RAW_STYLES = {
   sheetCard: {
     width: '92%',
     maxWidth: 600,
-    backgroundColor: '#15100A',
+    backgroundColor: '#2A677E',
     borderRadius: 16,
     padding: 12,
     borderWidth: 3,
     borderBottomWidth: 6,
-    borderColor: '#0A0704',
+    borderColor: '#6FBAD2',
   },
   sheetHeader: {
     flexDirection: 'row',
@@ -1605,62 +1594,62 @@ const RAW_STYLES = {
     marginBottom: 8,
   },
   sheetTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '900', letterSpacing: 0.8 },
-  sheetSub: { color: '#D9C7A6', fontSize: 9.5, fontWeight: '800', marginTop: 1 },
+  sheetSub: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', marginTop: 1 },
   closeBtn: {
-    width: 26,
-    height: 26,
+    width: 30,
+    height: 30,
     borderRadius: 8,
-    backgroundColor: '#2A1B0A',
+    backgroundColor: '#DC2626',
     borderWidth: 2,
-    borderColor: '#FFC93C',
+    borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
   closeX: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   sheetList: { gap: 8, paddingVertical: 2 },
   defCard: {
-    width: 116,
-    backgroundColor: '#241A10',
+    width: 134,
+    backgroundColor: '#3A7F99',
     borderRadius: 10,
     padding: 8,
     alignItems: 'center',
     borderWidth: 2,
     borderBottomWidth: 4,
-    borderColor: '#0A0704',
+    borderColor: '#1F5468',
     gap: 2,
   },
   defCardDisabled: { opacity: 0.5 },
   defIcon: { fontSize: 22 },
-  defName: { color: '#FFFFFF', fontSize: 10, fontWeight: '900', textAlign: 'center' },
-  defStats: { color: '#D9C7A6', fontSize: 8, fontWeight: '800' },
-  defTime: { color: '#AFD4E1', fontSize: 8, fontWeight: '800' },
+  defName: { color: '#FFFFFF', fontSize: 12, fontWeight: '900', textAlign: 'center' },
+  defStats: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  defTime: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
   defCostBox: { flexDirection: 'row', gap: 4, marginTop: 2 },
   costChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
-    backgroundColor: '#0A0704',
+    backgroundColor: '#1F5468',
     borderRadius: 6,
     paddingHorizontal: 4,
     paddingVertical: 1,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.2)',
   },
-  costChipBad: { borderColor: '#F87171' },
+  costChipBad: { borderColor: '#FFB3AB' },
   costChipIcon: { fontSize: 9 },
-  defCost: { color: '#FFE8B0', fontSize: 10, fontWeight: '900' },
-  defCostBad: { color: '#F87171' },
-  reasonText: { color: '#F87171', fontSize: 8.5, fontWeight: '900', marginTop: 1 },
+  defCost: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '900' },
+  defCostBad: { color: '#FFB3AB' },
+  reasonText: { color: '#FFE08A', fontSize: 10, fontWeight: '900', marginTop: 1 },
   inspectCard: {
     width: 330,
-    backgroundColor: '#15100A',
+    backgroundColor: '#2A677E',
     borderRadius: 18,
     padding: 16,
     paddingTop: 22,
     alignItems: 'center',
     borderWidth: 3,
     borderBottomWidth: 6,
-    borderColor: '#0A0704',
+    borderColor: '#6FBAD2',
   },
   inspectCloseBtn: {
     position: 'absolute',
@@ -1672,7 +1661,7 @@ const RAW_STYLES = {
     backgroundColor: '#DC2626',
     borderWidth: 2.5,
     borderBottomWidth: 4,
-    borderColor: '#0A0704',
+    borderColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 10,
@@ -1681,7 +1670,7 @@ const RAW_STYLES = {
     width: 42,
     height: 42,
     borderRadius: 12,
-    backgroundColor: '#241A10',
+    backgroundColor: '#1F5468',
     borderWidth: 2,
     borderColor: '#FFC93C',
     alignItems: 'center',
@@ -1689,7 +1678,7 @@ const RAW_STYLES = {
     marginBottom: 4,
   },
   inspectBadgeTxt: { fontSize: 20 },
-  inspectSub: { color: '#D9C7A6', fontSize: 10, fontWeight: '800', marginBottom: 12 },
+  inspectSub: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', marginBottom: 12 },
   inspectActions: { width: '100%', gap: 8, alignItems: 'center' },
   upgBtn: {
     width: '100%',
@@ -1698,10 +1687,10 @@ const RAW_STYLES = {
     borderRadius: 10,
     borderWidth: 2,
     borderBottomWidth: 4,
-    borderColor: '#0A0704',
+    borderColor: '#24702F',
     alignItems: 'center',
   },
-  upgBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
+  upgBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   btnDisabled: { opacity: 0.45 },
   maxInfoText: { color: '#FFC93C', fontSize: 12, fontWeight: '900' },
   sellBtn: {
@@ -1711,8 +1700,8 @@ const RAW_STYLES = {
     borderRadius: 10,
     borderWidth: 2,
     borderBottomWidth: 4,
-    borderColor: '#0A0704',
+    borderColor: '#7A1212',
     alignItems: 'center',
   },
-  sellBtnText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  sellBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
 } as const;

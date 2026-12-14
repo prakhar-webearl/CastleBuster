@@ -92,6 +92,8 @@ export interface BattleState {
   aliveCrewAmmos?: AmmoType[];
   /** Enemy heroes in battle and whether each is still standing (HUD roster). */
   enemyCrew?: { ammo: AmmoType; alive: boolean }[];
+  /** Battle camera is showing both forts (zoom button). */
+  zoomedOut?: boolean;
   moveFuelPct?: number;
   aimAngleDeg: number;
   aimPowerPct: number;
@@ -144,6 +146,8 @@ export type WebToRNMessage =
       selectedAmmo?: AmmoType;
       aliveCrewAmmos?: AmmoType[];
       enemyCrew?: { ammo: AmmoType; alive: boolean }[];
+      /** Battle camera is showing both forts (zoom button). */
+      zoomedOut?: boolean;
       moveFuelPct?: number;
       winner: TurnOwner | null;
     }

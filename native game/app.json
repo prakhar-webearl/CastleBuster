@@ -29,7 +29,8 @@
     },
     "plugins": [
       "expo-audio",
-      "./plugins/withFullscreenCutout"
+      "./plugins/withFullscreenCutout",
+      "expo-status-bar"
     ]
   }
 }

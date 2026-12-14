@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { TouchableOpacity } from './src/components/SoundTouchable';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationBar } from 'expo-navigation-bar';
@@ -7,7 +7,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import * as Haptics from 'expo-haptics';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { GADGET_REFILL_GEMS, GEMS_PER_CARD, STARTING_POWERS } from './src/features/economy/gemShop';
-import { OutlineText } from './src/components/GameText';
+import { AppText as Text, OutlineText } from './src/components/GameText';
 import { BattleHUD } from './src/components/BattleHUD';
 import { CastleBuilder } from './src/components/CastleBuilder';
 import { LeaderboardScreen } from './src/components/LeaderboardScreen';
@@ -644,6 +644,7 @@ function GameApp() {
         selectedAmmo: activeCrew[0]?.ammo ?? 'iron_ball',
         aliveCrewAmmos: activeCrew.map((c) => c.ammo),
         enemyCrew: (matchArena.enemyCrew ?? []).map((c) => ({ ammo: c.ammo, alive: true })),
+        zoomedOut: false,
         ammoCounts: {
           iron_ball: AMMO_CONFIGS.iron_ball.count,
           goblin_bomber: AMMO_CONFIGS.goblin_bomber.count,
@@ -853,6 +854,7 @@ function GameApp() {
           selectedAmmo: msg.selectedAmmo ?? prev.selectedAmmo,
           aliveCrewAmmos: msg.aliveCrewAmmos ?? prev.aliveCrewAmmos,
           enemyCrew: msg.enemyCrew ?? prev.enemyCrew,
+          zoomedOut: !!msg.zoomedOut,
           moveFuelPct: msg.moveFuelPct ?? prev.moveFuelPct,
           winner: msg.winner,
         }));
@@ -1612,12 +1614,12 @@ const styles = StyleSheet.create({
   },
   noticeCard: {
     width: '100%', maxWidth: 380, backgroundColor: '#2B2F3D',
-    borderRadius: 16, borderWidth: 3, borderBottomWidth: 7, borderColor: '#0A0A12',
+    borderRadius: 16, borderWidth: 3, borderBottomWidth: 7, borderColor: '#8A91A8',
     alignItems: 'center', overflow: 'hidden', paddingBottom: 18,
   },
   noticeHeader: {
     alignSelf: 'stretch', alignItems: 'center', backgroundColor: '#FFC800',
-    borderBottomWidth: 3, borderColor: '#0A0A12', paddingVertical: 10, marginBottom: 14,
+    borderBottomWidth: 3, borderColor: '#A88400', paddingVertical: 10, marginBottom: 14,
   },
   noticeTitle: { color: '#FFFFFF', fontSize: 18, letterSpacing: 0.5, textAlign: 'center' },
   noticeMessage: {
@@ -1626,7 +1628,7 @@ const styles = StyleSheet.create({
   },
   noticeButton: {
     backgroundColor: '#3CC13B', borderRadius: 10, borderWidth: 3, borderBottomWidth: 6,
-    borderColor: '#0A0A12', paddingHorizontal: 34, paddingVertical: 6,
+    borderColor: '#1F7F1E', paddingHorizontal: 34, paddingVertical: 6,
   },
   noticeButtonText: { color: '#FFFFFF', fontSize: 16, letterSpacing: 0.5 },
   root: {

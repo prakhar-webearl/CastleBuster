@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Image, View, useWindowDimensions } from 'react-native';
+import { AppText as Text } from './GameText';
 import Svg, { Defs, LinearGradient as SvgGradient, Polygon, Stop } from 'react-native-svg';
 import { AmmoType, CrewMemberSpec } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
@@ -306,7 +307,7 @@ const RAW_STYLES = {
     paddingVertical: 5,
     borderRadius: 12,
     borderWidth: 3,
-    borderColor: '#09090b',
+    borderColor: '#FFFFFF',
     borderBottomWidth: 5,
     minWidth: 170,
     maxWidth: 230,
@@ -346,17 +347,11 @@ const RAW_STYLES = {
     color: '#ffffff',
     fontSize: 17,
     fontWeight: '900',
-    textShadowColor: '#09090b',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 1,
   },
   trophyText: {
     color: '#fde047',
     fontSize: 14,
     fontWeight: '900',
-    textShadowColor: '#09090b',
-    textShadowOffset: { width: 1, height: 1 },
-    textShadowRadius: 1,
   },
   crewRow: {
     flexDirection: 'row',
@@ -368,7 +363,7 @@ const RAW_STYLES = {
     height: 42,
     borderRadius: 8,
     borderWidth: 2.5,
-    borderColor: '#09090b',
+    borderColor: '#FFFFFF',
     borderBottomWidth: 4,
     justifyContent: 'center',
     alignItems: 'center',
@@ -413,9 +408,6 @@ const RAW_STYLES = {
     fontWeight: '900',
     fontStyle: 'italic',
     letterSpacing: 1,
-    textShadowColor: '#09090b',
-    textShadowOffset: { width: 3, height: 4 },
-    textShadowRadius: 1,
   },
   bottomInfo: {
     position: 'absolute',
@@ -428,9 +420,6 @@ const RAW_STYLES = {
     fontSize: 15,
     fontWeight: '900',
     letterSpacing: 1,
-    textShadowColor: '#09090b',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 1,
   },
   strengthPill: {
     backgroundColor: 'rgba(9, 9, 11, 0.85)',

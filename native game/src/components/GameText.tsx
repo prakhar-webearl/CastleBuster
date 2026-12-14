@@ -1,120 +1,78 @@
 import React from 'react';
-import { StyleProp, StyleSheet, Text, TextStyle, View } from 'react-native';
-
-interface GameTextProps {
-  children: React.ReactNode;
-  style?: TextStyle | TextStyle[];
-  numberOfLines?: number;
-}
+import { StyleProp, Text as RNText, TextProps, TextStyle } from 'react-native';
 
 /**
- * Chunky outlined game display text with crisp dark shadow.
+ * One text look for the whole game. Screens choose size, colour and spacing; this file
+ * decides everything that has to match everywhere: weight, highlight colours and
+ * how the phone's own font settings are treated. Don't set textShadow* or import Text from
+ * react-native in a screen: use these three instead.
+ *
+ *  - GameText:    headings, numbers, buttons
+ *  - OutlineText: the same look, kept for screens that still use the old name
+ *  - AppText:     small labels and body copy
  */
-export const GameText: React.FC<GameTextProps> = ({ children, style, numberOfLines }) => (
-  <Text style={[styles.base, style]} numberOfLines={numberOfLines}>
-    {children}
-  </Text>
-);
 
-interface OutlineTextProps {
-  children: React.ReactNode;
-  style?: StyleProp<TextStyle>;
-  /** Outline colour. */
-  stroke?: string;
-  /** Outline thickness in px (already scaled by the caller). */
-  strokeWidth?: number;
-  numberOfLines?: number;
-}
-
-const BASE_TEXT: TextStyle = {
-  color: '#F8FAFC',
-  fontWeight: '900',
+// Near-identical shades that had drifted apart between screens.
+const GOLD = '#FFD03B';
+const GREEN = '#7BEE6A';
+const RED = '#FF6B5E';
+const SOFT = '#D5E6EE';
+const TEXT_COLORS: Record<string, string> = {
+  '#fff': '#FFFFFF', '#f8fafc': '#FFFFFF', '#f1f5f9': '#FFFFFF',
+  '#ffc21a': GOLD, '#fde047': GOLD, '#ffd24a': GOLD, '#ffd23f': GOLD, '#ffc93c': GOLD, '#facc15': GOLD, '#ffe27a': GOLD, '#fcd34d': GOLD,
+  '#4ade80': GREEN, '#7cff6b': GREEN, '#8cf06a': GREEN, '#7af53c': GREEN, '#6cf03a': GREEN, '#86efac': GREEN,
+  '#f87171': RED, '#ff5a4a': RED, '#ff6b5a': RED,
+  '#cbd5e1': SOFT, '#e2e8f0': SOFT, '#d1e6ed': SOFT, '#d6e8ef': SOFT, '#e2eff4': SOFT, '#cbdbe1': SOFT, '#e6f1f5': SOFT,
+  '#e1eff4': SOFT, '#cfe7ef': SOFT, '#cee5ed': SOFT, '#c4dfe9': SOFT,
 };
 
+type Tone = 'title' | 'body';
+type Editable = { -readonly [K in keyof TextStyle]: TextStyle[K] };
+
 // Plain recursive merge. StyleSheet.flatten on react-native-web can return
-// styles it has already compiled, which hides the layout keys we split off.
+// styles it has already compiled, which hides the keys we need to read.
 function mergeStyles(style: StyleProp<TextStyle>): TextStyle {
   if (!style) return {};
-  if (Array.isArray(style)) return style.reduce<TextStyle>((acc, s) => ({ ...acc, ...mergeStyles(s) }), {});
+  if (Array.isArray(style)) return style.reduce<TextStyle>((acc, s) => ({ ...acc, ...mergeStyles(s as StyleProp<TextStyle>) }), {});
   return { ...(style as TextStyle) };
 }
 
-const OUTLINE_DIRS: [number, number][] = [
-  [-1, -1], [0, -1], [1, -1],
-  [-1, 0], [1, 0],
-  [-1, 1], [0, 1], [1, 1],
-];
+function resolve(style: StyleProp<TextStyle>, tone: Tone): TextStyle {
+  const st: Editable = { ...mergeStyles(style) };
+  // Flat text: no shadow anywhere in the game.
+  delete st.textShadowColor;
+  delete st.textShadowOffset;
+  delete st.textShadowRadius;
 
-/**
- * Arcade-style lettering: a solid outline drawn from eight offset copies plus
- * a hard drop shadow under the fill. React Native has no text stroke, so this
- * is the portable way to get it on Android, iOS and web.
- */
-export const OutlineText: React.FC<OutlineTextProps> = ({
-  children,
-  style,
-  stroke = '#0A0A12',
-  strokeWidth = 2,
-  numberOfLines,
-}) => {
-  const flat = mergeStyles([BASE_TEXT, style]);
-  // Layout props belong to the wrapper; the text copies only get typography.
-  const {
-    margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical,
-    alignSelf, flex, flexShrink, position, top, bottom, left, right, zIndex,
-    ...textOnly
-  } = flat;
-  const outer = {
-    margin, marginTop, marginBottom, marginLeft, marginRight, marginHorizontal, marginVertical,
-    alignSelf, flex, flexShrink, position, top, bottom, left, right, zIndex,
-  };
-  const w = strokeWidth;
-  return (
-    <View style={outer} pointerEvents="none">
-      {/* Outline copies are decoration: hidden from screen readers so the
-          label is read once, not nine times. */}
-      <View
-        style={StyleSheet.absoluteFill}
-        aria-hidden
-        importantForAccessibility="no-hide-descendants"
-        accessibilityElementsHidden
-      >
-      {OUTLINE_DIRS.map(([dx, dy], i) => (
-        <Text
-          key={i}
-          numberOfLines={numberOfLines}
-          style={[
-            textOnly,
-            {
-              position: 'absolute',
-              left: dx * w,
-              right: -dx * w,
-              top: dy * w,
-              color: stroke,
-              textShadowColor: 'transparent',
-            },
-          ]}
-        >
-          {children}
-        </Text>
-      ))}
-      </View>
-      <Text
-        numberOfLines={numberOfLines}
-        style={[textOnly, { textShadowColor: stroke, textShadowOffset: { width: 0, height: w * 1.6 }, textShadowRadius: 0.01 }]}
-      >
-        {children}
-      </Text>
-    </View>
+  if (tone !== 'body' && st.color === undefined) st.color = '#FFFFFF';
+  if (typeof st.color === 'string') st.color = TEXT_COLORS[st.color.toLowerCase()] ?? st.color;
+
+  // Two weights only: heavy for headings and numbers, bold for body copy.
+  const w = Number(st.fontWeight);
+  if (tone !== 'body' || w >= 800) st.fontWeight = '900';
+  else if (st.fontWeight !== undefined || st.fontSize !== undefined) st.fontWeight = '700';
+
+  // No extra space above the letters on Android, so text sits centred in its button.
+  st.includeFontPadding = false;
+  return st;
+}
+
+type GameTextProps = Omit<TextProps, 'style'> & { style?: StyleProp<TextStyle> };
+
+const make = (tone: Tone): React.FC<GameTextProps> => {
+  const Comp: React.FC<GameTextProps> = ({ style, children, ...rest }) => (
+    // The layout is fixed-size, so the phone's font-size setting must not stretch it.
+    <RNText allowFontScaling={false} {...rest} style={resolve(style, tone)}>
+      {children}
+    </RNText>
   );
+  return Comp;
 };
 
-const styles = StyleSheet.create({
-  base: {
-    color: '#F8FAFC',
-    fontWeight: '900',
-    textShadowColor: '#09090B',
-    textShadowOffset: { width: 1.5, height: 1.5 },
-    textShadowRadius: 2,
-  },
-});
+export const GameText = make('title');
+export const AppText = make('body');
+
+/** `strokeWidth` is what the old black outline used; it no longer changes the look. */
+export const OutlineText: React.FC<GameTextProps & { strokeWidth?: number }> = ({ strokeWidth: _unused, ...props }) => (
+  <GameText {...props} />
+);

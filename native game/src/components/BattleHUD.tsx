@@ -1,11 +1,11 @@
 import React, { useMemo } from 'react';
-import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { IconLabel, ResIcon } from './MenuIcons';
-import { GameText } from './GameText';
+import { AppText as Text, GameText } from './GameText';
 import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Rect, Stop } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { GADGET_REFILL_GEMS } from '../features/economy/gemShop';
@@ -34,7 +34,7 @@ const DriveButton: React.FC<{ dir: -1 | 1; disabled: boolean; onDrive: (dir: -1 
           <Svg width={22} height={22} viewBox="0 0 24 24">
             <Path
               d={dir < 0 ? 'M15.5 4 L7 12 L15.5 20' : 'M8.5 4 L17 12 L8.5 20'}
-              stroke="#1c1206"
+              stroke="#92400E"
               strokeWidth={6}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -60,9 +60,9 @@ const driveStyles = {
     width: 54,
     height: 54,
     borderRadius: 14,
-    backgroundColor: '#1f2937',
+    backgroundColor: '#92400E',
     borderWidth: 2,
-    borderColor: '#0b0f17',
+    borderColor: '#B45309',
     paddingBottom: 5,
     shadowColor: '#000',
     shadowOpacity: 0.45,
@@ -92,11 +92,49 @@ const driveStyles = {
   },
 };
 
+/** Magnifier button: "-" shows both forts, "+" goes back to your own. */
+const ZoomButton: React.FC<{ zoomedOut: boolean; onPress: () => void }> = ({ zoomedOut, onPress }) => (
+  <Pressable
+    onPress={onPress}
+    accessibilityRole="button"
+    accessibilityLabel={zoomedOut ? 'Zoom in' : 'Zoom out'}
+    hitSlop={6}
+  >
+    {({ pressed }) => (
+      <View style={[driveStyles.base, zoomStyles.base, pressed && zoomStyles.basePressed]}>
+        <View style={[driveStyles.face, zoomedOut ? zoomStyles.faceOn : zoomStyles.face]}>
+          <View style={driveStyles.shine} />
+          <Svg width={27} height={27} viewBox="0 0 28 28">
+            <Path d="M17.5 17.5 L24 24" stroke="#075985" strokeWidth={7.5} strokeLinecap="round" />
+            <Path d="M18.5 18.5 L24 24" stroke="#fbbf24" strokeWidth={4} strokeLinecap="round" />
+            <Circle cx={11.5} cy={11.5} r={9.6} fill="#075985" />
+            <Circle cx={11.5} cy={11.5} r={7.9} fill="#ffffff" />
+            <Circle cx={11.5} cy={11.5} r={5.9} fill="#bae6fd" />
+            <Path
+              d={zoomedOut ? 'M8 11.5 H15 M11.5 8 V15' : 'M8 11.5 H15'}
+              stroke="#075985"
+              strokeWidth={2.6}
+              strokeLinecap="round"
+            />
+          </Svg>
+        </View>
+      </View>
+    )}
+  </Pressable>
+);
+
+const zoomStyles = {
+  base: { width: 48, height: 48, paddingBottom: 4, backgroundColor: '#075985', borderColor: '#0369A1' },
+  basePressed: { paddingBottom: 1, marginTop: 3, height: 45 },
+  face: { backgroundColor: '#0284c7', borderColor: '#7dd3fc' },
+  faceOn: { backgroundColor: '#16a34a', borderColor: '#86efac' },
+};
+
 /** Small castle tower used next to each side's HP %. */
 const CastleGlyph: React.FC<{ size: number; roof: string }> = ({ size, roof }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24">
-    <Path d="M12 1.5 18 9H6z" fill={roof} stroke="#0B0B10" strokeWidth={1.2} strokeLinejoin="round" />
-    <Rect x={6.5} y={9} width={11} height={13} rx={1} fill="#E7E2D8" stroke="#0B0B10" strokeWidth={1.2} />
+    <Path d="M12 1.5 18 9H6z" fill={roof} stroke="#64748B" strokeWidth={1.2} strokeLinejoin="round" />
+    <Rect x={6.5} y={9} width={11} height={13} rx={1} fill="#E7E2D8" stroke="#64748B" strokeWidth={1.2} />
     <Rect x={10} y={15} width={4} height={7} rx={2} fill="#3B2A1A" />
     <Rect x={8.2} y={11} width={2.2} height={2.2} fill="#9A938A" />
     <Rect x={13.6} y={11} width={2.2} height={2.2} fill="#9A938A" />
@@ -375,9 +413,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
           </View>
 
           <View style={styles.thumbCluster} pointerEvents="box-none">
-            <TouchableOpacity style={styles.circleZoomBtn} onPress={onToggleZoom} activeOpacity={0.78}>
-              <Text style={styles.circleBtnText}>🔍</Text>
-            </TouchableOpacity>
+            <ZoomButton zoomedOut={!!state.zoomedOut} onPress={onToggleZoom} />
             <View style={styles.circleMoveRow} pointerEvents="box-none">
               <DriveButton dir={-1} disabled={fuelPct <= 1} onDrive={onMoveBoat} />
               <DriveButton dir={1} disabled={fuelPct <= 1} onDrive={onMoveBoat} />
@@ -476,7 +512,6 @@ const RAW_STYLES = {
   hudCornerBgRight: { left: 0, right: -20, transform: [{ skewX: '12deg' }] },
   hudPct: {
     color: '#FFFFFF', fontSize: 21, letterSpacing: 0.3,
-    textShadowColor: '#000000', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1,
   },
   hudBars: {
     position: 'absolute', top: 5, left: 92, right: 92, height: 20,
@@ -495,33 +530,28 @@ const RAW_STYLES = {
   hudPlateRight: { right: 92 },
   hudAvatar: {
     width: 38, height: 38, borderRadius: 7, overflow: 'hidden',
-    borderWidth: 2, borderColor: '#0B0B10', justifyContent: 'center', alignItems: 'center',
+    borderWidth: 2, borderColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center',
   },
   hudAvatarBlue: { backgroundColor: '#2A62D6' },
   hudAvatarRed: { backgroundColor: '#C92F2F' },
   hudAvatarImg: { width: 36, height: 38, marginTop: 4 },
   hudName: {
     fontSize: 15, maxWidth: 150,
-    textShadowColor: '#0B0B10', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1,
   },
   hudNameBlue: { color: '#3DB8FF' },
   hudNameRed: { color: '#FF4B4B' },
   hudTrophy: {
     color: '#FFFFFF', fontSize: 15,
-    textShadowColor: '#0B0B10', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1,
   },
   hudCenter: { position: 'absolute', top: -3, left: 0, right: 0, alignItems: 'center' },
   hudVs: {
     color: '#FFFFFF', fontSize: 30, lineHeight: 34, fontStyle: 'italic',
-    textShadowColor: '#0B0B10', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1,
   },
   hudRoundLabel: {
     color: '#FFFFFF', fontSize: 11, lineHeight: 13, marginTop: 2,
-    textShadowColor: '#0B0B10', textShadowOffset: { width: 0, height: 1.5 }, textShadowRadius: 1,
   },
   hudRound: {
     color: '#FFFFFF', fontSize: 20, lineHeight: 22,
-    textShadowColor: '#0B0B10', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1,
   },
   topWrapper: {
     width: '100%',
@@ -547,12 +577,12 @@ const RAW_STYLES = {
     backgroundColor: 'rgba(39,71,184,0.92)',
     borderWidth: 1.5,
     borderBottomWidth: 4,
-    borderColor: 'rgba(8,12,40,0.6)',
+    borderColor: '#9DB5FF',
   },
   enemySide: {
     flexDirection: 'row-reverse',
     backgroundColor: 'rgba(184,50,58,0.92)',
-    borderColor: 'rgba(48,8,12,0.6)',
+    borderColor: '#FFA9AE',
   },
   avatarFrame: {
     width: 34,
@@ -578,17 +608,11 @@ const RAW_STYLES = {
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '900',
-    textShadowColor: '#09090b',
-    textShadowOffset: { width: 0, height: 1.5 },
-    textShadowRadius: 2,
   },
   trophySmall: {
     color: '#fde047',
     fontSize: 12,
     fontWeight: '900',
-    textShadowColor: '#09090b',
-    textShadowOffset: { width: 0, height: 1.5 },
-    textShadowRadius: 2,
   },
   healthMetaRow: {
     flexDirection: 'row',
@@ -629,7 +653,7 @@ const RAW_STYLES = {
     backgroundColor: 'rgba(31,38,104,0.95)',
     borderWidth: 1.5,
     borderBottomWidth: 4,
-    borderColor: 'rgba(8,12,40,0.6)',
+    borderColor: '#9AA6FF',
   },
   roundInfoRow: {
     flexDirection: 'row',
@@ -641,17 +665,11 @@ const RAW_STYLES = {
     fontSize: 8,
     fontWeight: '900',
     letterSpacing: 0.5,
-    textShadowColor: '#09090b',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
   },
   roundBig: {
     color: '#ffffff',
     fontSize: 14,
     fontWeight: '900',
-    textShadowColor: '#09090b',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 3,
   },
   turnChip: {
     marginTop: 3,
@@ -695,7 +713,7 @@ const RAW_STYLES = {
     backgroundColor: '#EAF1FF',
     borderWidth: 1.5,
     borderBottomWidth: 3.5,
-    borderColor: 'rgba(8,12,40,0.6)',
+    borderColor: '#9DB4C0',
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
@@ -716,7 +734,7 @@ const RAW_STYLES = {
     backgroundColor: '#3446B8',
     borderWidth: 1.5,
     borderBottomWidth: 3.5,
-    borderColor: 'rgba(8,12,40,0.6)',
+    borderColor: '#1A2779',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -729,7 +747,7 @@ const RAW_STYLES = {
     borderRadius: 9,
     backgroundColor: 'rgba(255, 255, 255, 0.92)',
     borderWidth: 1.5,
-    borderColor: '#0f172a',
+    borderColor: '#7FB2E0',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -762,7 +780,7 @@ const RAW_STYLES = {
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 14,
-    marginTop: 6,
+    marginTop: 20,
   },
   hintText: {
     color: '#f8fafc',
@@ -789,13 +807,13 @@ const RAW_STYLES = {
     alignItems: 'center', justifyContent: 'center',
   },
   rosterTileAlive: { backgroundColor: '#5B2A2A', borderColor: '#FF6B5A' },
-  rosterTileDead: { backgroundColor: '#3A3A44', borderColor: '#1B1B22' },
+  rosterTileDead: { backgroundColor: '#3A3A44', borderColor: '#7A7A88' },
   rosterImg: { width: '100%', height: '100%' },
   rosterImgDead: { opacity: 0.35 },
   rosterX: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   rosterXBar: {
     position: 'absolute', width: '115%', height: 4, borderRadius: 2,
-    backgroundColor: '#F2F2F5', borderWidth: 1, borderColor: '#111',
+    backgroundColor: '#F2F2F5', borderWidth: 1, borderColor: '#FF6B5E',
   },
   gadgetRow: {
     flexDirection: 'row',
@@ -808,7 +826,7 @@ const RAW_STYLES = {
     borderRadius: 10,
     borderWidth: 1.5,
     borderBottomWidth: 3.5,
-    borderColor: 'rgba(8,12,40,0.6)',
+    borderColor: '#9AA6FF',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -859,7 +877,7 @@ const RAW_STYLES = {
     borderRadius: 5,
     backgroundColor: 'rgba(15, 23, 42, 0.8)',
     borderWidth: 1.5,
-    borderColor: '#09090b',
+    borderColor: '#9DB5FF',
     justifyContent: 'flex-end',
     overflow: 'hidden',
   },
@@ -874,40 +892,9 @@ const RAW_STYLES = {
     alignItems: 'center',
     gap: 8,
   },
-  circleZoomBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    backgroundColor: 'rgba(15, 23, 42, 0.78)',
-    borderWidth: 2,
-    borderColor: 'rgba(148, 163, 184, 0.9)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   circleMoveRow: {
     flexDirection: 'row',
     gap: 10,
-  },
-  circleMoveBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: 'rgba(255, 255, 255, 0.28)',
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  circleBtnText: {
-    fontSize: 16,
-  },
-  circleMoveText: {
-    color: '#ffffff',
-    fontSize: 17,
-    fontWeight: '900',
-    textShadowColor: 'rgba(0,0,0,0.65)',
-    textShadowOffset: { width: 1, height: 1 },
-    textShadowRadius: 2,
   },
   bottomCrewBar: {
     position: 'absolute',
@@ -1003,9 +990,6 @@ const RAW_STYLES = {
     color: '#ffffff',
     fontSize: 8.5,
     fontWeight: '900',
-    textShadowColor: '#000000',
-    textShadowOffset: { width: 1, height: 1 },
-    textShadowRadius: 2,
   },
   ammoPill: {
     position: 'absolute',
@@ -1040,7 +1024,7 @@ function GadgetButton({ kind, charges, active, onPress, buyPrice, canAfford, onB
     : kind === 'shield'
     ? ['#4FA8FF', '#1D5FD6']
     : ['#FF9A3D', '#D6401E'];
-  const edge = active ? '#11692A' : used ? '#2E323C' : kind === 'shield' ? '#123A8C' : '#8A2412';
+  const edge = active ? '#C6FFC9' : used ? '#C3CAD6' : kind === 'shield' ? '#BFE0FF' : '#FFD0A8';
   return (
     <TouchableOpacity
       onPress={buyable ? () => canAfford && onBuy && onBuy() : onPress}
@@ -1071,8 +1055,8 @@ function GadgetButton({ kind, charges, active, onPress, buyPrice, canAfford, onB
               <Path d="M26 12 C29 7 33 6 35 4" stroke="#6B4A2A" strokeWidth={2.6} fill="none" strokeLinecap="round" />
               <Circle cx={35.5} cy={4} r={3.2} fill="#FFE066" />
               <Circle cx={35.5} cy={4} r={1.6} fill="#FFFFFF" />
-              <Rect x={21} y={9} width={9} height={7} rx={1.5} transform="rotate(35 25.5 12.5)" fill="#3A3F4A" stroke="#0B0D12" strokeWidth={1.4} />
-              <Circle cx={18} cy={24} r={13} fill="#0B0D12" />
+              <Rect x={21} y={9} width={9} height={7} rx={1.5} transform="rotate(35 25.5 12.5)" fill="#3A3F4A" stroke="#1E4E7A" strokeWidth={1.4} />
+              <Circle cx={18} cy={24} r={13} fill="#1E4E7A" />
               <Circle cx={18} cy={24} r={11} fill="#2C313C" />
               <Circle cx={13.5} cy={19.5} r={3.6} fill="#FFFFFF" opacity={0.35} />
             </>
@@ -1145,6 +1129,6 @@ const GADGET_RAW = StyleSheet.create({
     justifyContent: 'center',
   },
   buyText: { color: '#fff', fontSize: 11, fontWeight: '900' },
-  badgeUsed: { backgroundColor: '#9AA0AC', borderColor: '#2E323C' },
+  badgeUsed: { backgroundColor: '#9AA0AC', borderColor: '#6E7685' },
   badgeText: { color: '#2A1A00', fontSize: 11, fontWeight: '900' },
 });

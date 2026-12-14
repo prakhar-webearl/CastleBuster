@@ -1,6 +1,6 @@
 import { GEMS_PER_CARD } from '../features/economy/gemShop';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, Modal, ScrollView, Text, View } from 'react-native';
+import { Animated, Easing, Image, Modal, ScrollView, View } from 'react-native';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { heroPerkText } from '../features/units/heroPerks';
 import { TouchableOpacity } from './SoundTouchable';
@@ -23,7 +23,7 @@ import {
 import { AmmoType, ArenaPreset, BlockMaterial } from '../types/game';
 import { DEFAULT_RIG_BOXES, MAX_RIG_BOXES, normalizeRigCrewBoxes, RigBoxes, rigBoxCount as countRigBoxes, getRigSlot } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigFitWidth } from './WarRigView';
-import { GameText } from './GameText';
+import { AppText as Text, GameText } from './GameText';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { IconLabel, ResIcon } from './MenuIcons';
 
@@ -102,7 +102,7 @@ const RARITY_GRAD: Record<string, readonly [string, string]> = {
   legendary: ['#FFD64D', '#E0820F'],
 };
 const LOCKED_GRAD = ['#26586A', '#173945'] as const;
-const SOFT_EDGE = 'rgba(24,14,8,0.55)';
+const SOFT_EDGE = 'rgba(255,255,255,0.45)';
 
 const ROLE_LABEL: Record<string, string> = {
   tank: 'TANK',
@@ -129,7 +129,7 @@ const WhiteLockIcon: React.FC<{ size?: number }> = ({ size = 26 }) => (
     />
     <Rect x={3} y={11} width={18} height={14} rx={4} fill="#F8FAFC" stroke="#CBDBE1" strokeWidth={1.2} />
     <Circle cx={12} cy={17} r={2.2} fill="#102730" />
-    <Path d="M12 18V21.5" stroke="#102730" strokeWidth={2} strokeLinecap="round" />
+    <Path d="M12 18V21.5" stroke="#2A677E" strokeWidth={2} strokeLinecap="round" />
   </Svg>
 );
 
@@ -1416,7 +1416,7 @@ const RAW_STYLES = {
   lvlFxWrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   lvlRing: { position: 'absolute', width: 120, height: 120, borderRadius: 999, borderWidth: 6, borderColor: '#FACC15' },
   lvlFlash: { position: 'absolute', width: '70%', height: '90%', borderRadius: 999, backgroundColor: '#FFF7D6' },
-  lvlSpark: { position: 'absolute', bottom: '20%', fontSize: 22, color: '#FDE047', textShadowColor: '#B45309', textShadowRadius: 4 },
+  lvlSpark: { position: 'absolute', bottom: '20%', fontSize: 22, color: '#FDE047' },
   lvlBanner: {
     position: 'absolute', top: '8%', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 5,
     backgroundColor: 'rgba(20, 12, 2, 0.82)', borderRadius: 10, borderWidth: 2, borderColor: '#FACC15',
@@ -1606,7 +1606,7 @@ const RAW_STYLES = {
   modalCard: {
     width: '90%', maxWidth: 470, backgroundColor: '#1F4A5B', borderRadius: 14,
     transform: [{ skewX: '-4deg' }],
-    borderWidth: 2.5, borderBottomWidth: 6, borderColor: 'rgba(24,14,8,0.85)',
+    borderWidth: 2.5, borderBottomWidth: 6, borderColor: '#6FBAD2',
     borderTopWidth: 4, borderTopColor: '#E07A2E',
     paddingHorizontal: 16, paddingVertical: 12, gap: 8,
   },
@@ -1616,7 +1616,7 @@ const RAW_STYLES = {
   modalClose: {
     width: 30, height: 28, borderRadius: 7, backgroundColor: '#C2621F',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderBottomWidth: 4, borderColor: 'rgba(24,14,8,0.85)',
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#803A0A',
     justifyContent: 'center', alignItems: 'center',
   },
   modalCloseText: { color: '#FFFFFF', fontSize: 12 },
@@ -1627,16 +1627,16 @@ const RAW_STYLES = {
   trainSummary: {
     flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8,
     transform: [{ skewX: '-6deg' }],
-    backgroundColor: '#143644', borderRadius: 10, borderWidth: 2, borderColor: 'rgba(24,14,8,0.75)',
+    backgroundColor: '#143644', borderRadius: 10, borderWidth: 2, borderColor: '#6FBAD2',
   },
   trainPortraitFrame: {
     width: 62, height: 62, borderRadius: 8, overflow: 'hidden',
-    borderWidth: 2.5, borderColor: 'rgba(24,14,8,0.85)', justifyContent: 'center', alignItems: 'center',
+    borderWidth: 2.5, borderColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center',
   },
   trainPortrait: { width: 52, height: 52 },
   trainLvlBadge: {
     position: 'absolute', top: 2, left: 2, backgroundColor: '#E07A2E',
-    borderRadius: 4, borderWidth: 1.5, borderColor: '#0B1518', paddingHorizontal: 3,
+    borderRadius: 4, borderWidth: 1.5, borderColor: '#944A13', paddingHorizontal: 3,
   },
   trainLvlText: { color: '#FFFFFF', fontSize: 7.5 },
   trainInfo: { flex: 1, gap: 2 },
@@ -1648,12 +1648,12 @@ const RAW_STYLES = {
   trainRow: { flexDirection: 'row', gap: 8 },
   trainLvlBox: {
     flex: 1, padding: 8, borderRadius: 10, backgroundColor: '#143644',
-    borderWidth: 2, borderColor: 'rgba(24,14,8,0.75)', gap: 6, justifyContent: 'center',
+    borderWidth: 2, borderColor: '#6FBAD2', gap: 6, justifyContent: 'center',
   },
   trainLvlBoxText: { color: '#FFFFFF', fontSize: 11.5, textAlign: 'center' },
   trainCardsTrack: {
     height: 18, borderRadius: 5, backgroundColor: '#0B1F27',
-    borderWidth: 2, borderColor: '#0B1518', overflow: 'hidden',
+    borderWidth: 2, borderColor: '#6FBAD2', overflow: 'hidden',
     justifyContent: 'center', alignItems: 'center',
   },
   trainCardsFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#F59E0B' },
@@ -1666,7 +1666,7 @@ const RAW_STYLES = {
   trainCostBox: {
     width: '42%', padding: 8, borderRadius: 10, backgroundColor: '#143644',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderColor: 'rgba(24,14,8,0.75)', alignItems: 'center', gap: 2, justifyContent: 'center',
+    borderWidth: 2, borderColor: '#6FBAD2', alignItems: 'center', gap: 2, justifyContent: 'center',
   },
   trainCostLabel: { color: '#F3DFAF', fontSize: 7.5, letterSpacing: 0.5 },
   trainCostValue: { color: '#FFD24A', fontSize: 15 },
@@ -1674,18 +1674,18 @@ const RAW_STYLES = {
 
   trainMeters: {
     padding: 8, borderRadius: 10, backgroundColor: '#143644',
-    borderWidth: 2, borderColor: 'rgba(24,14,8,0.75)', gap: 4,
+    borderWidth: 2, borderColor: '#6FBAD2', gap: 4,
   },
   trainMeterLabelRow: { flexDirection: 'row', justifyContent: 'space-between' },
   trainMeterSide: { color: '#FFFFFF', fontSize: 9.5 },
   trainMeterTrack: {
     height: 16, borderRadius: 8, backgroundColor: '#0B1F27',
-    borderWidth: 2, borderColor: '#0B1518', justifyContent: 'center',
+    borderWidth: 2, borderColor: '#6FBAD2', justifyContent: 'center',
   },
   trainMeterFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 6, backgroundColor: '#F0A43A' },
   trainMeterKnob: {
     position: 'absolute', width: 16, height: 16, borderRadius: 8, marginLeft: -8,
-    backgroundColor: '#FFC21A', borderWidth: 2.5, borderColor: 'rgba(24,14,8,0.85)',
+    backgroundColor: '#FFC21A', borderWidth: 2.5, borderColor: '#FFFFFF',
   },
   trainConfirm: {
     borderRadius: 10, overflow: 'hidden',
@@ -1695,13 +1695,12 @@ const RAW_STYLES = {
   trainConfirmShine: { position: 'absolute', top: 0, left: 0, right: 0, height: '48%', backgroundColor: 'rgba(255,255,255,0.22)' },
   trainConfirmText: {
     color: '#FFFFFF', fontSize: 15,
-    textShadowColor: 'rgba(90,45,0,0.9)', textShadowOffset: { width: 0, height: 1.5 }, textShadowRadius: 1.5,
   },
 
   pickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingVertical: 2 },
   pickTile: {
     width: 62, height: 62, borderRadius: 9, overflow: 'hidden',
-    borderWidth: 2, borderBottomWidth: 4, borderColor: 'rgba(24,14,8,0.85)',
+    borderWidth: 2, borderBottomWidth: 4, borderColor: 'rgba(255,255,255,0.6)',
     justifyContent: 'center', alignItems: 'center',
   },
   pickTileUsed: { opacity: 0.45 },
@@ -1714,7 +1713,7 @@ const RAW_STYLES = {
   pickImg: { width: 44, height: 44 },
   pickLvl: {
     position: 'absolute', top: 1, right: 1, minWidth: 14, height: 14, borderRadius: 4,
-    backgroundColor: '#F4F7FF', borderWidth: 1.5, borderColor: '#0B1518',
+    backgroundColor: '#F4F7FF', borderWidth: 1.5, borderColor: '#53B6FF',
     justifyContent: 'center', alignItems: 'center',
   },
   pickLvlText: { color: '#0B1518', fontSize: 7.5 },
@@ -1723,11 +1722,11 @@ const RAW_STYLES = {
   cardListRow: {
     flexDirection: 'row', alignItems: 'center', gap: 9,
     backgroundColor: '#143644', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 4,
-    borderWidth: 1.5, borderColor: 'rgba(24,14,8,0.75)',
+    borderWidth: 1.5, borderColor: '#6FBAD2',
   },
   cardListImgFrame: {
     width: 36, height: 36, borderRadius: 7, overflow: 'hidden',
-    borderWidth: 1.5, borderColor: 'rgba(24,14,8,0.8)', justifyContent: 'center', alignItems: 'center',
+    borderWidth: 1.5, borderColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center',
   },
   cardListImg: { width: 30, height: 30 },
   cardListName: { color: '#FFFFFF', fontSize: 11.5 },

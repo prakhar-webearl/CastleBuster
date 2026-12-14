@@ -1,5 +1,6 @@
 import React from 'react';
-import { Image, StyleProp, Text, TextStyle, View, ViewStyle } from 'react-native';
+import { Image, StyleProp, TextStyle, View, ViewStyle } from 'react-native';
+import { AppText as Text } from './GameText';
 import Svg, { G, Path, Rect } from 'react-native-svg';
 
 /**

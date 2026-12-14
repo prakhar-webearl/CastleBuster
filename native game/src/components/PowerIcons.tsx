@@ -23,8 +23,8 @@ export function PowerIcon({ kind, size }: { kind: 'shield' | 'bomb'; size: numbe
           <Path d="M26 12 C29 7 33 6 35 4" stroke="#6B4A2A" strokeWidth={2.6} fill="none" strokeLinecap="round" />
           <Circle cx={35.5} cy={4} r={3.2} fill="#FFE066" />
           <Circle cx={35.5} cy={4} r={1.6} fill="#FFFFFF" />
-          <Rect x={21} y={9} width={9} height={7} rx={1.5} transform="rotate(35 25.5 12.5)" fill="#3A3F4A" stroke="#0B0D12" strokeWidth={1.4} />
-          <Circle cx={18} cy={24} r={13} fill="#0B0D12" />
+          <Rect x={21} y={9} width={9} height={7} rx={1.5} transform="rotate(35 25.5 12.5)" fill="#3A3F4A" stroke="#1E4E7A" strokeWidth={1.4} />
+          <Circle cx={18} cy={24} r={13} fill="#1E4E7A" />
           <Circle cx={18} cy={24} r={11} fill="#2C313C" />
           <Circle cx={13.5} cy={19.5} r={3.6} fill="#FFFFFF" opacity={0.35} />
         </>

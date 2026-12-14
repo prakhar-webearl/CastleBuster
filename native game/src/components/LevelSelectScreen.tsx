@@ -1,8 +1,8 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TouchableOpacity } from './SoundTouchable';
-import { OutlineText } from './GameText';
+import { AppText as Text, OutlineText } from './GameText';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { GameMode, MADMAX_UNLOCK_TROPHIES, getArenaForTrophies } from '../features/arenas/arenaRules';
 
@@ -60,7 +60,7 @@ export default function LevelSelectScreen({ castleTrophies, madTrophies, current
         onPress={() => onSelect(mode)}
         style={[
           styles.card,
-          { width: cardW, height: cardH, borderRadius: s(18), borderWidth: s(4), borderColor: active ? '#FDE047' : '#0B1220' },
+          { width: cardW, height: cardH, borderRadius: s(18), borderWidth: s(4), borderColor: active ? '#FDE047' : '#FFFFFF' },
         ]}
       >
         <Image source={isMad ? BG_MADMAX : BG_CASTLE} style={StyleSheet.absoluteFill} resizeMode="cover" />
@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderBottomWidth: 3,
-    borderBottomColor: 'rgba(0,0,0,0.35)',
+    borderBottomColor: 'rgba(255,255,255,0.45)',
   },
   lockShade: {
     backgroundColor: 'rgba(5,8,18,0.72)',

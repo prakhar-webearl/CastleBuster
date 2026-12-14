@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, Modal, Platform, StyleSheet, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
@@ -19,7 +19,7 @@ import unitsConfig from '../features/units/unitsConfig.json';
 import { TROPHY_ROAD_HTML } from '../features/arenas/trophyRoadHtml';
 import { ARENA_BACKGROUND_URIS } from '../game/arenaBackgrounds';
 import { THEME } from '../theme/theme';
-import { GameText } from './GameText';
+import { AppText as Text, GameText } from './GameText';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { IconLabel, ResIcon } from './MenuIcons';
 import { CREW_PORTRAITS } from './VsMatchupBanner';
@@ -478,7 +478,7 @@ const RAW_STYLES = {
     alignItems: 'center',
   },
   nextIcon: { fontSize: 14 },
-  nextText: { color: '#FDE68A', fontSize: 8.5, textShadowRadius: 0 },
+  nextText: { color: '#FDE68A', fontSize: 8.5 },
   topRightGroup: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   claimAllBtn: {
     borderRadius: 11,
@@ -493,9 +493,6 @@ const RAW_STYLES = {
     fontSize: 13.5,
     color: '#1C1302',
     letterSpacing: 0.2,
-    textShadowColor: 'transparent',
-    textShadowRadius: 0,
-    textShadowOffset: { width: 0, height: 0 },
   },
   dbgIconBtn: {
     width: 40,
@@ -518,7 +515,7 @@ const RAW_STYLES = {
     backgroundColor: '#C2621F',
     borderWidth: 1.5,
     borderBottomWidth: 3.5,
-    borderColor: 'rgba(24,14,8,0.55)',
+    borderColor: '#803A0A',
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#FACC15',
@@ -567,7 +564,7 @@ const RAW_STYLES = {
     borderRadius: 14,
     backgroundColor: '#141A26',
     borderWidth: 3,
-    borderColor: '#0B1220',
+    borderColor: '#6FBAD2',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -602,11 +599,11 @@ const RAW_STYLES = {
     marginTop: 6,
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: '#0B1220',
+    borderColor: '#B87A00',
     overflow: 'hidden',
   },
   closeGrad: { paddingHorizontal: 34, paddingVertical: 9 },
-  closeBtnText: { fontSize: 15, color: '#3A2300', textShadowColor: 'transparent' },
+  closeBtnText: { fontSize: 15, color: '#3A2300' },
   claimCard: {
     width: 330,
     borderRadius: 18,
@@ -625,7 +622,7 @@ const RAW_STYLES = {
     paddingVertical: 7,
     borderRadius: 10,
     borderWidth: 3,
-    borderColor: '#0B1220',
+    borderColor: '#B87A00',
     overflow: 'hidden',
   },
   claimRibbonText: { fontSize: 17, color: '#FFFFFF' },
@@ -641,7 +638,7 @@ const RAW_STYLES = {
     gap: 4,
   },
   claimAmt: { fontSize: 17 },
-  collectBtn: { borderRadius: 12, borderWidth: 2.5, borderColor: '#0B1220', overflow: 'hidden' },
+  collectBtn: { borderRadius: 12, borderWidth: 2.5, borderColor: '#14702A', overflow: 'hidden' },
   collectGrad: { paddingHorizontal: 40, paddingVertical: 10 },
   collectText: { fontSize: 16, color: '#FFFFFF' },
   titleChip: {

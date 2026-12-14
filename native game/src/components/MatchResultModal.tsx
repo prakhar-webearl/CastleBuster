@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
@@ -7,7 +7,7 @@ import { AmmoType, TurnOwner } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { ResIcon } from './MenuIcons';
-import { GameText } from './GameText';
+import { AppText as Text, GameText } from './GameText';
 
 const CREW_PORTRAITS: Record<AmmoType, any> = {
   iron_ball: require('../../assets/heroes/castle/crew_iron_ball.webp'),
@@ -371,17 +371,11 @@ const RAW_STYLES = {
     fontSize: 40,
     lineHeight: 44,
     fontStyle: 'italic',
-    textShadowColor: '#0B0F10',
-    textShadowOffset: { width: 0, height: 4 },
-    textShadowRadius: 1,
   },
   mvpUnitName: {
     color: '#FFC21A',
     fontSize: 24,
     lineHeight: 30,
-    textShadowColor: '#0B0F10',
-    textShadowOffset: { width: 0, height: 3 },
-    textShadowRadius: 1,
   },
   mvpBodyRow: {
     flexDirection: 'row',
@@ -410,7 +404,7 @@ const RAW_STYLES = {
     paddingVertical: 5,
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: 'rgba(24,14,8,0.7)',
+    borderColor: '#6FBAD2',
     borderLeftWidth: 4,
     borderLeftColor: '#E07A2E',
   },
@@ -512,9 +506,6 @@ const RAW_STYLES = {
     lineHeight: 50,
     letterSpacing: 1.5,
     transform: [{ rotate: '-3deg' }],
-    textShadowColor: '#140C07',
-    textShadowOffset: { width: 0, height: 4 },
-    textShadowRadius: 1,
   },
   statusWord: {
     color: '#ffffff',
@@ -523,9 +514,6 @@ const RAW_STYLES = {
     letterSpacing: 1,
     marginTop: -2,
     transform: [{ rotate: '-3deg' }],
-    textShadowColor: '#0B0F10',
-    textShadowOffset: { width: 0, height: 4 },
-    textShadowRadius: 1,
   },
   statsRow: { flexDirection: 'row', gap: 10, marginBottom: 18, zIndex: 3 },
   statChip: {
@@ -539,7 +527,7 @@ const RAW_STYLES = {
     width: '88%',
     backgroundColor: 'rgba(10,6,4,0.35)',
     borderWidth: 2,
-    borderColor: 'rgba(24,14,8,0.7)',
+    borderColor: 'rgba(255,255,255,0.35)',
     borderRadius: 12,
     paddingTop: 22,
     paddingBottom: 14,
@@ -553,7 +541,7 @@ const RAW_STYLES = {
     top: -14,
     backgroundColor: '#E07A2E',
     borderWidth: 2,
-    borderColor: 'rgba(24,14,8,0.8)',
+    borderColor: '#FFB27A',
     paddingHorizontal: 18,
     paddingVertical: 3,
     transform: [{ rotate: '-1.5deg' }, { skewX: '-6deg' }],
@@ -574,7 +562,7 @@ const RAW_STYLES = {
     borderRadius: 12,
     borderWidth: 2,
     borderBottomWidth: 4,
-    borderColor: 'rgba(24,14,8,0.75)',
+    borderColor: '#6FBAD2',
     alignItems: 'center',
     overflow: 'hidden',
   },
@@ -591,9 +579,6 @@ const RAW_STYLES = {
   rewardVal: {
     color: '#7CFF6B',
     fontSize: 19,
-    textShadowColor: '#0B0F10',
-    textShadowOffset: { width: 0, height: 2.5 },
-    textShadowRadius: 1,
   },
   lossTrophyText: {
     color: '#FF5A4A',
@@ -610,7 +595,7 @@ const RAW_STYLES = {
     paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: 'rgba(24,14,8,0.75)',
+    borderColor: '#6FBAD2',
     borderBottomWidth: 5,
     alignItems: 'center',
     overflow: 'hidden',
@@ -642,9 +627,6 @@ const RAW_STYLES = {
     fontSize: 18,
     lineHeight: 21,
     textAlign: 'center',
-    textShadowColor: '#123745',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 1,
   },
   btnRow: { flexDirection: 'row', gap: 10, marginTop: 2 },
   btnShine: { position: 'absolute', top: 0, left: 0, right: 0, height: '45%', backgroundColor: 'rgba(255,255,255,0.22)' },
@@ -654,7 +636,7 @@ const RAW_STYLES = {
     borderRadius: 12,
     borderWidth: 2,
     borderBottomWidth: 5,
-    borderColor: 'rgba(24,14,8,0.8)',
+    borderColor: '#B87A00',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -670,7 +652,7 @@ const RAW_STYLES = {
     borderRadius: 12,
     borderWidth: 2,
     borderBottomWidth: 5,
-    borderColor: 'rgba(24,14,8,0.8)',
+    borderColor: '#FFB27A',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -679,8 +661,5 @@ const RAW_STYLES = {
     color: '#ffffff',
     fontSize: 15,
     letterSpacing: 0.4,
-    textShadowColor: '#3A1505',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 1,
   },
 } as const;

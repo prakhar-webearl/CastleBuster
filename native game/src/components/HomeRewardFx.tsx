@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#1F4A5B',
     borderWidth: 3,
-    borderColor: 'rgba(24,14,8,0.75)',
+    borderColor: '#6FBAD2',
     borderTopColor: '#E07A2E',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },

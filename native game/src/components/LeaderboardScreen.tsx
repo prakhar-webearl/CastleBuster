@@ -199,7 +199,7 @@ const RAW_STYLES = {
   backButton: {
     width: 42, height: 42, borderRadius: 10, backgroundColor: '#C2621F',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderBottomWidth: 4, borderColor: 'rgba(24,14,8,0.8)', overflow: 'hidden',
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#803A0A', overflow: 'hidden',
     justifyContent: 'center', alignItems: 'center',
   },
   backButtonFill: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center' },
@@ -218,7 +218,7 @@ const RAW_STYLES = {
   panel: {
     backgroundColor: '#1F4A5B', borderRadius: 14, borderWidth: 2, borderBottomWidth: 5,
     borderTopWidth: 4, borderTopColor: '#E07A2E',
-    borderColor: 'rgba(24,14,8,0.8)', padding: 10, minHeight: 0, overflow: 'hidden',
+    borderColor: '#6FBAD2', padding: 10, minHeight: 0, overflow: 'hidden',
     shadowColor: '#000000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.42, shadowRadius: 8,
   },
   podiumPanel: { flex: 1.05 },
@@ -273,7 +273,7 @@ const RAW_STYLES = {
     minHeight: 37, flexDirection: 'row', alignItems: 'center', gap: 8,
     transform: [{ skewX: '-6deg' }],
     paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9,
-    backgroundColor: '#3495B8', borderWidth: 1, borderBottomWidth: 3, borderColor: 'rgba(24,14,8,0.6)',
+    backgroundColor: '#3495B8', borderWidth: 1, borderBottomWidth: 3, borderColor: '#1A6079',
   },
   listRank: { width: 25, color: '#FFFFFF', fontSize: 10.5 },
   listAvatarFrame: {
@@ -286,7 +286,7 @@ const RAW_STYLES = {
   playerRank: {
     minHeight: 45, flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
-    backgroundColor: '#38A3CA', borderWidth: 1.5, borderBottomWidth: 4, borderColor: 'rgba(24,14,8,0.6)',
+    backgroundColor: '#38A3CA', borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#1B6985',
     shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 6,
   },
   playerRankBadge: {
