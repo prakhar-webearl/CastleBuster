@@ -149,7 +149,8 @@ export function computeUnitPower(owned: OwnedUnit[], equippedIds: (AmmoType | nu
   return Math.round(power);
 }
 
-const SLOT_COORDS: { col: number; row: number }[] = [
+/** Where heroes sit in a castle, in order: two per floor, left and right, from the ground up. */
+export const SLOT_COORDS: { col: number; row: number }[] = [
   { col: 0, row: 0 },
   { col: 2, row: 0 },
   { col: 0, row: 1 },
@@ -159,6 +160,11 @@ const SLOT_COORDS: { col: number; row: number }[] = [
   { col: 1, row: 0 },
   { col: 1, row: 1 },
 ];
+
+/** Floors a castle needs so that no floor holds more than two heroes (a castle has at most 3). */
+export function floorsForCrew(heroCount: number): number {
+  return Math.max(1, Math.min(3, Math.ceil(heroCount / 2)));
+}
 
 export function buildCrewFromEquipped(
   owned: OwnedUnit[],

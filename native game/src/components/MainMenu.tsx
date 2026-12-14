@@ -255,6 +255,38 @@ const HOME_ROADS: Record<string, any> = {
   madmax_lava: require('../../assets/backgrounds/road_home_madmax_lava.webp'),
 };
 
+/**
+ * Arena themes: the castle floats and the crew walk a dock (scripts/generate_home_water.py).
+ * Mad Max themes are not listed here, so they keep their road.
+ */
+const HOME_WATER_ART: Record<'back' | 'front' | 'dock', Record<string, any>> = {
+  back: {
+    jungle: require('../../assets/backgrounds/water_back_jungle.webp'),
+    desert: require('../../assets/backgrounds/water_back_desert.webp'),
+    snow: require('../../assets/backgrounds/water_back_snow.webp'),
+    crystal: require('../../assets/backgrounds/water_back_crystal.webp'),
+    lava: require('../../assets/backgrounds/water_back_lava.webp'),
+  },
+  front: {
+    jungle: require('../../assets/backgrounds/water_front_jungle.webp'),
+    desert: require('../../assets/backgrounds/water_front_desert.webp'),
+    snow: require('../../assets/backgrounds/water_front_snow.webp'),
+    crystal: require('../../assets/backgrounds/water_front_crystal.webp'),
+    lava: require('../../assets/backgrounds/water_front_lava.webp'),
+  },
+  dock: {
+    jungle: require('../../assets/backgrounds/dock_jungle.webp'),
+    desert: require('../../assets/backgrounds/dock_desert.webp'),
+    snow: require('../../assets/backgrounds/dock_snow.webp'),
+    crystal: require('../../assets/backgrounds/dock_crystal.webp'),
+    lava: require('../../assets/backgrounds/dock_lava.webp'),
+  },
+};
+const HULL_FOAM = require('../../assets/backgrounds/hull_foam.webp'); // white, tinted per theme
+const FOAM_TINT: Record<string, string> = { jungle: '#E2FFF8', desert: '#F0FFFA', snow: '#FFFFFF', lava: '#FFC48C', crystal: '#E0D6FF' };
+/** Design units from the screen's bottom edge, and how much of the hull art is under water. */
+const HOME_WATER = { surface: 132, stageBottom: 80, hullDraft: 56 };
+
 const CASTLE_STACK_SCALES = { one: 0.76, two: 0.62, three: 0.5 };
 const PHASE_STEPS = 481;
 const PHASE_RANGE = Array.from({ length: PHASE_STEPS }, (_, i) => i / (PHASE_STEPS - 1));
@@ -474,6 +506,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const [battlePulse] = useState(() => new Animated.Value(1));
   const [hudEntrance] = useState(() => new Animated.Value(0));
   const [glowPulse] = useState(() => new Animated.Value(0));
+  const [swell] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     Animated.spring(hudEntrance, {
@@ -511,6 +544,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         Animated.timing(glowPulse, { toValue: 0, duration: 2300, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
       ])
     );
+    const swellAnim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(swell, { toValue: 1, duration: 3100, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+        Animated.timing(swell, { toValue: 0, duration: 3100, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+      ])
+    );
     // Restart each clock from 0: a loop restarted mid-way (e.g. after a level switch)
     // would otherwise stretch the rest of its range over a full duration and walk slowly.
     heroClocks.forEach((c) => { c.stopAnimation(); c.setValue(0); });
@@ -518,13 +557,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     pulseAnim.start();
     battlePulseAnim.start();
     glowAnim.start();
+    swellAnim.start();
     return () => {
       walkAnims.forEach((a) => a.stop());
       pulseAnim.stop();
       battlePulseAnim.stop();
       glowAnim.stop();
+      swellAnim.stop();
     };
-  }, [badgePulse, battlePulse, glowPulse, heroClocks, hudEntrance, selectedRig]);
+  }, [badgePulse, battlePulse, glowPulse, heroClocks, hudEntrance, selectedRig, swell]);
 
   const heroH = s(64);
   const heroSlotW = s(56);
@@ -696,6 +737,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     : <GiftIcon size={s(28)} />;
   const currentArenaIndex = roadArena.id - 1;
   const isRigMode = selectedRig !== 'castle';
+  const homeTheme = arenaTheme ?? currentArena.theme;
+  const onWater = !isRigMode && !!HOME_WATER_ART.front[homeTheme];
+  // The castle rides the swell while the water in front of it moves a little the other way.
+  const castleFloat = [
+    { translateY: glowPulse.interpolate({ inputRange: [0, 1], outputRange: [-s(2), s(2)] }) },
+    { rotate: swell.interpolate({ inputRange: [0, 1], outputRange: ['-0.7deg', '0.7deg'] }) },
+  ];
+  const waterDrift = [
+    { translateX: swell.interpolate({ inputRange: [0, 1], outputRange: [-s(12), s(12)] }) },
+    { translateY: glowPulse.interpolate({ inputRange: [0, 1], outputRange: [s(1), -s(1)] }) },
+  ];
   // Home car: wide enough to read on a phone, but capped in height so the towers of
   // later levels stay below the top bar. (The castle floor scale doesn't apply to it.)
   const rigHeroBox = (() => {
@@ -717,12 +769,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       onLayout={(e) => setRootSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
       <Image
-        source={ARENA_BACKGROUNDS[arenaTheme ?? currentArena.theme]}
+        source={ARENA_BACKGROUNDS[homeTheme]}
         style={styles.bgImage}
         resizeMode="cover"
       />
       <Image
-        source={HOME_ROADS[arenaTheme ?? currentArena.theme] ?? HOME_ROADS.jungle}
+        source={onWater ? HOME_WATER_ART.back[homeTheme] : HOME_ROADS[homeTheme] ?? HOME_ROADS.jungle}
         style={styles.homeRoad}
         resizeMode="stretch"
       />
@@ -937,11 +989,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             ]}
           />
 
-          <View
+          <Animated.View
             style={[
               styles.castleStack,
               // Scale from the bottom so the castle stays planted on the ground.
-              { transformOrigin: 'bottom', transform: [{ scale: selectedRig !== 'castle' ? 1 : castleStackScale }] },
+              { transformOrigin: 'bottom', transform: [...(onWater ? castleFloat : []), { scale: isRigMode ? 1 : castleStackScale }] },
+              // Every castle height sits equally deep: its hull's waterline meets the surface.
+              onWater && { marginBottom: s(HOME_WATER.surface - HOME_WATER.stageBottom - HOME_WATER.hullDraft * castleStackScale) },
             ]}
           >
             {selectedRig !== 'castle' ? (
@@ -969,7 +1023,22 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 })()}
               </>
             )}
-          </View>
+          </Animated.View>
+
+          {/* Water over the castle's tracks, then the dock the crew walk on */}
+          {onWater && (
+            <>
+              <Animated.View style={[styles.homeWaterFront, { transform: waterDrift }]}>
+                <Image source={HOME_WATER_ART.front[homeTheme]} style={styles.homeWaterFill} resizeMode="stretch" />
+              </Animated.View>
+              <Image
+                source={HULL_FOAM}
+                style={[styles.homeHullFoam, { width: s(220 * castleStackScale + 34), tintColor: FOAM_TINT[homeTheme] }]}
+                resizeMode="stretch"
+              />
+              <Image source={HOME_WATER_ART.dock[homeTheme]} style={styles.homeDock} resizeMode="stretch" />
+            </>
+          )}
 
           {/* Heroes in the fortress courtyard */}
           <View key={selectedRig} style={styles.crewLineup}>
@@ -1833,6 +1902,11 @@ const RAW_STYLES = {
     // Full-width road along the bottom; its surface runs behind the stage's feet line.
     position: 'absolute', left: 0, right: 0, bottom: 0, height: 150, width: '100%',
   },
+  // Both hang from the screen's bottom edge (the stage itself starts 80 above it).
+  homeWaterFront: { position: 'absolute', left: -20, right: -20, bottom: -82, height: 150, zIndex: 6 },
+  homeWaterFill: { width: '100%', height: '100%' },
+  homeHullFoam: { position: 'absolute', alignSelf: 'center', bottom: 39, height: 18, zIndex: 6 },
+  homeDock: { position: 'absolute', left: 0, right: 0, bottom: -80, height: 90, width: '100%', zIndex: 7 },
   heroRoofImg: {
     // Every piece overlaps the one below a little: edge to edge, phones showed a hairline of sky.
     // Upper pieces stand on the lower ones; the base's iron rail is in front of the first floor.

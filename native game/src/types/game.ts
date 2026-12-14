@@ -127,6 +127,7 @@ export type WebToRNMessage =
   | { type: 'ENGINE_READY' }
   | { type: 'INTRO_VS' }
   | { type: 'SFX'; name: import('../audio/sfx').SfxName }
+  | { type: 'SFX_PREPARE'; names: import('../audio/sfx').SfxName[] }
   | { type: 'AIM_UPDATE'; angleDeg: number; powerPct: number; isAiming: boolean }
   | { type: 'CREW_SELECTED'; ammo: AmmoType }
   | { type: 'SHOT_FIRED'; owner: TurnOwner; ammo: AmmoType }
@@ -151,5 +152,5 @@ export type WebToRNMessage =
       moveFuelPct?: number;
       winner: TurnOwner | null;
     }
-  | { type: 'MOVE_SOUND'; moving: boolean; intensity?: number }
+  | { type: 'MOVE_SOUND'; moving: boolean; intensity?: number; water?: boolean }
   | { type: 'FPS_UPDATE'; fps: number };

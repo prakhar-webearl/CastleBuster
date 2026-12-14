@@ -1,5 +1,5 @@
 import { GameMode, getArenaForTrophies } from '../features/arenas/arenaRules';
-import { getUnitStatsForLevel } from '../features/units/unitsRules';
+import { floorsForCrew, getUnitStatsForLevel, SLOT_COORDS } from '../features/units/unitsRules';
 import unitsConfig from '../features/units/unitsConfig.json';
 import { AmmoType, BlockMaterial, CastleCell, CrewMemberSpec } from '../types/game';
 import { computePower } from './computePower';
@@ -151,7 +151,9 @@ export function generateOpponentMatch(params: {
         row: (slotCoords[idx] ?? { row: Math.floor(idx / 5) }).row,
         hp: 150,
       }))
-    : baseEnemyCrew;
+    : // Arena castles: seated like the player's crew, two per floor from the ground up. Never more
+      // heroes than the player's own castle could seat, so a one-floor castle meets two, not four.
+      baseEnemyCrew.slice(0, Math.max(1, playerCastle.length) * 2).map((u, idx) => ({ ...u, ...SLOT_COORDS[idx % SLOT_COORDS.length] }));
 
   const scaledEnemyCrew: CrewMemberSpec[] = sourceCrew.map((u) => {
     const st = getUnitStatsForLevel(u.ammo, enemyLevel);
@@ -165,10 +167,12 @@ export function generateOpponentMatch(params: {
 
   // Candidate modular castles (1 to 3 floors, combinations of wood/stone/reinforced)
   const mats: BlockMaterial[] = ['wood', 'stone', 'reinforced'];
-  let bestCastle: CastleCell[] = [{ col: 1, row: 0, material: 'wood' }];
+  // The castle is always tall enough for its crew; only then is it matched to the target power.
+  const minFloors = isMadMax ? 1 : floorsForCrew(sourceCrew.length);
+  let bestCastle: CastleCell[] = Array.from({ length: minFloors }, (_, r) => ({ col: 1, row: r, material: 'wood' as const }));
   let bestDiff = Infinity;
 
-  for (let floors = 1; floors <= 3; floors++) {
+  for (let floors = minFloors; floors <= 3; floors++) {
     // Test 24 random & structured tier mixes per floor count
     for (let attempt = 0; attempt < 24; attempt++) {
       const candidate: CastleCell[] = [];

@@ -5,10 +5,10 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
  * Central sound-effect manager for Ironfort.
  *
  * Every effect is a preloaded WAV in `assets/audio/`, synthesised by
- * `scripts/generate_sfx.py` (no third-party samples): mono 44.1 kHz,
- * loudness-matched per group. Each hero family has its own launch and impact
- * sound, block breaks follow the block material, and UI / stingers share one
- * consistent style. Playback goes through expo-audio with a tiny voice pool per
+ * `scripts/generate_sfx.py` (no third-party samples): mono, loudness-matched per
+ * group and balanced for phone speakers. Every hero has its own launch sound and
+ * the aim / impact sound of its weapon, walls follow their material, and UI /
+ * stingers share one consistent style. Playback goes through expo-audio with a tiny voice pool per
  * sound so rapid repeats overlap instead of cutting each other off.
  */
 export type SfxName =
@@ -25,35 +25,103 @@ export type SfxName =
   | 'turn'
   | 'round_start'
   | 'match_start'
-  | 'aim'
   | 'victory'
   | 'defeat'
   // Gadgets / pickups
   | 'shield'
   | 'gadget'
   | 'portal'
-  // Hero launches
-  | 'shot_cannon'
-  | 'shot_bomb'
-  | 'shot_arrow'
-  | 'shot_magic'
-  | 'shot_frost'
-  | 'shot_fire'
-  | 'shot_energy'
-  | 'shot_throw'
-  // Impacts
-  | 'hit_explosion'
-  | 'hit_ground'
-  | 'hit_magic'
-  | 'hit_frost'
-  | 'hit_fire'
-  | 'hit_energy'
+  // Hero launches: one per hero, named after the hero's id
+  | 'shot_amethyst_mage'
+  | 'shot_archer'
+  | 'shot_arctic_harpooner'
+  | 'shot_chain_hooker'
+  | 'shot_crome_prophet'
+  | 'shot_crystal_breaker'
+  | 'shot_crystal_miner'
+  | 'shot_drill_miner'
+  | 'shot_dune_stalker'
+  | 'shot_forge_hammer'
+  | 'shot_frost_brawler'
+  | 'shot_frost_golem'
+  | 'shot_frost_wastelander'
+  | 'shot_goblin_bomber'
+  | 'shot_ice_pickaxer'
+  | 'shot_iron_ball'
+  | 'shot_iron_bastion'
+  | 'shot_lava_forged'
+  | 'shot_magma_blaster'
+  | 'shot_magnet_scavenger'
+  | 'shot_molten_caster'
+  | 'shot_plasma_gunner'
+  | 'shot_pyro_drake'
+  | 'shot_scrap_cleaver'
+  | 'shot_scrap_raider'
+  | 'shot_sonic_striker'
+  | 'shot_steam_juggernaut'
+  | 'shot_wardrum_bruiser'
+  | 'shot_wasteland_chief'
+  | 'shot_water_keeper'
+  | 'shot_wizard'
+  // Aiming: the weapon gets ready
+  | 'aim_blade'
+  | 'aim_bow'
+  | 'aim_chain'
+  | 'aim_drill'
+  | 'aim_drum'
+  | 'aim_fire'
+  | 'aim_frost'
+  | 'aim_full'
+  | 'aim_fuse'
+  | 'aim_gun'
+  | 'aim_heavy'
+  | 'aim_magic'
+  | 'aim_magnet'
+  | 'aim_mirror'
+  | 'aim_sand'
+  | 'aim_sonic'
+  | 'aim_steam'
+  | 'aim_water'
+  // Impacts, by weapon
   | 'hit_arrow'
-  // Destruction
-  | 'crack_wood'
-  | 'crack_stone'
+  | 'hit_blade'
+  | 'hit_bullet'
+  | 'hit_chain'
+  | 'hit_crystal'
+  | 'hit_drill'
+  | 'hit_drum'
+  | 'hit_energy'
+  | 'hit_explosion'
+  | 'hit_fire'
+  | 'hit_frost'
+  | 'hit_ground'
+  | 'hit_hammer'
+  | 'hit_harpoon'
+  | 'hit_iron'
+  | 'hit_magic'
+  | 'hit_magnet'
+  | 'hit_molten'
+  | 'hit_sand'
+  | 'hit_sonic'
+  | 'hit_tool'
+  | 'hit_water'
+  // Walls that hold, walls that break, floors coming down
+  | 'wall_metal'
+  | 'wall_stone'
+  | 'wall_wood'
   | 'crack_metal'
+  | 'crack_metal_2'
+  | 'crack_stone'
+  | 'crack_stone_2'
+  | 'crack_wood'
+  | 'crack_wood_2'
+  | 'collapse'
+  | 'crew_hurt'
   | 'crew_down'
+  // Water battles
+  | 'splash'
+  | 'plop'
+  | 'boat_go'
   // Vehicle
   | 'engine_rev';
 
@@ -69,31 +137,97 @@ const SOURCES: Record<SfxName, number> = {
   turn: require('../../assets/audio/turn.wav'),
   round_start: require('../../assets/audio/round_start.wav'),
   match_start: require('../../assets/audio/match_start.wav'),
-  aim: require('../../assets/audio/aim.wav'),
   victory: require('../../assets/audio/victory.wav'),
   defeat: require('../../assets/audio/defeat.wav'),
   shield: require('../../assets/audio/shield.wav'),
   gadget: require('../../assets/audio/gadget.wav'),
   portal: require('../../assets/audio/portal.wav'),
-  shot_cannon: require('../../assets/audio/shot_cannon.wav'),
-  shot_bomb: require('../../assets/audio/shot_bomb.wav'),
-  shot_arrow: require('../../assets/audio/shot_arrow.wav'),
-  shot_magic: require('../../assets/audio/shot_magic.wav'),
-  shot_frost: require('../../assets/audio/shot_frost.wav'),
-  shot_fire: require('../../assets/audio/shot_fire.wav'),
-  shot_energy: require('../../assets/audio/shot_energy.wav'),
-  shot_throw: require('../../assets/audio/shot_throw.wav'),
-  hit_explosion: require('../../assets/audio/hit_explosion.wav'),
-  hit_ground: require('../../assets/audio/hit_ground.wav'),
-  hit_magic: require('../../assets/audio/hit_magic.wav'),
-  hit_frost: require('../../assets/audio/hit_frost.wav'),
-  hit_fire: require('../../assets/audio/hit_fire.wav'),
-  hit_energy: require('../../assets/audio/hit_energy.wav'),
+  shot_amethyst_mage: require('../../assets/audio/shot_amethyst_mage.wav'),
+  shot_archer: require('../../assets/audio/shot_archer.wav'),
+  shot_arctic_harpooner: require('../../assets/audio/shot_arctic_harpooner.wav'),
+  shot_chain_hooker: require('../../assets/audio/shot_chain_hooker.wav'),
+  shot_crome_prophet: require('../../assets/audio/shot_crome_prophet.wav'),
+  shot_crystal_breaker: require('../../assets/audio/shot_crystal_breaker.wav'),
+  shot_crystal_miner: require('../../assets/audio/shot_crystal_miner.wav'),
+  shot_drill_miner: require('../../assets/audio/shot_drill_miner.wav'),
+  shot_dune_stalker: require('../../assets/audio/shot_dune_stalker.wav'),
+  shot_forge_hammer: require('../../assets/audio/shot_forge_hammer.wav'),
+  shot_frost_brawler: require('../../assets/audio/shot_frost_brawler.wav'),
+  shot_frost_golem: require('../../assets/audio/shot_frost_golem.wav'),
+  shot_frost_wastelander: require('../../assets/audio/shot_frost_wastelander.wav'),
+  shot_goblin_bomber: require('../../assets/audio/shot_goblin_bomber.wav'),
+  shot_ice_pickaxer: require('../../assets/audio/shot_ice_pickaxer.wav'),
+  shot_iron_ball: require('../../assets/audio/shot_iron_ball.wav'),
+  shot_iron_bastion: require('../../assets/audio/shot_iron_bastion.wav'),
+  shot_lava_forged: require('../../assets/audio/shot_lava_forged.wav'),
+  shot_magma_blaster: require('../../assets/audio/shot_magma_blaster.wav'),
+  shot_magnet_scavenger: require('../../assets/audio/shot_magnet_scavenger.wav'),
+  shot_molten_caster: require('../../assets/audio/shot_molten_caster.wav'),
+  shot_plasma_gunner: require('../../assets/audio/shot_plasma_gunner.wav'),
+  shot_pyro_drake: require('../../assets/audio/shot_pyro_drake.wav'),
+  shot_scrap_cleaver: require('../../assets/audio/shot_scrap_cleaver.wav'),
+  shot_scrap_raider: require('../../assets/audio/shot_scrap_raider.wav'),
+  shot_sonic_striker: require('../../assets/audio/shot_sonic_striker.wav'),
+  shot_steam_juggernaut: require('../../assets/audio/shot_steam_juggernaut.wav'),
+  shot_wardrum_bruiser: require('../../assets/audio/shot_wardrum_bruiser.wav'),
+  shot_wasteland_chief: require('../../assets/audio/shot_wasteland_chief.wav'),
+  shot_water_keeper: require('../../assets/audio/shot_water_keeper.wav'),
+  shot_wizard: require('../../assets/audio/shot_wizard.wav'),
+  aim_blade: require('../../assets/audio/aim_blade.wav'),
+  aim_bow: require('../../assets/audio/aim_bow.wav'),
+  aim_chain: require('../../assets/audio/aim_chain.wav'),
+  aim_drill: require('../../assets/audio/aim_drill.wav'),
+  aim_drum: require('../../assets/audio/aim_drum.wav'),
+  aim_fire: require('../../assets/audio/aim_fire.wav'),
+  aim_frost: require('../../assets/audio/aim_frost.wav'),
+  aim_full: require('../../assets/audio/aim_full.wav'),
+  aim_fuse: require('../../assets/audio/aim_fuse.wav'),
+  aim_gun: require('../../assets/audio/aim_gun.wav'),
+  aim_heavy: require('../../assets/audio/aim_heavy.wav'),
+  aim_magic: require('../../assets/audio/aim_magic.wav'),
+  aim_magnet: require('../../assets/audio/aim_magnet.wav'),
+  aim_mirror: require('../../assets/audio/aim_mirror.wav'),
+  aim_sand: require('../../assets/audio/aim_sand.wav'),
+  aim_sonic: require('../../assets/audio/aim_sonic.wav'),
+  aim_steam: require('../../assets/audio/aim_steam.wav'),
+  aim_water: require('../../assets/audio/aim_water.wav'),
   hit_arrow: require('../../assets/audio/hit_arrow.wav'),
-  crack_wood: require('../../assets/audio/crack_wood.wav'),
-  crack_stone: require('../../assets/audio/crack_stone.wav'),
+  hit_blade: require('../../assets/audio/hit_blade.wav'),
+  hit_bullet: require('../../assets/audio/hit_bullet.wav'),
+  hit_chain: require('../../assets/audio/hit_chain.wav'),
+  hit_crystal: require('../../assets/audio/hit_crystal.wav'),
+  hit_drill: require('../../assets/audio/hit_drill.wav'),
+  hit_drum: require('../../assets/audio/hit_drum.wav'),
+  hit_energy: require('../../assets/audio/hit_energy.wav'),
+  hit_explosion: require('../../assets/audio/hit_explosion.wav'),
+  hit_fire: require('../../assets/audio/hit_fire.wav'),
+  hit_frost: require('../../assets/audio/hit_frost.wav'),
+  hit_ground: require('../../assets/audio/hit_ground.wav'),
+  hit_hammer: require('../../assets/audio/hit_hammer.wav'),
+  hit_harpoon: require('../../assets/audio/hit_harpoon.wav'),
+  hit_iron: require('../../assets/audio/hit_iron.wav'),
+  hit_magic: require('../../assets/audio/hit_magic.wav'),
+  hit_magnet: require('../../assets/audio/hit_magnet.wav'),
+  hit_molten: require('../../assets/audio/hit_molten.wav'),
+  hit_sand: require('../../assets/audio/hit_sand.wav'),
+  hit_sonic: require('../../assets/audio/hit_sonic.wav'),
+  hit_tool: require('../../assets/audio/hit_tool.wav'),
+  hit_water: require('../../assets/audio/hit_water.wav'),
+  wall_metal: require('../../assets/audio/wall_metal.wav'),
+  wall_stone: require('../../assets/audio/wall_stone.wav'),
+  wall_wood: require('../../assets/audio/wall_wood.wav'),
   crack_metal: require('../../assets/audio/crack_metal.wav'),
+  crack_metal_2: require('../../assets/audio/crack_metal_2.wav'),
+  crack_stone: require('../../assets/audio/crack_stone.wav'),
+  crack_stone_2: require('../../assets/audio/crack_stone_2.wav'),
+  crack_wood: require('../../assets/audio/crack_wood.wav'),
+  crack_wood_2: require('../../assets/audio/crack_wood_2.wav'),
+  collapse: require('../../assets/audio/collapse.wav'),
+  crew_hurt: require('../../assets/audio/crew_hurt.wav'),
   crew_down: require('../../assets/audio/crew_down.wav'),
+  splash: require('../../assets/audio/splash.wav'),
+  plop: require('../../assets/audio/plop.wav'),
+  boat_go: require('../../assets/audio/boat_go.wav'),
   engine_rev: require('../../assets/audio/engine_rev.wav'),
 };
 
@@ -105,14 +239,16 @@ const VOLUME: Partial<Record<SfxName, number>> = {
   tap: 0.75,
   back: 0.75,
   select: 0.8,
-  aim: 0.6,
+  aim_full: 0.7,
   coin: 0.9,
   gem: 0.9,
   turn: 0.85,
   hit_ground: 0.8,
-  crack_wood: 0.85,
-  crack_stone: 0.85,
-  crack_metal: 0.8,
+  wall_wood: 0.8,
+  wall_stone: 0.8,
+  wall_metal: 0.7,
+  crew_hurt: 0.8,
+  plop: 0.6,
   engine_rev: 0.8,
 };
 
@@ -121,15 +257,11 @@ const MIN_GAP: Partial<Record<SfxName, number>> = {
   tap: 30,
   select: 45,
   hit_arrow: 35,
-  hit_explosion: 60,
-  hit_ground: 60,
-  hit_magic: 60,
-  hit_frost: 60,
-  hit_fire: 60,
-  hit_energy: 60,
-  crack_wood: 70,
-  crack_stone: 70,
-  crack_metal: 70,
+  aim_full: 250,
+  collapse: 500,
+  splash: 90,
+  plop: 140,
+  crew_hurt: 120,
   crew_down: 120,
   coin: 60,
   gem: 60,
@@ -150,7 +282,7 @@ const lastPlayedAt: Partial<Record<SfxName, number>> = {};
  * sound borrows a voice from a small shared pool and swaps its source in.
  */
 const DEDICATED: Partial<Record<SfxName, number>> = { tap: 2, select: 1, back: 1 };
-const SHARED_VOICES = 8;
+const SHARED_VOICES = 14;
 
 const dedicatedPools: Partial<Record<SfxName, AudioPlayer[]>> = {};
 const dedicatedCursor: Partial<Record<SfxName, number>> = {};
@@ -228,21 +360,62 @@ function playFromStart(player: AudioPlayer): void {
   start();
 }
 
+function isBusy(v: Voice): boolean {
+  try {
+    return v.player.playing;
+  } catch {
+    return false;
+  }
+}
+
+/** The idle voice unused for longest, so sounds still in rotation stay loaded. */
+function oldestIdle(skip?: Set<SfxName>): Voice | undefined {
+  let best: Voice | undefined;
+  for (const v of shared) {
+    if (isBusy(v) || (v.loaded && skip?.has(v.loaded))) continue;
+    if (!best || v.startedAt < best.startedAt) best = v;
+  }
+  return best;
+}
+
+/**
+ * Loads sounds that are about to be needed (the selected hero's throw, the hit of a
+ * shot in flight) into idle voices, so they start with the action, not after a load.
+ */
+export function prepareSfx(names: SfxName[]): void {
+  if (muted || !Array.isArray(names)) return;
+  ensureShared();
+  const wanted = new Set(names.filter((n) => SOURCES[n] !== undefined && !DEDICATED[n]));
+  const now = Date.now();
+  for (const name of wanted) {
+    const held = shared.find((v) => v.loaded === name);
+    if (held) {
+      held.startedAt = now;
+      continue;
+    }
+    const voice = oldestIdle(wanted);
+    if (!voice) return;
+    try {
+      // A voice that played to its end still counts as "playing" on Android: without
+      // this pause the new sound would start by itself as soon as it is loaded.
+      voice.player.pause();
+      voice.player.replace(SOURCES[name]);
+      voice.loaded = name;
+      voice.startedAt = now;
+    } catch {
+      voice.loaded = null;
+    }
+  }
+}
+
 function playShared(name: SfxName, now: number): void {
   ensureShared();
   if (shared.length === 0) return;
-  const isBusy = (v: Voice) => {
-    try {
-      return v.player.playing;
-    } catch {
-      return false;
-    }
-  };
   // 1) An idle voice that already holds this sound: no reload needed.
   let voice = shared.find((v) => v.loaded === name && !isBusy(v));
   let reuse = !!voice;
-  // 2) Otherwise any idle voice, else the one that started longest ago.
-  if (!voice) voice = shared.find((v) => !isBusy(v));
+  // 2) Otherwise the idle voice unused for longest, else the one that started longest ago.
+  if (!voice) voice = oldestIdle();
   if (!voice) voice = shared.reduce((a, b) => (a.startedAt <= b.startedAt ? a : b));
   voice.startedAt = now;
   try {
@@ -290,11 +463,11 @@ export async function initAudio(): Promise<void> {
 }
 
 export function playSfx(name: SfxName): void {
-  if (muted) return;
+  if (muted || SOURCES[name] === undefined) return;
   const now = Date.now();
   // A tap right after a louder, more specific sound is just noise.
   if (name === 'tap' && now - lastAnyAt < 40) return;
-  const gap = MIN_GAP[name] ?? 30;
+  const gap = MIN_GAP[name] ?? (/^(hit|crack|wall)_/.test(name) ? 60 : 30);
   const previous = lastPlayedAt[name];
   if (previous !== undefined && now - previous < gap) return;
   lastPlayedAt[name] = now;
@@ -315,7 +488,10 @@ export function playSfx(name: SfxName): void {
 // Vehicle engine loop: plays while a war rig / castle drives, fades out on stop.
 // ---------------------------------------------------------------------------
 const ENGINE_SOURCE = require('../../assets/audio/engine_loop.wav');
+const BOAT_SOURCE = require('../../assets/audio/boat_loop.wav');
 const ENGINE_VOLUME = 0.7;
+/** Which loop the engine player holds: arena castles float, war rigs drive. */
+let engineIsBoat = false;
 let enginePlayer: AudioPlayer | null = null;
 let engineRunning = false;
 let engineFade: ReturnType<typeof setInterval> | null = null;
@@ -361,16 +537,26 @@ function fadeEngineTo(target: number, ms: number, onDone?: () => void): void {
   }, 30);
 }
 
-/** Start (or keep) the engine rumble. `intensity` 0..1 scales its volume. */
-export function startEngineLoop(intensity = 1): void {
+/** Start (or keep) the engine rumble, or the wash along the hull on water. `intensity` 0..1 scales its volume. */
+export function startEngineLoop(intensity = 1, onWater = false): void {
   if (muted) return;
   const p = getEnginePlayer();
   if (!p) return;
+  if (onWater !== engineIsBoat) {
+    try {
+      p.pause();
+      p.replace(onWater ? BOAT_SOURCE : ENGINE_SOURCE);
+      engineIsBoat = onWater;
+      engineRunning = false;
+    } catch {
+      // Ignore: keep the loop that is loaded.
+    }
+  }
   const level = Math.max(0.3, Math.min(1, intensity));
   const target = ENGINE_VOLUME * (0.65 + 0.35 * level);
   if (!engineRunning) {
     engineRunning = true;
-    playSfx('engine_rev');
+    playSfx(onWater ? 'boat_go' : 'engine_rev');
     try {
       p.volume = 0;
       p.loop = true;

@@ -133,6 +133,27 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         return { mod: mod, theme: THEMES[mod], bgKey: THEME_CYCLE[mod] };
       }
 
+      // Arena sections follow a river, Mad Max sections a road. Colours match the battle's water
+      // (WATER_COLORS in engineHtml.ts).
+      const WATER = {
+        jungle: { light: '#56D6CD', body: '#168E9C', deep: '#084258', foam: '#E2FFF8', shore: '#D6BE82' },
+        desert: { light: '#68DEE2', body: '#1896B2', deep: '#0A4E70', foam: '#F0FFFA', shore: '#F0D596' },
+        snow: { light: '#96DEF6', body: '#348EC4', deep: '#124276', foam: '#FFFFFF', shore: '#FAFDFF' },
+        lava: { light: '#6A8896', body: '#264258', deep: '#0E1828', foam: '#FFC48C', shore: '#5A4238' },
+        crystal: { light: '#8096FF', body: '#3C42BE', deep: '#18145C', foam: '#E0D6FF', shore: '#B9A6E8' },
+      };
+      function waterOf(a) {
+        const info = themeOf(a);
+        return info.madRoad ? null : WATER[info.bgKey] || WATER.jungle;
+      }
+      let waveT = 0; // seconds; set once per frame
+      function shoreYAt(wx, H) {
+        return roadYAt(wx, H) - 24 + Math.sin(wx * 0.03 + 1) * 2 + Math.sin(wx * 0.069 + waveT * 0.9) * 1.2;
+      }
+      function deepYAt(wx, H) {
+        return roadYAt(wx, H) + 40 + Math.sin(wx * 0.02 + 3 + waveT * 0.5) * 5;
+      }
+
       // ---------- Terrain curves: continuous in world space so the hills never break ----------
       function hash01(n) {
         const v = Math.sin(n * 12.9898) * 43758.5453;
@@ -817,14 +838,101 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.restore();
       }
 
-      function drawPlayerCastle(x, y) {
+      // On the river a buoy marks each reward: gold when it can be claimed, grey once taken.
+      function drawBuoy(sx, sy, state, w) {
+        ctx.save();
+        ctx.translate(sx, sy + Math.sin(waveT * 2 + sx * 0.02) * 1.2);
+        ctx.rotate(Math.sin(waveT * 1.4 + sx * 0.03) * 0.05);
+        ctx.globalAlpha = 0.7;
+        ctx.fillStyle = w.foam;
+        ctx.beginPath(); ctx.ellipse(0, 8, 18, 4.6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+        if (state === 'claim') {
+          ctx.shadowColor = 'rgba(250, 204, 21, 0.9)';
+          ctx.shadowBlur = 12;
+        }
+        const main = state === 'claim' ? '#F2B82E' : state === 'claimed' ? '#8296AA' : '#E03E30';
+        const body = () => {
+          ctx.beginPath();
+          ctx.moveTo(-12, 8); ctx.lineTo(-6, -11);
+          ctx.quadraticCurveTo(0, -15, 6, -11);
+          ctx.lineTo(12, 8);
+          ctx.quadraticCurveTo(0, 11, -12, 8);
+          ctx.closePath();
+        };
+        ctx.lineJoin = 'round';
+        body();
+        ctx.fillStyle = main;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.save();
+        body();
+        ctx.clip();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(-14, -4.5, 28, 5.5);
+        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        ctx.fillRect(4, -16, 12, 28);
+        ctx.restore();
+        body();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // The wooden hull that carries the player's castle on the river.
+      function drawBoatHull(x, y) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.lineJoin = 'round';
+        const g = ctx.createLinearGradient(0, -14, 0, 8);
+        g.addColorStop(0, '#B9783F');
+        g.addColorStop(1, '#7A4420');
+        ctx.beginPath();
+        ctx.moveTo(-29, -15); ctx.lineTo(-21, -10); ctx.lineTo(21, -10); ctx.lineTo(29, -15);
+        ctx.quadraticCurveTo(28, 2, 17, 9); ctx.lineTo(-17, 9);
+        ctx.quadraticCurveTo(-28, 2, -29, -15);
+        ctx.closePath();
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.strokeStyle = '#4A2812';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(74,40,18,0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(-25, -3); ctx.lineTo(25, -3); ctx.stroke();
+        ctx.restore();
+      }
+      function drawBoatFoam(x, y, w) {
+        ctx.save();
+        ctx.fillStyle = w.body;
+        ctx.globalAlpha = 0.75;
+        ctx.beginPath(); ctx.ellipse(x, y + 9, 24, 5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = w.foam;
+        ctx.globalAlpha = 0.95;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const side = i < 4 ? -1 : 1;
+          const k = i % 4;
+          const fx = x + side * (18 + k * 5);
+          const fy = y + 6 + k * 0.5 + Math.sin(waveT * 2.4 + i * 1.7) * 0.8;
+          ctx.moveTo(fx + 6 - k, fy);
+          ctx.ellipse(fx, fy, 6 - k, 2.6 - k * 0.3, 0, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawPlayerCastle(x, y, floats) {
         ctx.save();
         ctx.translate(x, y);
         ctx.lineJoin = 'round';
         ctx.strokeStyle = '#09090B';
         ctx.lineWidth = 2.4;
-        ctx.fillStyle = 'rgba(0,0,0,0.35)';
-        ctx.beginPath(); ctx.ellipse(0, 6, 18, 6, 0, 0, Math.PI * 2); ctx.fill();
+        if (!floats) {
+          ctx.fillStyle = 'rgba(0,0,0,0.35)';
+          ctx.beginPath(); ctx.ellipse(0, 6, 18, 6, 0, 0, Math.PI * 2); ctx.fill();
+        }
         const body = ctx.createLinearGradient(-14, -22, 14, 2);
         body.addColorStop(0, '#F8FAFC');
         body.addColorStop(0.55, '#CBD5E1');
@@ -1141,6 +1249,98 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
       }
 
       // ---------- Terrain: one continuous land mass per arena band ----------
+      // River section: a grassy bank from the ridge to the shore, water below it.
+      function drawRiver(sx, startX, endX, a, H, w) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(sx - 0.5, 0, SECTION_W + 1, H);
+        ctx.clip();
+        ctx.lineJoin = 'round';
+        const area = (fn) => {
+          ctx.beginPath();
+          traceCurve(fn, startX, endX, H, 12);
+          ctx.lineTo(endX - scrollX, H);
+          ctx.lineTo(startX - scrollX, H);
+          ctx.closePath();
+        };
+        const stroke = (fn, dy, colour, width, alpha) => {
+          ctx.save();
+          ctx.translate(0, dy);
+          ctx.beginPath();
+          traceCurve(fn, startX, endX, H, 12);
+          ctx.strokeStyle = colour;
+          ctx.lineWidth = width;
+          ctx.globalAlpha = alpha;
+          ctx.stroke();
+          ctx.restore();
+        };
+
+        // bank
+        area(ridgeYAt);
+        ctx.fillStyle = a.hill || a.ground;
+        ctx.fill();
+        ctx.save();
+        ctx.clip();
+        stroke(ridgeYAt, 0, mixHex(a.hill || a.ground, '#FFFFFF', 0.32), 13, 1);
+        for (let wx = startX + 8; wx < endX; wx += 30) {
+          const r1 = hash01(wx * 0.37);
+          const r2 = hash01(wx * 0.71 + 2);
+          const top = ridgeYAt(wx, H) + 24;
+          const bottom = shoreYAt(wx, H) - 14;
+          if (bottom <= top) continue;
+          ctx.fillStyle = r2 > 0.48 ? 'rgba(0, 0, 0, 0.07)' : 'rgba(255, 255, 255, 0.14)';
+          ctx.beginPath();
+          ctx.ellipse(wx - scrollX, top + r1 * (bottom - top), 2.6, 1.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+        stroke(ridgeYAt, 0, '#FFFFFF', 3, 0.5);
+        stroke(shoreYAt, -7, a.ground, 16, 1);
+        stroke(shoreYAt, -3, w.shore, 9, 1);
+
+        // water
+        const top = H * 0.5;
+        const g1 = ctx.createLinearGradient(0, top, 0, H * 0.78);
+        g1.addColorStop(0, w.light);
+        g1.addColorStop(1, w.body);
+        area(shoreYAt);
+        ctx.fillStyle = g1;
+        ctx.fill();
+        const glint = (from, to, n, seed) => {
+          ctx.fillStyle = w.foam;
+          for (let k = 0; k < n; k++) {
+            const r = hash01(startX * 0.17 + k * 3.1 + seed);
+            const gx = startX + ((hash01(k * 7.7 + startX + seed) * SECTION_W + waveT * (4 + r * 6)) % SECTION_W);
+            const len = 12 + r * 24;
+            ctx.globalAlpha = 0.2 + r * 0.26;
+            ctx.fillRect(gx - scrollX, roadYAt(gx, H) + from + hash01(k * 1.9 + seed) * (to - from), len, 2);
+          }
+          ctx.globalAlpha = 1;
+        };
+        glint(-14, 32, 16, 1);
+        const g2 = ctx.createLinearGradient(0, H * 0.68, 0, H);
+        g2.addColorStop(0, mixHex(w.light, w.body, 0.6));
+        g2.addColorStop(1, w.deep);
+        area(deepYAt);
+        ctx.fillStyle = g2;
+        ctx.fill();
+        stroke(deepYAt, 0, w.foam, 2.2, 0.45);
+        glint(56, H * 0.3, 12, 4);
+        stroke(shoreYAt, 0, w.foam, 3.4, 0.95);
+
+        // the route: a line of small white floats
+        ctx.fillStyle = '#FFFFFF';
+        ctx.globalAlpha = 0.8;
+        ctx.beginPath();
+        for (let wx = Math.ceil(startX / 22) * 22; wx < endX; wx += 22) {
+          const fy = roadYAt(wx, H) + Math.sin(waveT * 2 + wx * 0.05) * 1;
+          ctx.moveTo(wx - scrollX + 2.6, fy);
+          ctx.arc(wx - scrollX, fy, 2.6, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        ctx.restore();
+      }
+
       function drawTerrain(sx, startX, endX, a, H, theme) {
         ctx.save();
         ctx.beginPath();
@@ -1379,6 +1579,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
 
         ctx.clearRect(0, 0, W, H);
         hitBoxes = [];
+        waveT = (now || 0) / 1000;
 
         const firstIdx = Math.max(0, Math.floor(scrollX / SECTION_W) - 1);
         const lastIdx = Math.min(ARENAS.length, Math.ceil((scrollX + W) / SECTION_W) + 1);
@@ -1399,7 +1600,9 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         for (let i = firstIdx; i <= lastIdx; i++) {
           const a = arenaAt(i);
           const info = themeOf(a);
-          drawTerrain(i * SECTION_W - scrollX, i * SECTION_W, (i + 1) * SECTION_W, a, H, info.theme);
+          const river = waterOf(a);
+          if (river) drawRiver(i * SECTION_W - scrollX, i * SECTION_W, (i + 1) * SECTION_W, a, H, river);
+          else drawTerrain(i * SECTION_W - scrollX, i * SECTION_W, (i + 1) * SECTION_W, a, H, info.theme);
         }
 
         // 3. road + props + badges
@@ -1407,7 +1610,8 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           const startX = i * SECTION_W;
           const endX = startX + SECTION_W;
           const a = arenaAt(i);
-          drawRoad(startX - scrollX, startX, endX, a, H);
+          const river = waterOf(a);
+          if (!river) drawRoad(startX - scrollX, startX, endX, a, H);
 
           // props sit on the grass, clear of the reward lanes
           const plan = propPlan(a.id);
@@ -1416,7 +1620,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
             const kind = plan[p % plan.length];
             const wx = startX + spots[p] * SECTION_W + Math.sin(startX * 0.01 + p * 2.3) * 16;
             const propY = Math.min(
-              roadYAt(wx, H) - 26,
+              roadYAt(wx, H) - (river ? 36 : 26), // on the bank, above the shore line
               Math.max(ridgeYAt(wx, H) + 30, roadYAt(wx, H) - 64)
             );
             drawProp(kind, wx - scrollX, propY, 0.95 + hash01(startX + p * 37) * 0.5, a);
@@ -1450,10 +1654,18 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         const py = roadYAt(worldPx, H);
         if (px > -60 && px < W + 60) {
           const mx = Math.max(30, Math.min(W - 30, px));
-          drawPlayerCastle(mx, py - 4);
+          const river = waterOf(ARENAS[Math.min(ARENAS.length - 1, Math.floor(worldPx / SECTION_W))]);
+          if (river) {
+            const ride = Math.sin(waveT * 1.5) * 1.5;
+            drawBoatHull(mx, py + ride);
+            drawPlayerCastle(mx, py - 11 + ride, true);
+            drawBoatFoam(mx, py, river);
+          } else {
+            drawPlayerCastle(mx, py - 4);
+          }
           // "YOU" pin above the castle
           const bob = Math.sin(now * 0.004) * 2;
-          const pyy = py - 66 + bob;
+          const pyy = py - (river ? 73 : 66) + bob;
           ctx.save();
           ctx.beginPath();
           ctx.roundRect(mx - 24, pyy - 12, 48, 22, 11);
@@ -1484,7 +1696,9 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
             const claimed = claimedIds.includes(rw.id);
             const state = claimed ? 'claimed' : reached ? 'claim' : 'locked';
 
-            drawPip(sx, ry, state);
+            const river = waterOf(a);
+            if (river) drawBuoy(sx, ry, state, river);
+            else drawPip(sx, ry, state);
 
             const lift = cardLift(wx, H, rIdx);
             const tipY = ry - 16 - (state === 'claim' ? Math.sin(now * 0.006) * 3 : 0) - lift;

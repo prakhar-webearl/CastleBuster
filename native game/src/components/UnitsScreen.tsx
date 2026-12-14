@@ -18,6 +18,7 @@ import {
   HERO_POWERS,
   getUnitStatsForLevel,
   getUpgradeCost,
+  SLOT_COORDS,
   OwnedUnit,
 } from '../features/units/unitsRules';
 import { AmmoType, ArenaPreset, BlockMaterial } from '../types/game';
@@ -149,6 +150,8 @@ interface UnitsScreenProps {
   rigCrewBoxes?: number[];
   onSeatRigCrew?: (slotIdx: number, boxIdx: number) => void;
   onEquipSlot: (slotIdx: number, unitId: AmmoType | null) => void;
+  /** Castle: trade the heroes (or the empty seat) of two crew slots. */
+  onSwapSlots?: (fromSlot: number, toSlot: number) => void;
   onBuyUnit: (unitId: AmmoType) => void;
   onUpgradeUnit: (unitId: AmmoType) => void;
   /** Gems, and buying the hero cards still missing for the next upgrade. */
@@ -173,6 +176,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   rigCrewBoxes,
   onSeatRigCrew,
   onEquipSlot,
+  onSwapSlots,
   onBuyUnit,
   onUpgradeUnit,
   gems = 0,
@@ -246,20 +250,20 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   const heroSlotAtBox = (boxIdx: number) =>
     equippedIds.findIndex((id, i) => !!id && i < rigBoxTotal && rigSeats[i] === boxIdx);
 
-  // Box picked to move its hero (first tap); a second tap on another box moves it there.
-  const [rigMoveSlot, setRigMoveSlot] = useState<number | null>(null);
+  // Crew slot picked to move (first tap); a second tap on another box or castle spot moves it there.
+  const [moveSlot, setMoveSlot] = useState<number | null>(null);
   const handleRigBoxPress = (boxIdx: number) => {
     const heroName = (id: AmmoType | null) => unitDef(id)?.name ?? 'Hero';
     const atBox = heroSlotAtBox(boxIdx);
-    if (rigMoveSlot !== null && equippedIds[rigMoveSlot]) {
-      const moving = equippedIds[rigMoveSlot];
-      setRigMoveSlot(null);
-      if (rigSeats[rigMoveSlot] === boxIdx) {
+    if (moveSlot !== null && equippedIds[moveSlot]) {
+      const moving = equippedIds[moveSlot];
+      setMoveSlot(null);
+      if (rigSeats[moveSlot] === boxIdx) {
         // Same box tapped twice: open that hero's details.
         selectUnit(moving as AmmoType);
         return;
       }
-      onSeatRigCrew?.(rigMoveSlot, boxIdx);
+      onSeatRigCrew?.(moveSlot, boxIdx);
       showNotice(
         atBox !== -1
           ? `${heroName(moving)} ⇄ ${heroName(equippedIds[atBox])} swapped`
@@ -268,7 +272,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
       return;
     }
     if (atBox !== -1) {
-      setRigMoveSlot(atBox);
+      setMoveSlot(atBox);
       showNotice(`Tap a box to move ${heroName(equippedIds[atBox])} • tap again for details`);
       return;
     }
@@ -280,6 +284,49 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
     }
     onSeatRigCrew?.(freeSlot, boxIdx);
     setPickingSlotIdx(freeSlot);
+  };
+
+  // Castle: a crew slot IS a spot in the castle (SLOT_COORDS: two per floor, ground floor first),
+  // shown at the same place as in battle. A hero seated above the built floors still gets a row.
+  const CASTLE_SLOTS = 6;
+  const castleRows = equippedIds
+    .slice(0, CASTLE_SLOTS)
+    .reduce((rows, id, i) => (id ? Math.max(rows, SLOT_COORDS[i].row + 1) : rows), Math.max(1, Math.min(3, floorsCount)));
+  const handleCastleSpotPress = (slotIdx: number) => {
+    const heroName = (id: AmmoType | null) => unitDef(id)?.name ?? 'Hero';
+    const here = equippedIds[slotIdx] ?? null;
+    const unlock = getSlotUnlockState(slotIdx, castleLevel, arenaIndex);
+    const moving = moveSlot !== null ? equippedIds[moveSlot] : null;
+    if (moveSlot !== null && moving) {
+      if (moveSlot === slotIdx) {
+        // Same spot tapped twice: open that hero's details.
+        setMoveSlot(null);
+        selectUnit(moving);
+        return;
+      }
+      if (!here && unlock.status !== 'open') {
+        showNotice(`🔒 ${unlock.reason} to use this spot`);
+        return;
+      }
+      setMoveSlot(null);
+      onSwapSlots?.(moveSlot, slotIdx);
+      showNotice(
+        here
+          ? `${heroName(moving)} ⇄ ${heroName(here)} swapped`
+          : `${heroName(moving)} moved to Floor ${SLOT_COORDS[slotIdx].row + 1}`
+      );
+      return;
+    }
+    if (here) {
+      setMoveSlot(slotIdx);
+      showNotice(`Tap a spot to move ${heroName(here)} • tap again for details`);
+      return;
+    }
+    if (unlock.status !== 'open') {
+      showNotice(`🔒 ${unlock.reason} to use this spot`);
+      return;
+    }
+    setPickingSlotIdx(slotIdx);
   };
 
   const selectedOwned = selectedUnitId ? ownedUnits.find((u) => u.defId === selectedUnitId) : null;
@@ -694,7 +741,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                 occupants={rigOccupants}
                 showSeats
                 onPressBox={handleRigBoxPress}
-                selectedIndex={rigMoveSlot !== null ? rigSeats[rigMoveSlot] : null}
+                selectedIndex={moveSlot !== null ? rigSeats[moveSlot] : null}
               />
             </View>
           ) : (
@@ -702,20 +749,36 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
               <Image source={TOP_ROOF_SPRITES[topMaterial]} style={styles.realTopRoof} resizeMode="contain" />
             <LinearGradient
               colors={['#2A2118', '#0F1E24', '#211913']}
-              style={[styles.brickInterior, { height: Math.max(1, Math.min(3, floorsCount)) * 52 + 16 }]}
+              style={[styles.brickInterior, { height: castleRows * 52 + 16 }]}
             >
-              {Array.from({ length: Math.max(1, Math.min(3, floorsCount)) }).map((_, shelfRow) => (
-                <View key={shelfRow} style={styles.shelfRow}>
-                  {[0, 1].map((shelfCol) => {
-                    const unitId = equippedList[shelfRow * 2 + shelfCol];
+              {/* Top floor first on screen; the ground floor sits on the boat, as in battle. */}
+              {Array.from({ length: castleRows }, (_, i) => castleRows - 1 - i).map((row) => (
+                <View key={row} style={styles.shelfRow}>
+                  {[row * 2, row * 2 + 1].map((slotIdx) => {
+                    const unitId = equippedIds[slotIdx];
+                    const picked = moveSlot === slotIdx && !!unitId;
                     return (
-                      <View key={shelfCol} style={styles.shelfSpot}>
+                      <TouchableOpacity
+                        key={slotIdx}
+                        style={styles.shelfSpot}
+                        activeOpacity={0.8}
+                        onPress={() => handleCastleSpotPress(slotIdx)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Floor ${row + 1} ${slotIdx % 2 ? 'right' : 'left'}: ${unitId ? unitDef(unitId)?.name ?? 'Hero' : 'empty'}`}
+                      >
                         {unitId && (
                           <Image source={CREW_PORTRAITS[unitId]} style={styles.cutawayUnitImg} resizeMode="contain" />
                         )}
-                        <View style={styles.woodShelf} />
-                        <View style={styles.shelfGear} />
-                      </View>
+                        {/* Same small wall ledge as in battle */}
+                        <View style={[styles.wallLedge, picked && styles.wallLedgePicked]}>
+                          <View style={styles.wallLedgeShine} />
+                        </View>
+                        <View style={styles.ledgeBrackets}>
+                          <View style={styles.ledgeBracket} />
+                          <View style={styles.ledgeBracket} />
+                        </View>
+                        {picked && <View pointerEvents="none" style={styles.spotPicked} />}
+                      </TouchableOpacity>
                     );
                   })}
                 </View>
@@ -1357,11 +1420,18 @@ const RAW_STYLES = {
   shelfRow: { flexDirection: 'row', justifyContent: 'space-around' },
   shelfSpot: { width: 68, height: 48, alignItems: 'center', justifyContent: 'flex-end' },
   cutawayUnitImg: { width: 42, height: 42, marginBottom: -3 },
-  woodShelf: {
-    width: 58, height: 7, backgroundColor: '#b45309', borderRadius: 2,
-    borderWidth: 1.5, borderColor: '#6E3A0E',
+  wallLedge: { width: 50, height: 4, backgroundColor: '#8A5229', borderRadius: 1 },
+  wallLedgePicked: { backgroundColor: '#F59E0B' },
+  spotPicked: {
+    position: 'absolute', top: 0, bottom: 0, left: 2, right: 2,
+    borderWidth: 2, borderColor: '#FFD23F', borderRadius: 6,
   },
-  shelfGear: { width: 12, height: 6, backgroundColor: '#52525b', borderBottomLeftRadius: 6, borderBottomRightRadius: 6 },
+  wallLedgeShine: { height: 1, marginHorizontal: 1, backgroundColor: 'rgba(255,214,150,0.45)' },
+  ledgeBrackets: { width: 36, height: 4, flexDirection: 'row', justifyContent: 'space-between' },
+  ledgeBracket: {
+    width: 0, height: 0, borderLeftWidth: 3, borderRightWidth: 3, borderTopWidth: 4,
+    borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: '#5C3719',
+  },
 
   noticeOverlay: { position: 'absolute', top: 44, left: 10, right: 10, zIndex: 20 },
   noticePill: {

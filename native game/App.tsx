@@ -79,7 +79,7 @@ import {
 import { ENGINE_HTML } from './src/game/engineHtml';
 import { ARENA_BACKGROUND_URIS } from './src/game/arenaBackgrounds';
 import { loadGameProgress, saveGameProgress } from './src/utils/storage';
-import { initAudio, isSfxMuted, playSfx, setSfxMuted, startEngineLoop, stopEngineLoop } from './src/audio/sfx';
+import { initAudio, isSfxMuted, playSfx, prepareSfx, setSfxMuted, startEngineLoop, stopEngineLoop } from './src/audio/sfx';
 import { initMusic, isMusicEnabled, playVictoryMusic, setMenuMusicActive, setMusicEnabled, stopVictoryMusic } from './src/audio/music';
 import {
   AmmoType,
@@ -773,8 +773,10 @@ function GameApp() {
         }));
       } else if (msg.type === 'SFX') {
         playSfx(msg.name);
+      } else if (msg.type === 'SFX_PREPARE') {
+        prepareSfx(msg.names);
       } else if (msg.type === 'MOVE_SOUND') {
-        if (msg.moving) startEngineLoop(msg.intensity ?? 1);
+        if (msg.moving) startEngineLoop(msg.intensity ?? 1, msg.water);
         else stopEngineLoop();
       } else if (msg.type === 'CREW_SELECTED') {
         setBattleState((prev) => ({
@@ -1058,6 +1060,16 @@ function GameApp() {
     }
     setEquippedIds((prev) => prev.map((id, i) => (i === slotIdx ? unitId : id)));
   }, [selectedRig]);
+
+  // Castle crew: trade the heroes of two slots (one of them may be empty).
+  const handleSwapSlots = useCallback((from: number, to: number) => {
+    setEquippedIds((prev) => {
+      if (from === to || from >= prev.length || to >= prev.length) return prev;
+      const next = [...prev];
+      [next[from], next[to]] = [next[to], next[from]];
+      return next;
+    });
+  }, []);
 
   const handleBuyUnit = useCallback(
     (unitId: AmmoType) => {
@@ -1381,6 +1393,7 @@ function GameApp() {
           rigCrewBoxes={rigCrewBoxes}
           onSeatRigCrew={handleSeatRigCrew}
           onEquipSlot={handleEquipSlot}
+          onSwapSlots={handleSwapSlots}
           onBuyUnit={handleBuyUnit}
           onUpgradeUnit={handleUpgradeUnit}
           gems={gems}
