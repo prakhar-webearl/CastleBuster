@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Animated, Image, Modal, PanResponder, ScrollView, View, useWindowDimensions } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
+import { GamePopup, PopupButton } from './GamePopup';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
@@ -858,63 +859,66 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         </Modal>
 
         {/* Inspect / upgrade */}
-        <Modal visible={!!inspectTarget} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setInspectTarget(null)}>
-          <View style={styles.modalBackdrop}>
-            {inspectTarget && (
-              <View style={styles.inspectCard}>
-                <TouchableOpacity
-                  style={styles.inspectCloseBtn}
-                  onPress={() => setInspectTarget(null)}
-                  activeOpacity={0.85}
-                >
-                  <Svg width={14} height={14} viewBox="0 0 14 14">
-                    <Path d="M2 2L12 12M12 2L2 12" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" />
-                  </Svg>
-                </TouchableOpacity>
-
-                <View style={styles.inspectBadge}>
-                  <Text style={styles.inspectBadgeTxt}>🏰</Text>
-                </View>
-                <GameText style={styles.sheetTitle}>{MAT_LABEL[inspectTarget.material]} BLOCK</GameText>
-                <Text style={styles.inspectSub}>
-                  {CASTLE_COL_NAMES[inspectTarget.col]} • Floor {inspectTarget.row + 1}
-                </Text>
-
-                {(() => {
-                  const upg = BLOCK_UPGRADES[inspectTarget.material];
-                  const reqArena = upg ? ((castleConfig.tierUnlockArenas as Record<string, number>)[upg.next] ?? 1) : 1;
-                  const tierLocked = !!upg && arenaIndex < reqArena;
-                  return (
-                    <View style={styles.inspectActions}>
-                      {upg ? (
-                        <TouchableOpacity
-                          style={[styles.upgBtn, (coins < upg.cost || tierLocked || builderBusy) && styles.btnDisabled]}
-                          disabled={coins < upg.cost || tierLocked || builderBusy}
-                          onPress={() => {
-                            onUpgradeCell(inspectTarget.col, inspectTarget.row);
-                            setInspectTarget(null);
-                          }}
-                        >
-                          {builderBusy ? (
-                            <Text style={styles.upgBtnText}>{`🔨 Builder busy  •  ${busyTime}`}</Text>
-                          ) : tierLocked ? (
-                            <Text style={styles.upgBtnText}>{`🔒 Reach Arena ${reqArena} for ${upg.label}`}</Text>
-                          ) : (
-                            <IconLabel icon="coin" size={s(15)} before={`⬆️ Upgrade to ${upg.label} `} textStyle={styles.upgBtnText}>
-                              {upg.cost}
-                            </IconLabel>
-                          )}
-                        </TouchableOpacity>
-                      ) : (
-                        <Text style={styles.maxInfoText}>✨ Maximum Tier Reached</Text>
-                      )}
-                    </View>
-                  );
-                })()}
+        {/* ================= UPGRADE BLOCK (same frame as the home card album) ================= */}
+        <GamePopup
+          visible={!!inspectTarget}
+          title={inspectTarget ? `${MAT_LABEL[inspectTarget.material]} BLOCK` : ''}
+          sub={inspectTarget ? `${CASTLE_COL_NAMES[inspectTarget.col]} • FLOOR ${inspectTarget.row + 1}` : undefined}
+          onClose={() => setInspectTarget(null)}
+          width={380}
+        >
+          {inspectTarget && (() => {
+            const upg = BLOCK_UPGRADES[inspectTarget.material];
+            const reqArena = upg ? ((castleConfig.tierUnlockArenas as Record<string, number>)[upg.next] ?? 1) : 1;
+            const tierLocked = !!upg && arenaIndex < reqArena;
+            const tiers = castleConfig.tierStats as Record<string, { hp: number; color: string }>;
+            const tierChip = (m: BlockMaterial, big?: boolean) => (
+              <View style={[styles.blkTier, big && styles.blkTierNext]}>
+                <View style={[styles.blkSwatch, { backgroundColor: tiers[m]?.color ?? '#b45309' }]} />
+                <GameText style={styles.blkTierName}>{MAT_LABEL[m]}</GameText>
+                <GameText style={styles.blkTierHp}>{`${tiers[m]?.hp ?? 0} HP`}</GameText>
               </View>
-            )}
-          </View>
-        </Modal>
+            );
+            const canUp = !!upg && coins >= upg.cost && !tierLocked && !builderBusy;
+            return (
+              <View style={styles.blkBody}>
+                {upg ? (
+                  <>
+                    <View style={styles.blkRow}>
+                      {tierChip(inspectTarget.material)}
+                      <GameText style={styles.blkArrow}>→</GameText>
+                      {tierChip(upg.next, true)}
+                    </View>
+                    <PopupButton
+                      enabled={canUp}
+                      onPress={() => {
+                        onUpgradeCell(inspectTarget.col, inspectTarget.row);
+                        setInspectTarget(null);
+                      }}
+                    >
+                      {builderBusy ? (
+                        <GameText style={styles.blkBtnText}>{`BUILDER BUSY  •  ${busyTime}`}</GameText>
+                      ) : tierLocked ? (
+                        <GameText style={styles.blkBtnText}>{`🔒 ${upg.label.toUpperCase()} AT ARENA ${reqArena}`}</GameText>
+                      ) : (
+                        <IconLabel icon="coin" size={s(18)} before={`UPGRADE TO ${upg.label.toUpperCase()}  `} textStyle={styles.blkBtnText} TextComponent={GameText}>
+                          {upg.cost}
+                        </IconLabel>
+                      )}
+                    </PopupButton>
+                  </>
+                ) : (
+                  <>
+                    <View style={styles.blkRow}>{tierChip(inspectTarget.material, true)}</View>
+                    <View style={styles.blkMax}>
+                      <GameText style={styles.blkMaxText}>MAX TIER REACHED</GameText>
+                    </View>
+                  </>
+                )}
+              </View>
+            );
+          })()}
+        </GamePopup>
       </View>
 
       {showRigOnRoad && (
@@ -956,6 +960,21 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
 };
 
 const RAW_STYLES = {
+  // ---- upgrade block popup ----
+  blkBody: { padding: 14, gap: 14 },
+  blkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  blkTier: {
+    alignItems: 'center', gap: 3, minWidth: 104, paddingHorizontal: 10, paddingVertical: 8,
+    backgroundColor: '#143644', borderRadius: 10, borderWidth: 2, borderColor: '#3C7F96',
+  },
+  blkTierNext: { borderColor: '#7BEE6A', backgroundColor: '#1F5B3A' },
+  blkSwatch: { width: 34, height: 26, borderRadius: 5, borderWidth: 2, borderColor: 'rgba(255,255,255,0.55)' },
+  blkTierName: { color: '#FFFFFF', fontSize: 15, letterSpacing: 0.8 },
+  blkTierHp: { color: '#FFC21A', fontSize: 13 },
+  blkArrow: { color: '#6FBAD2', fontSize: 24 },
+  blkBtnText: { color: '#FFFFFF', fontSize: 15, letterSpacing: 0.6 },
+  blkMax: { alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 5, borderRadius: 8, borderWidth: 2, borderColor: '#FFD87A', backgroundColor: '#8A5A0E' },
+  blkMaxText: { color: '#FFFFFF', fontSize: 14, letterSpacing: 1 },
   outerRoot: {
     flex: 1,
     backgroundColor: '#2A677E',

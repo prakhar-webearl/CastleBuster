@@ -7,6 +7,8 @@ import { getThrowInfo } from '../features/units/throwTypes';
 import { isHeroCardClaimed } from '../features/units/heroCards';
 import { TouchableOpacity } from './SoundTouchable';
 import { HeroCardsModal } from './HeroCardsModal';
+import { HeroCard } from './HeroCard';
+import { GamePopup, PopupButton } from './GamePopup';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
@@ -531,25 +533,33 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
             <View style={styles.heroMain}>
               {/* LEFT: name banner, hero, cards, upgrade */}
               <View style={styles.heroLeftCol}>
-                <View style={styles.nameBanner}>
-                  <View style={[styles.nameBannerBg, { borderBottomColor: selectedRarity.color }]} />
-                  <GameText style={[styles.nameRarity, { color: selectedRarity.color }]}>{selectedRarity.label}</GameText>
+                {/* Name plate: its own space above the hero, never under or over it */}
+                <View style={[styles.nameBanner, { borderColor: selectedRarity.color }]}>
                   <GameText
                     style={String(selectedDef.name).length > 14 ? [styles.nameText, styles.nameTextLong] : styles.nameText}
                     numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.7}
                   >
                     {String(selectedDef.name).toUpperCase()}
                   </GameText>
-                  <GameText style={styles.nameLevel}>
-                    {selectedOwned ? `Lvl. ${selectedOwned.level}` : 'Locked'}
+                  <View style={styles.nameTags}>
+                    <View style={[styles.nameTag, { backgroundColor: selectedRarity.color }]}>
+                      <GameText style={styles.nameTagDark}>{selectedRarity.label}</GameText>
+                    </View>
+                    <View style={[styles.nameTag, styles.nameTagLvl]}>
+                      <GameText style={styles.nameTagText}>{selectedOwned ? `LVL ${selectedOwned.level}` : 'LOCKED'}</GameText>
+                    </View>
                     {!selectedFits ? (
-                      <GameText style={{ color: '#FF9A8A' }}>{isRig ? '  •  CASTLE ONLY' : '  •  MAD MAX ONLY'}</GameText>
+                      <View style={[styles.nameTag, styles.nameTagWarn]}>
+                        <GameText style={styles.nameTagText}>{isRig ? 'CASTLE ONLY' : 'MAD MAX ONLY'}</GameText>
+                      </View>
                     ) : selectedOwned ? (
-                      <GameText style={{ color: inBattle(selectedOwned.defId) ? '#86EFAC' : '#FFD24A' }}>
-                        {inBattle(selectedOwned.defId) ? '  •  ✓ EQUIPPED' : '  •  NOT EQUIPPED'}
-                      </GameText>
+                      <View style={[styles.nameTag, inBattle(selectedOwned.defId) ? styles.nameTagOn : styles.nameTagOff]}>
+                        <GameText style={styles.nameTagText}>{inBattle(selectedOwned.defId) ? '✓ EQUIPPED' : 'NOT EQUIPPED'}</GameText>
+                      </View>
                     ) : null}
-                  </GameText>
+                  </View>
                 </View>
 
                 <View style={styles.heroSpriteBox}>
@@ -1078,143 +1088,88 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
       </LinearGradient>
 
       {/* ================= TRAIN / UPGRADE MODAL ================= */}
-      <Modal
+      {/* ================= UPGRADE HERO (same frame as the home card album) ================= */}
+      <GamePopup
         visible={showUpgradeModal && !!selectedOwned && !!selectedNextStats && !!selectedCost}
-        transparent
-        statusBarTranslucent
-        navigationBarTranslucent
-        animationType="fade"
-        onRequestClose={() => setShowUpgradeModal(false)}
+        title="UPGRADE HERO"
+        sub={selectedOwned ? `LVL ${selectedOwned.level} → ${selectedOwned.level + 1}` : undefined}
+        onClose={() => setShowUpgradeModal(false)}
       >
-        <View style={styles.modalBackdrop}>
-          {selectedOwned && selectedDef && selectedStats && selectedNextStats && selectedCost && (
-            <View style={[styles.modalCard, styles.trainCard, { maxHeight: upgradeModalMaxHeight }]}>
-              <View style={styles.modalHeader}>
-                <GameText style={styles.modalTitle}>Train</GameText>
-                <TouchableOpacity
-                  style={styles.modalClose}
-                  onPress={() => setShowUpgradeModal(false)}
-                  activeOpacity={0.85}
-                  accessibilityLabel="Close upgrade"
-                >
-                  <GameText style={styles.modalCloseText}>✕</GameText>
-                </TouchableOpacity>
+        {selectedOwned && selectedDef && selectedStats && selectedNextStats && selectedCost && (() => {
+          const missing = Math.max(0, selectedCost.cards - selectedOwned.cards);
+          const gemCost = missing * GEMS_PER_CARD;
+          const coinShort = coins < selectedCost.coins;
+          const rows = [
+            { label: 'HEALTH', from: selectedStats.hp, to: selectedNextStats.hp },
+            { label: 'DAMAGE', from: selectedStats.damage, to: selectedNextStats.damage },
+          ];
+          return (
+            <ScrollView contentContainerStyle={styles.upBody} showsVerticalScrollIndicator={false}>
+              <View style={styles.upRow}>
+                <HeroCard
+                  heroId={selectedOwned.defId}
+                  width={s(112)}
+                  level={selectedOwned.level}
+                  have={selectedOwned.cards}
+                  need={selectedCost.cards}
+                />
+                <View style={styles.upInfo}>
+                  <GameText style={styles.upName} numberOfLines={1}>{selectedDef.name}</GameText>
+                  {rows.map((r) => (
+                    <View key={r.label} style={styles.upStat}>
+                      <GameText style={styles.upStatLabel}>{r.label}</GameText>
+                      <GameText style={styles.upStatFrom}>{r.from}</GameText>
+                      <GameText style={styles.upStatArrow}>→</GameText>
+                      <GameText style={styles.upStatTo}>{r.to}</GameText>
+                      <GameText style={styles.upStatGain}>{`+${r.to - r.from}`}</GameText>
+                    </View>
+                  ))}
+                  <View style={styles.upNeedRow}>
+                    <View style={[styles.upNeedChip, missing > 0 && styles.upNeedChipShort]}>
+                      <GameText style={styles.upNeedText}>{`🃏 ${selectedOwned.cards}/${selectedCost.cards}`}</GameText>
+                    </View>
+                    <View style={[styles.upNeedChip, coinShort && styles.upNeedChipShort]}>
+                      <IconLabel icon="coin" size={s(15)} textStyle={styles.upNeedText} TextComponent={GameText}>
+                        {`${coins}/${selectedCost.coins}`}
+                      </IconLabel>
+                    </View>
+                  </View>
+                  {missing > 0 && selectedOwned.level < maxLevel && onBuyCards ? (
+                    <TouchableOpacity
+                      style={[styles.upBuyCards, gems < gemCost && { opacity: 0.5 }]}
+                      disabled={gems < gemCost}
+                      activeOpacity={0.85}
+                      onPress={() => onBuyCards(selectedOwned.defId, missing, gemCost)}
+                    >
+                      <GameText style={styles.upBuyText}>{`BUY ${missing} CARD${missing > 1 ? 'S' : ''}`}</GameText>
+                      <IconLabel icon="gem" size={s(15)} textStyle={styles.upBuyText} TextComponent={GameText}>{gemCost}</IconLabel>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
               </View>
-
-              <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalScrollContent} showsVerticalScrollIndicator={false}>
-                <View style={styles.trainSummary}>
-                  <View style={styles.trainPortraitFrame}>
-                    <LinearGradient colors={RARITY_GRAD[rarityKey(selectedOwned.defId)]} style={styles.tileFill} pointerEvents="none" />
-                    <Image source={CREW_PORTRAITS[selectedOwned.defId]} style={styles.trainPortrait} resizeMode="contain" />
-                    <View style={styles.trainLvlBadge}>
-                      <GameText style={styles.trainLvlText}>LVL {selectedOwned.level}</GameText>
-                    </View>
-                  </View>
-                  <View style={styles.trainInfo}>
-                    <GameText style={styles.trainName}>{selectedDef.name}</GameText>
-                    <View style={styles.trainSpeedRow}>
-                      <GameText style={styles.trainSpeedLabel}>HEALTH</GameText>
-                      <GameText style={styles.trainSpeedValue}>
-                        {selectedStats.hp} → {selectedNextStats.hp}
-                      </GameText>
-                    </View>
-                    <View style={styles.trainSpeedRow}>
-                      <GameText style={styles.trainSpeedLabel}>DAMAGE</GameText>
-                      <GameText style={styles.trainSpeedValue}>
-                        {selectedStats.damage} → {selectedNextStats.damage}
-                      </GameText>
-                    </View>
-                  </View>
-                </View>
-
-                <View style={styles.trainRow}>
-                  <View style={styles.trainLvlBox}>
-                    <GameText style={styles.trainLvlBoxText}>
-                      Lvl.{selectedOwned.level}  →  Lvl.{selectedOwned.level + 1}
-                    </GameText>
-                    <View style={styles.trainCardsTrack}>
-                      <View
-                        style={[
-                          styles.trainCardsFill,
-                          { width: `${Math.min(100, (selectedOwned.cards / Math.max(1, selectedCost.cards)) * 100)}%` },
-                        ]}
-                      />
-                      <GameText style={styles.trainCardsText}>
-                        {selectedOwned.cards}/{selectedCost.cards}
-                      </GameText>
-                    </View>
-                    {(() => {
-                      // Short on cards for this upgrade: buy the rest with gems.
-                      const missing = Math.max(0, selectedCost.cards - selectedOwned.cards);
-                      if (missing <= 0 || selectedOwned.level >= maxLevel || !onBuyCards) return null;
-                      const cost = missing * GEMS_PER_CARD;
-                      const afford = gems >= cost;
-                      return (
-                        <TouchableOpacity
-                          style={[styles.buyCardsBtn, !afford && { opacity: 0.5 }]}
-                          disabled={!afford}
-                          activeOpacity={0.85}
-                          onPress={() => onBuyCards(selectedOwned.defId, missing, cost)}
-                        >
-                          <GameText style={styles.buyCardsText}>+{missing} cards  💎{cost}</GameText>
-                        </TouchableOpacity>
-                      );
-                    })()}
-                  </View>
-                  <View style={styles.trainCostBox}>
-                    <GameText style={styles.trainCostLabel}>UPGRADE COST</GameText>
-                    <IconLabel icon="coin" size={s(18)} textStyle={styles.trainCostValue} TextComponent={GameText}>
-                      {selectedCost.coins}
-                    </IconLabel>
-                    <GameText style={styles.trainCostSub}>
-                      {coins} available
-                    </GameText>
-                  </View>
-                </View>
-
-                <View style={styles.trainMeters}>
-                  <View style={styles.trainMeterLabelRow}>
-                    <GameText style={styles.trainMeterSide}>Lvl.{selectedOwned.level}</GameText>
-                    <GameText style={styles.trainMeterSide}>Lvl.{maxLevel}</GameText>
-                  </View>
-                  <View style={styles.trainMeterTrack}>
-                    <View
-                      style={[
-                        styles.trainMeterFill,
-                        { width: `${Math.min(100, ((selectedOwned.level - 1) / Math.max(1, maxLevel - 1)) * 100)}%` },
-                      ]}
-                    />
-                    <View
-                      style={[
-                        styles.trainMeterKnob,
-                        { left: `${Math.min(100, ((selectedOwned.level - 1) / Math.max(1, maxLevel - 1)) * 100)}%` },
-                      ]}
-                    />
-                  </View>
-                </View>
-              </ScrollView>
-
-              <TouchableOpacity
-                style={[styles.trainConfirm, { borderColor: '#0369A1' }, !selectedUpgradeAvailable && { opacity: 0.55 }]}
-                activeOpacity={0.88}
+              <PopupButton
+                enabled={selectedUpgradeAvailable}
                 onPress={() => {
-                  if (!selectedUpgradeAvailable) return;
                   onUpgradeUnit(selectedOwned.defId);
                   setLevelUpFx({ id: selectedOwned.defId, level: selectedOwned.level + 1, key: Date.now() });
                   setShowUpgradeModal(false);
                   setNoticeMsg(null);
                 }}
               >
-                <FlatFill colors={['#0EA5E9', '#0284C7']} style={[styles.trainConfirmFill, { paddingVertical: 8 }]}>
-                  <IconLabel icon="coin" size={s(18)} before="Upgrade" textStyle={styles.trainConfirmText} TextComponent={GameText}>
+                {selectedUpgradeAvailable ? (
+                  <IconLabel icon="coin" size={s(18)} before="UPGRADE  " textStyle={styles.upBtnText} TextComponent={GameText}>
                     {selectedCost.coins}
                   </IconLabel>
-                </FlatFill>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-      </Modal>
+                ) : (
+                  <GameText style={styles.upBtnText}>
+                    {missing > 0 ? `NEED ${missing} MORE CARD${missing > 1 ? 'S' : ''}` : `NEED ${selectedCost.coins - coins} MORE COINS`}
+                  </GameText>
+                )}
+              </PopupButton>
+            </ScrollView>
+          );
+        })()}
+      </GamePopup>
 
       {/* ================= PICK UNIT FOR EMPTY SLOT ================= */}
       <Modal
@@ -1289,6 +1244,34 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 };
 
 const RAW_STYLES = {
+  // ---- upgrade hero popup ----
+  upBody: { padding: 14, gap: 12 },
+  upRow: { flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
+  upInfo: { flex: 1, gap: 7, minWidth: 0 },
+  upName: { color: '#FFFFFF', fontSize: 20, lineHeight: 24 },
+  upStat: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5,
+    backgroundColor: '#143644', borderRadius: 8, borderWidth: 1.5, borderColor: '#3C7F96',
+  },
+  upStatLabel: { color: '#D6E8EF', fontSize: 11, letterSpacing: 0.8, flex: 1 },
+  upStatFrom: { color: '#D6E8EF', fontSize: 15 },
+  upStatArrow: { color: '#6FBAD2', fontSize: 14 },
+  upStatTo: { color: '#FFFFFF', fontSize: 16 },
+  upStatGain: { color: '#7BEE6A', fontSize: 13, minWidth: 34, textAlign: 'right' },
+  upNeedRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  upNeedChip: {
+    paddingHorizontal: 9, paddingVertical: 3, borderRadius: 7, borderWidth: 1.5,
+    backgroundColor: '#24586B', borderColor: '#7BEE6A',
+  },
+  upNeedChipShort: { borderColor: '#FF8A7A' },
+  upNeedText: { color: '#FFFFFF', fontSize: 13 },
+  upBuyCards: {
+    flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8,
+    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 2,
+    backgroundColor: '#5B3AA6', borderColor: '#C9B2FF',
+  },
+  upBuyText: { color: '#FFFFFF', fontSize: 12 },
+  upBtnText: { color: '#FFFFFF', fontSize: 17, letterSpacing: 0.8 },
   root: { flex: 1, flexDirection: 'row', backgroundColor: '#123542' },
   fillAbs: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   tileFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
@@ -1495,25 +1478,29 @@ const RAW_STYLES = {
   heroMain: { flex: 1, flexDirection: 'row', gap: 10, marginTop: 4 },
   heroLeftCol: { flex: 1.35, alignItems: 'center' },
   // Above the hero sprite (zIndex) so a tall hero never covers the name.
-  nameBanner: { alignSelf: 'stretch', marginLeft: -12, paddingLeft: 16, paddingVertical: 4, marginBottom: 2, zIndex: 3, elevation: 3 },
-  nameBannerBg: {
-    position: 'absolute', top: 0, bottom: 0, left: -20, right: '8%',
-    backgroundColor: '#163A48', borderBottomWidth: 3, borderRightWidth: 2,
-    borderRightColor: 'rgba(255,255,255,0.18)', transform: [{ skewX: '-16deg' }],
+  nameBanner: {
+    alignSelf: 'stretch', paddingHorizontal: 10, paddingTop: 4, paddingBottom: 6, marginBottom: 8, gap: 4,
+    backgroundColor: '#163A48', borderRadius: 10, borderWidth: 2, zIndex: 3, elevation: 3,
   },
-  nameRarity: { fontSize: 13, letterSpacing: 1, transform: [{ rotate: '-4deg' }], alignSelf: 'flex-start' },
-  nameText: { color: '#FFFFFF', fontSize: 22, lineHeight: 25, letterSpacing: 0.5 },
-  nameTextLong: { fontSize: 18, lineHeight: 22 },
-  nameLevel: { color: '#FFFFFF', fontSize: 13 },
+  nameText: { color: '#FFFFFF', fontSize: 21, lineHeight: 26, letterSpacing: 0.5 },
+  nameTextLong: { fontSize: 18, lineHeight: 23 },
+  nameTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  nameTag: { paddingHorizontal: 7, paddingVertical: 1, borderRadius: 6 },
+  nameTagLvl: { backgroundColor: '#2F6A80' },
+  nameTagOn: { backgroundColor: '#2E8B3A' },
+  nameTagOff: { backgroundColor: '#9A6A10' },
+  nameTagWarn: { backgroundColor: '#B8322A' },
+  nameTagText: { color: '#FFFFFF', fontSize: 11, lineHeight: 15, letterSpacing: 0.6 },
+  nameTagDark: { color: '#1C2B33', fontSize: 11, lineHeight: 15, letterSpacing: 0.6 },
 
   // The hero is the star of this panel: it gets all the height the rest leaves.
-  heroSpriteBox: { flex: 1, alignSelf: 'stretch', justifyContent: 'flex-end', alignItems: 'center', minHeight: 150, marginTop: 2 },
+  heroSpriteBox: { flex: 1, alignSelf: 'stretch', justifyContent: 'flex-end', alignItems: 'center', minHeight: 130 },
   heroGlow: { position: 'absolute', top: '2%', bottom: '2%', aspectRatio: 1, borderRadius: 999 },
   heroShadow: {
     position: 'absolute', bottom: 0, width: '48%', height: 18, borderRadius: 999,
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
-  heroSpriteImg: { width: '125%', height: '104%', marginBottom: -4 },
+  heroSpriteImg: { width: '100%', height: '100%' },
   lvlFxWrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   lvlRing: { position: 'absolute', width: 120, height: 120, borderRadius: 999, borderWidth: 6, borderColor: '#FACC15' },
   lvlFlash: { position: 'absolute', width: '70%', height: '90%', borderRadius: 999, backgroundColor: '#FFF7D6' },
