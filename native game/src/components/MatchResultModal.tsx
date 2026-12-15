@@ -60,6 +60,9 @@ interface MatchResultModalProps {
   onDoubleRewards: () => void;
   onRematch: () => void;
   onMenu: () => void;
+  /** Victory: top edge of the MVP panel (hero included) as a share of the screen height,
+   *  so the battle camera frames your castle in the space still open above it. */
+  onMvpTop?: (fraction: number) => void;
   /** Defeat only: pay gems to keep the trophies you would lose. */
 }
 
@@ -79,8 +82,9 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
   onDoubleRewards,
   onRematch,
   onMenu,
+  onMvpTop,
 }) => {
-  const { s, fs } = useResponsive();
+  const { s, fs, height } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
 
   const isVictory = winner === 'player';
@@ -151,6 +155,12 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
       <View style={styles.leftPreview} pointerEvents="none">
         {isVictory && (
           <Animated.View
+            onLayout={(e) => {
+              // the big MVP hero stands this far above the panel's top edge
+              const top = e.nativeEvent.layout.y - s(20);
+              // (the left side spans the full screen height, from its top)
+              if (height > 0) onMvpTop?.(Math.max(0.3, Math.min(0.8, top / height)));
+            }}
             style={[
               styles.mvpPanel,
               {
@@ -164,8 +174,12 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
             <LinearGradient colors={['#2F6A80', '#173848']} style={styles.fillAbs} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
             <View style={styles.mvpBannerEdge} />
             <View style={styles.mvpHeaderRow}>
-              <GameText style={styles.mvpWord}>MVP</GameText>
-              <GameText style={styles.mvpUnitName}>{mvpCfg.name}</GameText>
+              <View style={styles.mvpTag}>
+                <GameText style={styles.mvpWord}>MVP</GameText>
+              </View>
+              <GameText style={styles.mvpUnitName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+                {mvpCfg.name}
+              </GameText>
             </View>
             <View style={styles.mvpBodyRow}>
               <View style={styles.mvpAvatarWrap}>
@@ -378,7 +392,8 @@ const RAW_STYLES = {
     paddingTop: 6,
     paddingBottom: 12,
     paddingLeft: 10,
-    paddingRight: 40,
+    // the result panel's slanted edge covers the right end: keep the boxes clear of it
+    paddingRight: 78,
   },
   mvpBannerEdge: {
     position: 'absolute',
@@ -392,23 +407,30 @@ const RAW_STYLES = {
     transform: [{ rotate: '-3deg' }],
   },
   mvpHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 10,
-    marginTop: -26,
-    marginBottom: 4,
-    marginLeft: 92,
+    alignItems: 'flex-start',
+    gap: 2,
+    // clear of the orange top edge of the panel
+    marginTop: -4,
+    marginBottom: 6,
+    marginLeft: 142,
+  },
+  // "MVP" on its own gold tag (upright letters: slanted ones lost the edge of the P)
+  mvpTag: {
+    paddingHorizontal: 12, paddingTop: 1, paddingBottom: 2, borderRadius: 9, borderWidth: 2,
+    backgroundColor: '#E08A0B', borderColor: '#FFD87A', transform: [{ skewX: '-8deg' }],
   },
   mvpWord: {
     color: '#ffffff',
-    fontSize: 40,
-    lineHeight: 44,
-    fontStyle: 'italic',
+    fontSize: 32,
+    lineHeight: 38,
+    letterSpacing: 2,
   },
   mvpUnitName: {
     color: '#FFC21A',
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: 28,
+    lineHeight: 34,
+    letterSpacing: 0.5,
+    alignSelf: 'stretch',
   },
   mvpBodyRow: {
     flexDirection: 'row',
@@ -416,12 +438,12 @@ const RAW_STYLES = {
     gap: 10,
   },
   mvpAvatar: {
-    width: 96,
-    height: 104,
+    width: 136,
+    height: 164,
   },
-  mvpAvatarWrap: { alignItems: 'center', justifyContent: 'flex-end', marginTop: -40 },
+  mvpAvatarWrap: { width: 132, alignItems: 'center', justifyContent: 'flex-end', marginTop: -96, marginBottom: -6 },
   mvpAvatarShadow: {
-    position: 'absolute', bottom: 0, width: 70, height: 14, borderRadius: 999,
+    position: 'absolute', bottom: 2, width: 96, height: 16, borderRadius: 999,
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
   mvpStatsCol: {

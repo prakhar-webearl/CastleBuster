@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Platform, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { TouchableOpacity } from './src/components/SoundTouchable';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationBar } from 'expo-navigation-bar';
@@ -18,6 +18,7 @@ import { MatchResultModal } from './src/components/MatchResultModal';
 import MatchmakingScreen from './src/components/MatchmakingScreen';
 import LevelSelectScreen from './src/components/LevelSelectScreen';
 import { SplashScreen } from './src/components/SplashScreen';
+import { GamePopup, PopupButton } from './src/components/GamePopup';
 import { useFonts } from 'expo-font';
 import { GAME_FONT, GAME_FONT_FILE } from './src/components/GameText';
 import { TrophyRoadScreen } from './src/components/TrophyRoadScreen';
@@ -1319,8 +1320,73 @@ function GameApp() {
     />
   ) : null;
 
+  // ---- Phone back button: never closes the game straight away ----
+  // Open popups (RN Modals) close themselves first. Then: a sub screen goes back home, a
+  // battle asks before leaving, and the home screen asks before closing the game.
+  const [backAsk, setBackAsk] = useState<null | 'exit' | 'leave'>(null);
+  const backRef = useRef<() => boolean>(() => false);
+  backRef.current = () => {
+    if (backAsk) {
+      setBackAsk(null);
+      return true;
+    }
+    if (customNotice) {
+      setCustomNotice(null);
+      return true;
+    }
+    if (showSplash || matchmaking || introLock) return true;
+    if (levelSelectOpen) {
+      setLevelSelectOpen(false);
+      return true;
+    }
+    if (phase === 'menu') setBackAsk('exit');
+    else if (phase === 'playing') setBackAsk('leave');
+    else if (phase === 'gameover') handleQuitToMenu();
+    else setPhase('menu');
+    return true;
+  };
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => backRef.current());
+    return () => sub.remove();
+  }, []);
+  const backAskPopup = (
+    <GamePopup
+      visible={!!backAsk}
+      title={backAsk === 'leave' ? 'LEAVE BATTLE?' : 'EXIT GAME?'}
+      onClose={() => setBackAsk(null)}
+      width={360}
+    >
+      <View style={{ padding: 16, gap: 16 }}>
+        <Text style={{ color: '#D6E8EF', fontSize: 15, textAlign: 'center' }}>
+          {backAsk === 'leave'
+            ? 'This battle will end and its progress will be lost.'
+            : 'Your progress is saved. Do you want to close the game?'}
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 12, justifyContent: 'center' }}>
+          <PopupButton enabled onPress={() => setBackAsk(null)} style={{ flex: 1 }}>
+            <OutlineText style={{ color: '#FFFFFF', fontSize: 16 }}>{backAsk === 'leave' ? 'KEEP PLAYING' : 'STAY'}</OutlineText>
+          </PopupButton>
+          <PopupButton
+            enabled
+            colors={['#E2553F', '#B8322A']}
+            style={{ flex: 1 }}
+            onPress={() => {
+              const what = backAsk;
+              setBackAsk(null);
+              if (what === 'leave') handleQuitToMenu();
+              else BackHandler.exitApp();
+            }}
+          >
+            <OutlineText style={{ color: '#FFFFFF', fontSize: 16 }}>{backAsk === 'leave' ? 'LEAVE' : 'EXIT'}</OutlineText>
+          </PopupButton>
+        </View>
+      </View>
+    </GamePopup>
+  );
+
   // Game-style popup used by every screen (bonuses, daily reward, equip rules).
-  const noticeOverlay = customNotice ? (
+  const noticeCard = customNotice ? (
     <View style={styles.noticeBackdrop}>
       <View style={styles.noticeCard}>
         <View style={styles.noticeHeader}>
@@ -1340,6 +1406,12 @@ function GameApp() {
       </View>
     </View>
   ) : null;
+  const noticeOverlay = (
+    <>
+      {noticeCard}
+      {backAskPopup}
+    </>
+  );
 
   if (phase === 'menu') {
     return (
@@ -1472,6 +1544,7 @@ function GameApp() {
           recentResults={recentResults}
           onBack={() => setPhase('menu')}
         />
+        {noticeOverlay}
       </View>
     );
   }
@@ -1761,6 +1834,7 @@ function GameApp() {
           }}
           onRematch={() => startMatch(selectedArena)}
           onMenu={handleQuitToMenu}
+          onMvpTop={(f) => sendToEngine({ type: 'RESULT_VIEW', openBottom: f })}
         />
       )}
       {noticeOverlay}

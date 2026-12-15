@@ -122,6 +122,8 @@ export type RNToWebMessage =
       speedMultiplier?: number;
     }
   | { type: 'SELECT_AMMO'; ammo: AmmoType }
+  /** Result screen: share of the screen height still open above the MVP panel. */
+  | { type: 'RESULT_VIEW'; openBottom: number }
   | { type: 'ACTIVATE_GADGET'; gadget: GadgetType }
   | { type: 'MOVE_BOAT'; dir: -1 | 0 | 1 }
   | { type: 'TOGGLE_ZOOM' }

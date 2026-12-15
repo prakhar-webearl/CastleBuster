@@ -2303,11 +2303,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const RIG_WIN_CORNER_T = 0.7;
       // Screen shares of that corner: the rig's tracks stand just above the MVP panel.
       const RIG_WIN_CORNER = { x: 0.225, w: 0.43, top: 0.06, ground: 0.54 };
+      // Bottom of the open top-left window on the result screen (share of the height). The app
+      // measures its MVP panel and sends the real value (RESULT_VIEW).
+      let resultOpenBottom = 0.54;
       function getRigWinFrame(corner) {
         const { rigW, rigH } = getRigDims('player');
         const vw = window.innerWidth, vh = window.innerHeight;
         const box = corner
-          ? { x: vw * RIG_WIN_CORNER.x, w: vw * RIG_WIN_CORNER.w, h: vh * (RIG_WIN_CORNER.ground - RIG_WIN_CORNER.top), ground: vh * RIG_WIN_CORNER.ground }
+          ? { x: vw * RIG_WIN_CORNER.x, w: vw * RIG_WIN_CORNER.w, h: vh * (resultOpenBottom - 0.02 - RIG_WIN_CORNER.top), ground: vh * (resultOpenBottom - 0.02) }
           : { x: vw * 0.5, w: vw * 0.82, h: vh * 0.72, ground: vh * 0.88 };
         const zoom = Math.max(0.4, Math.min(2.2, Math.min(box.w / (rigW + 16), box.h / (rigH + 16)) / viewScale));
         const gy = getRestPose(playerX, 'player').y + 6;
@@ -2322,7 +2325,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const ds = getCastleDrawSize('player');
         const objW = getHalfW('player') * 2 + 70;
         const objH = ds.drawH + 70;
-        const winW = window.innerWidth * 0.44, winH = window.innerHeight * 0.58;
+        const winW = window.innerWidth * 0.44, winH = window.innerHeight * (resultOpenBottom - 0.06);
         return Math.max(0.45, Math.min(1.35, Math.min(winW / objW, winH / objH) / viewScale));
       }
       // 0..1 ramp of the burnt-castle defeat effect
@@ -2700,6 +2703,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         resolveTimer = 0;
         winner = null;
         winnerRevealTimer = 0;
+        resultOpenBottom = 0.54;
         resultTween = null;
         defeatBurn = 0;
         blocksDestroyed = 0;
@@ -4953,6 +4957,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         try {
           const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
           if (msg.type === 'INIT_MATCH') initMatch(msg.arena, msg.playerCastle, msg.playerCrew, msg.ammoConfigs, msg.speedMultiplier, msg.arenaBgUri, msg.blockStats, msg.collapseDamagePct, msg.playerRig, msg.enemyRig, msg.playerRigHpMult);
+          else if (msg.type === 'RESULT_VIEW') {
+            if (typeof msg.openBottom === 'number' && msg.openBottom > 0.2 && msg.openBottom < 0.95) resultOpenBottom = msg.openBottom;
+          }
           else if (msg.type === 'SELECT_AMMO') {
             if (hasPlayerAmmo(msg.ammo)) {
               selectedAmmo = msg.ammo;
@@ -5854,7 +5861,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const gy = getRestPose(playerX, team).y;
           const midY = gy + 12 - ds.drawH / 2;
           const wantX = playerX - ((vw * 0.23 - viewOffsetX) / viewScale - WORLD_W * 0.5) / camZoom;
-          const wantY = midY - ((vh * 0.30 - viewOffsetY) / viewScale - CAMERA_FOCUS_Y) / camZoom;
+          // centred in the open window above the MVP panel
+          const wantY = midY - ((vh * (0.03 + resultOpenBottom) / 2 - viewOffsetY) / viewScale - CAMERA_FOCUS_Y) / camZoom;
           // Don't look past the drawn backdrop on the left.
           const minX = -BG_EDGE + 10 - ((0 - viewOffsetX) / viewScale - WORLD_W * 0.5) / camZoom;
           // Same eased glide as the zoom, straight to this framing.
