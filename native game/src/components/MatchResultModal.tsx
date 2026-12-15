@@ -3,6 +3,7 @@ import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
+import { WinBonus } from '../matchmaking/battleExtras';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, TurnOwner } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
@@ -50,6 +51,10 @@ interface MatchResultModalProps {
   trophyReward: number;
   coinReward: number;
   woodReward: number;
+  /** Hero cards won; they are claimed on the home page. */
+  cardsWon?: number;
+  /** Boss, bonus goal and win streak of this win. */
+  bonus?: WinBonus | null;
   blocksDestroyed: number;
   turns: number;
   onDoubleRewards: () => void;
@@ -67,6 +72,8 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
   trophyReward,
   coinReward,
   woodReward,
+  cardsWon = 0,
+  bonus,
   blocksDestroyed,
   turns,
   onDoubleRewards,
@@ -273,6 +280,33 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
                 </View>
               ))}
             </View>
+            {isVictory && bonus && (bonus.gems > 0 || bonus.goal || bonus.streakCoins > 0) && (
+              <View style={styles.bonusCol}>
+                {bonus.gems > 0 && (
+                  <View style={[styles.bonusRow, styles.bonusBoss]}>
+                    <GameText style={styles.bonusText}>BOSS BEATEN</GameText>
+                    <GameText style={styles.bonusVal}>{`+${bonus.gems} 💎`}</GameText>
+                  </View>
+                )}
+                {bonus.goal && (
+                  <View style={[styles.bonusRow, bonus.goal.done ? styles.bonusDone : styles.bonusMissed]}>
+                    <GameText style={styles.bonusText} numberOfLines={1}>{`${bonus.goal.done ? '✓' : '✕'} ${bonus.goal.text}`}</GameText>
+                    <GameText style={styles.bonusVal}>{bonus.goal.done ? `+${bonus.goal.coins} 🪙` : 'MISSED'}</GameText>
+                  </View>
+                )}
+                {bonus.streakCoins > 0 && (
+                  <View style={[styles.bonusRow, styles.bonusStreak]}>
+                    <GameText style={styles.bonusText}>{`🔥 ${bonus.streak} WINS IN A ROW`}</GameText>
+                    <GameText style={styles.bonusVal}>{`+${bonus.streakCoins} 🪙`}</GameText>
+                  </View>
+                )}
+              </View>
+            )}
+            {isVictory && cardsWon > 0 && (
+              <View style={styles.cardsWon}>
+                <GameText style={styles.cardsWonText}>{`🃏 +${cardsWon} HERO CARD${cardsWon > 1 ? 'S' : ''}  •  CLAIM ON HOME`}</GameText>
+              </View>
+            )}
           </Animated.View>
 
           {/* Action Buttons */}
@@ -546,6 +580,19 @@ const RAW_STYLES = {
     fontSize: 17,
     letterSpacing: 1,
   },
+  bonusCol: { alignSelf: 'stretch', gap: 5, marginTop: 8 },
+  bonusRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    paddingHorizontal: 10, paddingVertical: 3, borderRadius: 8, borderWidth: 2,
+  },
+  bonusBoss: { backgroundColor: '#A3271F', borderColor: '#FFB9B0' },
+  bonusDone: { backgroundColor: '#2E8B3A', borderColor: '#B5F5A8' },
+  bonusMissed: { backgroundColor: '#3B525D', borderColor: '#8FA3B5' },
+  bonusStreak: { backgroundColor: '#C2621F', borderColor: '#FFD68A' },
+  bonusText: { color: '#FFFFFF', fontSize: 11.5, flexShrink: 1 },
+  bonusVal: { color: '#FFE27A', fontSize: 12 },
+  cardsWon: { marginTop: 8, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 8, backgroundColor: '#6630C4', borderWidth: 2, borderColor: '#DDB5FF' },
+  cardsWonText: { color: '#FFFFFF', fontSize: 12 },
   rewardsRow: {
     flexDirection: 'row',
     gap: 12,

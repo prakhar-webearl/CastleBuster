@@ -25,7 +25,14 @@ export interface PersistedGameProgress {
   ownedUnits: OwnedUnit[];
   equippedIds: (AmmoType | null)[];
   claimedRewardIds: string[];
+  /** Hero cards won in battle and not claimed yet: hero id -> number of cards. */
+  pendingCards?: Partial<Record<AmmoType, number>>;
   recentResults: ('win' | 'loss')[];
+  /** Last enemy teams, so the same team does not come back right away. */
+  recentEnemyTeams?: string[];
+  /** Finished battles (every 5th is a boss) and wins in a row. */
+  battlesPlayed?: number;
+  winStreak?: number;
   /** One-time Mad Max welcome bonus already paid out. */
   madMaxBonusClaimed?: boolean;
   /** Mad Max level trophies (the castle level keeps using `trophies`). */

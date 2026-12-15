@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, Modal, Platform, StyleSheet, View } from 'react-native';
+import { Animated, Image, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
@@ -24,6 +24,8 @@ import { AppText as Text, GameText } from './GameText';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { IconLabel, ResIcon } from './MenuIcons';
 import { CREW_PORTRAITS } from './VsMatchupBanner';
+import { GrantedCard } from '../features/units/heroCards';
+import { CardFlip, HeroCard } from './HeroCard';
 
 const NativeWebView = WebView as unknown as React.ComponentType<any>;
 
@@ -35,8 +37,9 @@ interface TrophyRoadScreenProps {
   wood: number;
   gems: number;
   claimedIds: string[];
-  onClaimReward: (reward: ArenaReward) => void;
-  onClaimAll: (rewards: ArenaReward[]) => void;
+  /** Both return the hero cards that were in the rewards. */
+  onClaimReward: (reward: ArenaReward) => GrantedCard[];
+  onClaimAll: (rewards: ArenaReward[]) => GrantedCard[];
   onDebugTrophies: (delta: number) => void;
   onBack: () => void;
 }
@@ -118,30 +121,27 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
     coins: number;
     wood: number;
     gems: number;
-    cards: number;
+    cards: GrantedCard[];
   } | null>(null);
   const popAnim = useRef(new Animated.Value(0)).current;
 
   const showClaimSummary = useCallback(
-    (rewards: ArenaReward[]) => {
+    (rewards: ArenaReward[], cards: GrantedCard[]) => {
       if (rewards.length === 0) return;
       let c = 0;
       let w = 0;
       let g = 0;
-      let cards = 0;
       for (const rw of rewards) {
         if (rw.type === 'coins') c += rw.amount;
         else if (rw.type === 'wood') w += rw.amount;
         else if (rw.type === 'gems') g += rw.amount;
-        else if (rw.type === 'unit_card') cards += 2;
         else if (rw.type === 'chest') {
-          cards += 3;
           c += 150;
         } else if (rw.type === 'power') {
           c += rw.amount * 5;
         }
       }
-      if (c === 0 && w === 0 && g === 0 && cards === 0) return;
+      if (c === 0 && w === 0 && g === 0 && cards.length === 0) return;
       setClaimPopup({ coins: c, wood: w, gems: g, cards });
       popAnim.setValue(0.6);
       Animated.spring(popAnim, {
@@ -162,8 +162,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
           setRoadReady(true);
           sendSync(true);
         } else if (msg.type === 'CLAIM_REWARD' && msg.reward) {
-          onClaimReward(msg.reward);
-          showClaimSummary([msg.reward]);
+          showClaimSummary([msg.reward], onClaimReward(msg.reward));
         } else if (msg.type === 'ARENA_INFO' && msg.arena) {
           setInfoArena(msg.arena);
         }
@@ -269,13 +268,16 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                     <GameText style={[styles.claimAmt, { color: '#7DD3FC' }]}>+{claimPopup.gems}</GameText>
                   </View>
                 )}
-                {claimPopup && claimPopup.cards > 0 && (
-                  <View style={[styles.claimTile, { borderColor: '#A35BE8' }]}>
-                    <Text style={{ fontSize: 28 }}>🃏</Text>
-                    <GameText style={[styles.claimAmt, { color: '#E3B8FF' }]}>+{claimPopup.cards}</GameText>
-                  </View>
-                )}
               </View>
+              {claimPopup && claimPopup.cards.length > 0 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.claimCards} contentContainerStyle={styles.claimCardsRow}>
+                  {claimPopup.cards.map((c, i) => (
+                    <CardFlip key={c.heroId} width={s(78)} delay={150 + i * 150}>
+                      <HeroCard heroId={c.heroId} width={s(78)} count={c.count} foot={`+${c.count} CARDS`} />
+                    </CardFlip>
+                  ))}
+                </ScrollView>
+              )}
               <TouchableOpacity onPress={() => setClaimPopup(null)} activeOpacity={0.85} style={styles.collectBtn}>
                 <FlatFill colors={['#7CF06B', '#1E9E3A']} style={styles.collectGrad}>
                   <GameText style={styles.collectText}>COLLECT</GameText>
@@ -295,8 +297,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
             <TouchableOpacity
               style={styles.claimAllBtn}
               onPress={() => {
-                onClaimAll(claimable);
-                showClaimSummary(claimable);
+                showClaimSummary(claimable, onClaimAll(claimable));
               }}
               activeOpacity={0.85}
             >
@@ -613,6 +614,8 @@ const RAW_STYLES = {
   },
   claimRibbonText: { fontSize: 17, color: '#FFFFFF' },
   claimTiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginBottom: 16 },
+  claimCards: { flexGrow: 0, alignSelf: 'stretch', marginBottom: 14 },
+  claimCardsRow: { flexGrow: 1, justifyContent: 'center', gap: 14, paddingHorizontal: 10, paddingTop: 8 },
   claimTile: {
     width: 78,
     height: 84,

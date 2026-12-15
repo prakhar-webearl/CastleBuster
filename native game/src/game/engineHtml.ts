@@ -8,6 +8,7 @@ import { RIG_CAP_GEOM, RIG_CAP_URIS } from './rigCapSprites';
 import { MADMAX_HELD_URIS, MADMAX_SHOOT_URIS } from './madmaxWeaponSprites';
 import { CASTLE_SHOOT_URIS } from './castleShootSprites';
 import { HERO_PERK_KIND } from '../features/units/heroPerks';
+import { HERO_THROW, THROW_EXTRA, THROW_RULES } from '../features/units/throwTypes';
 
 export const ENGINE_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -291,8 +292,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         mats.forEach((m, i) => { if (m) rows = Math.max(rows, Math.floor(i / G.cols) + 1); });
         return rows > 0 ? Math.max(0, Math.ceil((rows - 1) * G.rowStep + G.topH - G.deckY)) : 0;
       }
+      const rigDimsCache = {};
       function getRigDims(team) {
         const key = team === 'player' ? playerRig : enemyRig;
+        // (asked for hundreds of times a frame with a big crew, and only depends on the key)
+        if (rigDimsCache[key]) return rigDimsCache[key];
         const G = RIG_GEOM;
         const mats = parseRigMats(key);
         const count = mats.filter(Boolean).length;
@@ -306,8 +310,130 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const rigH = (top + G.hullH) * k;
         // Deck line, measured up from the tracks' bottom (world px).
         const deckUp = (G.hullH - G.deckY) * k;
-        return { G, mats, count, minCol, top, k, rigH, deckUp, rigW, cols, hullW: H.hullW, gear: H.gear };
+        rigDimsCache[key] = { G, mats, count, minCol, top, k, rigH, deckUp, rigW, cols, hullW: H.hullW, gear: H.gear };
+        return rigDimsCache[key];
       }
+      // The block of one cell, looked up instead of searched (a big tank battle has 50 boxes).
+      let blockGrid = {};
+      let blockGridOf = null;
+      let blockGridN = -1;
+      function blockAt(team, col, row) {
+        if (blockGridOf !== blocks || blockGridN !== blocks.length) {
+          blockGridOf = blocks;
+          blockGridN = blocks.length;
+          blockGrid = {};
+          for (const b of blocks) blockGrid[b.owner + b.col + ',' + b.row] = b;
+        }
+        return blockGrid[team + col + ',' + row];
+      }
+      // One box of a rig in its own space (x from the middle, y up from the road): top-left corner.
+      function rigBoxLocal(team, col, row) {
+        const { G, top, k, rigH, rigW, minCol } = getRigDims(team);
+        const w = G.boxW * k, h = G.boxH * k;
+        const x = (G.col0X + (col - minCol) * G.colStep) * k - rigW / 2;
+        return { x: team === 'enemy' ? -x - w : x, y: 6 - rigH + (top + G.deckY - row * G.rowStep - G.boxH) * k, w, h };
+      }
+
+      // ---- Small ready-made pictures ----
+      // Anything drawn for every hero, every frame, is painted once into a small canvas and then
+      // just copied. (Hero art is 735 x 1391: shrinking 25 of them twice a frame choked phones.)
+      let sprites = {};
+      const SPRITE_RES = 3;
+      function sprite(key, w, h, ox, oy, paint, res = SPRITE_RES) {
+        if (sprites[key]) return sprites[key];
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.ceil(w * res));
+        c.height = Math.max(1, Math.ceil(h * res));
+        const g = c.getContext('2d');
+        g.scale(res, res);
+        g.translate(ox, oy);
+        paint(g);
+        sprites[key] = { c, w, h, ox, oy };
+        return sprites[key];
+      }
+      const putSprite = (g, sp, x, y, k = 1) => g.drawImage(sp.c, x - sp.ox * k, y - sp.oy * k, sp.w * k, sp.h * k);
+      // A hero picture shrunk to about its battle size, in halving steps so it stays clean.
+      const heroCache = {};
+      function heroSprite(crewKey, flip) {
+        const key = crewKey + (flip ? '|m' : '');
+        if (heroCache[key]) return heroCache[key];
+        const f = atlasReady && ATLAS_FRAMES[crewKey];
+        const img = f ? atlasImg : extraCrewImgs[crewKey];
+        if (!img || (!f && !(img.complete && img.naturalWidth > 0))) return null;
+        let sw = f ? f.w : img.naturalWidth, sh = f ? f.h : img.naturalHeight;
+        const H = 190;
+        let src = img, sx = f ? f.x : 0, sy = f ? f.y : 0;
+        const aspect = f ? 1 : sw / sh;
+        while (sh > H * 2) {
+          const c = document.createElement('canvas');
+          c.width = Math.round(sw / 2);
+          c.height = Math.round(sh / 2);
+          const g = c.getContext('2d');
+          g.imageSmoothingQuality = 'high';
+          g.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
+          src = c; sx = sy = 0; sw = c.width; sh = c.height;
+        }
+        const out = document.createElement('canvas');
+        out.width = Math.max(1, Math.round(H * aspect));
+        out.height = H;
+        const g = out.getContext('2d');
+        g.imageSmoothingQuality = 'high';
+        if (flip) { g.translate(out.width, 0); g.scale(-1, 1); }
+        g.drawImage(src, sx, sy, sw, sh, 0, 0, out.width, H);
+        heroCache[key] = { c: out, aspect };
+        return heroCache[key];
+      }
+      // Pictures a battle will need are made one per frame while the tanks roll in, so none of
+      // them has to be made in the middle of a hit.
+      let warmList = [];
+      function queueWarmup() {
+        warmList = [];
+        for (const u of crewUnits) {
+          warmList.push(() => heroSprite('crew_' + u.ammo, false));
+          if (u.owner === 'enemy' && isTeamWarRig('enemy')) warmList.push(() => heroSprite('crew_' + u.ammo, true));
+        }
+        for (const b of blocks) {
+          if (!b.rigMat) continue;
+          warmList.push(() => boxShards(b, 6));
+          warmList.push(() => boxShards(b, 4));
+        }
+      }
+      function warmOne() {
+        const job = warmList.pop();
+        if (job) job();
+      }
+      const GLOW = { plain: 'rgba(214, 236, 248, ', picked: 'rgba(255, 226, 138, ' };
+      const heroGlow = (picked) => sprite(picked ? 'glowP' : 'glow', 64, 64, 32, 32, (g) => {
+        const gr = g.createRadialGradient(0, 0, 1, 0, 0, 32);
+        const c = picked ? GLOW.picked : GLOW.plain;
+        gr.addColorStop(0, c + (picked ? '0.75)' : '0.5)'));
+        gr.addColorStop(1, c + '0)');
+        g.fillStyle = gr;
+        g.fillRect(-32, -32, 64, 64);
+      }, 2);
+      const powerLabel = (text, color) => sprite('pw' + color + text, 52, 14, 26, 10, (g) => {
+        g.font = '900 8.5px system-ui, sans-serif';
+        g.textAlign = 'center';
+        g.fillStyle = color;
+        g.fillText(text, 0, 0);
+      }, 4);
+      const starRow = (n) => sprite('st' + n, n * 9 + 6, 14, (n * 9 + 6) / 2, 7, (g) => {
+        for (let i = 0; i < n; i++) {
+          const cx = (i - (n - 1) / 2) * 9;
+          g.beginPath();
+          for (let k = 0; k < 10; k++) {
+            const q = k % 2 ? 2.2 : 5;
+            const a = -Math.PI / 2 + (k * Math.PI) / 5;
+            if (k) g.lineTo(cx + Math.cos(a) * q, Math.sin(a) * q); else g.moveTo(cx + Math.cos(a) * q, Math.sin(a) * q);
+          }
+          g.closePath();
+          g.fillStyle = '#facc15';
+          g.fill();
+          g.lineWidth = 1.2;
+          g.strokeStyle = '#78350f';
+          g.stroke();
+        }
+      }, 4);
       // World y of the deck: hits below it land on the tank's armoured base and do no damage.
       function getRigDeckWorldY(team, atX) {
         const cx = team === 'player' ? playerX : enemyX;
@@ -331,33 +457,40 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         ctx.scale(k, k);
         ctx.drawImage(gearImg, 0, 0, hullW, G.hullH);
 
-        // Track shoes around the loop (clockwise: top run forward, bottom run back)
+        // Track shoes round the loop. The belt looks the same again after one shoe's travel, so
+        // that step is kept as a few ready pictures (it was ~140 outlined shapes every frame).
         const L = gr.rcx - gr.lcx;
         const C = Math.PI * gr.rr;
         const total = 2 * L + 2 * C;
         const n = Math.round(total / gr.link);
         const step = total / n;
-        const off = ((travel % step) + step) % step;
-        ctx.fillStyle = '#3e3e42';
-        ctx.strokeStyle = '#0e0e10';
-        ctx.lineWidth = 1.1;
-        for (let i = 0; i < n; i++) {
-          const sPos = (i * step + off) % total;
-          let x;
-          let y;
-          let a;
-          if (sPos < L) { x = gr.lcx + sPos; y = gr.cy - gr.rr; a = 0; }
-          else if (sPos < L + C) { const t = -Math.PI / 2 + (sPos - L) / gr.rr; x = gr.rcx + gr.rr * Math.cos(t); y = gr.cy + gr.rr * Math.sin(t); a = t + Math.PI / 2; }
-          else if (sPos < 2 * L + C) { x = gr.rcx - (sPos - L - C); y = gr.cy + gr.rr; a = Math.PI; }
-          else { const t = Math.PI / 2 + (sPos - 2 * L - C) / gr.rr; x = gr.lcx + gr.rr * Math.cos(t); y = gr.cy + gr.rr * Math.sin(t); a = t + Math.PI / 2; }
-          ctx.save();
-          ctx.translate(x, y);
-          if (a) ctx.rotate(a);
-          roundRectPath(ctx, -gr.shoeW / 2, -gr.shoeH / 2, gr.shoeW, gr.shoeH, 1.4);
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-        }
+        const PH = 10;
+        const ph = Math.floor((((travel % step) + step) % step) / step * PH) % PH;
+        const pad = gr.shoeH + 3;
+        const belt = sprite('belt' + cols + '|' + ph, L + 2 * (gr.rr + pad), 2 * (gr.rr + pad), pad + gr.rr - gr.lcx, pad + gr.rr - gr.cy, (g) => {
+          const off = (ph / PH) * step;
+          g.fillStyle = '#3e3e42';
+          g.strokeStyle = '#0e0e10';
+          g.lineWidth = 1.1;
+          for (let i = 0; i < n; i++) {
+            const sPos = (i * step + off) % total;
+            let x;
+            let y;
+            let a;
+            if (sPos < L) { x = gr.lcx + sPos; y = gr.cy - gr.rr; a = 0; }
+            else if (sPos < L + C) { const t = -Math.PI / 2 + (sPos - L) / gr.rr; x = gr.rcx + gr.rr * Math.cos(t); y = gr.cy + gr.rr * Math.sin(t); a = t + Math.PI / 2; }
+            else if (sPos < 2 * L + C) { x = gr.rcx - (sPos - L - C); y = gr.cy + gr.rr; a = Math.PI; }
+            else { const t = Math.PI / 2 + (sPos - 2 * L - C) / gr.rr; x = gr.lcx + gr.rr * Math.cos(t); y = gr.cy + gr.rr * Math.sin(t); a = t + Math.PI / 2; }
+            g.save();
+            g.translate(x, y);
+            if (a) g.rotate(a);
+            roundRectPath(g, -gr.shoeW / 2, -gr.shoeH / 2, gr.shoeW, gr.shoeH, 1.4);
+            g.fill();
+            g.stroke();
+            g.restore();
+          }
+        }, 1.6);
+        putSprite(ctx, belt, 0, 0);
 
         // Wheels roll without slipping on the belt
         const spin = (img, cx, cy, ang) => {
@@ -385,7 +518,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // plank to stand on (drawn in rig-art space on the team's comp).
       // Dark inner wall of a war rig box (seen on your own turn, through torn holes, and where a box broke)
       let rigBrickTile = null;
+      let rigBrickPat = null;
       function getRigBrickPattern(g) {
+        if (rigBrickPat) return rigBrickPat;
         if (!rigBrickTile) {
           const c = document.createElement('canvas');
           c.width = 44; c.height = 22;
@@ -408,7 +543,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
           rigBrickTile = c;
         }
-        return g.createPattern(rigBrickTile, 'repeat');
+        rigBrickPat = g.createPattern(rigBrickTile, 'repeat');
+        return rigBrickPat;
       }
       // Path of one box's inner wall. A broken box's wall is torn: ragged top when nothing stands
       // above it, ragged sides where no box stands next to it (so it reads as rubble, not a slab).
@@ -586,6 +722,65 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         return true;
       }
 
+      // The floor and roof art cut into left tower, middle and right tower (same cuts as
+      // scripts/build_castle_blocks.py). A piece keeps the full picture size, the rest is empty.
+      const FLOOR_CUTS = [
+        [[0, 0], [89, 0], [79, 16], [79, 63], [0, 63]],
+        [[77.5, 0], [225.5, 0], [225.5, 63], [77.5, 63]],
+        [[213, 0], [302, 0], [302, 63], [224, 63], [224, 16]],
+      ];
+      const ROOF_CUTS = [
+        [[0, 0], [92.5, 0], [92.5, 126], [0, 126]],
+        [[103.5, 50], [202.5, 50], [202.5, 117], [212, 117], [212, 126], [93, 126], [93, 117], [103.5, 117]],
+        [[210, 0], [304, 0], [304, 126], [210, 126]],
+      ];
+      const castlePieces = {};
+      function cutCastlePiece(id, img, f, artW, cut, isMid) {
+        if (castlePieces[id]) return castlePieces[id];
+        const c = document.createElement('canvas');
+        c.width = f.w;
+        c.height = f.h;
+        const g = c.getContext('2d');
+        const u = f.w / artW;
+        g.save();
+        g.beginPath();
+        cut.forEach(([x, y], i) => (i ? g.lineTo(x * u, y * u) : g.moveTo(x * u, y * u)));
+        g.closePath();
+        g.clip();
+        g.drawImage(img, f.x, f.y, f.w, f.h, 0, 0, f.w, f.h);
+        // The towers' ledges reach over the middle part: carry the wall top on there instead.
+        if (isMid) {
+          for (const [from, to] of [[91, 77], [198, 212]]) {
+            g.save();
+            g.translate((to + 14) * u, 0);
+            g.scale(-1, 1);
+            g.drawImage(img, f.x + from * u, f.y, 14 * u, 14 * u, 0, 0, 14 * u, 14 * u);
+            g.restore();
+          }
+        }
+        g.restore();
+        castlePieces[id] = c;
+        return c;
+      }
+      function getFloorPiece(material, artCol) {
+        const key = material === 'stone' ? 'floor_stone' : material === 'reinforced' ? 'floor_iron' : 'floor_wood';
+        if (!atlasReady || !ATLAS_FRAMES[key]) return null;
+        return cutCastlePiece(key + artCol, atlasImg, ATLAS_FRAMES[key], 339, FLOOR_CUTS[artCol], artCol === 1);
+      }
+      function getRoofPiece(team, material, artCol) {
+        const cut = ROOF_CUTS[artCol];
+        if (team === 'enemy' && enemyTopRoofReady) {
+          const c = enemyTopRoofCanvas;
+          return cutCastlePiece('enemy_roof' + artCol, c, { x: 0, y: 0, w: c.width, h: c.height }, 304, cut, false);
+        }
+        const im = extraRoofImgs[material];
+        if (team === 'player' && im && im.complete && im.naturalWidth) {
+          return cutCastlePiece('roof_' + material + artCol, im, { x: 0, y: 0, w: im.naturalWidth, h: im.naturalHeight }, 304, cut, false);
+        }
+        if (!atlasReady || !ATLAS_FRAMES.top_roof) return null;
+        return cutCastlePiece('top_roof' + artCol, atlasImg, ATLAS_FRAMES.top_roof, 304, cut, false);
+      }
+
       let playerCastleSpec = [];
       let enemyCastleSpec = [];
       let playerCacheKey = '';
@@ -606,7 +801,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const CELL_SIZE = 92;
       const PLAYER_CX = 255;
       const ENEMY_CX = 955;
-      const CREW_ROOM_XS = [-68, 0, 68];
+      const CREW_ROOM_XS = [-99, 0, 99]; // centre of the left tower, the middle and the right tower
       // Every hero on a war rig is drawn at one size, whether sitting in a box or on an open frame.
       const RIG_HERO_SCALE = 0.74;
       // Backdrop is stretched this far past each world edge, so a reversed tank never shows a void.
@@ -798,8 +993,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let viewOffsetX = 0;
       let viewOffsetY = 0;
 
+      // Sharpness of the battle picture. A phone that cannot keep up gets a slightly softer one
+      // instead of a jerky one (see animate).
+      let renderRes = 1.5;
+      let slowSecs = 0;
       function resize() {
-        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        const dpr = Math.min(window.devicePixelRatio || 1, renderRes);
         const w = window.innerWidth;
         const h = window.innerHeight;
         canvas.width = Math.floor(w * dpr);
@@ -1143,7 +1342,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         return isRigKey(team === 'player' ? playerRig : enemyRig);
       }
 
-      function stampCraterIntoLayers(targetOwner, compX, compY, r, dirX, dirY, shardCount, cutThrough) {
+      function stampCraterIntoLayers(targetOwner, compX, compY, r, dirX, dirY, shardCount, cutThrough, own = null) {
         const isPlayer = targetOwner === 'player';
         const isRig = isTeamWarRig(targetOwner);
         const comp = isPlayer ? playerComp : enemyComp;
@@ -1159,7 +1358,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // Chunks of the castle / box only fly off where a hole is really carved, and only
         // from inside that hole. Before, full-size chunks flew off a much smaller (or no)
         // hole, so it looked broken for a moment and then "repaired" itself.
-        if (cutThrough && holeCtx && compY < cutLimitY) {
+        if (isRig) markDirty(targetOwner, compX - r * 1.7, compY - r * 1.7, compX + r * 1.7, compY + r * 1.7);
+        if (!isRig && cutThrough && holeCtx && compY < cutLimitY) {
           const hsS = typeof cutThrough === 'number' ? cutThrough : 1;
           const shardPts = pts.map((q) => ({ x: compX + (q.x - compX) * hsS, y: compY + (q.y - compY) * hsS }));
           spawnTextureShards(comp, shardPts, compX, compY, cx, gy, dirX, dirY, Math.min(shardCount, 5));
@@ -1190,7 +1390,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             decalCtx.clip();
             decalCtx.fillStyle = 'rgba(12, 10, 9, 0.52)';
             decalCtx.shadowColor = 'rgba(12, 10, 9, 0.55)';
-            decalCtx.shadowBlur = 3;
+            decalCtx.shadowBlur = isRig ? 0 : 3;
             decalCtx.beginPath();
             for (let k = 0; k < pts.length; k++) {
               const px = compX + (pts[k].x - compX) * 1.14;
@@ -1230,10 +1430,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (cutThrough && holeCtx && compY < cutLimitY) {
           // A number shrinks the hole (war rig boxes get a smaller torn hole than castle walls).
           const hs = typeof cutThrough === 'number' ? cutThrough : 1;
+          // (a rig box's hole stays inside that box, so the ones beside it are never torn)
+          const L = own && rigBoxLocal(own.owner, own.col, own.row);
+          const lim = (v, o, n) => (L ? Math.max(o + 5, Math.min(o + n - 5, v)) : v);
           [0.5, 0.8, 1].forEach((g, i) => {
             carves.push({
-              team: targetOwner, at: carveClock + i * 0.07, block: null, keep: i === 2,
-              pts: pts.map((q) => ({ x: compX + (q.x - compX) * hs * g, y: compY + (q.y - compY) * hs * g })),
+              team: targetOwner, at: carveClock + i * 0.07, block: null, keep: i === 2, own,
+              pts: pts.map((q) => ({
+                x: lim(compX + (q.x - compX) * hs * g, L ? L.x + comp.width / 2 : 0, L ? L.w : 0),
+                y: lim(compY + (q.y - compY) * hs * g, L ? L.y + comp.height - 6 : 0, L ? L.h : 0),
+              })),
             });
           });
         }
@@ -1253,8 +1459,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let holeVersion = 0;
       // Part of each castle / rig picture that must be repainted (comp px). A falling brick only
       // repaints its own small area instead of the whole castle.
-      const dirty = { player: null, enemy: null };
+      // (Your tank has two pictures, closed and opened up, so a turn change repaints neither.)
+      const dirty = { player: null, enemy: null, playerOpen: null };
+      const openComp = document.createElement('canvas');
+      openComp.width = 640; openComp.height = 660;
+      const openCompCtx = openComp.getContext('2d');
       function markDirty(team, x0, y0, x1, y1) {
+        if (team === 'player') markDirty('playerOpen', x0, y0, x1, y1);
         const d = dirty[team];
         const W = playerComp.width, H = playerComp.height;
         x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
@@ -1272,6 +1483,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function resetCarves() {
         dirty.player = null;
         dirty.enemy = null;
+        dirty.playerOpen = null;
+        rigBreaks = [];
         carves = [];
         carveTick = 0;
         lastCarveAt = -9;
@@ -1282,11 +1495,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       // Height range (px above the hull) of one castle row: each floor is its own row, and the
       // roof belongs to the row on top. Walls, hits and the art all use this same split.
-      function getCastleRowSpan(team, row) {
-        const { floorH, upperH } = getCastleDrawSize(team);
-        const n = getCastleFloors(team).length;
+      function getCastleRowSpan(team, row, col) {
+        const { floorH, topH } = getCastleDrawSize(team);
+        const n = getColH(team, col);
         if (row < n && row < 2) return [row * floorH, (row + 1) * floorH];
-        return [Math.min(row, n) * floorH, upperH];
+        return [Math.min(row, n) * floorH, n * floorH + topH];
       }
 
       // Area of one wall / box in its team's comp canvas.
@@ -1302,14 +1515,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const extra = covered ? 0 : getRigCapKinds(b.owner)[b.col] ? RIG_CAP_GEOM.up * k : Math.max(0, G.topH - G.boxH) * k;
           return { x0, x1: x0 + w, y0: y1 - G.boxH * k - extra, y1, push: 1.5 };
         }
-        const { drawW, hullH, cellW } = getCastleDrawSize(b.owner);
-        const [lo, hi] = getCastleRowSpan(b.owner, b.row);
+        const { drawW, hullH } = getCastleDrawSize(b.owner);
+        const [lo, hi] = getCastleRowSpan(b.owner, b.row, b.col);
+        const C = getCastleCol(b.owner, b.col);
         const ox = (W - drawW) / 2;
         const base = H - hullH + 3;
         const isTop = !blocks.some((o) => o !== b && o.owner === b.owner && o.col === b.col && o.row > b.row);
         return {
-          x0: ox + b.col * cellW - (b.col === 0 ? 14 : 0),
-          x1: ox + (b.col + 1) * cellW + (b.col === 2 ? 14 : 0),
+          x0: ox + (b.col === 0 ? -14 : C.x0),
+          x1: ox + (b.col === 2 ? drawW + 14 : C.x1),
           y0: base - hi - (isTop ? 16 : 0),
           y1: base - lo + (b.row === 0 ? 10 : 0),
           push: 6,
@@ -1325,13 +1539,21 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const at = col.indexOf(b);
         const open = (o) => !o || !o.alive;
         const side = (dc) => (b.col + dc < 0 || b.col + dc > 2 ? true : open(blocks.find((o) => o.owner === b.owner && o.col === b.col + dc && o.row === b.row)));
+        // The middle roof stands between the towers with a gap: it comes off without biting into them.
+        const lone = b.col === 1 && b.material === 'roof';
+        const standsBy = (dc) => lone && blocks.some((o) => {
+          if (!o.alive || o.owner !== b.owner || o.col !== b.col + dc) return false;
+          const Q = getBlockCompRect(o);
+          return Q.y0 < R.y1 && Q.y1 > R.y0;
+        });
+        const keepL = standsBy(-1), keepR = standsBy(1);
         const openL = side(-1), openR = side(1), openUp = open(col[at + 1]), openDn = open(col[at - 1]);
         const ny = Math.max(3, Math.round((R.y1 - R.y0) / 11.5));
         const ch = (R.y1 - R.y0) / ny;
         const out = [];
         for (let j = 0; j < ny; j++) {
-          const l = R.x0 - (openL ? 12 : pick([-11, -7, -3, 1, 5, 8]));
-          const e = R.x1 + (openR ? 12 : pick([-11, -7, -3, 1, 5, 8]));
+          const l = keepL ? R.x0 + 11 : R.x0 - (openL ? 12 : pick([-11, -7, -3, 1, 5, 8]));
+          const e = keepR ? R.x1 - 11 : R.x1 + (openR ? 12 : pick([-11, -7, -3, 1, 5, 8]));
           const xs = [l];
           for (let x = l + 10 + Math.random() * 14; x < e - 12; x += 20 + Math.random() * 10) xs.push(x);
           xs.push(e);
@@ -1461,8 +1683,195 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
       }
 
+      // --- War rig: how a box breaks ---
+      // Its front armour comes apart in a few solid pieces that start exactly where the box was,
+      // let go one after the other from the point of impact, and fly off. (It used to be eaten away
+      // in small bites cut out of the live picture: slow on phones, and it looked torn, not broken.)
+      let rigBreaks = []; // { b, at, hitX, hitY, dirX, dirY }
+      let lastCaps = { player: null, enemy: null };
+      const boxArtKey = (b, isTop) => (isTop ? 'top_' + b.rigMat + '_' + RIG_TOP_KINDS[b.col] : 'box_' + b.rigMat + '_' + RIG_SLOT_KINDS[b.row][b.col]);
+      const isTopBox = (b) => {
+        for (let r = b.row + 1; r < RIG_GEOM.rows; r++) {
+          const o = blockAt(b.owner, b.col, r);
+          if (o && (o.alive || o.carving)) return false;
+        }
+        return !(lastCaps[b.owner] && lastCaps[b.owner][b.col]);
+      };
+      // The n pieces of one box, side by side in one ready picture.
+      function boxShards(b, n) {
+        const top = isTopBox(b);
+        const art = boxArtKey(b, top);
+        const key = 'bs' + n + art + b.owner;
+        if (sprites[key]) return sprites[key];
+        const img = rigPartImgs[art];
+        if (!img) return null;
+        const k = getRigDims(b.owner).k;
+        const w = RIG_GEOM.boxW * k, h = (top ? RIG_GEOM.topH : RIG_GEOM.boxH) * k;
+        const nx = 2, ny = n / 2, res = 2.5;
+        const jit = (q) => { const v = Math.sin(q * 91.7 + n * 13.1) * 43758.5; return v - Math.floor(v) - 0.5; };
+        const pt = (i, j) => [
+          (w * i) / nx + (i > 0 && i < nx ? jit(i * 7 + j * 3 + 1) * w * 0.3 : 0),
+          (h * j) / ny + (j > 0 && j < ny ? jit(i * 5 + j * 11 + 2) * h * 0.2 : 0),
+        ];
+        // a cracked edge: both pieces that share it get the same points
+        const edge = (p, q, seed) => [1 / 3, 2 / 3].map((t, i) => [
+          p[0] + (q[0] - p[0]) * t + jit(seed + i * 17) * (Math.abs(q[1] - p[1]) > Math.abs(q[0] - p[0]) ? 9 : 2),
+          p[1] + (q[1] - p[1]) * t + jit(seed + i * 23 + 5) * (Math.abs(q[1] - p[1]) > Math.abs(q[0] - p[0]) ? 2 : 9),
+        ]);
+        const hor = (i, j) => (j === 0 || j === ny ? [] : edge(pt(i, j), pt(i + 1, j), i * 31 + j * 57));
+        const ver = (i, j) => (i === 0 || i === nx ? [] : edge(pt(i, j), pt(i, j + 1), i * 43 + j * 71 + 9));
+        const parts = [];
+        let wide = 0;
+        for (let j = 0; j < ny; j++) {
+          for (let i = 0; i < nx; i++) {
+            const pts = [pt(i, j), ...hor(i, j), pt(i + 1, j), ...ver(i + 1, j), pt(i + 1, j + 1), ...hor(i, j + 1).reverse(), pt(i, j + 1), ...ver(i, j).reverse()];
+            const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+            const x = Math.min(...xs) - 1, y = Math.min(...ys) - 1;
+            const pw = Math.max(...xs) + 1 - x, ph = Math.max(...ys) + 1 - y;
+            parts.push({ pts, x, y, w: pw, h: ph, at: wide });
+            wide += Math.ceil(pw) + 1;
+          }
+        }
+        const c = document.createElement('canvas');
+        c.width = Math.ceil(wide * res);
+        c.height = Math.ceil(Math.max(...parts.map((q) => q.h)) * res);
+        const g = c.getContext('2d');
+        for (const q of parts) {
+          g.save();
+          g.scale(res, res);
+          g.translate(q.at - q.x, -q.y);
+          g.beginPath();
+          q.pts.forEach((v, i) => (i ? g.lineTo(v[0], v[1]) : g.moveTo(v[0], v[1])));
+          g.closePath();
+          g.save();
+          g.clip();
+          if (b.owner === 'enemy') { g.translate(w, 0); g.scale(-1, 1); }
+          g.drawImage(img, 0, 0, w, h);
+          g.restore();
+          g.lineWidth = 2;
+          g.lineJoin = 'round';
+          g.strokeStyle = 'rgba(24, 13, 8, 0.8)'; // burnt rim
+          g.stroke();
+          g.restore();
+        }
+        sprites[key] = { c, res, parts, up: h - RIG_GEOM.boxH * k };
+        return sprites[key];
+      }
+      // Puts one piece into the world at the place it has on the box.
+      function throwPiece(b, sheet, q, o) {
+        if (textureShards.length >= MAX_SHARDS) {
+          const old = textureShards.shift();
+          if (old) releasePooledCanvas(old.canvas);
+        }
+        const L = rigBoxLocal(b.owner, b.col, b.row);
+        const ox = b.owner === 'player' ? playerX : enemyX;
+        const pose = getRestPose(ox, b.owner);
+        const lx = L.x + q.x + q.w / 2, ly = L.y - sheet.up + q.y + q.h / 2;
+        const cos = Math.cos(pose.slope), sin = Math.sin(pose.slope);
+        const k = o.size || 1;
+        textureShards.push({
+          canvas: null, src: sheet.c, sx: q.at * sheet.res, sy: 0, sw: q.w * sheet.res, sh: q.h * sheet.res,
+          x: o.x === undefined ? ox + lx * cos - ly * sin : o.x, y: o.y === undefined ? pose.y + lx * sin + ly * cos : o.y,
+          w: q.w * k, h: q.h * k, rot: pose.slope, ...o.move,
+        });
+      }
+      function breakRigBox({ b, hitX, hitY, dirX, dirY, crowd }) {
+        const sheet = boxShards(b, crowd ? 4 : 6);
+        if (sheet) {
+          for (const q of sheet.parts) {
+            const L = rigBoxLocal(b.owner, b.col, b.row);
+            const px = b.x - L.w / 2 + q.x + q.w / 2, py = b.y - L.h / 2 - sheet.up + q.y + q.h / 2;
+            const dx = px - hitX, dy = py - hitY;
+            const d = Math.hypot(dx, dy) || 1;
+            const push = 70 + 230 * Math.max(0, 1 - d / 150);
+            throwPiece(b, sheet, q, { move: {
+              hold: Math.min(0.12, d / 900) + Math.random() * 0.03,
+              vx: (dx / d) * push + dirX * 130 + (Math.random() - 0.5) * 60,
+              vy: (dy / d) * push * 0.6 - 120 - Math.random() * 150,
+              vr: (Math.random() - 0.5) * 7 + dirX * 2, life: 1.5 + Math.random() * 0.4,
+            } });
+          }
+        }
+        const matCol = b.rigMat === 'steel' ? '#6b7280' : b.rigMat === 'green' ? '#5f7a52' : '#9a5b2c';
+        spawnDebris(b.x, b.y, matCol, crowd ? 3 : 6, dirX * 0.6, -0.9);
+        if (b.rigMat !== 'wood') {
+          for (let i = 0; i < (crowd ? 5 : 12) && sparks.length < 110; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 200 + Math.random() * 320;
+            sparks.push({ x: b.x, y: b.y, vx: Math.cos(a) * sp + dirX * 120, vy: Math.sin(a) * sp - 160, life: 0.4, maxLife: 0.4, color: i % 2 ? '#fde68a' : '#fb923c' });
+          }
+        }
+        for (let i = 0; i < (crowd ? 1 : 3); i++) {
+          trails.push({
+            x: b.x + (Math.random() - 0.5) * 40, y: b.y + (Math.random() - 0.5) * 24,
+            vx: (Math.random() - 0.5) * 50 + dirX * 45, vy: -22 - Math.random() * 34,
+            r: 14, maxR: 46, life: 0.9, maxLife: 0.9, isDust: true, color: '#78716c',
+          });
+        }
+        if (explosions.length < 5) explosions.push({ x: b.x, y: b.y, life: 1, age: 0, maxR: 36, scale: 0.6, rotation: Math.random() * 6.28 });
+        // The front is gone: so are its holes. The brick room and the hero behind it stay.
+        const R = getBlockCompRect(b);
+        (b.owner === 'player' ? playerHoleCtx : enemyHoleCtx).clearRect(R.x0 - 1, R.y0, R.x1 - R.x0 + 2, R.y1 - R.y0 + 1);
+        holePolys[b.owner] = holePolys[b.owner].filter((h) => h.own !== b);
+        carves = carves.filter((c) => c.own !== b);
+        b.carving = false;
+        holeVersion++;
+      }
+      function updateRigBreaks() {
+        if (!rigBreaks.length) return;
+        const due = rigBreaks.filter((q) => q.at <= carveClock);
+        if (!due.length) return;
+        rigBreaks = rigBreaks.filter((q) => q.at > carveClock);
+        for (const q of due) breakRigBox(q);
+      }
+      // A few small bits knocked out of a box that holds.
+      function spawnBoxChips(b, x, y, dirX, n) {
+        const sheet = boxShards(b, 6);
+        if (!sheet) return;
+        for (let i = 0; i < n; i++) {
+          throwPiece(b, sheet, sheet.parts[(i * 2 + b.col) % sheet.parts.length], { x: x + (Math.random() - 0.5) * 14, y: y + (Math.random() - 0.5) * 14, size: 0.3 + Math.random() * 0.2, move: {
+            vx: -dirX * (70 + Math.random() * 170) + (Math.random() - 0.5) * 120, vy: -130 - Math.random() * 170,
+            vr: (Math.random() - 0.5) * 14, life: 1.1,
+          } });
+        }
+      }
+      // A roof cap whose column no longer carries one is blown off.
+      function throwCap(team, col, kind) {
+        const img = rigPartImgs['cap_' + kind];
+        let b = null;
+        for (let r = 0; r < RIG_GEOM.rows; r++) { const o = blockAt(team, col, r); if (o && (o.alive || o.carving || !b)) b = o; }
+        if (!img || !b) return;
+        const C = RIG_CAP_GEOM, k = getRigDims(team).k;
+        const sheet = { c: img, res: img.naturalWidth / (C.w * k), up: 0 };
+        throwPiece(b, sheet, { x: -C.padX * k, y: -C.up * k, w: C.w * k, h: (img.naturalHeight / img.naturalWidth) * C.w * k, at: 0 }, {
+          move: { hold: 0, vx: (team === 'enemy' ? 1 : -1) * (60 + Math.random() * 120), vy: -230 - Math.random() * 120, vr: (Math.random() - 0.5) * 6, life: 1.7 },
+        });
+      }
+      function markBoxDirty(b) {
+        const q = rigBoxLocal(b.owner, b.col, b.row);
+        const x = q.x + playerComp.width / 2, y = q.y + playerComp.height - 6;
+        markDirty(b.owner, x - 8, y - q.h - 8, x + q.w + 8, y + q.h + 8);
+      }
+      // The part of area D that has holes in it (null = none): only that needs the torn rim.
+      function holeBounds(team, D) {
+        if (carves.some((c) => c.team === team)) return D;
+        let B = null;
+        const ox = playerComp.width / 2, oy = playerComp.height - 6;
+        for (const h of holePolys[team]) {
+          for (const q of h.pts) {
+            const x = q.x + ox, y = q.y + oy;
+            if (!B) B = { x0: x, y0: y, x1: x, y1: y };
+            else { B.x0 = Math.min(B.x0, x); B.y0 = Math.min(B.y0, y); B.x1 = Math.max(B.x1, x); B.y1 = Math.max(B.y1, y); }
+          }
+        }
+        if (!B) return null;
+        B = { x0: Math.max(D.x0, Math.floor(B.x0) - 8), y0: Math.max(D.y0, Math.floor(B.y0) - 8), x1: Math.min(D.x1, Math.ceil(B.x1) + 8), y1: Math.min(D.y1, Math.ceil(B.y1) + 8) };
+        return B.x1 > B.x0 && B.y1 > B.y0 ? B : null;
+      }
+
       function updateCarves(dt) {
         carveClock += dt;
+        updateRigBreaks();
         carveTick += dt;
         if (carves.length === 0 || carveTick < 0.04) return; // ~25 steps a second is smooth enough
         carveTick = 0;
@@ -1491,7 +1900,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             g.stroke();
             if (!isRig) markHoleGrid(team, c.pts);
             for (const q of c.pts) markDirty(team, q.x - 8, q.y - 8, q.x + 8, q.y + 8);
-            if (c.keep) holePolys[team].push({ block: c.block, pts: c.pts.map((q) => ({ x: q.x - playerComp.width / 2, y: q.y - playerComp.height + 6 })) });
+            if (c.keep) holePolys[team].push({ block: c.block, own: c.own, pts: c.pts.map((q) => ({ x: q.x - playerComp.width / 2, y: q.y - playerComp.height + 6 })) });
           }
           g.restore();
           for (const b of new Set(due.map((c) => c.block).filter(Boolean))) {
@@ -1526,15 +1935,49 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       // Clip path of the torn openings right in front of one hero (null = none near), so the
       // part of the hero behind a hole shows: a leg, an arm, the face.
+      let polyId = 0;
+      // What shows of a tank hero through the holes of its box, as one ready picture.
+      function drawPeek(u, team, clip, seat, moveBob) {
+        const size = heroDrawSize(team);
+        if (!u.peekPic || u.peekPic.clip !== clip || Math.abs(u.peekPic.size - size) > 3) {
+          const hero = heroSprite('crew_' + u.ammo, team === 'enemy');
+          if (!hero) return false;
+          const c = document.createElement('canvas');
+          const w = size * hero.aspect;
+          c.width = Math.max(1, Math.ceil(w * 2.5));
+          c.height = Math.max(1, Math.ceil(size * 2.5));
+          const g = c.getContext('2d');
+          g.scale(2.5, 2.5);
+          g.translate(-(seat.lx - w / 2), -(seat.ly + 15 - size));
+          g.clip(clip);
+          g.drawImage(hero.c, seat.lx - w / 2, seat.ly + 15 - size, w, size);
+          u.peekPic = { clip, size, w, c };
+        }
+        const q = u.peekPic;
+        ctx.drawImage(q.c, seat.lx - q.w / 2, seat.ly + 15 - q.size - moveBob, q.w, q.size);
+        return true;
+      }
       function getHeroPeekClip(u, team, hx, hy) {
         if (u.peekV === holeVersion && u.peekRow === u.row) return u.peekClip;
         u.peekV = holeVersion;
+        const near = [];
+        for (const h of holePolys[team]) {
+          if (!h.box) {
+            h.id = ++polyId;
+            h.box = [1e9, -1e9, 1e9, -1e9];
+            for (const q of h.pts) { h.box[0] = Math.min(h.box[0], q.x); h.box[1] = Math.max(h.box[1], q.x); h.box[2] = Math.min(h.box[2], q.y); h.box[3] = Math.max(h.box[3], q.y); }
+          }
+          const [x0, x1, y0, y1] = h.box;
+          if (x1 < hx - 34 || x0 > hx + 34 || y1 < hy - 52 || y0 > hy + 22) continue;
+          near.push(h);
+        }
+        // The same holes as before: keep the path (and the picture made from it).
+        const sig = u.row + '|' + near.map((h) => h.id).join();
+        if (u.peekSig === sig) return u.peekClip;
+        u.peekSig = sig;
         u.peekRow = u.row;
         u.peekClip = null;
-        for (const h of holePolys[team]) {
-          let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-          for (const q of h.pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
-          if (x1 < hx - 34 || x0 > hx + 34 || y1 < hy - 52 || y0 > hy + 22) continue;
+        for (const h of near) {
           if (!u.peekClip) u.peekClip = new Path2D();
           h.pts.forEach((q, i) => (i ? u.peekClip.lineTo(q.x, q.y) : u.peekClip.moveTo(q.x, q.y)));
           u.peekClip.closePath();
@@ -1666,28 +2109,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       function destroyBlockVisual(b, dirX, dirY, hitX, hitY, delay = 0) {
         if (!b) return;
-        dismantleBlock(b, hitX === undefined ? b.x : hitX, hitY === undefined ? b.y : hitY, delay);
         if (isTeamWarRig(b.owner)) {
-          // Planks / plates and sparks on top of the box's own falling chunks.
-          const matCol = b.rigMat === 'steel' ? '#6b7280' : b.rigMat === 'green' ? '#5f7a52' : '#9a5b2c';
-          spawnDebris(b.x, b.y, matCol, 6, dirX, -0.9);
-          spawnDebris(b.x, b.y, '#2b1d12', 5, -dirX * 0.4, -1);
-          if (b.rigMat !== 'wood') {
-            for (let i = 0; i < 14; i++) {
-              const a = Math.random() * Math.PI * 2;
-              const sp = 220 + Math.random() * 360;
-              sparks.push({ x: b.x, y: b.y, vx: Math.cos(a) * sp + dirX * 120, vy: Math.sin(a) * sp - 160, life: 0.45, maxLife: 0.45, color: i % 2 ? '#fde68a' : '#fb923c' });
-            }
-          }
-          for (let i = 0; i < 3; i++) {
-            trails.push({
-              x: b.x + (Math.random() - 0.5) * 40, y: b.y + (Math.random() - 0.5) * 30,
-              vx: (Math.random() - 0.5) * 60 + dirX * 30, vy: -20 - Math.random() * 40,
-              r: 16, maxR: 52, life: 1.0, maxLife: 1.0, isDust: true, color: '#78716c',
-            });
-          }
-          screenShake = Math.max(screenShake, 7);
+          // The blast runs outwards: boxes further from the hit let go a moment later.
+          const hx = hitX === undefined ? b.x : hitX, hy = hitY === undefined ? b.y : hitY;
+          const at = carveClock + delay + Math.min(0.24, Math.max(0, Math.hypot(b.x - hx, b.y - hy) - 30) / 480);
+          b.carving = true;
+          rigBreaks.push({ b, at, hitX: hx, hitY: hy, dirX, dirY, crowd: false });
+          if (rigBreaks.length > 3) for (const q of rigBreaks) q.crowd = true;
+          lastCarveAt = Math.max(lastCarveAt, at);
+          screenShake = Math.max(screenShake, 9);
+          return;
         }
+        dismantleBlock(b, hitX === undefined ? b.x : hitX, hitY === undefined ? b.y : hitY, delay);
 
         // Secondary dust cloud & mini-bursts
         trails.push({
@@ -1792,7 +2225,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let selectedAmmo = 'iron_ball';
       let turn = 'player';
       let round = 1;
-      const maxRounds = 12;
+      let maxRounds = 12; // grows with the crews, see initMatch
       let turnTimer = 28;
       let moveFuel = 1.0;
       let lastFuelSent = 100;
@@ -1960,12 +2393,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let playerShieldActive = false;
       let enemyShieldActive = false;
       // Hero powers that last one shot (per team):
-      //   blinded  - Chrome Prophet's Mirror Flash: that team's next shot wobbles off target
+      // (Chrome Prophet's Mirror Flash is per hero instead: crewUnits[].blind, see blindHeroesNear)
       //   cloaked  - Dune Stalker's Sandstorm Cloak: the next shot AT that team may miss
       //   boosted  - War-Drum Bruiser's Thunder Beat: that team's next shot hits harder
-      let heroFx = { player: { blinded: 0, cloaked: 0, boosted: 0 }, enemy: { blinded: 0, cloaked: 0, boosted: 0 } };
+      let heroFx = { player: { cloaked: 0, boosted: 0 }, enemy: { cloaked: 0, boosted: 0 } };
       let screenShake = 0;
       let impactFlash = 0;
+      let blindGlow = 0; // 0..1 haze at the screen edges while the player's selected hero is blind
       let playerRock = 0;
       let enemyRock = 0;
       const ambientMotes = Array.from({ length: 24 }, () => ({
@@ -2015,10 +2449,37 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let enemyWheelSpin = 0;
       let enemyDustTimer = 0;
 
+      // A castle is 3 columns (left tower, middle, right tower) of up to 3 blocks. A list with
+      // only one cell per floor (arena presets) means whole floors: three blocks each.
+      function toBlockSpec(list) {
+        const cells = (Array.isArray(list) ? list : []).map((c) => ({ ...c }));
+        const at = (col, row) => cells.find((c) => c.col === col && c.row === row);
+        const whole = ![0, 1, 2].every((col) => at(col, 0));
+        const out = [];
+        for (let col = 0; col < 3; col++) {
+          for (let row = 0; row < 3; row++) {
+            const c = whole ? cells.find((o) => o.row === row) : at(col, row);
+            if (!c && row > 0) break;
+            out.push({ ...(c || { material: 'wood' }), col, row });
+          }
+        }
+        return out;
+      }
+      const castleSpec = (team) => (team === 'player' ? playerCastleSpec : enemyCastleSpec);
+      // Blocks in one column.
+      const getColH = (team, col) => Math.max(1, castleSpec(team).filter((c) => c.col === col).length);
+      // One cell per floor, up to the tallest column.
       function getCastleFloors(team) {
-        const spec = team === 'player' ? playerCastleSpec : enemyCastleSpec;
-        const rows = [0, 1, 2].map((r) => spec.find((s) => s.row === r)).filter(Boolean);
+        const spec = castleSpec(team);
+        const rows = [0, 1, 2].map((r) => spec.find((c) => c.row === r && c.col === 1) || spec.find((c) => c.row === r)).filter(Boolean);
         return rows.length > 0 ? rows : [{ col: 1, row: 0, material: 'wood' }];
+      }
+      // Walls of one column in the castle picture (px from its left edge), as the art is drawn:
+      // the towers are narrow, the middle is wide. The enemy's picture is mirrored.
+      const CASTLE_COL_X = [[29, 101], [101, 236], [236, 304]];
+      function getCastleCol(team, col) {
+        const [a, b] = team === 'enemy' ? CASTLE_COL_X[2 - col].map((x) => 330 - x).reverse() : CASTLE_COL_X[col];
+        return { x0: a, x1: b, w: b - a, cx: (a + b) / 2 };
       }
 
       function getCastleDrawSize(team) {
@@ -2059,9 +2520,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           lx = team === 'enemy' ? -xc : xc;
           ly = 6 - rigH + (top + G.deckY - row * G.rowStep - G.boxH / 2) * k;
         } else {
-          const { drawW, hullH, cellW } = getCastleDrawSize(team);
-          const [lo, hi] = getCastleRowSpan(team, row);
-          lx = -drawW / 2 + (col + 0.5) * cellW;
+          const { drawW, hullH } = getCastleDrawSize(team);
+          const [lo, hi] = getCastleRowSpan(team, row, col);
+          lx = -drawW / 2 + getCastleCol(team, col).cx;
           ly = -hullH + 9 - (lo + hi) / 2;
         }
         const cos = Math.cos(slope);
@@ -2079,7 +2540,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const { G, top, k, rigH, rigW, minCol } = getRigDims(team);
         const xc = (G.col0X + (col - minCol) * G.colStep + G.boxW / 2) * k - rigW / 2;
         const floorY = 6 - rigH + (top + G.deckY - row * G.rowStep) * k;
-        const inBox = blocks.some((b) => b.alive && b.owner === team && b.col === col && b.row === row);
+        const box = blockAt(team, col, row);
+        const inBox = !!box && box.alive;
         const feet = floorY - (inBox ? G.boxH * k * 0.2 : G.boxH * k * RIG_FRAME_BASE);
         return { lx: team === 'enemy' ? -xc : xc, ly: feet - 15, inBox };
       }
@@ -2128,6 +2590,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         setRigSound(false);
         laterSfx = [];
         lastPrep = '';
+        sprites = {};
+        warmList = [];
+        lastCaps = { player: null, enemy: null };
         blocks = [];
         crewUnits = [];
         projectiles = [];
@@ -2146,6 +2611,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // Nothing of the last match's castle / tank may stay in the pictures (repaints are partial).
         playerCompCtx.clearRect(0, 0, playerComp.width, playerComp.height);
         enemyCompCtx.clearRect(0, 0, enemyComp.width, enemyComp.height);
+        openCompCtx.clearRect(0, 0, openComp.width, openComp.height);
         for (const t of ['player', 'enemy']) {
           if (castleLayers[t]) castleLayers[t].cut.getContext('2d').clearRect(0, 0, playerComp.width, playerComp.height);
         }
@@ -2175,12 +2641,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
       }
 
+      // 12 up to 6 heroes, then about 1.2 more per hero: 8 -> 15, 12 -> 19, 16 -> 24, 20 -> 29, 25 -> 35.
+      const roundsForCrew = (n) => Math.max(12, Math.round(5 + n * 1.2));
       function initMatch(arena, playerCastle, playerCrew, ammos, speedMult = 1.0, arenaBgUri = '', blockStats = null, collapsePct = 0.5, playerRigArg = 'castle', enemyRigArg = 'castle', playerRigHpMultArg = 1.0) {
         disposeMatch();
         playerRig = playerRigArg || 'castle';
         enemyRig = enemyRigArg || 'castle';
         const playerHpMult = Math.max(1.0, Number(playerRigHpMultArg) || 1.0);
-        const enemyHpMult = Math.max(1.0, Number(arena && arena.enemyHpMult) || 1.0);
+        const enemyHpMult = Math.max(0.5, Number(arena && arena.enemyHpMult) || 1.0);
         if (blockStats) BLOCK_STATS = blockStats;
         if (typeof collapsePct === 'number') collapseDamagePct = collapsePct;
         currentArena = arena;
@@ -2207,8 +2675,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           archer: ammos.archer ? ammos.archer.count : 4,
           wizard: ammos.wizard ? ammos.wizard.count : 3,
         };
-        playerCastleSpec = Array.isArray(playerCastle) ? JSON.parse(JSON.stringify(playerCastle)) : [];
-        enemyCastleSpec = Array.isArray(arena && arena.enemyCastle) ? JSON.parse(JSON.stringify(arena.enemyCastle)) : [];
+        playerCastleSpec = toBlockSpec(playerCastle);
+        enemyCastleSpec = toBlockSpec(arena && arena.enemyCastle);
         castleSpeedMult = Math.max(0.45, Math.min(1.0, Number(speedMult) || 1.0));
         selectedAmmo = 'iron_ball';
         turn = 'player';
@@ -2234,7 +2702,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         blocksDestroyed = 0;
         playerShieldActive = false;
         enemyShieldActive = false;
-        heroFx = { player: { blinded: 0, cloaked: 0, boosted: 0 }, enemy: { blinded: 0, cloaked: 0, boosted: 0 } };
+        heroFx = { player: { cloaked: 0, boosted: 0 }, enemy: { cloaked: 0, boosted: 0 } };
         pendingShot = null;
         // a new match starts with no half-finished aim from the last one
         isAiming = false;
@@ -2251,6 +2719,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         bodyTilt = 0;
         wheelSpin = 0;
         enemyX = isTeamWarRig('enemy') ? Math.min(ENEMY_CX, WORLD_W - getRigDims('enemy').rigW / 2 - 4) : ENEMY_CX;
+        // Every enemy starts a little closer or further away, as far as the two tanks have room.
+        const shift = Number(arena && arena.enemyShift) || 0;
+        if (shift < 0) enemyX = Math.min(enemyX, Math.max(enemyX + shift, getEnemyMinX() + 40));
+        else if (shift > 0) enemyX = isTeamWarRig('enemy') ? Math.min(enemyX + shift, WORLD_W - getRigDims('enemy').rigW / 2 - 4) : enemyX + shift;
         // Long rigs: keep the no-go gap from the first frame (player backs off if needed).
         playerX = Math.min(playerX, Math.max(getHalfW('player') + 4, getPlayerMaxX()));
         playerHomeX = playerX;
@@ -2294,10 +2766,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             return;
           }
           for (let row = 0; row < 3; row++) {
-            const floorSpec = specList.find((s) => s.row === row);
             for (let col = 0; col < 3; col++) {
-              const found = specList.find((s) => s.col === col && s.row === row) || floorSpec;
-              if (!found && !(row === 2 && specList.length > 0)) continue;
+              const found = specList.find((s) => s.col === col && s.row === row);
+              if (!found && row !== 2) continue;
               const mat = found ? found.material : 'roof';
               const p = cellToWorld(originX, col, row, owner);
               blocks.push({
@@ -2307,7 +2778,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 material: mat,
                 hasWindow: !!(found && found.hasWindow),
                 x: p.x, y: p.y,
-                w: 108, h: getCastleRowSpan(owner, row)[1] - getCastleRowSpan(owner, row)[0],
+                w: getCastleCol(owner, col).w, h: getCastleRowSpan(owner, row, col)[1] - getCastleRowSpan(owner, row, col)[0],
                 hp: Math.round(BLOCK_STATS[mat].hp * (owner === 'player' ? playerHpMult : enemyHpMult)),
                 maxHp: Math.round(BLOCK_STATS[mat].hp * (owner === 'player' ? playerHpMult : enemyHpMult)),
                 alive: true,
@@ -2315,8 +2786,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             }
           }
         }
-        populateCastleBlocks(playerCastle, playerX, 'player');
-        populateCastleBlocks(arena.enemyCastle, enemyX, 'enemy');
+        populateCastleBlocks(playerCastleSpec, playerX, 'player');
+        populateCastleBlocks(enemyCastleSpec, enemyX, 'enemy');
 
         // War rig crews ride in deck boxes: keep the player's chosen box, else take a free one.
         function seatRigCrew(list, team) {
@@ -2345,20 +2816,31 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
           return out;
         }
-        const pCrew = isTeamWarRig('player') ? seatRigCrew(playerCrew, 'player') : playerCrew;
+        // Castle heroes sit in blocks that are built; one whose place is missing takes a free tower block.
+        function seatCastleCrew(list, team) {
+          const spec = castleSpec(team);
+          const free = [0, 1, 2].flatMap((row) => [0, 2].map((col) => ({ col, row })))
+            .filter((c) => spec.some((b) => b.col === c.col && b.row === c.row) && !list.some((u) => u.col === c.col && u.row === c.row));
+          return list.map((u) => {
+            if (spec.some((b) => b.col === u.col && b.row === u.row)) return { ...u };
+            const seat = free.shift();
+            return seat ? { ...u, ...seat } : { ...u, row: Math.min(u.row, getColH(team, u.col) - 1) };
+          });
+        }
+        const pCrew = isTeamWarRig('player') ? seatRigCrew(playerCrew, 'player') : seatCastleCrew(playerCrew, 'player');
         for (const u of pCrew) {
           const p = crewCellToWorld(playerX, u.col, u.row, 'player');
           crewUnits.push({ ...u, owner: 'player', x: p.x, y: p.y, maxHp: u.hp, alive: true });
         }
-        const enemyMaxRow = Math.max(0, getCastleFloors('enemy').length - 1);
-        const eCrew = isTeamWarRig('enemy')
-          ? seatRigCrew(arena.enemyCrew, 'enemy')
-          : arena.enemyCrew.map((u) => ({ ...u, row: Math.min(u.row, enemyMaxRow) }));
+        const eCrew = isTeamWarRig('enemy') ? seatRigCrew(arena.enemyCrew, 'enemy') : seatCastleCrew(arena.enemyCrew, 'enemy');
         for (const u of eCrew) {
           const p = crewCellToWorld(enemyX, u.col, u.row, 'enemy');
           crewUnits.push({ ...u, owner: 'enemy', x: p.x, y: p.y, maxHp: u.hp, alive: true });
         }
 
+        // One hero falls per good hit at best, so big crews need more rounds to finish a battle.
+        maxRounds = roundsForCrew(Math.max(pCrew.length, eCrew.length));
+        queueWarmup();
         syncStateToRN();
       }
 
@@ -2427,7 +2909,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             rot: Math.random() * 6.28,
             vrot: (Math.random() - 0.5) * 11,
             size,
-            img: (atlasReady && frame) ? atlasImg : null,
+            img: (atlasReady && frame && !isTeamWarRig(targetOwner)) ? atlasImg : null,
             sx: frame ? frame.x + frame.w * su : 0,
             sy: frame ? frame.y + frame.h * sv : 0,
             sw: frame ? frame.w * (isBig ? 0.11 : 0.07) : 16,
@@ -2677,7 +3159,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (cut && !isRig) {
             // Castle: only a wall that still stands gets a hole, sized to the damage it has taken,
             // and never so many that a standing wall looks destroyed. Roofs are only scorched.
-            const roofLine = comp.height - hullH + 3 - getCastleFloors(targetOwner).length * getCastleDrawSize(targetOwner).floorH;
             let wall = null;
             let R = null;
             for (const b of blocks) {
@@ -2685,6 +3166,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               R = getBlockCompRect(b);
               if (compX >= R.x0 && compX <= R.x1 && compY >= R.y0 && compY <= R.y1) { wall = b; break; }
             }
+            const roofLine = wall ? comp.height - hullH + 3 - getColH(targetOwner, wall.col) * getCastleDrawSize(targetOwner).floorH : 0;
             if (!wall || compY < roofLine + 6) cut = false;
             else {
               let open = 0, all = 0;
@@ -2694,7 +3176,22 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               cut = open / Math.max(1, all) > 0.3 ? false : (10 + 6 * (1 - Math.max(0, wall.hp) / wall.maxHp)) / craterR; // 10-16px
             }
           }
-          stampCraterIntoLayers(targetOwner, compX, compY, craterR, dirX, dirY, 16, cut);
+          // War rig: only a box that held gets a hole, and never more than three.
+          let own = null;
+          if (isRig) {
+            for (const b of blocks) {
+              if (!b.alive || b.owner !== targetOwner || !b.rigMat) continue;
+              const L = rigBoxLocal(b.owner, b.col, b.row);
+              const px = compX - comp.width / 2, py = compY - comp.height + 6;
+              if (px >= L.x && px <= L.x + L.w && py >= L.y && py <= L.y + L.h) { own = b; break; }
+            }
+            if (!own || (own.holes || 0) >= 3) cut = false;
+            else {
+              own.holes = (own.holes || 0) + 1;
+              spawnBoxChips(own, x, y, dirX, 4);
+            }
+          }
+          stampCraterIntoLayers(targetOwner, compX, compY, craterR, dirX, dirY, 16, cut, own);
           if (isRig) {
             // Keep the tank base clean: wipe any crater edge that spilled below the deck.
             const deckCompY = Math.round(comp.height - getRigDims(targetOwner).deckUp);
@@ -2813,13 +3310,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // small on screen when zoomed out: shrink the art cleanly (callers save/restore)
         if (overviewK > 0.05) ctx.imageSmoothingQuality = 'high';
         const isAtlas = !!ATLAS_FRAMES[crewKey];
+        const small = heroSprite(crewKey, false);
         const img = isAtlas ? null : extraCrewImgs[crewKey];
         const aspect = img && img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1;
         const dw = isAtlas ? spriteSize : spriteSize * aspect;
         const x0 = -dw / 2;
         const y0 = -spriteSize;
         const draw = () => {
-          if (isAtlas) drawAtlas(ctx, crewKey, x0, y0, dw, spriteSize);
+          if (small) ctx.drawImage(small.c, x0, y0, dw, spriteSize);
+          else if (isAtlas) drawAtlas(ctx, crewKey, x0, y0, dw, spriteSize);
           else ctx.drawImage(img, x0, y0, dw, spriteSize);
         };
         const pivot = { x: x0 + dw * (HERO_RIG_PX[crewKey] ?? 0.5), y: y0 + spriteSize * HERO_WAIST };
@@ -2902,6 +3401,388 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
       // ---- Level perks (same numbers as src/features/units/heroPerks.ts) ----
       const HERO_PERK_KIND = ${JSON.stringify(HERO_PERK_KIND)};
+      // ---- Throw types (numbers from src/features/units/throwTypes.ts) ----
+      const HERO_THROW = ${JSON.stringify(HERO_THROW)};
+      const THROW_RULES = ${JSON.stringify(THROW_RULES)};
+      const THROW_X = ${JSON.stringify(THROW_EXTRA)};
+      const throwOf = (ammoId) => HERO_THROW[ammoId] || 'lob';
+      // Archer: 3 arrows, a 4th at Lvl.3 and a 5th at Lvl.5 (each with its full damage).
+      const multiCount = (ammoId, lvl) => ammoId === 'archer' ? 3 + (lvl >= 3 ? 1 : 0) + (lvl >= 5 ? 1 : 0) : 3;
+      const MULTI_SPREAD = 0.08;
+      const throwDmg = (ammoId) => ammoId === 'archer' ? 1 : THROW_RULES[throwOf(ammoId)].dmg;
+      // A split shot breaks just past the top of its arc.
+      const splitTime = (vy) => Math.max(0.32, -vy / GRAVITY + 0.06);
+      const SHARDS = [[0.86, -120], [1, 10], [1.13, 120]]; // [speed share, extra vy] of each piece
+      // Bounce bomb: off the road it jumps up; over water it skips low and flat like a thrown
+      // stone (twice at most), and coming down too steep it just sinks (null).
+      const SKIP_STEEP = 0.85; // steepest fall per px forward that still skips
+      const bounceCount = () => isWater() ? 2 : 1;
+      const bounceV = (vx, vy) => {
+        if (!isWater()) return [vx * 0.86, -Math.max(250, Math.abs(vy) * 0.5)];
+        if (vy > Math.abs(vx) * SKIP_STEEP) return null;
+        return [vx * 0.93, -Math.max(130, Math.min(215, vy * 0.4))];
+      };
+      // Sky drop: the pull picks a spot from just before the target to just past it.
+      const SKY_SWAY = 400; // px the mark moves per radian of aim error
+      function skyTargetX(owner, power) {
+        const foe = owner === 'player' ? 'enemy' : 'player';
+        const dir = owner === 'player' ? 1 : -1;
+        const hw = getHalfW(foe);
+        const t = (power - 0.35) / 0.65;
+        return (foe === 'enemy' ? enemyX : playerX) + dir * (t * (2 * hw + 110) - hw - 70);
+      }
+      // A bounce bomb often comes in low, against the hull under the floors. There it jumps up the
+      // hull and goes off on the lowest floor. This is the box it goes for.
+      function getLowBox(team) {
+        const dir = team === 'enemy' ? 1 : -1;
+        let best = null;
+        for (const b of blocks) {
+          if (!b.alive || b.owner !== team || b.material === 'roof') continue;
+          if (!best || b.row < best.row || (b.row === best.row && (b.x - best.x) * dir < 0)) best = b;
+        }
+        return best;
+      }
+      // Is a bomb at (x, y), that was at lastX before, running into the hull under that box?
+      const meetsHull = (b, dir, lastX, x, y) => {
+        const front = b.x - dir * b.w * 0.5;
+        return y > b.y + b.h * 0.5 && (lastX - front) * dir < 0 && (x - front) * dir >= 0;
+      };
+      function skyPowerFor(owner, x) {
+        const foe = owner === 'player' ? 'enemy' : 'player';
+        const dir = owner === 'player' ? 1 : -1;
+        const hw = getHalfW(foe);
+        return 0.35 + (0.65 * ((x - (foe === 'enemy' ? enemyX : playerX)) * dir + hw + 70)) / (2 * hw + 110);
+      }
+      function hurtCrew(u, dmg, color) {
+        u.hp -= dmg;
+        u.hurtAt = nowSec;
+        floatingTexts.push({ x: u.x, y: u.y - 58, text: '-' + dmg, color, life: 0.95, maxLife: 0.95, scale: 0.68 });
+        if (u.hp > 0) return false;
+        u.hp = 0;
+        u.alive = false;
+        u.diedAt = nowSec;
+        spawnDebris(u.x, u.y, '#94a3b8', 8, 0, -1);
+        return true;
+      }
+      // With every floor gone nothing holds the roof: it comes down as well.
+      function dropBareRoof(team, hitX, hitY) {
+        if (isTeamWarRig(team) || blocks.some((b) => b.alive && b.owner === team && b.material !== 'roof')) return false;
+        for (const b of blocks) {
+          if (!b.alive || b.owner !== team) continue;
+          b.hp = 0;
+          b.alive = false;
+          destroyBlockVisual(b, 0, 1, hitX, hitY, 0.3);
+        }
+        return true;
+      }
+      // Fire shot: what it hit keeps burning. 'fresh' skips the end of the turn it was lit on.
+      function ignite(team, hitX, hitY, dmg) {
+        const near = (o) => Math.hypot(o.x - hitX, o.y - hitY);
+        const lit = (o) => o.alive && o.owner === team && o.hurtAt === nowSec;
+        const burn = (o, share) => { o.burn = { turns: THROW_X.burnTurns, dmg: Math.max(1, Math.round(dmg * share)), fresh: true }; };
+        blocks.filter(lit).sort((a, b) => near(a) - near(b)).slice(0, 2).forEach((b) => burn(b, THROW_X.burn));
+        crewUnits.filter(lit).sort((a, b) => near(a) - near(b)).slice(0, 1).forEach((u) => burn(u, THROW_X.burnCrew));
+      }
+      // End of a turn: everything on fire takes its burn damage.
+      function burnTick() {
+        let broke = null;
+        for (const o of [...blocks, ...crewUnits]) {
+          if (!o.burn) continue;
+          if (!o.alive) { o.burn = null; continue; }
+          if (o.burn.fresh) { o.burn.fresh = false; continue; }
+          const dmg = o.burn.dmg;
+          if (--o.burn.turns <= 0) o.burn = null;
+          if (o.ammo) { if (hurtCrew(o, dmg, '#fb923c')) sfxLater('crew_down', 0.1); continue; }
+          o.hp -= dmg;
+          o.hurtAt = nowSec;
+          floatingTexts.push({ x: o.x, y: o.y - 20, text: '🔥 -' + dmg, color: '#fb923c', life: 1.1, maxLife: 1.1, scale: 0.75 });
+          if (o.hp <= 0) {
+            o.hp = 0;
+            o.alive = false;
+            o.burn = null;
+            blocksDestroyed++;
+            broke = o;
+            destroyBlockVisual(o, 0, 1, o.x, o.y, 0.22);
+          }
+        }
+        if (broke) {
+          sfx(crackSound(broke.material || 'wood'));
+          dropBareRoof(broke.owner, broke.x, broke.y);
+        }
+      }
+      function drawSmallFlame(x, y, h, seed) {
+        const f = 0.85 + Math.sin(nowSec * 11 + seed) * 0.15;
+        for (const [w, k, c] of [[0.36, 1, '#ef4444'], [0.26, 0.74, '#f97316'], [0.15, 0.46, '#fde047']]) {
+          const hh = h * k * f;
+          const ww = h * w;
+          const sway = Math.sin(nowSec * 7 + seed) * ww * 0.35;
+          ctx.fillStyle = c;
+          ctx.beginPath();
+          ctx.moveTo(x - ww, y);
+          ctx.quadraticCurveTo(x - ww * 1.1, y - hh * 0.5, x + sway, y - hh);
+          ctx.quadraticCurveTo(x + ww * 1.1, y - hh * 0.5, x + ww, y);
+          ctx.quadraticCurveTo(x, y + ww * 0.5, x - ww, y);
+          ctx.fill();
+        }
+      }
+      function drawBurning() {
+        for (const b of blocks) {
+          if (!b.alive || !b.burn) continue;
+          for (let i = 0; i < 3; i++) drawSmallFlame(b.x + (i - 1) * b.w * 0.27, b.y + b.h * 0.36, 25 + (i === 1 ? 9 : 0), b.x + i * 2.1);
+        }
+        for (const u of crewUnits) if (u.alive && u.burn) drawSmallFlame(u.x - 13, u.y + 13, 24, u.x);
+      }
+      // ---- Aim guides: every throw type has its own look ----
+      const GUIDE = {
+        lob: ['#ffffff', '#0f172a', 'rgba(15, 23, 42, 0.58)'],
+        bounce: ['#fdba74', '#7c2d12', 'rgba(124, 45, 18, 0.6)'],
+        multi: ['#fde047', '#713f12', 'rgba(113, 63, 18, 0.5)'],
+        pierce: ['#67e8f9', '#164e63', 'rgba(22, 78, 99, 0.6)'],
+        sky: ['#e9d5ff', '#6b21a8', 'rgba(107, 33, 168, 0.55)'],
+        split: ['#f9a8d4', '#831843', 'rgba(131, 24, 67, 0.55)'],
+        smash: ['#fb923c', '#431407', 'rgba(67, 20, 7, 0.65)'],
+        fire: ['#fca5a5', '#991b1b', 'rgba(153, 27, 27, 0.55)'],
+        blind: ['#fde047', '#7c3aed', 'rgba(124, 58, 237, 0.7)'],
+      };
+      function aimCone(origin, angle, len, r0, r1, fill) {
+        const c = Math.cos(angle);
+        const n = Math.sin(angle);
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(origin.x + n * r0, origin.y + c * r0);
+        ctx.lineTo(origin.x + c * len + n * r1, origin.y - n * len + c * r1);
+        ctx.lineTo(origin.x + c * len - n * r1, origin.y - n * len - c * r1);
+        ctx.lineTo(origin.x - n * r0, origin.y - c * r0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      function aimDot(x, y, r, col) {
+        ctx.fillStyle = col[0];
+        ctx.strokeStyle = col[1];
+        ctx.lineWidth = Math.min(3, r * 0.5);
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      // Dots along a flight from (x, y); stops at the ground and returns where it ended.
+      function aimDots(x, y, vx, vy, g, from, to, r0, shrink, col, step = 0.065) {
+        let end = { x, y, vx, vy, ground: false };
+        for (let t = from; t <= to; t += step) {
+          const px = x + vx * t;
+          const py = y + vy * t + 0.5 * g * t * t;
+          if (py > getSurfaceY(px)) return { x: end.x, y: end.y, vx, vy: vy + g * t, ground: true };
+          aimDot(px, py, Math.max(3.2, r0 - ((t - from) / step) * shrink), col);
+          end = { x: px, y: py, vx, vy: vy + g * t, ground: false };
+        }
+        return end;
+      }
+      // Where a flight comes down on the road or the water, and how fast (null: past the world).
+      function flyToSurface(from, g) {
+        let { x, y, vx, vy } = from;
+        for (let t = 0; t < 3; t += 0.01) {
+          vy += g * 0.01;
+          x += vx * 0.01;
+          y += vy * 0.01;
+          if (x < -100 || x > WORLD_W + 100) return null;
+          if (vy > 0 && y >= getSurfaceY(x) - 10) return { x, y, vx, vy };
+        }
+        return null;
+      }
+      // Landing mark of a sky drop, on the ground or on the top of what stands there.
+      function drawSkyMark(x, team, col, alpha) {
+        let y = getSurfaceY(x);
+        for (const b of blocks) if (b.alive && b.owner === team && Math.abs(x - b.x) < b.w * 0.52 + 12) y = Math.min(y, b.y - b.h * 0.5);
+        const pulse = 1 + Math.sin(nowSec * 7) * 0.08;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = col[0];
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 9]);
+        ctx.lineDashOffset = -nowSec * 60;
+        ctx.beginPath();
+        ctx.moveTo(x, y - 420);
+        ctx.lineTo(x, y - 30);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = col[2];
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(x, y, 30 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x, y, 9, 0, Math.PI * 2);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          ctx.moveTo(x + dx * 18, y + dy * 18);
+          ctx.lineTo(x + dx * 42, y + dy * 42);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      function drawAimGuide({ kind, origin, speed, rule, spread, sway, lvl }) {
+        const col = spread ? GUIDE.blind : GUIDE[kind];
+        const g = GRAVITY * rule.gravity;
+        const angle = aimAngleRad + sway;
+        const vx = Math.cos(angle) * speed;
+        const vy = -Math.sin(angle) * speed;
+        const len = 190 * aimPower;
+        ctx.save();
+        ctx.lineCap = 'round';
+        if (spread && kind !== 'sky') {
+          ctx.fillStyle = 'rgba(167, 139, 250, 0.32)';
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([9, 7]);
+          ctx.beginPath();
+          ctx.moveTo(origin.x, origin.y);
+          ctx.arc(origin.x, origin.y, len + 70, -aimAngleRad - spread, -aimAngleRad + spread);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        if (kind === 'sky') {
+          // a short arrow straight up from the hero, and the mark over there
+          aimCone({ x: origin.x, y: origin.y - 14 }, Math.PI / 2, 70 + 30 * aimPower, 5, 13, col[2]);
+          drawSkyMark(skyTargetX('player', aimPower) + sway * SKY_SWAY, 'enemy', col, 1);
+        } else if (kind === 'multi') {
+          const n = multiCount(selectedAmmo, lvl);
+          for (let i = 0; i < n; i++) {
+            const a = angle + (i - (n - 1) / 2) * MULTI_SPREAD;
+            aimCone(origin, a, len * 0.8, 2, 5, col[2]);
+            aimDots(origin.x, origin.y, Math.cos(a) * speed, -Math.sin(a) * speed, g, 0.065, 0.85, 5.5, 0.15, col);
+          }
+        } else if (kind === 'pierce') {
+          // one thin laser with an arrow tip
+          const at = (t) => [origin.x + vx * t, origin.y + vy * t + 0.5 * g * t * t];
+          for (const [w, c] of [[9, col[1]], [4, col[0]]]) {
+            ctx.strokeStyle = c;
+            ctx.lineWidth = w;
+            ctx.beginPath();
+            ctx.moveTo(origin.x, origin.y);
+            for (let t = 0.04; t <= 0.85; t += 0.04) ctx.lineTo(...at(t));
+            ctx.stroke();
+          }
+          const [tx, ty] = at(0.86);
+          ctx.translate(tx, ty);
+          ctx.rotate(Math.atan2(vy + g * 0.86, vx));
+          ctx.fillStyle = col[0];
+          ctx.strokeStyle = col[1];
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(20, 0);
+          ctx.lineTo(-10, -13);
+          ctx.lineTo(-4, 0);
+          ctx.lineTo(-10, 13);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (kind === 'smash') {
+          aimCone(origin, angle, len * 0.85, 13, 34, col[2]);
+          aimDots(origin.x, origin.y, vx, vy, g, 0.1, 0.72, 14, 0.7, col, 0.1);
+        } else {
+          aimCone(origin, angle, len, 8, 22, col[2]);
+          if (kind === 'split') {
+            const t = splitTime(vy);
+            aimDots(origin.x, origin.y, vx, vy, g, 0.065, t - 0.03, 9, 0.35, col);
+            const x = origin.x + vx * t;
+            const y = origin.y + vy * t + 0.5 * g * t * t;
+            for (const [kx, dv] of SHARDS) aimDots(x, y, vx * kx, vy + g * t + dv, g, 0.065, 0.4, 5.5, 0.2, col);
+            aimDot(x, y, 10, col);
+          } else if (kind === 'bounce') {
+            let at = { x: origin.x, y: origin.y, vx, vy };
+            const low = getLowBox('enemy');
+            for (let n = bounceCount(), hop = 0; at; n--, hop++) {
+              // Does this part of the flight reach the enemy hull before it comes down?
+              let hull = null;
+              for (let t = 0.01; low && t < 2.2 && !hull; t += 0.01) {
+                const x = at.x + at.vx * t;
+                const hy = at.y + at.vy * t + 0.5 * g * t * t;
+                if (at.vy + g * t > 0 && hy >= getSurfaceY(x) - 10) break;
+                if (meetsHull(low, 1, x - at.vx * 0.01, x, hy)) hull = { x, y: hy, t };
+              }
+              aimDots(at.x, at.y, at.vx, at.vy, g, 0.065, hull ? hull.t : hop ? 0.5 : 2.2, hop ? 6 : 9, hop ? 0.2 : 0.28, col);
+              if (hull) {
+                // an arrow shows it jumping up the hull
+                ctx.fillStyle = col[0];
+                ctx.strokeStyle = col[1];
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(hull.x, hull.y - 52);
+                for (const [ax, ay] of [[14, 30], [5, 30], [5, 0], [-5, 0], [-5, 30], [-14, 30]]) ctx.lineTo(hull.x + ax, hull.y - ay);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                break;
+              }
+              at = flyToSurface(at, g);
+              // (past the enemy's front the shot has already hit a wall: no mark there)
+              if (!at || n <= 0 || (low && at.x > low.x - low.w * 0.5)) break;
+              const out = bounceV(at.vx, at.vy);
+              const y = getSurfaceY(at.x);
+              ctx.strokeStyle = out ? col[0] : '#ffffff';
+              ctx.lineWidth = 4;
+              ctx.beginPath();
+              if (out) ctx.ellipse(at.x, y - 2, 24, 7, 0, 0, Math.PI * 2);
+              else {
+                // it would sink here
+                ctx.moveTo(at.x - 11, y - 11); ctx.lineTo(at.x + 11, y + 11);
+                ctx.moveTo(at.x + 11, y - 11); ctx.lineTo(at.x - 11, y + 11);
+              }
+              ctx.stroke();
+              if (!out) break;
+              at = { x: at.x, y: y - 10, vx: out[0], vy: out[1] };
+            }
+          } else {
+            const e = aimDots(origin.x, origin.y, vx, vy, g, 0.065, 0.93, 9, 0.35, col);
+            if (kind === 'fire' && !e.ground) {
+              ctx.fillStyle = 'rgba(249, 115, 22, 0.35)';
+              ctx.strokeStyle = '#fb923c';
+              ctx.lineWidth = 3.5;
+              ctx.beginPath();
+              ctx.arc(e.x, e.y, 27 + Math.sin(nowSec * 8) * 2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              drawSmallFlame(e.x, e.y + 15, 36, 1);
+            }
+          }
+        }
+        ctx.restore();
+      }
+      // Flies a shot without drawing it: where it first touches the ground or the target.
+      function traceShot(owner, origin, angle, speed, gk) {
+        const foe = owner === 'player' ? 'enemy' : 'player';
+        const dir = owner === 'player' ? 1 : -1;
+        let x = origin.x;
+        let y = origin.y;
+        const vx = Math.cos(angle) * speed * dir;
+        let vy = -Math.sin(angle) * speed;
+        const dt = 0.016;
+        // Only what is still standing over there, and only once the shot is near it.
+        const walls = blocks.filter((b) => b.alive && b.owner === foe);
+        const heroes = crewUnits.filter((u) => u.alive && u.owner === foe);
+        let nearL = Infinity, nearR = -Infinity, nearT = Infinity;
+        for (const o of walls.concat(heroes)) { nearL = Math.min(nearL, o.x - 70); nearR = Math.max(nearR, o.x + 70); nearT = Math.min(nearT, o.y - 70); }
+        for (let t = 0; t < 4; t += dt) {
+          vy += GRAVITY * gk * dt;
+          x += vx * dt;
+          y += vy * dt;
+          if (y >= getGroundY(x) - 8) return { x, y, hit: false };
+          if (x < nearL || x > nearR || y < nearT) continue;
+          const deckY = isTeamWarRig(foe) ? getRigDeckWorldY(foe, x) : Infinity;
+          for (const b of walls) {
+            if (y <= deckY && Math.abs(x - b.x) < b.w * 0.52 + 12 && Math.abs(y - b.y) < b.h * 0.52 + 12) return { x, y, hit: true };
+          }
+          for (const u of heroes) {
+            if (Math.abs(x - u.x) < 28 && Math.abs(y - u.y) < 32) return { x, y, hit: true };
+          }
+        }
+        return { x, y, hit: false };
+      }
       const perkUp = (l) => Math.max(0, (l || 1) - 1);
       function heroLevel(owner, ammo) {
         const u = crewUnits.find((c) => c.owner === owner && c.ammo === ammo);
@@ -2913,16 +3794,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         return 1 + 0.1 * perkUp(cfg.lvl);
       }
       // Status effects that bend a shot as it is fired.
-      function applyShotFx(owner, angleRad, power, cfg) {
+      function applyShotFx(owner, angleRad, power, cfg, shooter) {
         const target = owner === 'player' ? 'enemy' : 'player';
         const fxO = heroFx[owner];
         const fxT = heroFx[target];
         let a = angleRad;
         let pw = power;
         let damage = cfg.damage;
-        if (fxO.blinded > 0) {
-          const bk = 1 + 0.15 * perkUp(fxO.blinded);
-          fxO.blinded = 0;
+        if (shooter && shooter.blind > 0) {
+          const bk = 1 + 0.15 * perkUp(shooter.blind);
+          shooter.blind = 0; // one shot and this hero sees again
           a += (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.14) * bk;
           pw = Math.max(0.2, Math.min(1, pw * (1 - (0.2 - Math.random() * 0.35) * bk)));
           powerText(owner, '😵 BLINDED!', '#e2e8f0');
@@ -2953,14 +3834,35 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
         }
       }
+      // How far a blast reaches, in world px.
+      const getBlastPx = (cfg) => cfg.blastPx || Math.max(85, cfg.blastRadius * 52);
+      // Mirror Flash: only the heroes inside the blast go blind, each until its own next shot.
+      function blindHeroesNear(hitX, hitY, team, cfg) {
+        const reach = getBlastPx(cfg);
+        let n = 0;
+        for (const u of crewUnits) {
+          if (!u.alive || u.owner !== team || Math.hypot(u.x - hitX, u.y - hitY) > reach) continue;
+          u.blind = Math.max(u.blind || 0, cfg.lvl || 1);
+          u.blindAt = nowSec;
+          n++;
+        }
+        // ring that shows the reach of the flash
+        if (n > 0) trails.push({ x: hitX, y: hitY, r: 14, maxR: reach, color: 'rgba(196,181,253,0.95)', life: 0.6, maxLife: 0.6, isRing: true });
+        return n;
+      }
+      const blindHeroes = (team) => crewUnits.filter((u) => u.alive && u.owner === team && u.blind > 0);
+      // The hero that will throw the player's next shot (same pick as fireProjectile).
+      const playerShooter = () => crewUnits.find((c) => c.alive && c.owner === 'player' && c.ammo === selectedAmmo)
+        || crewUnits.find((c) => c.alive && c.owner === 'player');
       // Powers that go off where the shot lands. Returns extra crew kills.
       function onHeroImpact(cfg, hitX, hitY, targetOwner, castleHit, baseDmg) {
         const shooter = targetOwner === 'enemy' ? 'player' : 'enemy';
         let killed = 0;
         if (cfg.id === 'crome_prophet' && castleHit) {
-          heroFx[targetOwner].blinded = cfg.lvl || 1;
-          powerText(targetOwner, '✨ MIRROR FLASH!', '#f8fafc');
-          impactFlash = Math.max(impactFlash, 0.45);
+          if (blindHeroesNear(hitX, hitY, targetOwner, cfg) > 0) {
+            powerText(targetOwner, '✨ MIRROR FLASH!', '#f8fafc');
+            impactFlash = Math.max(impactFlash, 0.45);
+          }
         } else if (cfg.id === 'water_keeper') {
           // heal own crew
           let healed = 0;
@@ -3003,14 +3905,118 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         return killed;
       }
+      // How far a blinded shot can stray (radians); same numbers as applyShotFx.
+      const blindSpread = (lvl) => 0.26 * (1 + 0.15 * perkUp(lvl));
+      // Stars circle the head of every blind hero.
+      function drawBlindStars(team) {
+        for (const u of blindHeroes(team)) {
+          const hx = u.x;
+          const hy = u.y - (isTeamWarRig(team) ? 48 : 40);
+          ctx.save();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = 'rgba(233, 213, 255, 0.75)';
+          ctx.beginPath();
+          ctx.ellipse(hx, hy, 21, 7, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let i = 0; i < 3; i++) {
+            const a = nowSec * 4.2 + (i * Math.PI * 2) / 3;
+            const r = 6.5 + Math.sin(a) * 1.5; // nearer stars are bigger
+            const sx = hx + Math.cos(a) * 21;
+            const sy = hy + Math.sin(a) * 7;
+            ctx.beginPath();
+            for (let k = 0; k < 10; k++) {
+              const rr = k % 2 ? r * 0.45 : r;
+              const b = -Math.PI / 2 + (k * Math.PI) / 5;
+              if (k === 0) ctx.moveTo(sx + Math.cos(b) * rr, sy + Math.sin(b) * rr);
+              else ctx.lineTo(sx + Math.cos(b) * rr, sy + Math.sin(b) * rr);
+            }
+            ctx.closePath();
+            ctx.fillStyle = '#fde047';
+            ctx.fill();
+            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = '#7c3aed';
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+      // Where your sign may hang (shares of the screen): under the top bar where no hero is, else
+      // low over the wheels.
+      const BLIND_SIGN_SPOTS = [[0.5, 0], [0.7, 0], [0.3, 0], [0.78, 0], [0.22, 0], [0.5, 0.74]];
+      let blindSignAt = BLIND_SIGN_SPOTS[0];
+      // The sign keeps one size on the screen at any zoom. Yours hangs under the top bar, in the
+      // middle or beside it when a hero is there; the enemy's hangs over the enemy.
+      function drawBlindSign(team, world) {
+        const blind = blindHeroes(team);
+        if (!blind.length) return;
+        const age = nowSec - Math.max(...blind.map((u) => u.blindAt || 0));
+        // It waits until the MIRROR FLASH text has floated away, then pops in.
+        const inK = Math.min(1, Math.max(0, (age - 0.8) / 0.25));
+        if (inK <= 0) return;
+        const p = teamTopPos(team);
+        const m = world || ctx.getTransform();
+        const cssK = canvas.width / window.innerWidth;
+        const w = 214;
+        const h = 46;
+        const minY = Math.max(98, window.innerHeight * 0.25);
+        let x = window.innerWidth / 2;
+        let y = minY;
+        if (team === 'player') {
+          const spotY = (at) => Math.max(minY, at[1] * window.innerHeight);
+          const free = (at) => !crewUnits.some((u) => {
+            if (!u.alive || u.owner !== 'player') return false;
+            const hx = (m.a * u.x + m.c * u.y + m.e) / cssK;
+            const top = (m.b * u.x + m.d * (u.y - 62) + m.f) / cssK;
+            const foot = (m.b * u.x + m.d * (u.y + 24) + m.f) / cssK;
+            return Math.abs(hx - at[0] * window.innerWidth) < w / 2 + 34 && top < spotY(at) + h / 2 && foot > spotY(at) - h / 2;
+          });
+          // Stay put while the spot is free, so the sign does not jump about.
+          if (!free(blindSignAt)) blindSignAt = BLIND_SIGN_SPOTS.find(free) || BLIND_SIGN_SPOTS[5];
+          x = blindSignAt[0] * window.innerWidth;
+          y = spotY(blindSignAt);
+        }
+        if (team === 'enemy') {
+          x = (m.a * p.x + m.c * p.y + m.e) / cssK;
+          if (x < 0 || x > window.innerWidth) return; // the camera is on your side
+          x = Math.max(w / 2 + 8, Math.min(window.innerWidth - w / 2 - 8, x));
+          y = Math.max(minY, (m.b * p.x + m.d * p.y + m.f) / cssK - 14);
+        }
+        const count = blind.length === 1 ? '1 HERO BLIND' : blind.length + ' HEROES BLIND';
+        let title = team === 'player' ? count : 'ENEMY: ' + blind.length + ' BLIND';
+        let note = 'THEIR SHOTS GO OFF AIM';
+        if (team === 'player') {
+          const allBlind = !crewUnits.some((u) => u.alive && u.owner === 'player' && !(u.blind > 0));
+          const mine = playerShooter();
+          if (mine && mine.blind > 0) title = 'THIS HERO IS BLIND';
+          note = allBlind ? 'THE SHOT GOES OFF AIM' : 'PICK A HERO WITHOUT STARS';
+          if (!(mine && mine.blind > 0)) note = 'STARS = SHOT GOES OFF AIM';
+        }
+        const k = cssK * inK * (1 + Math.sin(nowSec * 5) * 0.04);
+        ctx.save();
+        ctx.setTransform(k, 0, 0, k, x * cssK, y * cssK);
+        roundRectPath(ctx, -w / 2, -h / 2, w, h, 12);
+        ctx.fillStyle = '#7c3aed';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#fde047';
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 17px system-ui, -apple-system, sans-serif';
+        ctx.fillText('😵 ' + title, 0, 1);
+        ctx.fillStyle = '#fef08a';
+        ctx.font = '900 11px system-ui, -apple-system, sans-serif';
+        ctx.fillText(note, 0, 16);
+        ctx.restore();
+      }
       // Badges over a team while a power is waiting to go off.
       function drawHeroFxBadges() {
         for (const team of ['player', 'enemy']) {
           const f = heroFx[team];
           const tags = [];
-          if (f.blinded) tags.push(['😵 BLINDED', '#e2e8f0']);
           if (f.cloaked) tags.push(['🌪️ CLOAKED', '#fde68a']);
           if (f.boosted) tags.push(['🥁 BOOST', '#fb923c']);
+          if (!winner) drawBlindStars(team);
           if (!tags.length) continue;
           const p = teamTopPos(team);
           if (f.cloaked) {
@@ -3117,11 +4123,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         blit(g, c, x0, y0, w, h);
       }
       // Broken bricks and beams lying on the deck at the foot of each opened bottom room.
-      function paintRubble(g, team, ox, cellW, hullY) {
+      function paintRubble(g, team, ox, hullY) {
         for (const b of blocks) {
           if (b.owner !== team || b.row !== 0 || b.alive || b.carving) continue;
-          const lo = ox + b.col * cellW + (b.col === 0 ? 44 : 2);
-          const hi = ox + (b.col + 1) * cellW - (b.col === 2 ? 44 : 2);
+          const C = getCastleCol(team, b.col);
+          const lo = ox + C.x0 + (b.col === 0 ? 14 : 2);
+          const hi = ox + C.x1 - (b.col === 2 ? 14 : 2);
           const mid = (lo + hi) / 2 + (wreckNoise(b.col, 1) - 0.5) * 24;
           const face = b.material === 'wood' ? ['#96521a', '#763e14'] : b.material === 'reinforced' ? ['#4a5a70', '#39465a'] : ['#8b8f98', '#6c7079'];
           const tones = [face[0], face[1], '#46444a', '#343238', '#605c62'];
@@ -3154,14 +4161,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // keeps the even row spacing it was balanced on.
       function blockHitDist(b, hitX, hitY) {
         if (isTeamWarRig(b.owner)) return Math.hypot(b.x - hitX, b.y - hitY);
-        const { hullH, upperH, cellH } = getCastleDrawSize(b.owner);
-        const n = getCastleFloors(b.owner).length;
+        const { hullH, floorH, topH } = getCastleDrawSize(b.owner);
+        const n = getColH(b.owner, b.col);
+        const upperH = n * floorH + topH;
+        const cellH = upperH / 3;
         const h = getGroundY(b.owner === 'player' ? playerX : enemyX) - hullH + 9 - hitY;
         let v = h <= 0 ? h / cellH : 3 + (h - upperH) / cellH;
         if (h > 0 && h <= upperH) {
           for (const row of [0, 1, 2]) {
             if (row >= n && row < 2) continue;
-            const [lo, hi] = getCastleRowSpan(b.owner, row);
+            const [lo, hi] = getCastleRowSpan(b.owner, row, b.col);
             if (h < lo || h > hi) continue;
             const from = Math.min(row, n);
             v = from + ((h - lo) / (hi - lo)) * (row + 1 - from);
@@ -3193,7 +4202,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           return;
         }
 
-        const blastPx = Math.max(85, cfg.blastRadius * 52);
+        const blastPx = getBlastPx(cfg);
         const shooterOwner = targetOwner === 'enemy' ? 'player' : 'enemy';
         const shooterUnit = crewUnits.find((c) => c.alive && c.owner === shooterOwner && c.ammo === cfg.id)
           || crewUnits.find((c) => c.owner === shooterOwner && c.ammo === cfg.id);
@@ -3210,6 +4219,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // War rig: the armoured tank base takes no damage; only the deck boxes (and crew) do.
         const hitRigBase = isTeamWarRig(targetOwner) && hitY > getRigDeckWorldY(targetOwner, hitX) + 4;
 
+        const kind = cfg.throwType || 'lob';
         // The wall the shot actually touched always takes damage.
         let struck = null;
         let struckD = Infinity;
@@ -3219,18 +4229,29 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const d = blockHitDist(b, hitX, hitY);
           if (d < struckD) { struckD = d; struck = b; }
         }
+        // Heavy smash: the shock runs down the floors under the hit, or sideways on the lowest one.
+        const quake = new Map();
+        if (kind === 'smash' && struck && !hitRigBase) {
+          const mates = blocks.filter((b) => b.alive && b.owner === targetOwner && b.material !== 'roof' && b !== struck);
+          const below = mates.filter((b) => b.col === struck.col && b.row < struck.row).sort((a, b) => b.row - a.row);
+          below.slice(0, THROW_X.quake.length).forEach((b, i) => quake.set(b, THROW_X.quake[i]));
+          if (!below.length) mates.filter((b) => b.row === struck.row && Math.abs(b.col - struck.col) === 1).forEach((b) => quake.set(b, THROW_X.quakeSide));
+          for (const b of quake.keys()) trails.push({ x: b.x, y: b.y, r: 10, maxR: 58, color: 'rgba(253,186,116,0.95)', life: 0.5, maxLife: 0.5, isRing: true });
+          if (quake.size) screenShake = Math.max(screenShake, 13);
+        }
         for (const b of blocks) {
           if (hitRigBase) break;
-          if (!b.alive || b.owner !== targetOwner) continue;
+          if (!b.alive || b.owner !== targetOwner || (cfg.skip && cfg.skip.has(b))) continue;
           const dist = b === struck ? Math.min(struckD, blastPx * 0.8) : blockHitDist(b, hitX, hitY);
-          if (dist <= blastPx) {
+          const shock = quake.get(b) || 0;
+          if (dist <= blastPx || shock > 0) {
             castleHit = true;
             // Magnet Pull rips armour: extra damage to steel / green boxes and stone walls
             const soft = b.material === 'wood' || b.material === 'roof';
             const magnet = cfg.id === 'magnet_scavenger' ? (soft ? 1.15 : 1.6 + 0.1 * perkUp(cfg.lvl)) : 1;
             // level perks: some heroes hit wood harder, some steel / stone
             const matPerk = soft ? perkMult(cfg, 'wood') : perkMult(cfg, 'armor');
-            const dmg = Math.round(baseDmg * dmgMult * magnet * matPerk * (1 - 0.4 * (dist / blastPx)));
+            const dmg = Math.round(baseDmg * dmgMult * magnet * matPerk * ((dist <= blastPx ? 1 - 0.4 * (dist / blastPx) : 0) + shock));
             b.hp -= dmg;
             b.hurtAt = nowSec;
             b.hurtDir = dirX >= 0 ? 1 : -1;
@@ -3277,16 +4298,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
         }
 
-        // With every floor gone nothing holds the roof: it comes down as well.
-        if (destroyedNow > 0 && !isTeamWarRig(targetOwner) && !blocks.some((b) => b.alive && b.owner === targetOwner && b.material !== 'roof')) {
-          castleFell = true;
-          for (const b of blocks) {
-            if (!b.alive || b.owner !== targetOwner) continue;
-            b.hp = 0;
-            b.alive = false;
-            destroyBlockVisual(b, 0, 1, hitX, hitY, 0.3);
-          }
-        }
+        if (destroyedNow > 0) castleFell = dropBareRoof(targetOwner, hitX, hitY);
         // How long the camera stays on this hit before the turn passes.
         resolveHold = Math.max(resolveHold, destroyedNow > 0 ? 2.1 : castleHit ? 1.5 : 0.9);
 
@@ -3295,6 +4307,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // Same rule for both sides.
         const crewReach = (u) => {
           if (!u.alive || u.owner !== targetOwner) return -1;
+          if (cfg.through) return 46;
           const cw = blocks.find((b) => b.owner === targetOwner && b.col === u.col && b.row === u.row);
           const rigT = isTeamWarRig(targetOwner);
           const sheltered = rigT && cw && cw.alive;
@@ -3317,16 +4330,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const rigTarget = isTeamWarRig(targetOwner);
           // War rig: a box shields its hero but does not stop all of it — a direct hit on the
           // box sends shrapnel inside (both sides alike). Castle crew keep the old rule.
-          const shelteredInBox = rigTarget && coverWall && coverWall.alive;
-          if (!rigTarget && coverWall && coverWall.alive && !coverWall.hiddenByHole && !u.exposedByHole && targetOwner === 'enemy') continue;
+          // A piercing shot that came through the wall is inside: no shelter from it.
+          const shelteredInBox = !cfg.through && rigTarget && coverWall && coverWall.alive;
+          if (!cfg.through && !rigTarget && coverWall && coverWall.alive && !coverWall.hiddenByHole && !u.exposedByHole && targetOwner === 'enemy') continue;
 
           const dist = Math.hypot(u.x - hitX, u.y - hitY);
           // Sheltered heroes are only hurt by a hit on their own box, not by the whole blast.
           const shelterR = shelteredInBox ? RIG_GEOM.boxW * getRigDims(targetOwner).k * 0.55 : 0;
-          if (dist <= (shelteredInBox ? shelterR : blastPx * 0.95)) {
+          const openR = cfg.through ? 46 : blastPx * 0.95;
+          if (dist <= (shelteredInBox ? shelterR : openR)) {
             castleHit = true;
             const fullDmg = baseDmg * dmgMult * perkMult(cfg, 'crew') * (shelteredInBox ? 0.25 : 0.72);
-            const reachNow = shelteredInBox ? shelterR : blastPx * 0.95;
+            const reachNow = shelteredInBox ? shelterR : openR;
             const splash = Math.max(0.06, 0.2 * (1 - dist / Math.max(1, reachNow)));
             const crewDmg = Math.max(1, Math.round(u === primaryCrew ? fullDmg : fullDmg * splash));
             u.hp -= crewDmg;
@@ -3368,6 +4383,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         // War rig: a broken box keeps its steel frame (base plank + side rails), so its hero —
         // or its RIP stone — stays right there on the frame's floor, out in the open.
+
+        // Heroes in the shaken rooms feel the smash too (the War-Drum's own shockwave already does this).
+        for (const b of cfg.id === 'wardrum_bruiser' ? [] : quake.keys()) {
+          for (const u of crewUnits) {
+            if (u.alive && u.owner === targetOwner && u.col === b.col && u.row === b.row && hurtCrew(u, Math.max(1, Math.round(baseDmg * dmgMult * THROW_X.quakeCrew)), '#fb923c')) crewKilledNow++;
+          }
+        }
+        if (kind === 'fire' && castleHit) ignite(targetOwner, hitX, hitY, (cfg.fullDamage || baseDmg) * dmgMult);
 
         crewKilledNow += onHeroImpact(cfg, hitX, hitY, targetOwner, castleHit, baseDmg);
 
@@ -3428,20 +4451,28 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (!baseCfg) return;
         const shooter = crewUnits.find((c) => c.alive && c.owner === owner && c.ammo === ammoId);
         const scaledDmg = (shooter && typeof shooter.damage === 'number') ? shooter.damage : baseCfg.damage;
-        const shotFx = applyShotFx(owner, angleRad, power, { damage: scaledDmg });
+        const shotFx = applyShotFx(owner, angleRad, power, { damage: scaledDmg }, shooter);
+        const aimedRad = angleRad;
         angleRad = shotFx.a;
         power = shotFx.pw;
         // Upgraded heroes also blast a wider area (6% per level, same as the units page).
         const shotLvl = (shooter && shooter.level) || 1;
         const perkK = HERO_PERK_KIND[ammoId];
+        const kind = throwOf(ammoId);
+        const rule = THROW_RULES[kind];
         const cfg = {
           ...baseCfg,
           lvl: shotLvl,
-          damage: shotFx.damage,
+          throwType: kind,
+          fullDamage: shotFx.damage,
+          damage: Math.round(shotFx.damage * throwDmg(ammoId)),
           // 6%/level for everyone, +8%/level more for 'blast' heroes
           blastRadius: Math.round(baseCfg.blastRadius * (1 + 0.06 * perkUp(shotLvl)) * (perkK === 'blast' ? 1 + 0.08 * perkUp(shotLvl) : 1) * 100) / 100,
-          speedMultiplier: baseCfg.speedMultiplier * (perkK === 'speed' ? 1 + 0.04 * perkUp(shotLvl) : 1),
+          speedMultiplier: baseCfg.speedMultiplier * rule.speed * (perkK === 'speed' ? 1 + 0.04 * perkUp(shotLvl) : 1),
         };
+        if (rule.blast !== 1 && ammoId !== 'archer') cfg.blastPx = Math.max(58, cfg.blastRadius * 52 * rule.blast);
+        // Sky drop lands on the mark, plus a little scatter; a wobbled aim moves the mark.
+        const skyX = kind === 'sky' ? skyTargetX(owner, power) + ((angleRad - aimedRad) * SKY_SWAY + (Math.random() - 0.5) * 44) * (owner === 'player' ? 1 : -1) : 0;
         const dirX = owner === 'player' ? 1 : -1;
         const speed = getShotSpeed(owner, power, cfg);
 
@@ -3457,7 +4488,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // Freeze the start point now: the hand moves during the throw swing, and launching from
         // wherever it ended up made the shot leave the dotted aim line.
         const fireOrigin = getShooterPos(owner, ammoId);
-        pendingShot = { owner, ammoId, cfg, angleRad, power, dirX, speed, origin: fireOrigin, at: THROW_RELEASE };
+        pendingShot = { owner, ammoId, cfg, angleRad, power, dirX, speed, skyX, origin: fireOrigin, at: THROW_RELEASE };
         onHeroFired(owner, ammoId);
         isResolvingShot = true;
         resolveTimer = 0;
@@ -3466,15 +4497,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       // Release: the projectile leaves the thrower's hand (+ launch blast, recoil, sound).
       function launchPendingShot() {
-        const { owner, ammoId, cfg, angleRad, power, dirX, speed } = pendingShot;
+        const { owner, ammoId, cfg, angleRad, power, dirX, speed, skyX } = pendingShot;
         const origin = pendingShot.origin || getShooterPos(owner, ammoId);
         pendingShot = null;
-        // Archer: 3 arrows, a 4th at Lvl.3 and a 5th at Lvl.5
-        const count = ammoId === 'archer' ? 3 + ((cfg.lvl || 1) >= 3 ? 1 : 0) + ((cfg.lvl || 1) >= 5 ? 1 : 0) : 1;
+        const kind = cfg.throwType;
+        const count = kind === 'multi' ? multiCount(ammoId, cfg.lvl || 1) : 1;
         for (let i = 0; i < count; i++) {
-          const spread = count > 1 ? (i - (count - 1) / 2) * 0.08 : 0;
-          const a = angleRad + spread;
-          projectiles.push({
+          const a = angleRad + (count > 1 ? (i - (count - 1) / 2) * MULTI_SPREAD : 0);
+          const p = {
             owner,
             targetOwner: owner === 'player' ? 'enemy' : 'player',
             cfg,
@@ -3482,9 +4512,21 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             y: origin.y,
             vx: Math.cos(a) * speed * dirX,
             vy: -Math.sin(a) * speed,
+            gk: THROW_RULES[kind].gravity,
             age: 0,
             trailTimer: 0,
-          });
+          };
+          if (kind === 'bounce') p.bounces = bounceCount();
+          else if (kind === 'split') p.splitAt = splitTime(p.vy);
+          else if (kind === 'pierce') p.pierce = 1;
+          else if (kind === 'sky') {
+            p.skyX = skyX;
+            p.rising = true;
+            p.vx = dirX * 130;
+            p.vy = -1350;
+            p.gk = 0.3;
+          }
+          projectiles.push(p);
         }
 
         // Launch: muzzle blast + castle recoil + small camera kick
@@ -3520,6 +4562,39 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
       }
 
+      function enemySpeedK(ammo) {
+        const u = crewUnits.find((c) => c.alive && c.owner === 'enemy' && c.ammo === ammo);
+        return (ammoConfigs[ammo] ? ammoConfigs[ammo].speedMultiplier : 1) * THROW_RULES[throwOf(ammo)].speed
+          * (HERO_PERK_KIND[ammo] === 'speed' ? 1 + 0.04 * perkUp(u && u.level) : 1);
+      }
+      const blastReach = (ammo) => Math.max(58, ((ammoConfigs[ammo] && ammoConfigs[ammo].blastRadius) || 1.6) * 52 * THROW_RULES[throwOf(ammo)].blast);
+
+      // Careful aim of an enemy hero: of many angles, the one that lands closest to one of the marks.
+      function findBestShot(ammo, marks) {
+        const origin = getShooterPos('enemy', ammo);
+        const rule = THROW_RULES[throwOf(ammo)];
+        const speedK = enemySpeedK(ammo);
+        const g = GRAVITY * rule.gravity;
+        let best = null;
+        for (const m of marks) {
+          const mx = Math.abs(origin.x - m.x);
+          const my = origin.y - m.y;
+          for (let i = 0; i < 14; i++) {
+            const a = 0.22 + i * 0.06;
+            const c = Math.cos(a);
+            const d = 2 * c * c * (mx * Math.tan(a) - my);
+            if (d <= 1) continue;
+            const v = Math.sqrt((g * mx * mx) / d);
+            const need = (v / speedK - 680) / 520;
+            if (need < 0.25 || need > 1) continue;
+            const end = traceShot('enemy', origin, a, v, rule.gravity);
+            const off = Math.hypot(end.x - m.x, end.y - m.y);
+            if (!best || off < best.off) best = { angle: a, speed: v, off };
+          }
+        }
+        return best;
+      }
+
       function performAIShot() {
         if (turn !== 'enemy' || isResolvingShot || winner || !currentArena) return;
         const blockTargets = blocks.filter((b) => b.alive && b.owner === 'player');
@@ -3548,6 +4623,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           aiAmmo = aliveEnemyAmmos[Math.floor(Math.random() * aliveEnemyAmmos.length)];
         }
 
+        // An enemy with a style mostly throws the heroes that suit it.
+        const style = currentArena.enemyStyle || '';
+        if (style && Math.random() < 0.7) {
+          const kinds = { sniper: ['pierce', 'multi', 'lob'], breaker: ['pierce', 'smash', 'bounce'] }[style];
+          const blastOf = (a) => (ammoConfigs[a] && ammoConfigs[a].blastRadius) || 0;
+          const big = Math.max(...aliveEnemyAmmos.map(blastOf));
+          const liked = aliveEnemyAmmos.filter((a) => (kinds ? kinds.includes(throwOf(a)) : style === 'bomber' && blastOf(a) >= big * 0.85));
+          if (liked.length > 0) aiAmmo = liked[Math.floor(Math.random() * liked.length)];
+        }
+
         // Target selection: prioritize front-most alive column (col 2 -> 1 -> 0) so castle breaks from the front
         const frontCol = Math.max(...targets.map((b) => (typeof b.col === 'number' ? b.col : 2)));
         const frontTargets = targets.filter((b) => (typeof b.col === 'number' ? b.col : 2) === frontCol);
@@ -3557,17 +4642,60 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const sorted = [...pool].sort((a, b) => (a.row ?? 0) - (b.row ?? 0) || a.hp - b.hp);
           if (sorted.length > 0) t = sorted[0];
         }
+        let marks = null; // careful aim: tries many angles and takes the one landing closest to a mark
+        if (style === 'sniper' && crewTargets.length > 0 && Math.random() < 0.7) {
+          // any hero it can reach, the weaker one first
+          marks = [...crewTargets].sort((a, b) => a.hp - b.hp).slice(0, 4);
+          t = marks[0];
+          // and throws the hero whose blast gets to it best
+          let top = Infinity;
+          for (const a of [...aliveEnemyAmmos].sort(() => Math.random() - 0.5).slice(0, 4)) {
+            if (throwOf(a) === 'sky') continue;
+            const found = findBestShot(a, marks);
+            const left = found ? found.off - blastReach(a) : Infinity;
+            if (left < top) { top = left; aiAmmo = a; }
+          }
+        } else if (style === 'breaker' && blockTargets.length > 0) {
+          const low = Math.min(...blockTargets.map((b) => b.row));
+          t = blockTargets.filter((b) => b.row === low).sort((a, b) => b.col - a.col)[0];
+          marks = [t];
+        } else if (style === 'bomber') {
+          // the spot with the most walls and heroes around it
+          const all = blockTargets.concat(crewTargets);
+          const around = (b) => all.filter((o) => Math.hypot(o.x - b.x, o.y - b.y) < 130).length;
+          t = [...targets].sort((a, b) => around(b) - around(a))[0];
+        }
 
         const origin = getShooterPos('enemy', aiAmmo);
         const dx = Math.abs(origin.x - t.x);
         const dy = origin.y - t.y; // + is up
-        const angle = 0.42 + Math.random() * 0.26;
-        const cosA = Math.cos(angle);
-        const denom = 2 * cosA * cosA * (dx * Math.tan(angle) - dy);
-        let idealSpeed = denom > 1 ? Math.sqrt((GRAVITY * dx * dx) / denom) : 950;
-        const variance = (1 - currentArena.aiAccuracy) * 0.24;
-        idealSpeed *= 1 + (Math.random() * 2 - 1) * variance;
-        const power = Math.max(0.25, Math.min(1.0, (idealSpeed - 680) / 520));
+        const kind = throwOf(aiAmmo);
+        const rule = THROW_RULES[kind];
+        const miss = 1 - currentArena.aiAccuracy;
+        if (kind === 'sky') {
+          const x = t.x + (Math.random() * 2 - 1) * miss * 150;
+          fireProjectile('enemy', aiAmmo, 0.9, Math.max(0.3, Math.min(1.1, skyPowerFor('enemy', x))));
+          return;
+        }
+        const speedK = enemySpeedK(aiAmmo);
+        const g = GRAVITY * rule.gravity;
+        // Tries a few angles and keeps the first whose path reaches the target instead of a hill.
+        let angle = 0.5;
+        let idealSpeed = 950;
+        for (let tries = 0; tries < 7; tries++) {
+          angle = kind === 'pierce' ? 0.24 + Math.random() * 0.16 + tries * 0.03 : 0.42 + Math.random() * 0.26 + tries * 0.02;
+          const cosA = Math.cos(angle);
+          const denom = 2 * cosA * cosA * (dx * Math.tan(angle) - dy);
+          idealSpeed = denom > 1 ? Math.sqrt((g * dx * dx) / denom) : 950 * speedK;
+          const need = (idealSpeed / speedK - 680) / 520;
+          if (need < 0.25 || need > 1) continue;
+          const end = traceShot('enemy', origin, angle, idealSpeed, rule.gravity);
+          if (end.hit && Math.hypot(end.x - t.x, end.y - t.y) < 150) break;
+        }
+        const shot = marks ? findBestShot(aiAmmo, marks) : null;
+        if (shot) { angle = shot.angle; idealSpeed = shot.speed; }
+        idealSpeed *= 1 + (Math.random() * 2 - 1) * miss * (shot ? 0.15 : 0.24);
+        const power = Math.max(0.25, Math.min(1.0, (idealSpeed / speedK - 680) / 520));
         fireProjectile('enemy', aiAmmo, angle, power);
       }
 
@@ -3626,6 +4754,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           blocksDestroyed,
           turn,
           round,
+          maxRounds,
           turnSecondsLeft: Math.max(0, Math.ceil(turnTimer)),
           isResolvingShot: isResolvingShot || winnerRevealTimer > 0,
           selectedAmmo,
@@ -3655,8 +4784,34 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         aimHadDragged = false;
         aimCancelActive = false;
       }
+      let tapHero = null;
+      const bigCrew = () => crewUnits.filter((u) => u.owner === 'player').length > 6;
+      // The living hero under a finger: anywhere in its box on a tank; the nearest one wins.
+      function heroAt(w) {
+        const rig = isTeamWarRig('player') ? getRigDims('player').k : 0;
+        const rx = rig ? Math.max(30, RIG_GEOM.boxW * rig * 0.62) : 30;
+        const up = rig ? Math.max(34, RIG_GEOM.boxH * rig * 0.66) : 46;
+        const dn = rig ? up : 20;
+        let best = null;
+        let bestD = Infinity;
+        for (const u of crewUnits) {
+          if (!u.alive || u.owner !== 'player' || Math.abs(w.x - u.x) > rx || w.y < u.y - up || w.y > u.y + dn) continue;
+          const d = Math.hypot(w.x - u.x, w.y - (u.y - (rig ? 0 : 8)));
+          if (d < bestD) { bestD = d; best = u; }
+        }
+        return best;
+      }
+      function pickHero(u) {
+        if (!u.alive || !hasPlayerAmmo(u.ammo)) return;
+        selectedAmmo = u.ammo;
+        prepareHero(selectedAmmo);
+        sfx('select');
+        postToRN({ type: 'CREW_SELECTED', ammo: u.ammo });
+      }
       canvas.addEventListener('pointerdown', (e) => {
-        if (fingerDown && aimPointerId !== null && e.pointerId !== aimPointerId) return;
+        // (a first finger always counts: if the last lift-off got lost, taps must not stay dead)
+        if (fingerDown && aimPointerId !== null && e.pointerId !== aimPointerId && !e.isPrimary) return;
+        tapHero = null;
         fingerDown = true;
         aimPointerId = e.pointerId;
         // Keep getting move/up even if the drag leaves the canvas (else the shot never fires).
@@ -3664,25 +4819,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (!canAimNow()) return;
         const wPos = screenToWorld(e.clientX, e.clientY);
 
-        // Pick the closest living hero within a forgiving hitbox; nearest-center wins where hitboxes overlap.
-        let bestHero = null;
-        let bestDist = Infinity;
-        for (const u of crewUnits) {
-          if (!u.alive || u.owner !== 'player') continue;
-          if (Math.abs(wPos.x - u.x) < 30 && wPos.y >= u.y - 46 && wPos.y <= u.y + 20) {
-            const d = Math.hypot(wPos.x - u.x, wPos.y - (u.y - 8));
-            if (d < bestDist) {
-              bestDist = d;
-              bestHero = u;
-            }
-          }
-        }
-        if (bestHero && hasPlayerAmmo(bestHero.ammo)) {
-          selectedAmmo = bestHero.ammo;
-          prepareHero(selectedAmmo);
-          sfx('select');
-          postToRN({ type: 'CREW_SELECTED', ammo: bestHero.ammo });
-        }
+        // A big crew fills the screen, so nearly every aim starts on top of some hero: there a tap
+        // picks and a drag aims with the hero already picked. A small crew does both at once.
+        tapHero = heroAt(wPos);
+        if (tapHero && !bigCrew()) { pickHero(tapHero); tapHero = null; }
         if (!hasPlayerAmmo(selectedAmmo)) {
           selectedAmmo = pickFallbackPlayerAmmo();
         }
@@ -3768,6 +4908,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const wasCancelled = aimCancelActive;
         const shouldFire = isAiming && aimHadDragged && dragDist > 30 && !wasCancelled;
         const hadDragged = aimHadDragged;
+        if (tapHero && !hadDragged && canAimNow()) pickHero(tapHero);
+        tapHero = null;
         aimGesturePending = false;
         isAiming = false;
         aimCancelActive = false;
@@ -3812,6 +4954,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             if (hasPlayerAmmo(msg.ammo)) {
               selectedAmmo = msg.ammo;
               prepareHero(selectedAmmo);
+              // Say it back, so a status message already on its way cannot undo the pick in the HUD.
+              postToRN({ type: 'CREW_SELECTED', ammo: selectedAmmo });
             }
           }
           else if (msg.type === 'ACTIVATE_GADGET') {
@@ -3841,6 +4985,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
       window.addEventListener('message', (e) => handleRNMessage(e.data));
       document.addEventListener('message', (e) => handleRNMessage(e.data));
+
+      // The one hero that is throwing now (null = nobody).
+      function shooterOf(team) {
+        const on = team === 'player' ? shootAnimTimer : enemyShootAnimTimer;
+        const ammo = team === 'player' ? lastShooterAmmo : lastEnemyShooterAmmo;
+        return (on > 0 && crewUnits.find((u) => u.alive && u.owner === team && u.ammo === ammo)) || null;
+      }
 
       // --- 2D Drawing Helpers ---
       function roundRectPath(c, x, y, w, h, r) {
@@ -4082,9 +5233,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       // --- Main 2D Loop ---
       let lastTime = performance.now();
+      let frameDt = 0.0167;
+      let camModeWas = '';
+      let camEase = 1;
       function animate(now) {
         requestAnimationFrame(animate);
-        const dt = Math.min(0.033, (now - lastTime) / 1000);
+        // Screens tick a little unevenly; moving by the averaged frame time keeps flight smooth.
+        const rawDt = Math.min(0.033, (now - lastTime) / 1000);
+        frameDt += (rawDt - frameDt) * 0.2;
+        const dt = Math.abs(rawDt - frameDt) > 0.009 ? rawDt : frameDt;
         nowSec = now / 1000;
         if (laterSfx.length) runLaterSfx();
         lastTime = now;
@@ -4096,7 +5253,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
         frameCount++;
         if (now - lastFpsTime >= 1000) {
-          postToRN({ type: 'FPS_UPDATE', fps: frameCount });
+          const secs = (now - lastFpsTime) / 1000;
+          const fps = frameCount / secs;
+          // (a steady 30 is the phone's own battery limit, not a struggle)
+          const slow = secs < 1.5 && !document.hidden && blocks.length > 0 && introTimer <= 0 && fps < 48 && !(fps > 28.5 && fps < 31.5);
+          slowSecs = slow ? slowSecs + 1 : 0;
+          if (slowSecs >= 2 && renderRes > 1) {
+            slowSecs = 0;
+            renderRes = renderRes > 1.25 ? 1.25 : 1;
+            resize();
+          }
           frameCount = 0;
           lastFpsTime = now;
         }
@@ -4105,6 +5271,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           hitStopTimer = Math.max(0, hitStopTimer - dt);
         }
         const simDt = hitStopTimer > 0 ? dt * 0.08 : dt;
+        if (warmList.length) { warmOne(); warmOne(); }
         updateIslands();
         updateCarves(dt);
 
@@ -4283,9 +5450,57 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         for (let i = projectiles.length - 1; i >= 0; i--) {
           const p = projectiles[i];
           p.age += dt;
-          p.vy += GRAVITY * dt;
+          p.vy += GRAVITY * (p.gk || 1) * dt;
           p.x += p.vx * dt;
           p.y += p.vy * dt;
+
+          // Sky drop: up out of the picture, then straight down on its mark.
+          if (p.rising) {
+            if (p.y < -170) {
+              p.rising = false;
+              p.x = p.skyX;
+              p.vx = 0;
+              p.vy = 620;
+              p.gk = 0.9;
+            }
+          } else if (p.splitAt && p.age >= p.splitAt) {
+            const piece = { ...p.cfg, damage: Math.round(p.cfg.damage * THROW_X.shard), blastPx: Math.max(58, p.cfg.blastRadius * 52 * 0.7) };
+            for (const [kx, vy] of SHARDS) projectiles.push({ ...p, cfg: piece, splitAt: 0, size: 0.68, vx: p.vx * kx, vy: p.vy + vy, trailTimer: 0 });
+            trails.push({ x: p.x, y: p.y, r: 8, maxR: 54, color: 'rgba(244,114,182,0.95)', life: 0.35, maxLife: 0.35, isRing: true });
+            for (let k = 0; k < 8; k++) sparks.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 460, vy: (Math.random() - 0.5) * 460, life: 0.3, maxLife: 0.3, color: '#fbcfe8' });
+            projectiles.splice(i, 1);
+            continue;
+          } else if (p.bounces > 0 && p.vy > 0 && p.y >= getSurfaceY(p.x) - 10) {
+            const out = bounceV(p.vx, p.vy);
+            if (!out) p.bounces = 0; // too steep for the water: it sinks
+            else {
+              p.bounces--;
+              p.y = getSurfaceY(p.x) - 10;
+              [p.vx, p.vy] = out;
+              if (!p.bounced) p.cfg = { ...p.cfg, damage: Math.round(p.cfg.damage * THROW_X.bounceBonus) };
+              if (isWater()) spawnSplash(p.x, p.bounced ? 0.45 : 0.6);
+              else {
+                spawnDebris(p.x, p.y, '#a8a29e', 5, 0, -1);
+                sfx('hit_ground');
+                trails.push({ x: p.x, y: p.y, r: 8, maxR: 46, color: 'rgba(253,186,116,0.95)', life: 0.35, maxLife: 0.35, isRing: true });
+              }
+              p.bounced = true;
+            }
+          }
+
+          if (p.bounces !== undefined && !p.climbing && !p.splashed) {
+            const low = getLowBox(p.targetOwner);
+            const dir = p.targetOwner === 'enemy' ? 1 : -1;
+            if (low && meetsHull(low, dir, p.x - p.vx * dt, p.x, p.y)) {
+              p.climbing = true;
+              p.bounces = 0;
+              p.x = low.x - dir * low.w * 0.5;
+              p.vx = dir * 25;
+              p.vy = -Math.sqrt(2 * GRAVITY * (p.y - low.y + 40));
+              sfx('hit_ground');
+              for (let k = 0; k < 6; k++) sparks.push({ x: p.x, y: p.y, vx: -dir * Math.random() * 260, vy: (Math.random() - 0.7) * 320, life: 0.28, maxLife: 0.28, color: '#fde68a' });
+            }
+          }
 
           // Green +1 Portal Ring duplication!
           if (portal && !portal.used && Math.hypot(p.x - portal.x, p.y - portal.y) < portal.r + 14) {
@@ -4329,7 +5544,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
           let hit = false;
           const groundAtP = getGroundY(p.x);
-          if (p.y >= groundAtP - 8) hit = true;
+          let struckBox = null;
+          // A piercing shot has to get clear of the wall it broke through before it can hit again.
+          const inWall = p.from && Math.hypot(p.x - p.from.x, p.y - p.from.y) < 22;
+          const clearOfWall = !p.from || Math.hypot(p.x - p.from.x, p.y - p.from.y) > 58;
+          if (p.rising || inWall) hit = false;
+          else if (p.y >= groundAtP - 8) hit = true;
           else if (p.targetOwner === 'player' && playerShieldActive && p.x < playerX + 215 && p.x > playerX + 110 && p.y > 260) {
             hit = true;
           } else if (p.targetOwner === 'enemy' && enemyShieldActive && p.x > enemyX - 215 && p.x < enemyX - 110 && p.y > 260) {
@@ -4337,10 +5557,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           } else {
             const rigDeckY = isTeamWarRig(p.targetOwner) ? getRigDeckWorldY(p.targetOwner, p.x) : Infinity;
             for (const b of blocks) {
-              if (!b.alive || b.owner !== p.targetOwner) continue;
+              if (!b.alive || b.owner !== p.targetOwner || !clearOfWall || (p.cfg.skip && p.cfg.skip.has(b))) continue;
               if (p.y > rigDeckY) continue;
-              if (Math.abs(p.x - b.x) < b.w * 0.52 + 12 && Math.abs(p.y - b.y) < b.h * 0.52 + 12) {
+              // (a sky drop crashes into the top of the box before it goes off)
+              if (Math.abs(p.x - b.x) < b.w * 0.52 + 12 && Math.abs(p.y - b.y) < (p.skyX === undefined ? b.h * 0.52 + 12 : b.h * 0.25)) {
                 hit = true;
+                struckBox = b;
                 break;
               }
             }
@@ -4356,8 +5578,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
 
           if (hit || p.age > 4.0 || p.x < -100 || p.x > WORLD_W + 100) {
+            const shielded = p.targetOwner === 'player' ? playerShieldActive : enemyShieldActive;
             if (hit) applyExplosion(p.x, Math.min(groundAtP - 12, p.y), p.targetOwner, p.cfg, p.vx, p.vy);
             postImpactTimer = 0;
+            // Piercing shot: through the wall it goes, weaker, to the hero or wall behind.
+            if (struckBox && p.pierce > 0 && !shielded) {
+              p.pierce--;
+              p.from = { x: p.x, y: p.y };
+              p.cfg = { ...p.cfg, damage: Math.round(p.cfg.damage * THROW_X.through), through: true, skip: new Set([struckBox]) };
+              p.vx *= 0.8;
+              p.vy *= 0.5;
+              continue;
+            }
             projectiles.splice(i, 1);
           }
         }
@@ -4371,6 +5603,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (projectiles.length === 0 && !pendingShot && explosions.length === 0 && carves.length === 0 && carveClock - lastCarveAt > 0.7 && postImpactTimer >= resolveHold && resolveTimer > 1.0) {
             resolveHold = 0.9;
             isResolvingShot = false;
+            burnTick();
             syncStateToRN();
             if (!winner) {
               turn = turn === 'player' ? 'enemy' : 'player';
@@ -4500,7 +5733,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             targetCamX = camX;
             targetCamZoom = camZoom - camPunch;
           } else if (projectiles.length > 0) {
-            targetCamX = projectiles[0].x;
+            // (all of them: following only the first one made the view jump when it landed)
+            targetCamX = projectiles.reduce((a, q) => a + q.x + q.vx * 0.1, 0) / projectiles.length;
             targetCamZoom = 1.1;
           } else if (isResolvingShot) {
             // Stay on the castle / tank that was hit until it has finished coming apart.
@@ -4522,15 +5756,22 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               const { rigH, rigW } = getRigDims('player');
               const visH = window.innerHeight / viewScale;
               // Close-up like a castle turn: the tank fills the screen (HUD overlaps its edges).
-              const zH = (visH * 0.98) / (rigH + 24);
+              // (tall ones stop below the top HUD: heroes hidden behind it could not be picked)
+              const tall = getRigDims('player').top > RIG_GEOM.rowStep * 2;
+              const zH = (visH * (tall ? 0.82 : 0.98)) / (rigH + 24);
               const zW = WORLD_W / (rigW + 40);
-              targetCamZoom = Math.max(1.3, Math.min(2.6, zH, zW));
+              targetCamZoom = Math.max(1.15, Math.min(2.6, zH, zW));
               targetCamX = playerX;
               rigFocusCam = true;
             }
           }
         }
         targetCamZoom += camPunch;
+        // Every change of view starts gently instead of with a jerk.
+        const camMode = introFrame ? 'in' : overview ? 'all' : pendingShot ? 'throw' : projectiles.length > 0 ? 'shot' : isResolvingShot ? 'hit' : moveDir !== 0 ? 'move' : isAiming ? 'aim' : turn;
+        if (camMode !== camModeWas) { camModeWas = camMode; camEase = 0; }
+        camEase = Math.min(1, camEase + dt / 0.4);
+        const camRate = 0.3 + 0.7 * camEase * camEase * (3 - 2 * camEase);
         const resultMode = !!winner && !forceOverview && introTimer <= 0;
         if (resultMode) {
           if (!resultTween) resultTween = { t: 0, k: 0, x0: camX, y0: camY, z0: camZoom };
@@ -4540,7 +5781,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           camZoom = resultTween.z0 + (targetCamZoom - resultTween.z0) * resultTween.k;
         } else {
           resultTween = null;
-          camZoom += (targetCamZoom - camZoom) * Math.min(1, dt * 5.5);
+          camZoom += (targetCamZoom - camZoom) * Math.min(1, dt * 5.5 * camRate);
         }
         const halfVisW = (WORLD_W * 0.5) / camZoom;
         // On victory the right half is covered by the result panel, so let the camera
@@ -4554,7 +5795,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const rearOver = Math.min(BG_EDGE - 20, Math.max(0, 12 - (playerX - getHalfW('player'))));
         const camMinX = halfVisW - Math.max(rigFocusCam ? 110 : 0, rearOver, wide);
         const clampedTargetX = Math.max(camMinX, Math.min(camMaxX, targetCamX));
-        camX += (clampedTargetX - camX) * Math.min(1, dt * 6.0);
+        camX += (clampedTargetX - camX) * Math.min(1, dt * 6.0 * camRate);
         camX = Math.max(rigFocusCam || rearOver > 0 || wide > 1 ? camMinX : Math.min(camX, halfVisW), Math.min(camMaxX, camX));
         if (resultTween) camX = resultTween.x0 + (clampedTargetX - resultTween.x0) * resultTween.k;
         // War rigs are low: when zoomed in, slide the view down just enough that the ground
@@ -4574,7 +5815,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
         }
         if (overview || introFrame) targetCamY = (overview || introFrame).y;
-        camY += (targetCamY - camY) * Math.min(1, dt * 6.0);
+        camY += (targetCamY - camY) * Math.min(1, dt * 6.0 * camRate);
         if (resultTween) camY = resultTween.y0 + (targetCamY - resultTween.y0) * resultTween.k;
 
         // Result screen: only the top-left of the screen stays open (the result panel covers
@@ -4878,17 +6119,31 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
             if (isWarRig) {
               const teamBlocks = blocks.filter((b) => b.owner === team);
-              const damageVersion = team === 'player' ? playerDamageVersion : enemyDamageVersion;
               const rigOpen = team === 'player' && showCutaway;
-              const cacheSig = 'rig|' + activeRig + '|' + (rigOpen ? 'open|' + selectedAmmo + '|' : '') + damageVersion + '|' +  '|' + teamBlocks.map((b) => (b.alive ? Math.round(b.hp) + '@' + b.row : 0)).join(',');
+              const look = rigOpen ? 'playerOpen' : team;
+              const comp = rigOpen ? openComp : team === 'player' ? playerComp : enemyComp;
+              const cctx = rigOpen ? openCompCtx : team === 'player' ? playerCompCtx : enemyCompCtx;
+              const capKinds = getRigCapKinds(team);
+              // Only the roof caps can change on boxes that were not hit; a box that breaks (or is
+              // burnt, see stampCraterIntoLayers) repaints just its own area.
+              const cacheSig = 'rig|' + activeRig + '|' + JSON.stringify(capKinds);
               const prevSig = team === 'player' ? playerCacheKey : enemyCacheKey;
 
-              if (cacheSig !== prevSig) markAllDirty(team);
-              if (dirty[team]) {
+              if (cacheSig !== prevSig) {
+                const was = lastCaps[team];
+                if (was) for (const c in was) if (!capKinds[c]) throwCap(team, +c, was[c]);
+                lastCaps[team] = capKinds;
+                markAllDirty(team);
                 if (team === 'player') playerCacheKey = cacheSig;
                 else enemyCacheKey = cacheSig;
-                const D = dirty[team];
-                dirty[team] = null;
+              }
+              for (const b of teamBlocks) {
+                const up = b.alive || !!b.carving;
+                if (b.shown !== up) { b.shown = up; markBoxDirty(b); }
+              }
+              if (dirty[look]) {
+                const D = dirty[look];
+                dirty[look] = null;
                 cctx.save();
                 cctx.beginPath();
                 cctx.rect(D.x0, D.y0, D.x1 - D.x0, D.y1 - D.y0);
@@ -4913,7 +6168,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 const standing = teamBlocks.filter((b) => (b.alive || b.carving) && b.rigMat).sort((a, b) => a.row - b.row);
                 const colTop = {};
                 for (const b of standing) colTop[b.col] = Math.max(colTop[b.col] === undefined ? -1 : colTop[b.col], b.row);
-                const capKinds = getRigCapKinds(team);
                 // Boxes and caps go on their own layer so the open view can black them out
                 // without touching the hull and its guns.
                 if (!rigBoxLayer || rigBoxLayer.width !== comp.width || rigBoxLayer.height !== comp.height) {
@@ -4931,28 +6185,21 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 bl.clearRect(0, 0, comp.width, comp.height);
                 if (flipX) { bl.translate(comp.width, 0); bl.scale(-1, 1); }
                 const capAt = [];
+                const touched = (b) => {
+                  const q = rigBoxLocal(team, b.col, b.row);
+                  const x = q.x + comp.width / 2, y = q.y + comp.height - 6;
+                  return x + q.w + 8 > D.x0 && x - 8 < D.x1 && y + q.h + 8 > D.y0 && y - q.h < D.y1;
+                };
                 for (const b of standing) {
+                  if (!touched(b) && !(b.row === colTop[b.col] && capKinds[b.col])) continue;
                   // A capped column's top box is a plain box; its cap is drawn after the boxes.
                   const isTopBox = b.row === colTop[b.col] && !capKinds[b.col];
                   const h = isTopBox ? G.topH : G.boxH;
                   const part = rigPartImgs[isTopBox ? 'top_' + b.rigMat + '_' + RIG_TOP_KINDS[b.col] : 'box_' + b.rigMat + '_' + RIG_SLOT_KINDS[b.row][b.col]];
-                  // A box that was just hit jolts away from the blast and flashes white
-                  // (The per-box jolt used to rebuild the whole rig every frame; the hit
-                  // flash, recoil and shake already sell the impact.)
-                  const hurt = 0;
-                  const jx = hurt > 0 ? (Math.sin(nowSec * 90) * 3.5 + 4 * (b.hurtDir || 1) * (flipX ? -1 : 1)) * hurt : 0;
-                  const jy = hurt > 0 ? Math.cos(nowSec * 77) * 2.5 * hurt : 0;
-                  const bxp = rx + (G.col0X + (b.col - minCol) * G.colStep) * k + jx;
-                  const byp = ry + (top + G.deckY - b.row * G.rowStep - h) * k + jy;
+                  const bxp = rx + (G.col0X + (b.col - minCol) * G.colStep) * k;
+                  const byp = ry + (top + G.deckY - b.row * G.rowStep - h) * k;
                   if (part) bl.drawImage(part, bxp, byp, G.boxW * k, h * k);
                   if (b.row === colTop[b.col] && capKinds[b.col]) capAt.push([capKinds[b.col], bxp, byp]);
-                  if (hurt > 0.05) {
-                    bl.save();
-                    bl.globalCompositeOperation = 'source-atop';
-                    bl.fillStyle = 'rgba(255, 244, 214, ' + (0.7 * hurt).toFixed(2) + ')';
-                    bl.fillRect(bxp, byp, G.boxW * k, h * k);
-                    bl.restore();
-                  }
                 }
                 for (const [kind, cx0, cy0] of capAt) {
                   const capImg = rigPartImgs['cap_' + kind];
@@ -4984,28 +6231,31 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   for (const b of standing) {
                     const x0 = rx + (G.col0X + (b.col - minCol) * G.colStep) * k;
                     const yb = ry + (top + G.deckY - b.row * G.rowStep) * k;
-                    const sel = crewUnits.some((u) => u.alive && u.owner === team && u.col === b.col && u.row === b.row && u.ammo === selectedAmmo);
-                    drawRigLedge(bl, x0 + (G.boxW * k) / 2, yb - G.boxH * k * 0.2, G.boxW * k * 0.62, sel);
+                    // (the picked hero's golden ledge is drawn live, with the hero)
+                    drawRigLedge(bl, x0 + (G.boxW * k) / 2, yb - G.boxH * k * 0.2, G.boxW * k * 0.62, false);
                   }
                 }
                 bl.restore();
                 // The layer is already mirrored for the enemy, so draw it without cctx's flip.
                 cctx.save();
                 cctx.setTransform(1, 0, 0, 1, 0, 0);
-                cctx.drawImage(rigBoxLayer, 0, 0);
+                blit(cctx, rigBoxLayer, D.x0, D.y0, D.x1 - D.x0, D.y1 - D.y0);
                 cctx.restore();
                 cctx.restore();
 
                 // Scorch marks, cracks, and craters from decalLayer
                 const decalLayer = team === 'player' ? playerDecalLayer : enemyDecalLayer;
                 cctx.globalCompositeOperation = 'source-atop';
-                cctx.drawImage(decalLayer, 0, 0);
+                blit(cctx, decalLayer, D.x0, D.y0, D.x1 - D.x0, D.y1 - D.y0);
 
                 // Jagged blast holes carved by hits
                 const holeMask = team === 'player' ? playerHoleMask : enemyHoleMask;
-                cctx.globalCompositeOperation = 'destination-out';
-                cctx.drawImage(holeMask, 0, 0);
-                paintTornEdge(cctx, holeMask, D.x0, D.y0, D.x1, D.y1);
+                const HB = holeBounds(team, D);
+                if (HB) {
+                  cctx.globalCompositeOperation = 'destination-out';
+                  blit(cctx, holeMask, HB.x0, HB.y0, HB.x1 - HB.x0, HB.y1 - HB.y0);
+                  paintTornEdge(cctx, holeMask, HB.x0, HB.y0, HB.x1, HB.y1);
+                }
 
                 // The box's dark inner wall shows through torn holes, and stays where a box broke
                 // (a blown-off top box leaves a ragged wall), like a castle room's back wall.
@@ -5014,7 +6264,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   const rx = (comp.width - rigW) / 2;
                   const ry = comp.height - rigH;
                   const flipX = (team === 'player' && RIG_PLAYER_FLIP[activeRig]) || (team === 'enemy' && !RIG_PLAYER_FLIP[activeRig]);
-                  const slots = teamBlocks.filter((b) => b.rigMat);
+                  const slots = teamBlocks.filter((b) => b.rigMat && touched(b));
                   if (slots.length > 0) {
                     cctx.save();
                     if (flipX) { cctx.translate(comp.width, 0); cctx.scale(-1, 1); }
@@ -5055,19 +6305,32 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               drawRigRunningGear(team, moveBob, rigRoll);
               ctx.drawImage(comp, -comp.width / 2, -comp.height + 6 - moveBob);
 
+              // A box that was just hit and held: it is knocked away from the blast, lights up and
+              // springs back. Drawn over the finished picture, so nothing is repainted.
+              for (const b of teamBlocks) {
+                if (!b.alive || !b.rigMat || b.hurtAt === undefined || nowSec - b.hurtAt > 0.34) continue;
+                const t = (nowSec - b.hurtAt) / 0.34;
+                const k = (1 - t) * (1 - t);
+                const q = rigBoxLocal(team, b.col, b.row);
+                const dx = (b.hurtDir || 1) * Math.cos(t * 11) * 4.5 * k;
+                ctx.drawImage(comp, q.x + comp.width / 2, q.y + comp.height - 6, q.w, q.h, q.x + dx, q.y - moveBob - 1.5 * k, q.w, q.h);
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.fillStyle = 'rgba(255, 150, 60, ' + (0.4 * k).toFixed(2) + ')';
+                ctx.fillRect(q.x + dx + 2, q.y - moveBob + 1, q.w - 4, q.h - 3);
+                ctx.globalCompositeOperation = 'source-over';
+              }
+
               // Mini HP bars on damaged deck boxes (not over the winner's victory shot)
               if (!showCutaway && winner !== team) {
-                const gyHere = getRestPose(team === 'player' ? playerX : enemyX, team).y;
-                const ox = team === 'player' ? playerX : enemyX;
                 for (const b of teamBlocks) {
                   if (!b.alive || !b.rigMat || b.hp >= b.maxHp) continue;
                   const hpPct = Math.max(0, b.hp / b.maxHp);
-                  const bx = b.x - ox - b.w / 2 + 6;
-                  const by = b.y - gyHere - b.h / 2 + 4 - moveBob;
+                  const q = rigBoxLocal(team, b.col, b.row);
+                  const by = q.y + 4 - moveBob;
                   ctx.fillStyle = '#0f172a';
-                  ctx.fillRect(bx, by, b.w - 12, 6);
+                  ctx.fillRect(q.x + 6, by, q.w - 12, 6);
                   ctx.fillStyle = hpPct > 0.5 ? '#4ade80' : hpPct > 0.25 ? '#facc15' : '#ef4444';
-                  ctx.fillRect(bx + 1, by + 1, (b.w - 14) * hpPct, 4);
+                  ctx.fillRect(q.x + 7, by + 1, (q.w - 14) * hpPct, 4);
                 }
               }
 
@@ -5141,30 +6404,29 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               const deckShift = drawW * (3.0 / 360);
               const fDrawW = drawW * (344 / 360);
               const fOx = ox + (drawW - fDrawW) * 0.5 + deckShift + fDrawW * (18.5 / 339);
-              for (let fi = 0; fi < floors.length; fi++) {
-                const fSpec = floors[fi];
-                const fKey = fSpec.material === 'wood' ? 'floor_wood' : fSpec.material === 'reinforced' ? 'floor_iron' : 'floor_stone';
-                const fy = hullY - (fi + 1) * floorH + 3;
-                // Each floor stands on the ledge of the one below; the first goes down into the base.
-                const fh = floorH + (fi === 0 ? 9 : 3);
-                drawAtlas(cctx, fKey, fOx, fy, fDrawW, fh);
-                // Close the cut edges of the art: ledge on top, wall foot below.
-                const fu = fDrawW / 339;
-                cctx.fillStyle = '#140c0a';
-                cctx.fillRect(fOx + 4.5 * fu, fy, 293 * fu, 1.6);
-                cctx.fillRect(fOx + 13 * fu, fy + fh - 1.4, 275.5 * fu, 1.4);
-              }
+              const fu = fDrawW / 339;
               const rDrawW = fDrawW * (306 / 344);
               const rDrawH = rDrawW * (126 / 304);
               const rOx = ox + (drawW - rDrawW) * 0.5 + deckShift;
-              const roofY = hullY - floors.length * floorH - rDrawH + 10;
-              const topMat = floors.length > 0 ? (floors[floors.length - 1].material || 'wood') : 'wood';
-              if (team === 'enemy' && enemyTopRoofReady) {
-                cctx.drawImage(enemyTopRoofCanvas, rOx, roofY, rDrawW, rDrawH);
-              } else if (team === 'player' && extraRoofImgs[topMat] && extraRoofImgs[topMat].complete) {
-                cctx.drawImage(extraRoofImgs[topMat], rOx, roofY, rDrawW, rDrawH);
-              } else {
-                drawAtlas(cctx, 'top_roof', rOx, roofY, rDrawW, rDrawH);
+              // Middle first, the towers stand in front of it. Each column ends in its own roof.
+              for (const col of [1, 0, 2]) {
+                const artCol = team === 'enemy' ? 2 - col : col; // the picture is mirrored for the enemy
+                const stack = castleSpec(team).filter((c) => c.col === col).sort((a, b) => a.row - b.row);
+                for (const cell of stack) {
+                  const fy = hullY - (cell.row + 1) * floorH + 3;
+                  // Each block stands on the ledge of the one below; the first goes down into the base.
+                  const fh = floorH + (cell.row === 0 ? 9 : 3);
+                  const piece = getFloorPiece(cell.material, artCol);
+                  if (piece) cctx.drawImage(piece, fOx, fy, fDrawW, fh);
+                  // Close the cut edges of the art: ledge on top, wall foot below.
+                  const [t0, t1] = [[4.5, 88.5], [78, 225], [213.5, 297.5]][artCol];
+                  const [b0, b1] = [[13, 79], [78, 225], [224, 288.5]][artCol];
+                  cctx.fillStyle = '#140c0a';
+                  cctx.fillRect(fOx + t0 * fu, fy, (t1 - t0) * fu, 1.6);
+                  cctx.fillRect(fOx + b0 * fu, fy + fh - 1.4, (b1 - b0) * fu, 1.4);
+                }
+                const roof = getRoofPiece(team, stack.length ? stack[stack.length - 1].material : 'wood', artCol);
+                if (roof) cctx.drawImage(roof, rOx, hullY - stack.length * floorH - rDrawH + 10, rDrawW, rDrawH);
               }
               cctx.restore();
 
@@ -5195,14 +6457,25 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 cctx.fillStyle = '#050507';
                 cctx.fillRect(ox, oy, drawW, upperH);
 
-                const ix = ox + 36;
-                const iy = oy + upperH * 0.24;
-                const iw = drawW - 72;
-              const ih = upperH * 0.74;
+                // The open rooms follow the castle's own shape: each column is as high as it is built,
+                // and where the neighbour is lower the taller one keeps a wall on that side.
+                const tops = [0, 1, 2].map((col) => hullY - getColH(team, col) * floorH - (col === 1 ? 38 : 45));
+                const edge = (x, l, r) => x + (l === r ? 0 : l < r ? -8 : 8);
+                const xs = [ox + 36, edge(ox + getCastleCol(team, 1).x0, tops[0], tops[1]), edge(ox + getCastleCol(team, 1).x1, tops[1], tops[2]), ox + drawW - 36];
+                const ix = xs[0];
+                const iy = Math.min(...tops);
+                const iw = xs[3] - xs[0];
+                const ih = hullY + 7 - iy;
+                const roomsPath = () => {
+                  cctx.beginPath();
+                  cctx.moveTo(xs[0], iy + ih);
+                  tops.forEach((y, i) => { cctx.lineTo(xs[i], y); cctx.lineTo(xs[i + 1], y); });
+                  cctx.lineTo(xs[3], iy + ih);
+                  cctx.closePath();
+                };
 
               cctx.save();
-              cctx.beginPath();
-              cctx.rect(ix, iy, iw, ih);
+              roomsPath();
               cctx.clip();
 
               // Mortar base
@@ -5230,14 +6503,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               // Recessed inner shadow border
               cctx.strokeStyle = 'rgba(0,0,0,0.75)';
               cctx.lineWidth = 6;
-              cctx.strokeRect(ix + 1, iy + 1, iw - 2, ih - 2);
+              roomsPath();
+              cctx.stroke();
               cctx.restore();
             } else {
               // Firing / Enemy Turn (and Enemy Castle): Show progressive damage, scorch decals & REAL transparent holes!
               for (const b of blocks) {
                 if (b.owner !== team) continue;
-                const dx = ox + b.col * cellW;
-                const [rowLo, rowHi] = getCastleRowSpan(team, b.row);
+                const { x0: colX, w: cellW } = getCastleCol(team, b.col);
+                const dx = ox + colX;
+                const [rowLo, rowHi] = getCastleRowSpan(team, b.row, b.col);
                 const cellH = rowHi - rowLo;
                 const dy = hullY + 3 - rowHi;
                 if (b.alive && b.hp < b.maxHp) {
@@ -5330,7 +6605,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   blit(cctx, L.wall, x0, y0, w, yb - y0);
                 }
                 cctx.globalCompositeOperation = 'source-over';
-                if (y1 > hullY - 24) paintRubble(cctx, team, ox, cellW, hullY);
+                if (y1 > hullY - 24) paintRubble(cctx, team, ox, hullY);
                 cctx.restore();
               }
             }
@@ -5456,6 +6731,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             if (!isWarRig && showCutaway) {
               for (let r = 0; r < floors.length; r++) {
                 for (const c of [0, 2]) {
+                  if (r >= getColH('player', c)) continue;
                   const hasWall = blocks.some((b) => b.owner === 'player' && b.col === c && b.row === r && b.alive);
                   if (!hasWall) continue;
                   const hasCrew = crewUnits.some((u) => u.owner === 'player' && u.col === c && u.row === r);
@@ -5469,13 +6745,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
             // Draw wooden room platforms + crew characters (or RIP tombstones) INSIDE cutaway rooms!
             let arrowAt = null;
+            const pickedHero = team === 'player' ? crewUnits.find((u) => u.alive && u.owner === 'player' && u.ammo === selectedAmmo) : null;
             const heroTags = [];
             let peekOn = false; // a hole-shaped clip is active for the hero being drawn
             for (const u of crewUnits) {
               if (peekOn) { ctx.restore(); peekOn = false; }
               if (u.owner !== team) continue;
               if (!u.alive && crewUnits.some((other) => other.alive && other.owner === team && other.col === u.col && other.row === u.row)) continue;
-              const coverWall = blocks.find((b) => b.owner === team && b.col === u.col && b.row === u.row);
+              const coverWall = blockAt(team, u.col, u.row);
               const wallDestroyed = !coverWall || !coverWall.alive;
               // Player crew is visible during player's turn cutaway OR after its covering wall breaks/erases;
               // Enemy crew is visible as soon as its covering wall is gone or blasted open!
@@ -5494,6 +6771,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   isWarRig ? rigSeatNow.ly : -hullH - u.row * floorH - floorH * 0.12,
                 );
                 if (!peekClip) continue;
+                if (isWarRig && u.alive && !(nowSec - u.hurtAt < 0.55) && !(shooterOf(team) === u) && drawPeek(u, team, peekClip, rigSeatNow, moveBob)) continue;
                 ctx.save();
                 ctx.clip(peekClip);
                 peekOn = true;
@@ -5501,10 +6779,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
               let ux;
               let uy;
-              const isSelected = u.alive && team === 'player' && u.ammo === selectedAmmo;
+              const isSelected = u.alive && team === 'player' && pickedHero === u;
               const isShootingNow = u.alive && (team === 'player'
-                ? shootAnimTimer > 0 && u.ammo === lastShooterAmmo
-                : enemyShootAnimTimer > 0 && u.ammo === lastEnemyShooterAmmo);
+                ? shootAnimTimer > 0 && shooterOf(team) === u
+                : enemyShootAnimTimer > 0 && shooterOf(team) === u);
               const throwT = team === 'player' ? shootAnimTimer : enemyShootAnimTimer;
               if (isWarRig) {
                 // War rig: the hero rides inside its own deck box, seen through an open hatch.
@@ -5531,6 +6809,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               } else {
                 ux = CREW_ROOM_XS[u.col] !== undefined ? CREW_ROOM_XS[u.col] : 0;
                 uy = -hullH - u.row * floorH - floorH * 0.12 - moveBob;
+              }
+              if (isWarRig && roomOpen && isSelected && rigSeatNow.inBox) {
+                drawRigLedge(ctx, ux, uy + 15, RIG_GEOM.boxW * getRigDims(team).k * 0.62, true);
               }
               if (!isWarRig) {
                 // Same small wall ledge as the war rig: bolted to the brick wall, nothing under it.
@@ -5577,73 +6858,75 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 ctx.translate(ux, uy + 14);
                 ctx.scale(tScale * dropScale, tScale * dropScale);
 
+                putSprite(ctx, sprite('rip' + (isWarRig ? 'rig' : team), 40, 44, 20, 38, (g) => {
                 // Subtle eerie ground glow
                 const auraCol = isWarRig ? 'rgba(0,0,0,0.38)' : team === 'player' ? 'rgba(125,211,252,0.22)' : 'rgba(248,113,113,0.22)';
-                ctx.fillStyle = auraCol;
-                ctx.beginPath();
-                ctx.ellipse(0, -2, 16, 5, 0, 0, Math.PI * 2);
-                ctx.fill();
+                g.fillStyle = auraCol;
+                g.beginPath();
+                g.ellipse(0, -2, 16, 5, 0, 0, Math.PI * 2);
+                g.fill();
 
                 // Main gravestone slab with rounded arch top
-                const stoneGrad = ctx.createLinearGradient(-12, -32, 12, -2);
+                const stoneGrad = g.createLinearGradient(-12, -32, 12, -2);
                 stoneGrad.addColorStop(0, '#cbd5e1');
                 stoneGrad.addColorStop(0.6, '#94a3b8');
                 stoneGrad.addColorStop(1, '#64748b');
-                ctx.fillStyle = stoneGrad;
-                ctx.strokeStyle = '#09090b';
-                ctx.lineWidth = 2.2;
-                ctx.lineJoin = 'round';
-                ctx.beginPath();
-                ctx.moveTo(-12, -4);
-                ctx.lineTo(-11, -22);
-                ctx.quadraticCurveTo(-10, -32, 0, -33);
-                ctx.quadraticCurveTo(10, -32, 11, -22);
-                ctx.lineTo(12, -4);
-                ctx.closePath();
-                ctx.fill();
-                ctx.stroke();
+                g.fillStyle = stoneGrad;
+                g.strokeStyle = '#09090b';
+                g.lineWidth = 2.2;
+                g.lineJoin = 'round';
+                g.beginPath();
+                g.moveTo(-12, -4);
+                g.lineTo(-11, -22);
+                g.quadraticCurveTo(-10, -32, 0, -33);
+                g.quadraticCurveTo(10, -32, 11, -22);
+                g.lineTo(12, -4);
+                g.closePath();
+                g.fill();
+                g.stroke();
 
                 // Right-side stone bevel shadow
-                ctx.fillStyle = 'rgba(15,23,42,0.22)';
-                ctx.beginPath();
-                ctx.moveTo(2, -32);
-                ctx.quadraticCurveTo(10, -31, 11, -22);
-                ctx.lineTo(12, -4);
-                ctx.lineTo(1, -4);
-                ctx.closePath();
-                ctx.fill();
+                g.fillStyle = 'rgba(15,23,42,0.22)';
+                g.beginPath();
+                g.moveTo(2, -32);
+                g.quadraticCurveTo(10, -31, 11, -22);
+                g.lineTo(12, -4);
+                g.lineTo(1, -4);
+                g.closePath();
+                g.fill();
 
                 // Chipped stone cracks (reference style)
-                ctx.strokeStyle = '#1e293b';
-                ctx.lineWidth = 1.4;
-                ctx.beginPath();
-                ctx.moveTo(-11, -23);
-                ctx.lineTo(-7, -20);
-                ctx.lineTo(-9, -18);
-                ctx.moveTo(11, -13);
-                ctx.lineTo(7, -11);
-                ctx.lineTo(9, -9);
-                ctx.stroke();
+                g.strokeStyle = '#1e293b';
+                g.lineWidth = 1.4;
+                g.beginPath();
+                g.moveTo(-11, -23);
+                g.lineTo(-7, -20);
+                g.lineTo(-9, -18);
+                g.moveTo(11, -13);
+                g.lineTo(7, -11);
+                g.lineTo(9, -9);
+                g.stroke();
 
                 // Stone base plinth
-                ctx.fillStyle = '#94a3b8';
-                ctx.strokeStyle = '#09090b';
-                ctx.lineWidth = 2;
-                roundRectPath(ctx, -15, -5, 30, 6, 2);
-                ctx.fill();
-                ctx.stroke();
-                ctx.fillStyle = '#cbd5e1';
-                ctx.fillRect(-13, -4, 26, 1.5);
+                g.fillStyle = '#94a3b8';
+                g.strokeStyle = '#09090b';
+                g.lineWidth = 2;
+                roundRectPath(g, -15, -5, 30, 6, 2);
+                g.fill();
+                g.stroke();
+                g.fillStyle = '#cbd5e1';
+                g.fillRect(-13, -4, 26, 1.5);
 
                 // Engraved "RIP" text
-                ctx.font = '900 9.5px system-ui, sans-serif';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillStyle = '#e2e8f0';
-                ctx.fillText('RIP', 0.6, -17.4);
-                ctx.fillStyle = '#1e293b';
-                ctx.fillText('RIP', 0, -18);
+                g.font = '900 9.5px system-ui, sans-serif';
+                g.textAlign = 'center';
+                g.textBaseline = 'middle';
+                g.fillStyle = '#e2e8f0';
+                g.fillText('RIP', 0.6, -17.4);
+                g.fillStyle = '#1e293b';
+                g.fillText('RIP', 0, -18);
 
+                }), 0, 0);
                 // (No floating wisp: the stone sits on the box/deck under it, like a real grave.)
                 ctx.restore();
                 continue;
@@ -5688,7 +6971,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               if (hurtK > 0) upperAng = 0;
               const crewKey = 'crew_' + u.ammo;
               const spriteSize = heroDrawSize(team);
-              if ((atlasReady && ATLAS_FRAMES[crewKey]) || (extraCrewImgs[crewKey] && extraCrewImgs[crewKey].complete)) {
+              // Everyone who is just standing there is one copy of a small picture.
+              const still = isWarRig && !isSelected && !isShootingNow && hurtK === 0 ? heroSprite(crewKey, team === 'enemy') : null;
+              if (still) {
+                const w = spriteSize * still.aspect;
+                if (roomOpen) putSprite(ctx, heroGlow(false), ux, uy + 15 + bob - spriteSize * 0.5, (spriteSize * 0.72) / 32);
+                ctx.drawImage(still.c, ux - w / 2, uy + 15 + bob - spriteSize, w, spriteSize);
+              } else if ((atlasReady && ATLAS_FRAMES[crewKey]) || (extraCrewImgs[crewKey] && extraCrewImgs[crewKey].complete)) {
                 ctx.save();
                 ctx.translate(ux + lunge, uy + 15 + bob - 4 * hurtK);
                 ctx.rotate(tilt);
@@ -5697,13 +6986,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 // Open room on your turn: a soft light behind each hero lifts them off the wall.
                 if (team === 'player' && showCutaway && u.alive) {
                   const gr = spriteSize * 0.72;
-                  const halo = ctx.createRadialGradient(0, -spriteSize * 0.5, 2, 0, -spriteSize * 0.5, gr);
-                  halo.addColorStop(0, isSelected ? 'rgba(255, 226, 138, 0.75)' : 'rgba(214, 236, 248, 0.5)');
-                  halo.addColorStop(1, isSelected ? 'rgba(255, 226, 138, 0)' : 'rgba(214, 236, 248, 0)');
-                  ctx.fillStyle = halo;
-                  ctx.beginPath();
-                  ctx.arc(0, -spriteSize * 0.5, gr, 0, Math.PI * 2);
-                  ctx.fill();
+                  putSprite(ctx, heroGlow(isSelected), 0, -spriteSize * 0.5, gr / 32);
                 }
                 const pivot = drawHeroRigged(crewKey, spriteSize, upperAng);
                 // Everything held moves with the upper body (arms + hands).
@@ -5834,16 +7117,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               // Power label neatly centered on the wooden shelf so it never overlaps heroes below (works cleanly for 6 heroes!)
               // (hidden when zoomed out: too small to read, and the bigger heroes need the room)
               if (team === 'player' && overviewK < 0.4 && ammoConfigs && ammoConfigs[u.ammo]) {
-                const pwrLabel = u.ammo === 'archer' ? '3x34' : String(u.damage || ammoConfigs[u.ammo].damage);
-                ctx.font = '900 8.5px system-ui, sans-serif';
-                ctx.textAlign = 'center';
-                ctx.fillStyle = isSelected && isWarRig ? '#fef08a' : '#f8fafc';
-                if (isWarRig) ctx.fillText('⚔' + pwrLabel, ux, uy + 20.5);
-                else {
-                  // Castle: beside the ledge, on the brick wall, clear of the hero on the floor below.
-                  ctx.textAlign = 'left';
-                  ctx.fillText('⚔' + pwrLabel, ux + 26, uy + 19.5);
-                }
+                const pwr = u.damage || ammoConfigs[u.ammo].damage;
+                const pwrLabel = throwOf(u.ammo) === 'multi' ? multiCount(u.ammo, u.level || 1) + 'x' + Math.round(pwr * throwDmg(u.ammo)) : String(pwr);
+                const label = powerLabel('\u2694' + pwrLabel, isSelected && isWarRig && !roomOpen ? '#fef08a' : isSelected && isWarRig ? '#431407' : '#f8fafc');
+                // Castle: beside the ledge, on the brick wall, clear of the hero on the floor below.
+                if (isWarRig) putSprite(ctx, label, ux, uy + 20.5);
+                else putSprite(ctx, label, ux + 41, uy + 19.5);
               }
 
               // Castle floors are low: with a hero right above, the arrow points from the side, the HP
@@ -5866,28 +7145,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               const stars = Math.max(0, Math.min(4, (u.level || 1) - 1));
               if (stars > 0) {
                 const sy = below ? uy + 4 : barY - 8;
-                const gap = 9;
-                const sx0 = below ? ux + 31 : ux - ((stars - 1) * gap) / 2;
-                ctx.save();
                 if (stars >= 2) ctx.globalAlpha = 0.85 + Math.sin(nowSec * 4) * 0.15;
-                for (let si = 0; si < stars; si++) {
-                  const cx0 = sx0 + si * gap;
-                  ctx.beginPath();
-                  for (let k2 = 0; k2 < 10; k2++) {
-                    const r2 = k2 % 2 ? 2.2 : 5;
-                    const a2 = -Math.PI / 2 + (k2 * Math.PI) / 5;
-                    const px2 = cx0 + Math.cos(a2) * r2;
-                    const py2 = sy + Math.sin(a2) * r2;
-                    if (k2 === 0) ctx.moveTo(px2, py2); else ctx.lineTo(px2, py2);
-                  }
-                  ctx.closePath();
-                  ctx.fillStyle = '#facc15';
-                  ctx.fill();
-                  ctx.lineWidth = 1.2;
-                  ctx.strokeStyle = '#78350f';
-                  ctx.stroke();
-                }
-                ctx.restore();
+                // (on a tank: at the hero's own feet; above its head they sat on the hero of the next box)
+                if (isWarRig) putSprite(ctx, starRow(stars), ux, uy + 11.5, 0.62);
+                else putSprite(ctx, starRow(stars), below ? ux + 31 + ((stars - 1) * 9) / 2 : ux, sy);
+                ctx.globalAlpha = 1;
               }
               };
               // Behind a torn hole they are cut to the hole like the hero; else drawn over every hero.
@@ -5929,13 +7191,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               for (const b of blocks) {
                 if (!b.alive || b.owner !== team || b.hp >= b.maxHp || b.hiddenByHole) continue;
                 if (b.material === 'roof' && !blocks.some((o) => o.owner === team && o.col === b.col && o.material !== 'roof' && o.alive)) continue;
-                const dx = -drawW / 2 + b.col * cellW;
-                const dy = -hullH + 9 - getCastleRowSpan(team, b.row)[1];
+                const { x0: colX, w: cellW } = getCastleCol(team, b.col);
+                const pad = cellW < 100 ? 6 : 24;
+                const dx = -drawW / 2 + colX;
+                const dy = -hullH + 9 - getCastleRowSpan(team, b.row, b.col)[1];
                 const hpPct = Math.max(0, b.hp / b.maxHp);
                 ctx.fillStyle = '#0f172a';
-                ctx.fillRect(dx + 14, dy + 6, cellW - 28, 8);
+                ctx.fillRect(dx + pad, dy + 6, cellW - pad * 2, 8);
                 ctx.fillStyle = hpPct > 0.5 ? '#4ade80' : hpPct > 0.25 ? '#facc15' : '#ef4444';
-                ctx.fillRect(dx + 15, dy + 7, (cellW - 30) * hpPct, 6);
+                ctx.fillRect(dx + pad + 1, dy + 7, (cellW - pad * 2 - 2) * hpPct, 6);
               }
             }
           } else if (!isRigKey(team === 'player' ? playerRig : enemyRig)) {
@@ -6183,40 +7447,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           // Same speed the real shot will use (incl. the Sonic Striker speed perk).
           const cfg = { ...baseAim, speedMultiplier: baseAim.speedMultiplier * (HERO_PERK_KIND[selectedAmmo] === 'speed' ? 1 + 0.04 * perkUp(aimLvl) : 1) };
           const origin = getShooterPos('player', selectedAmmo);
+          const kind = throwOf(selectedAmmo);
+          const rule = THROW_RULES[kind];
+          cfg.speedMultiplier *= rule.speed;
           const speed = getShotSpeed('player', aimPower, cfg);
-          const vx = Math.cos(aimAngleRad) * speed;
-          const vy = -Math.sin(aimAngleRad) * speed;
-
-          // Tapered translucent cone
-          const coneLen = 190 * aimPower;
-          const endX = origin.x + Math.cos(aimAngleRad) * coneLen;
-          const endY = origin.y - Math.sin(aimAngleRad) * coneLen;
-          const perpX = Math.sin(aimAngleRad);
-          const perpY = Math.cos(aimAngleRad);
-          ctx.save();
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.58)';
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(origin.x + perpX * 8, origin.y + perpY * 8);
-          ctx.lineTo(endX + perpX * 22, endY + perpY * 22);
-          ctx.lineTo(endX - perpX * 22, endY - perpY * 22);
-          ctx.lineTo(origin.x - perpX * 8, origin.y - perpY * 8);
-          ctx.closePath();
-          ctx.fill(); ctx.stroke();
-          ctx.restore();
-
-          for (let i = 1; i <= 14; i++) {
-            const t = i * 0.065;
-            const px = origin.x + vx * t;
-            const py = origin.y + vy * t + 0.5 * GRAVITY * t * t;
-            if (py > getSurfaceY(px)) break;
-            const r = Math.max(4, 9 - i * 0.35);
-            ctx.fillStyle = '#ffffff';
-            ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 3;
-            ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          }
+          // Blind hero: the guide sways inside a fan that shows how far the shot can stray.
+          const spread = aimShooter && aimShooter.blind > 0 ? blindSpread(aimShooter.blind) : 0;
+          const sway = spread ? (Math.sin(nowSec * 4.3) * 0.75 + Math.sin(nowSec * 7.1) * 0.25) * spread : 0;
+          drawAimGuide({ kind, origin, speed, rule, spread, sway, lvl: aimLvl });
         }
 
         // 6. Smoke Trails / Flash / Rings
@@ -6294,14 +7532,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             const rad = tr.r * (0.5 + prog * 1.1);
             ctx.globalCompositeOperation = 'lighter';
             ctx.globalAlpha = Math.max(0, (1 - prog) * 0.95);
-            const fg = ctx.createRadialGradient(tr.x, tr.y, 0, tr.x, tr.y, rad);
-            fg.addColorStop(0, '#ffffff');
-            fg.addColorStop(0.35, tr.color || '#fde047');
-            fg.addColorStop(1, 'rgba(249, 115, 22, 0)');
-            ctx.fillStyle = fg;
-            ctx.beginPath();
-            ctx.arc(tr.x, tr.y, rad, 0, Math.PI * 2);
-            ctx.fill();
+            const fc = tr.color || '#fde047';
+            const fs = sprite('fl' + fc, 64, 64, 32, 32, (g) => {
+              const fg = g.createRadialGradient(0, 0, 0, 0, 0, 32);
+              fg.addColorStop(0, '#ffffff');
+              fg.addColorStop(0.35, fc);
+              fg.addColorStop(1, 'rgba(249, 115, 22, 0)');
+              g.fillStyle = fg;
+              g.fillRect(-32, -32, 64, 64);
+            }, 2);
+            putSprite(ctx, fs, tr.x, tr.y, rad / 32);
           } else if (tr.isRing) {
             // NEW: expanding shockwave ring
             const prog = 1 - tr.life / tr.maxLife;
@@ -6319,14 +7559,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             const prog = 1 - tr.life / tr.maxLife;
             const rad = tr.r + (tr.maxR - tr.r) * prog;
             ctx.globalAlpha = Math.max(0, (1 - prog) * 0.48);
-            const sg = ctx.createRadialGradient(tr.x, tr.y, 1, tr.x, tr.y, rad);
-            sg.addColorStop(0, 'rgba(30, 41, 59, 0.85)');
-            sg.addColorStop(0.55, 'rgba(51, 65, 85, 0.45)');
-            sg.addColorStop(1, 'rgba(51, 65, 85, 0)');
-            ctx.fillStyle = sg;
-            ctx.beginPath();
-            ctx.arc(tr.x, tr.y, rad, 0, Math.PI * 2);
-            ctx.fill();
+            putSprite(ctx, sprite('smoke', 64, 64, 32, 32, (g) => {
+              const sg = g.createRadialGradient(0, 0, 1, 0, 0, 32);
+              sg.addColorStop(0, 'rgba(30, 41, 59, 0.85)');
+              sg.addColorStop(0.55, 'rgba(51, 65, 85, 0.45)');
+              sg.addColorStop(1, 'rgba(51, 65, 85, 0)');
+              g.fillStyle = sg;
+              g.fillRect(-32, -32, 64, 64);
+            }, 2), tr.x, tr.y, rad / 32);
           } else if (tr.isDust) {
             tr.x += tr.vx * dt;
             tr.y += tr.vy * dt;
@@ -6347,11 +7587,30 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.restore();
         }
 
+        drawBurning();
+
         // 7. Styled Projectiles (Lit Bomb, Feathered Arrow, Iron Ball, Arcane Orb)
         for (const p of projectiles) {
           if (p.splashed) continue; // under water
+          if (p.skyX !== undefined) drawSkyMark(p.skyX, p.targetOwner, GUIDE.sky, 0.75); // both sides see where it will land
           ctx.save();
           ctx.translate(p.x, p.y);
+          if (p.size) ctx.scale(p.size, p.size);
+          if (p.gk < 1 && p.pierce !== undefined) {
+            // light streak behind a piercing shot
+            const a = Math.atan2(p.vy, p.vx);
+            ctx.lineCap = 'round';
+            for (const [w, l, al] of [[13, 74, 0.35], [5, 98, 0.9]]) {
+              ctx.globalAlpha = al;
+              ctx.strokeStyle = '#a5f3fc';
+              ctx.lineWidth = w;
+              ctx.beginPath();
+              ctx.moveTo(0, 0);
+              ctx.lineTo(-Math.cos(a) * l, -Math.sin(a) * l);
+              ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+          }
 
           // NEW: soft additive glow so every shot reads clearly in flight
           ctx.globalCompositeOperation = 'lighter';
@@ -6549,6 +7808,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // 8c. Pooled Real-Texture Castle Shards (Step 2)
         for (let i = textureShards.length - 1; i >= 0; i--) {
           const s = textureShards[i];
+          if (s.hold > 0) {
+            // still in place, shaking loose
+            s.hold -= simDt;
+            ctx.save();
+            ctx.translate(s.x + Math.sin(nowSec * 90 + i) * 1.5, s.y);
+            ctx.rotate(s.rot);
+            ctx.drawImage(s.src, s.sx, s.sy, s.sw, s.sh, -s.w / 2, -s.h / 2, s.w, s.h);
+            ctx.restore();
+            continue;
+          }
           s.life -= simDt;
           if (s.life <= 0) {
             releasePooledCanvas(s.canvas);
@@ -6576,7 +7845,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.globalAlpha = Math.min(1, s.life * 1.5);
           ctx.translate(s.x, s.y);
           ctx.rotate(s.rot);
-          ctx.drawImage(s.canvas || s.src, s.sx || 0, s.sy || 0, s.w, s.h, -s.w / 2, -s.h / 2, s.w, s.h);
+          ctx.drawImage(s.canvas || s.src, s.sx || 0, s.sy || 0, s.sw || s.w, s.sh || s.h, -s.w / 2, -s.h / 2, s.w, s.h);
           ctx.restore();
         }
 
@@ -6591,41 +7860,46 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const r = (0.4 + prog * 0.8) * ex.maxR;
 
           ctx.save();
-          // Stage 5: Soft, irregular smoke that disperses above the impact.
-          ctx.globalAlpha = Math.max(0, (1 - prog) * 0.58);
-          for (let p = 0; p < 4; p++) {
-            const ang = (p * Math.PI * 2) / 4 + rotation + prog * 0.8;
-            const drift = Math.sin(nowSec * 2.4 + p * 1.7 + rotation) * (3 + prog * 9);
-            const smx = ex.x + Math.cos(ang) * r * 0.3 + drift;
-            const smy = ex.y + Math.sin(ang) * r * 0.18 - prog * 30;
-            const sr = (8 + prog * 22) * (ex.scale || 1) * (0.8 + (p % 3) * 0.1);
-            if (!burstSmokeSprite) burstSmokeSprite = makeRadialSprite([[0, 'rgba(30, 30, 32, 0.7)'], [0.58, 'rgba(51, 65, 85, 0.32)'], [1, 'rgba(51, 65, 85, 0)']], 1);
-            ctx.drawImage(burstSmokeSprite, smx - sr * 0.85, smy - sr, sr * 1.7, sr * 2);
+          // Smoke: rolls out of the fire, rises and thins.
+          if (!burstSmokeSprite) burstSmokeSprite = makeRadialSprite([[0, 'rgba(30, 30, 32, 0.7)'], [0.58, 'rgba(51, 65, 85, 0.32)'], [1, 'rgba(51, 65, 85, 0)']], 0);
+          const out = 1 - Math.pow(1 - Math.min(1, ex.age / 0.5), 3);
+          const big = (ex.scale || 1) >= 0.62;
+          const puffs = big ? 6 : 3;
+          for (let p = 0; p < puffs; p++) {
+            const wob = Math.sin(rotation * 5 + p * 2.7);
+            const ang = (p / puffs) * Math.PI * 2 + rotation;
+            const smx = ex.x + Math.cos(ang) * ex.maxR * (0.22 + 0.4 * out) + wob * prog * 10;
+            const smy = ex.y + Math.sin(ang) * ex.maxR * (0.16 + 0.26 * out) - prog * prog * 46 - prog * 12;
+            const sr = ex.maxR * (0.3 + 0.1 * wob + 0.42 * out);
+            ctx.globalAlpha = Math.max(0, Math.min(1, ex.age / 0.12) * (1 - prog) * 0.85);
+            ctx.drawImage(burstSmokeSprite, smx - sr, smy - sr, sr * 2, sr * 2);
           }
 
-          // Stage 3: Uneven fire burst, kept close to the struck surface.
-          if (ex.age < 0.38) {
-            const fProg = ex.age / 0.38;
-            ctx.globalCompositeOperation = 'source-over';
-            ctx.globalAlpha = (1 - fProg) * 0.78;
-            const fb = ctx.createRadialGradient(ex.x, ex.y, r * 0.03, ex.x, ex.y, r * 0.5);
-            fb.addColorStop(0, '#ffffff');
-            fb.addColorStop(0.3, '#fde047');
-            fb.addColorStop(0.68, '#f97316');
-            fb.addColorStop(1, 'rgba(185, 28, 28, 0)');
-            ctx.fillStyle = fb;
-            ctx.beginPath();
-            const burstPoints = 12;
-            for (let p = 0; p < burstPoints; p++) {
-              const a = (p / burstPoints) * Math.PI * 2 + rotation;
-              const irregularity = 0.78 + Math.sin(p * 2.3 + rotation) * 0.13 + Math.cos(p * 4.1) * 0.06;
-              const bx = ex.x + Math.cos(a) * r * 0.9 * irregularity;
-              const by = ex.y + Math.sin(a) * r * 0.72 * irregularity;
-              if (p === 0) ctx.moveTo(bx, by);
-              else ctx.lineTo(bx, by);
+          // Fire: a ball of rolling flame that swells fast, climbs and burns out from the edges.
+          if (ex.age < 0.5) {
+            const f = ex.age / 0.5;
+            const swell = 1 - Math.pow(1 - Math.min(1, f * 2.4), 3);
+            const fire = sprite('fire', 64, 64, 32, 32, (g) => {
+              const fg = g.createRadialGradient(0, 0, 0, 0, 0, 32);
+              fg.addColorStop(0, 'rgba(255, 251, 224, 1)');
+              fg.addColorStop(0.24, 'rgba(253, 224, 71, 0.98)');
+              fg.addColorStop(0.52, 'rgba(249, 115, 22, 0.9)');
+              fg.addColorStop(0.78, 'rgba(153, 27, 27, 0.5)');
+              fg.addColorStop(1, 'rgba(87, 20, 16, 0)');
+              g.fillStyle = fg;
+              g.fillRect(-32, -32, 64, 64);
+            }, 2);
+            const tongues = big ? 7 : 4;
+            for (let p = 0; p < tongues; p++) {
+              const wob = Math.sin(rotation * 7 + p * 3.1);
+              const ang = (p / tongues) * Math.PI * 2 + rotation * 1.7;
+              const burn = Math.max(0, 1 - f * (1.05 + 0.35 * Math.abs(wob)));
+              if (burn <= 0) continue;
+              const reach = p === 0 ? 0 : ex.maxR * (0.34 + 0.14 * wob) * swell;
+              const fr = ex.maxR * (p === 0 ? 0.95 : 0.56 + 0.12 * wob) * swell * (0.45 + 0.55 * burn);
+              ctx.globalAlpha = Math.min(1, burn * 1.5);
+              putSprite(ctx, fire, ex.x + Math.cos(ang) * reach, ex.y + Math.sin(ang) * reach * 0.8 - f * f * 34, fr / 32);
             }
-            ctx.closePath();
-            ctx.fill();
           }
 
           // Stage 1: Crisp 80ms white-yellow impact flash (0.5x -> 1.5x)
@@ -6708,11 +7982,35 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.restore();
         }
 
+        if (!winner) drawBlindSign('enemy');
+        const anyBlind = !winner && blindHeroes('player').length > 0;
+        const worldView = anyBlind ? ctx.getTransform() : null;
         ctx.restore();
+
+        // The selected hero is blind: a pulsing haze closes in from the screen edges.
+        const nextShooter = anyBlind ? playerShooter() : null;
+        const blindNow = !!nextShooter && nextShooter.blind > 0;
+        blindGlow = blindNow ? Math.min(1, blindGlow + dt * 2.5) : Math.max(0, blindGlow - dt * 3);
+        if (blindGlow > 0) {
+          const bw = canvas.width;
+          const bh = canvas.height;
+          const ba = blindGlow * (0.72 + Math.sin(nowSec * 3.5) * 0.13);
+          ctx.save();
+          ctx.setTransform(bw / 2, 0, 0, bh / 2, bw / 2, bh / 2); // unit circle = screen-shaped oval
+          const haze = ctx.createRadialGradient(0, 0, 0.72, 0, 0, 1.42);
+          haze.addColorStop(0, 'rgba(237, 233, 254, 0)');
+          haze.addColorStop(0.5, 'rgba(221, 214, 254, ' + (ba * 0.55).toFixed(3) + ')');
+          haze.addColorStop(1, 'rgba(167, 139, 250, ' + ba.toFixed(3) + ')');
+          ctx.fillStyle = haze;
+          ctx.fillRect(-1, -1, 2, 2);
+          ctx.restore();
+        }
+        if (anyBlind) drawBlindSign('player', worldView);
+        else blindSignAt = BLIND_SIGN_SPOTS[0];
 
         // Screen-space Cancel Aim (X) button at the exact first-touch point
         if (isAiming && aimHadDragged && turn === 'player' && !isResolvingShot && !winner) {
-          const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+          const dpr = Math.min(window.devicePixelRatio || 1, renderRes);
           ctx.save();
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 

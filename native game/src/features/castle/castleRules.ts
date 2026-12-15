@@ -11,6 +11,65 @@ export interface CastleStats {
   maxTierLabel: string;
 }
 
+/** A castle is 3 columns (left tower, middle, right tower) of up to 3 blocks. */
+export const CASTLE_COLS = castleConfig.maxGridCols;
+export const CASTLE_ROWS = castleConfig.maxGridRows;
+export const MAX_CASTLE_BLOCKS = CASTLE_COLS * CASTLE_ROWS;
+export const CASTLE_COL_NAMES = ['Left Tower', 'Middle', 'Right Tower'];
+
+/** Coins to take one block to its next material. */
+export const BLOCK_UPGRADES: Partial<Record<BlockMaterial, { next: BlockMaterial; label: string; cost: number }>> = {
+  wood: { next: 'stone', label: 'Stone', cost: 35 },
+  stone: { next: 'reinforced', label: 'Iron', cost: 85 },
+};
+export const CHEAPEST_BLOCK_WOOD = Math.min(...Object.values(castleConfig.blocks).map((b) => b.cost.wood));
+
+export const getCastleCell = (castle: CastleCell[], col: number, row: number) =>
+  castle.find((c) => c.col === col && c.row === row);
+
+/** Blocks standing in each column, counted from the ground up. */
+export function getColumnHeights(castle: CastleCell[]): number[] {
+  return Array.from({ length: CASTLE_COLS }, (_, col) => {
+    let h = 0;
+    while (h < CASTLE_ROWS && getCastleCell(castle, col, h)) h++;
+    return h;
+  });
+}
+
+/**
+ * Makes any saved castle a valid block castle. Castles from before blocks had one cell per floor:
+ * each floor becomes three blocks of its material. `heroSpots` = crew places that castle had; wood
+ * towers are added for free where it had more places than its floors can seat now.
+ */
+export function toBlockCastle(castle: CastleCell[], heroSpots = 0): CastleCell[] {
+  const cells = castle.filter((c) => c && c.col >= 0 && c.col < CASTLE_COLS && c.row >= 0 && c.row < CASTLE_ROWS);
+  const isBlocks = Array.from({ length: CASTLE_COLS }, (_, col) => getCastleCell(cells, col, 0)).every(Boolean);
+  const out: CastleCell[] = [];
+  if (isBlocks) {
+    getColumnHeights(cells).forEach((h, col) => {
+      for (let row = 0; row < h; row++) out.push(getCastleCell(cells, col, row)!);
+    });
+    return out;
+  }
+  const floors: CastleCell[] = [];
+  for (let row = 0; row < CASTLE_ROWS; row++) {
+    const floor = cells.find((c) => c.row === row);
+    if (!floor) break;
+    floors.push(floor);
+  }
+  if (!floors.length) floors.push({ col: 0, row: 0, material: 'wood' });
+  for (const floor of floors) {
+    for (let col = 0; col < CASTLE_COLS; col++) {
+      out.push({ ...floor, col, material: floor.material === 'roof' ? 'wood' : floor.material });
+    }
+  }
+  const towerRows = Math.min(CASTLE_ROWS, Math.ceil(heroSpots / 2));
+  for (let row = floors.length; row < towerRows; row++) {
+    out.push({ col: 0, row, material: 'wood' }, { col: 2, row, material: 'wood' });
+  }
+  return out;
+}
+
 const TIER_STATS = castleConfig.tierStats as Record<BlockMaterial, { hp: number; weight: number; color: string }>;
 
 /**
@@ -33,30 +92,11 @@ export function canBuildSlot(
   if (row > 0) {
     const below = castle.find((c) => c.col === col && c.row === row - 1);
     if (!below) {
-      return { ok: false, reason: 'Build floor below first' };
+      return { ok: false, reason: 'Build the block below first' };
     }
     if (below.buildEndsAt && below.buildEndsAt > Date.now()) {
-      return { ok: false, reason: 'Wait for floor below' };
+      return { ok: false, reason: 'Wait for the block below' };
     }
-  }
-  return { ok: true };
-}
-
-/**
- * Pure function: checks whether a built block can be removed/sold.
- * Cannot remove if another block sits directly on top of it at (col, row + 1).
- */
-export function canRemoveBlock(
-  castle: CastleCell[],
-  col: number,
-  row: number
-): { ok: boolean; reason?: string } {
-  if (castle.length <= 1) {
-    return { ok: false, reason: 'Keep at least 1 block' };
-  }
-  const above = castle.find((c) => c.col === col && c.row === row + 1);
-  if (above) {
-    return { ok: false, reason: 'Remove block above first' };
   }
   return { ok: true };
 }
@@ -72,8 +112,10 @@ export function computeCastleStats(castle: CastleCell[]): CastleStats {
   const upgradedCount = readyOrBuilding.filter(
     (c) => c.material === 'stone' || c.material === 'reinforced'
   ).length;
-  const level = Math.max(1, 1 + (readyOrBuilding.length - 1) + upgradedCount);
-  const maxBlocks = 3;
+  // One level per three blocks above the ground floor, and one per three upgraded blocks.
+  const level =
+    1 + Math.floor(Math.max(0, readyOrBuilding.length - CASTLE_COLS) / CASTLE_COLS) + Math.floor(upgradedCount / CASTLE_COLS);
+  const maxBlocks = MAX_CASTLE_BLOCKS;
 
   const cap = castleConfig.foundationCapacity;
   const speedMultiplier = Math.max(0.45, Math.min(1.0, cap / Math.max(40, totalWeight)));

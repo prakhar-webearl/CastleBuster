@@ -3,6 +3,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Modal, ScrollView, View } from 'react-native';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { heroPerkText } from '../features/units/heroPerks';
+import { getThrowInfo } from '../features/units/throwTypes';
+import { isHeroCardClaimed } from '../features/units/heroCards';
 import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
@@ -10,10 +12,12 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import unitsConfig from '../features/units/unitsConfig.json';
 import {
+  getHeroWorld,
   getBlastRadiusForLevel,
   ALL_HERO_IDS,
   canBuyHero,
   canUpgradeUnit,
+  CASTLE_HERO_SLOTS,
   getHeroUnlockRequirement,
   getSlotUnlockState,
   HERO_POWERS,
@@ -22,7 +26,9 @@ import {
   SLOT_COORDS,
   OwnedUnit,
 } from '../features/units/unitsRules';
-import { AmmoType, ArenaPreset, BlockMaterial } from '../types/game';
+import { AmmoType, ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
+import { getCastleCell, getColumnHeights } from '../features/castle/castleRules';
+import { CASTLE_ART, ROOF_SPRITES } from './CastleView';
 import { DEFAULT_RIG_BOXES, MAX_RIG_BOXES, normalizeRigCrewBoxes, RigBoxes, rigBoxCount as countRigBoxes, getRigSlot } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigFitWidth } from './WarRigView';
 import { AppText as Text, GameText } from './GameText';
@@ -82,11 +88,16 @@ const HULL_SPRITES: Record<BlockMaterial, any> = {
   reinforced: require('../../assets/sprites/hull_and_tracks_iron.webp'),
   roof: require('../../assets/sprites/hull_and_tracks.webp'),
 };
-const TOP_ROOF_SPRITES: Record<BlockMaterial, any> = {
-  wood: require('../../assets/castle/layers/top_roof_wood.webp'),
-  stone: require('../../assets/castle/layers/top_roof.webp'),
-  reinforced: require('../../assets/castle/layers/top_roof_iron.webp'),
-  roof: require('../../assets/castle/layers/top_roof_wood.webp'),
+
+/** Cutaway of the castle: room widths (design units) and the wall width under each roof piece (art px). */
+const TOWER_ROOM_W = 62;
+const MID_ROOM_W = 76;
+const ROOF_WALL_W = [88, 121, 88];
+const ROOM_BORDER: Record<BlockMaterial, string> = {
+  wood: '#B8742C',
+  stone: '#A9B2BC',
+  reinforced: '#5C7690',
+  roof: '#B8742C',
 };
 
 const RARITY_STYLE: Record<string, { label: string; color: string }> = {
@@ -113,13 +124,6 @@ const ROLE_LABEL: Record<string, string> = {
   mage: 'MAGE',
 };
 
-const ROLE_BLURB: Record<string, string> = {
-  tank: 'An armoured bruiser that soaks enemy fire on the front line so the rest of the crew keeps firing.',
-  melee: 'Charges straight into the enemy hull and hacks it apart at point-blank range.',
-  ranged: 'Hangs back and picks off incoming crew with accurate long-range volleys.',
-  mage: 'Hurls blast damage into the enemy lines and melts grouped defenders.',
-};
-
 const WhiteLockIcon: React.FC<{ size?: number }> = ({ size = 26 }) => (
   <Svg width={size} height={size * 1.15} viewBox="0 0 24 28">
     <Path
@@ -139,10 +143,7 @@ interface UnitsScreenProps {
   selectedRig?: 'castle' | 'war_rig';
   warRigBoxes?: RigBoxes;
   coins: number;
-  castleLevel: number;
-  floorsCount?: number;
-  topMaterial?: BlockMaterial;
-  bottomMaterial?: BlockMaterial;
+  castle: CastleCell[];
   arenaIndex: number;
   arenaTheme?: ArenaPreset['theme'];
   ownedUnits: OwnedUnit[];
@@ -151,6 +152,9 @@ interface UnitsScreenProps {
   rigCrewBoxes?: number[];
   onSeatRigCrew?: (slotIdx: number, boxIdx: number) => void;
   onEquipSlot: (slotIdx: number, unitId: AmmoType | null) => void;
+  /** Claimed rewards; a hero can be bought only after its card is claimed. */
+  claimedIds?: string[];
+  onClaimHeroCard?: (unitId: AmmoType) => void;
   /** Castle: trade the heroes (or the empty seat) of two crew slots. */
   onSwapSlots?: (fromSlot: number, toSlot: number) => void;
   onBuyUnit: (unitId: AmmoType) => void;
@@ -166,10 +170,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   selectedRig = 'castle',
   warRigBoxes = DEFAULT_RIG_BOXES,
   coins,
-  castleLevel,
-  floorsCount = 1,
-  topMaterial = 'wood',
-  bottomMaterial = 'wood',
+  castle,
   arenaIndex,
   arenaTheme = 'jungle',
   ownedUnits,
@@ -177,6 +178,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   rigCrewBoxes,
   onSeatRigCrew,
   onEquipSlot,
+  claimedIds = [],
+  onClaimHeroCard,
   onSwapSlots,
   onBuyUnit,
   onUpgradeUnit,
@@ -238,9 +241,15 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 
   const equippedList = equippedIds.filter((id): id is AmmoType => id !== null);
   const isRig = selectedRig === 'war_rig';
+  // Castle heroes are only for the castle arenas, Mad Max heroes only for the War Rig.
+  const fitsWorld = (id: AmmoType) => getHeroWorld(id) === (isRig ? 'madmax' : 'castle');
+  const worldHeroes = ALL_HERO_IDS.filter(fitsWorld);
+  const worldOwned = ownedUnits.filter((u) => fitsWorld(u.defId));
   // On the War Rig crew seats come from deck boxes (one hero per box).
   const rigBoxTotal = countRigBoxes(warRigBoxes);
   const rigBoxCount = isRig ? rigBoxTotal : undefined;
+  const battleCrew = equippedIds.slice(0, isRig ? rigBoxTotal : 6);
+  const inBattle = (id: AmmoType) => battleCrew.includes(id);
   const rigSeats = normalizeRigCrewBoxes(rigCrewBoxes, warRigBoxes);
   const rigOccupants: Record<number, any> = {};
   if (isRig) {
@@ -287,16 +296,12 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
     setPickingSlotIdx(freeSlot);
   };
 
-  // Castle: a crew slot IS a spot in the castle (SLOT_COORDS: two per floor, ground floor first),
-  // shown at the same place as in battle. A hero seated above the built floors still gets a row.
-  const CASTLE_SLOTS = 6;
-  const castleRows = equippedIds
-    .slice(0, CASTLE_SLOTS)
-    .reduce((rows, id, i) => (id ? Math.max(rows, SLOT_COORDS[i].row + 1) : rows), Math.max(1, Math.min(3, floorsCount)));
+  // Castle: a crew slot IS a tower block (SLOT_COORDS), shown at the same place as in battle.
+  const castleHeights = getColumnHeights(castle);
   const handleCastleSpotPress = (slotIdx: number) => {
     const heroName = (id: AmmoType | null) => unitDef(id)?.name ?? 'Hero';
     const here = equippedIds[slotIdx] ?? null;
-    const unlock = getSlotUnlockState(slotIdx, castleLevel, arenaIndex);
+    const unlock = getSlotUnlockState(slotIdx, castle, arenaIndex);
     const moving = moveSlot !== null ? equippedIds[moveSlot] : null;
     if (moveSlot !== null && moving) {
       if (moveSlot === slotIdx) {
@@ -338,19 +343,30 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   const selectedUpgradeAvailable = selectedOwned ? canUpgradeUnit(selectedOwned, coins) : false;
   const selectedEquipIndex = selectedOwned ? equippedIds.indexOf(selectedOwned.defId) : -1;
   const selectedOpenSlot = selectedOwned
-    ? equippedIds.findIndex((id, i) => id === null && getSlotUnlockState(i, castleLevel, arenaIndex, rigBoxCount).status === 'open')
+    ? equippedIds.findIndex((id, i) => id === null && getSlotUnlockState(i, castle, arenaIndex, rigBoxCount).status === 'open')
     : -1;
   const selectedUnlock = selectedUnitId ? getHeroUnlockRequirement(selectedUnitId) : null;
-  const selectedCanBuy = selectedUnitId ? canBuyHero(selectedUnitId, ownedUnits, coins, arenaIndex) : false;
+  const selectedFits = selectedUnitId ? fitsWorld(selectedUnitId) : true;
+  const selectedCanBuy = selectedUnitId && selectedFits ? canBuyHero(selectedUnitId, ownedUnits, coins, isHeroCardClaimed(selectedUnitId, claimedIds)) : false;
+  // Arena reached, but the hero's card is still waiting for a claim.
+  const cardReady = (id: AmmoType) =>
+    fitsWorld(id) && !ownedUnits.some((u) => u.defId === id) && !isHeroCardClaimed(id, claimedIds) && arenaIndex >= getHeroUnlockRequirement(id).unlockArena;
+  const selectedCardReady = selectedUnitId ? cardReady(selectedUnitId) : false;
+  const selectedClaimed = selectedUnitId ? isHeroCardClaimed(selectedUnitId, claimedIds) : false;
   const selectedRarity = RARITY_STYLE[String(selectedDef?.rarity ?? 'common')] ?? RARITY_STYLE.common;
 
   const handlePrimaryAction = () => {
     if (!selectedUnitId || !selectedDef) return;
     if (!selectedOwned) {
-      if (selectedCanBuy) {
+      if (!selectedFits) {
+        showNotice(`🔒 ${selectedDef.name} is a ${isRig ? 'Castle' : 'Mad Max'} hero. Switch to ${isRig ? 'Castle' : 'Mad Max'} to unlock.`);
+      } else if (selectedCardReady) {
+        onClaimHeroCard?.(selectedUnitId);
+        showNotice(`🃏 ${selectedDef.name} card claimed! Unlock it for ${selectedUnlock?.unlockCoins ?? 0} Coins.`);
+      } else if (selectedCanBuy) {
         setNoticeMsg(null);
         onBuyUnit(selectedUnitId);
-      } else if (selectedUnlock && arenaIndex < selectedUnlock.unlockArena) {
+      } else if (selectedUnlock && !selectedClaimed) {
         const stageTxt = selectedUnlock.unlockArena >= 28 ? `Mad Max ${selectedUnlock.unlockArena - 27}` : `Arena ${selectedUnlock.unlockArena + 1}`;
         showNotice(`🔒 Reach ${stageTxt} to unlock ${selectedDef.name}.`);
       } else if (selectedUnlock) {
@@ -381,7 +397,78 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 
   // Two hero teasers keep the second card row visually filled, exactly like the
   // arena-locked placeholders in the reference layout.
-  const teaserHeroes = ALL_HERO_IDS.filter((id) => !ownedUnits.some((u) => u.defId === id)).slice(0, 2);
+  const teaserHeroes = worldHeroes.filter((id) => !ownedUnits.some((u) => u.defId === id)).slice(0, 2);
+
+  // One hero in the collection: equipped (green foot), owned, locked, or greyed out (other world).
+  const renderHeroTile = (heroId: AmmoType) => {
+    const u = ownedUnits.find((o) => o.defId === heroId);
+    const isEq = inBattle(heroId);
+    const wrongWorld = !fitsWorld(heroId);
+    const isSelected = selectedUnitId === heroId;
+    if (!u) {
+      const { unlockArena, unlockCoins } = getHeroUnlockRequirement(heroId);
+      const ready = cardReady(heroId);
+      const arenaMet = !wrongWorld && (ready || isHeroCardClaimed(heroId, claimedIds));
+      return (
+        <TouchableOpacity
+          key={heroId}
+          style={[
+            styles.collTile,
+            styles.collTileLocked,
+            { borderColor: `${RARITY_STYLE[rarityKey(heroId)].color}66` },
+            arenaMet && styles.collTileBuyable,
+            isSelected && styles.collTileSelected,
+            wrongWorld && styles.collTileOff,
+          ]}
+          onPress={() => selectUnit(heroId)}
+          activeOpacity={0.85}
+        >
+          <Image source={CREW_PORTRAITS[heroId]} style={[styles.collImg, { opacity: wrongWorld ? 0.8 : arenaMet ? 0.6 : 0.32 }]} resizeMode="contain" />
+          <View style={[styles.collFoot, ready && styles.collFootEquipped]}>
+            {ready ? (
+              <GameText style={styles.collFootText} numberOfLines={1}>CLAIM</GameText>
+            ) : arenaMet ? (
+              <IconLabel icon="coin" size={s(11)} textStyle={styles.collFootText} TextComponent={GameText} numberOfLines={1}>
+                {unlockCoins}
+              </IconLabel>
+            ) : (
+              <GameText style={styles.collFootText} numberOfLines={1}>
+                {unlockArena >= 28 ? `Mad Max ${unlockArena - 27}` : `Arena ${unlockArena + 1}`}
+              </GameText>
+            )}
+          </View>
+          <View style={styles.collLockBadge}>
+            <WhiteLockIcon size={s(11)} />
+          </View>
+        </TouchableOpacity>
+      );
+    }
+    const cost = getUpgradeCost(u.level);
+    return (
+      <TouchableOpacity
+        key={heroId}
+        style={[
+          styles.collTile,
+          isEq && styles.collTileEquipped,
+          isSelected && styles.collTileSelected,
+          wrongWorld && styles.collTileOff,
+        ]}
+        onPress={() => selectUnit(heroId)}
+        activeOpacity={0.85}
+      >
+        <LinearGradient colors={wrongWorld ? LOCKED_GRAD : RARITY_GRAD[rarityKey(heroId)]} style={styles.tileFill} pointerEvents="none" />
+        <Image source={CREW_PORTRAITS[heroId]} style={styles.collImg} resizeMode="contain" />
+        <View style={styles.collLvl}>
+          <GameText style={styles.collLvlText}>{u.level}</GameText>
+        </View>
+        <View style={[styles.collFoot, isEq && styles.collFootEquipped]}>
+          <GameText style={styles.collFootText} numberOfLines={1}>
+            {isEq ? '✓ EQUIPPED' : `${u.cards}/${cost.cards}`}
+          </GameText>
+        </View>
+      </TouchableOpacity>
+    );
+  };
 
   const isUnitSelected = Boolean(selectedUnitId && selectedDef && selectedStats);
 
@@ -456,6 +543,13 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                   </GameText>
                   <GameText style={styles.nameLevel}>
                     {selectedOwned ? `Lvl. ${selectedOwned.level}` : 'Locked'}
+                    {!selectedFits ? (
+                      <GameText style={{ color: '#FF9A8A' }}>{isRig ? '  •  CASTLE ONLY' : '  •  MAD MAX ONLY'}</GameText>
+                    ) : selectedOwned ? (
+                      <GameText style={{ color: inBattle(selectedOwned.defId) ? '#86EFAC' : '#FFD24A' }}>
+                        {inBattle(selectedOwned.defId) ? '  •  ✓ EQUIPPED' : '  •  NOT EQUIPPED'}
+                      </GameText>
+                    ) : null}
                   </GameText>
                 </View>
 
@@ -578,7 +672,11 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                 ))}
 
                 {/* Equip / position controls */}
-                {selectedOwned ? (
+                {selectedOwned && !selectedFits ? (
+                  <View style={styles.equipOff}>
+                    <GameText style={styles.equipCtaText}>{isRig ? '🔒 CASTLE ARENAS ONLY' : '🔒 MAD MAX ONLY'}</GameText>
+                  </View>
+                ) : selectedOwned ? (
                   selectedEquipIndex >= 0 ? (
                     <TouchableOpacity
                       style={[styles.unequipBtn, { alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 6, transform: [{ skewX: '-6deg' }] }, equippedList.length <= 1 && { opacity: 0.5 }]}
@@ -596,7 +694,11 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                     >
                       <GameText style={styles.equipCtaText}>EQUIP TO SLOT {selectedOpenSlot + 1}</GameText>
                     </TouchableOpacity>
-                  ) : null
+                  ) : (
+                    <View style={styles.equipOff}>
+                      <GameText style={styles.equipCtaText}>CREW FULL • UNEQUIP ONE</GameText>
+                    </View>
+                  )
                 ) : null}
 
                 {/* Card progress + Upgrade live here so the hero gets the whole left column. */}
@@ -623,13 +725,15 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                       style={[
                         styles.heroUpgradeBtn,
                         { transform: [{ skewX: '-6deg' }] },
-                        (selectedOwned ? selectedUpgradeAvailable : selectedCanBuy) ? null : styles.upgradeBtnDim,
+                        (selectedOwned ? selectedUpgradeAvailable : selectedCanBuy || selectedCardReady) ? null : styles.upgradeBtnDim,
                       ]}
                       activeOpacity={0.86}
                       onPress={handlePrimaryAction}
                     >
                       <FlatFill colors={['#8CE44F', '#3FAE19']} style={styles.heroUpgradeFill}>
-                        {!selectedOwned && selectedCanBuy ? (
+                        {selectedCardReady ? (
+                          <GameText style={styles.heroUpgradeText}>Claim Card</GameText>
+                        ) : !selectedOwned && selectedFits && selectedClaimed ? (
                           <IconLabel icon="coin" size={s(20)} before="Unlock" textStyle={styles.heroUpgradeText} TextComponent={GameText}>
                             {selectedUnlock?.unlockCoins ?? 0}
                           </IconLabel>
@@ -673,11 +777,17 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                     <GameText style={{ color: '#FFC21A' }}>{`⚡ ${HERO_POWERS[selectedUnitId]!.name}: `}</GameText>
                     {HERO_POWERS[selectedUnitId]!.text}
                   </GameText>
-                ) : (
-                  <GameText style={styles.descText}>
-                    {ROLE_BLURB[String(selectedDef.role ?? 'melee')] ?? ROLE_BLURB.melee}
-                  </GameText>
-                )}
+                ) : null}
+                {(() => {
+                  // How this hero throws; heroes with a special power have less room, so only the name.
+                  const info = getThrowInfo(selectedUnitId);
+                  return (
+                    <GameText style={styles.descText} numberOfLines={HERO_POWERS[selectedUnitId] ? 1 : 2}>
+                      <GameText style={{ color: '#7DD3FC' }}>{`${info.icon} ${info.name}${HERO_POWERS[selectedUnitId] ? '' : ': '}`}</GameText>
+                      {HERO_POWERS[selectedUnitId] ? '' : info.text}
+                    </GameText>
+                  );
+                })()}
                 {(() => {
                   // What this hero gets better at with each upgrade.
                   const perk = heroPerkText(selectedUnitId, selectedOwned?.level ?? 1);
@@ -747,45 +857,57 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
             </View>
           ) : (
             <View style={styles.realBoatWrap}>
-              <Image source={TOP_ROOF_SPRITES[topMaterial]} style={styles.realTopRoof} resizeMode="contain" />
-            <LinearGradient
-              colors={['#2A2118', '#0F1E24', '#211913']}
-              style={[styles.brickInterior, { height: castleRows * 52 + 16 }]}
-            >
-              {/* Top floor first on screen; the ground floor sits on the boat, as in battle. */}
-              {Array.from({ length: castleRows }, (_, i) => castleRows - 1 - i).map((row) => (
-                <View key={row} style={styles.shelfRow}>
-                  {[row * 2, row * 2 + 1].map((slotIdx) => {
-                    const unitId = equippedIds[slotIdx];
-                    const picked = moveSlot === slotIdx && !!unitId;
-                    return (
-                      <TouchableOpacity
-                        key={slotIdx}
-                        style={styles.shelfSpot}
-                        activeOpacity={0.8}
-                        onPress={() => handleCastleSpotPress(slotIdx)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Floor ${row + 1} ${slotIdx % 2 ? 'right' : 'left'}: ${unitId ? unitDef(unitId)?.name ?? 'Hero' : 'empty'}`}
-                      >
-                        {unitId && (
-                          <Image source={CREW_PORTRAITS[unitId]} style={styles.cutawayUnitImg} resizeMode="contain" />
-                        )}
-                        {/* Same small wall ledge as in battle */}
-                        <View style={[styles.wallLedge, picked && styles.wallLedgePicked]}>
-                          <View style={styles.wallLedgeShine} />
-                        </View>
-                        <View style={styles.ledgeBrackets}>
-                          <View style={styles.ledgeBracket} />
-                          <View style={styles.ledgeBracket} />
-                        </View>
-                        {picked && <View pointerEvents="none" style={styles.spotPicked} />}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              ))}
-            </LinearGradient>
-            <Image source={HULL_SPRITES[bottomMaterial]} style={styles.realHullTracks} resizeMode="contain" />
+              {/* One column per tower plus the middle: the same shape as the castle in battle. */}
+              <View style={styles.cutawayRow}>
+                {castleHeights.map((h, col) => {
+                  const roomW = s(col === 1 ? MID_ROOM_W : TOWER_ROOM_W);
+                  const roofK = roomW / ROOF_WALL_W[col];
+                  return (
+                    <View key={col} style={[styles.cutawayCol, col !== 1 && { zIndex: 1 }]}>
+                      <Image
+                        source={ROOF_SPRITES[getCastleCell(castle, col, h - 1)?.material ?? 'wood'][col]}
+                        style={{ width: CASTLE_ART.roofW[col] * roofK, height: CASTLE_ART.roofH * roofK * (col === 1 ? 1 : 0.8), marginBottom: -s(2) }}
+                        resizeMode="stretch"
+                      />
+                      {Array.from({ length: h }, (_, i) => h - 1 - i).map((row) => {
+                        const border = ROOM_BORDER[getCastleCell(castle, col, row)?.material ?? 'wood'];
+                        const room = [styles.room, { width: roomW, borderColor: border }];
+                        const slotIdx = SLOT_COORDS.slice(0, CASTLE_HERO_SLOTS).findIndex((c) => c.col === col && c.row === row);
+                        if (slotIdx === -1) {
+                          return <LinearGradient key={row} colors={['#2A2118', '#211913']} style={room} />;
+                        }
+                        const unitId = equippedIds[slotIdx];
+                        const picked = moveSlot === slotIdx && !!unitId;
+                        return (
+                          <TouchableOpacity
+                            key={row}
+                            activeOpacity={0.8}
+                            onPress={() => handleCastleSpotPress(slotIdx)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Floor ${row + 1} ${col ? 'right' : 'left'}: ${unitId ? unitDef(unitId)?.name ?? 'Hero' : 'empty'}`}
+                          >
+                            <LinearGradient colors={['#2A2118', '#211913']} style={room}>
+                              {unitId && (
+                                <Image source={CREW_PORTRAITS[unitId]} style={styles.cutawayUnitImg} resizeMode="contain" />
+                              )}
+                              {/* Same small wall ledge as in battle */}
+                              <View style={[styles.wallLedge, picked && styles.wallLedgePicked]}>
+                                <View style={styles.wallLedgeShine} />
+                              </View>
+                              <View style={styles.ledgeBrackets}>
+                                <View style={styles.ledgeBracket} />
+                                <View style={styles.ledgeBracket} />
+                              </View>
+                              {picked && <View pointerEvents="none" style={styles.spotPicked} />}
+                            </LinearGradient>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  );
+                })}
+              </View>
+            <Image source={HULL_SPRITES[getCastleCell(castle, 1, 0)?.material ?? 'wood']} style={styles.realHullTracks} resizeMode="contain" />
           </View>
           )}
           {noticeMsg && (
@@ -806,7 +928,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         style={[styles.rightPanel, isUnitSelected && styles.rightPanelCompact]}
       >
         <View style={styles.rightHeader}>
-          <GameText style={[styles.rightTitle, { color: '#FACC15', letterSpacing: 0.8 }]}>⚔️ EQUIPPED CREW</GameText>
+          <GameText style={[styles.rightTitle, { color: '#FACC15', letterSpacing: 0.8 }]}>{`⚔️ EQUIPPED CREW  ${battleCrew.filter(Boolean).length}/${isRig ? rigBoxTotal : 6}`}</GameText>
           <TouchableOpacity
             style={styles.homeBtn}
             sound="back"
@@ -825,7 +947,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
               // Rig: one tile per box plus one locked "Add Rig Box" tile (castle: 6 rooms)
               length: isRig ? Math.min(MAX_RIG_BOXES, Math.max(6, rigBoxTotal + 1)) : 6,
             }).map((_, idx) => {
-              const unlock = getSlotUnlockState(idx, castleLevel, arenaIndex, rigBoxCount);
+              const unlock = getSlotUnlockState(idx, castle, arenaIndex, rigBoxCount);
               const unitId = equippedIds[idx];
               const owned = unitId ? ownedUnits.find((u) => u.defId === unitId) : null;
 
@@ -916,8 +1038,10 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                     <WhiteLockIcon size={s(18)} />
                   </View>
                   <GameText style={styles.lockReason}>
-                    Reach{'\n'}
-                    {unlockArena >= 28 ? `Mad Max ${unlockArena - 27}` : `Arena ${unlockArena + 1}`}
+                    {cardReady(heroId) ? 'Claim card' : isHeroCardClaimed(heroId, claimedIds) ? 'Buy' : 'Reach'}{'\n'}
+                    {cardReady(heroId) || isHeroCardClaimed(heroId, claimedIds)
+                      ? unitDef(heroId)?.name
+                      : unlockArena >= 28 ? `Mad Max ${unlockArena - 27}` : `Arena ${unlockArena + 1}`}
                   </GameText>
                 </TouchableOpacity>
               );
@@ -930,80 +1054,27 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
             end={{ x: 1, y: 0 }}
             style={styles.band}
           >
-            <GameText style={styles.bandTitle}>Collection</GameText>
+            <GameText style={styles.bandTitle}>{isRig ? 'Mad Max Heroes' : 'Castle Heroes'}</GameText>
             <View style={styles.bandTrack}>
-              <View style={[styles.bandFill, { width: `${(ownedUnits.length / Math.max(1, ALL_HERO_IDS.length)) * 100}%` }]} />
+              <View style={[styles.bandFill, { width: `${(worldOwned.length / Math.max(1, worldHeroes.length)) * 100}%` }]} />
             </View>
             <GameText style={styles.bandCount}>
-              {ownedUnits.length}/{ALL_HERO_IDS.length}
+              {worldOwned.length}/{worldHeroes.length}
             </GameText>
           </LinearGradient>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.collRow, { flexDirection: 'row', flexWrap: 'wrap', paddingBottom: 14 }]}>
-            {ALL_HERO_IDS.map((heroId) => {
-              const u = ownedUnits.find((o) => o.defId === heroId);
-              const isEq = equippedIds.includes(heroId);
-              const isSelected = selectedUnitId === heroId;
-              if (!u) {
-                const { unlockArena, unlockCoins } = getHeroUnlockRequirement(heroId);
-                const arenaMet = arenaIndex >= unlockArena;
-                return (
-                  <TouchableOpacity
-                    key={heroId}
-                    style={[
-                      styles.collTile,
-                      styles.collTileLocked,
-                      { borderColor: `${RARITY_STYLE[rarityKey(heroId)].color}66` },
-                      arenaMet && styles.collTileBuyable,
-                      isSelected && styles.collTileSelected,
-                    ]}
-                    onPress={() => selectUnit(heroId)}
-                    activeOpacity={0.85}
-                  >
-                    <Image source={CREW_PORTRAITS[heroId]} style={[styles.collImg, { opacity: arenaMet ? 0.6 : 0.32 }]} resizeMode="contain" />
-                    <View style={styles.collFoot}>
-                      {arenaMet ? (
-                        <IconLabel icon="coin" size={s(11)} textStyle={styles.collFootText} TextComponent={GameText} numberOfLines={1}>
-                          {unlockCoins}
-                        </IconLabel>
-                      ) : (
-                        <GameText style={styles.collFootText} numberOfLines={1}>
-                          {unlockArena >= 28 ? `Mad Max ${unlockArena - 27}` : `Arena ${unlockArena + 1}`}
-                        </GameText>
-                      )}
-                    </View>
-                    <View style={styles.collLockBadge}>
-                      <WhiteLockIcon size={s(11)} />
-                    </View>
-                  </TouchableOpacity>
-                );
-              }
-              const cost = getUpgradeCost(u.level);
-              return (
-                <TouchableOpacity
-                  key={heroId}
-                  style={[
-                    styles.collTile,
-                    isEq && styles.collTileEquipped,
-                    isSelected && styles.collTileSelected,
-                  ]}
-                  onPress={() => selectUnit(heroId)}
-                  activeOpacity={0.85}
-                >
-                  <LinearGradient colors={RARITY_GRAD[rarityKey(heroId)]} style={styles.tileFill} pointerEvents="none" />
-                  <Image source={CREW_PORTRAITS[heroId]} style={styles.collImg} resizeMode="contain" />
-                  <View style={styles.collLvl}>
-                    <GameText style={styles.collLvlText}>{u.level}</GameText>
-                  </View>
-                  <View style={styles.collFoot}>
-                    <GameText style={styles.collFootText} numberOfLines={1}>
-                      {u.cards}/{cost.cards}
-                    </GameText>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
+            {ALL_HERO_IDS.filter(fitsWorld).map(renderHeroTile)}
           </ScrollView>
+
+          {/* Heroes of the other world: shown, but they cannot be used here. */}
+          <View style={styles.otherBand}>
+            <WhiteLockIcon size={s(12)} />
+            <GameText style={styles.otherBandText}>{isRig ? 'CASTLE HEROES  •  NOT FOR MAD MAX' : 'MAD MAX HEROES  •  NOT FOR CASTLE'}</GameText>
+          </View>
+          <View style={[styles.collRow, { flexDirection: 'row', flexWrap: 'wrap', paddingBottom: 14 }]}>
+            {ALL_HERO_IDS.filter((id) => !fitsWorld(id)).map(renderHeroTile)}
+          </View>
         </ScrollView>
       </LinearGradient>
 
@@ -1167,7 +1238,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
               Slot {pickingSlotIdx !== null ? pickingSlotIdx + 1 : ''} • choose from your crew
             </GameText>
             <ScrollView style={styles.modalScroll} contentContainerStyle={styles.pickGrid} showsVerticalScrollIndicator={false}>
-              {ownedUnits.map((u) => {
+              {worldOwned.map((u) => {
                 const already = equippedIds.includes(u.defId);
                 return (
                   <TouchableOpacity
@@ -1409,15 +1480,14 @@ const RAW_STYLES = {
   equipCtaText: { color: '#FFFFFF', fontSize: 11 },
 
   realBoatWrap: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
-  realTopRoof: { width: 210, height: 68, marginBottom: -4, zIndex: 3 },
-  brickInterior: {
-    width: 176, borderWidth: 7, borderColor: '#A9792A', borderRadius: 7,
-    paddingHorizontal: 8, paddingVertical: 5, justifyContent: 'space-around',
-    overflow: 'hidden', zIndex: 2,
+  cutawayRow: { flexDirection: 'row', alignItems: 'flex-end', zIndex: 2 },
+  // neighbours share one wall line
+  cutawayCol: { alignItems: 'center', marginHorizontal: -2 },
+  room: {
+    height: 52, borderWidth: 4, marginBottom: -4, borderRadius: 4,
+    alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden',
   },
   realHullTracks: { width: 224, height: 122, marginTop: -6, zIndex: 4 },
-  shelfRow: { flexDirection: 'row', justifyContent: 'space-around' },
-  shelfSpot: { width: 68, height: 48, alignItems: 'center', justifyContent: 'flex-end' },
   cutawayUnitImg: { width: 42, height: 42, marginBottom: -3 },
   wallLedge: { width: 50, height: 4, backgroundColor: '#8A5229', borderRadius: 1 },
   wallLedgePicked: { backgroundColor: '#F59E0B' },
@@ -1647,7 +1717,18 @@ const RAW_STYLES = {
     borderWidth: 2, borderColor: SOFT_EDGE,
     alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
-  collTileEquipped: { borderColor: '#FFD24A' },
+  collTileEquipped: { borderColor: '#4ADE80' },
+  collTileOff: { opacity: 0.42, borderColor: '#5B7079', backgroundColor: '#2A3A41' },
+  collFootEquipped: { backgroundColor: '#1E9E3A' },
+  otherBand: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4,
+    borderRadius: 4, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: '#2A3A41',
+  },
+  otherBandText: { color: '#B8C7CE', fontSize: 10 },
+  equipOff: {
+    paddingVertical: 6, borderRadius: 8, backgroundColor: '#4A5A62',
+    borderWidth: 2, borderColor: '#6B7C85', alignItems: 'center',
+  },
   collTileLocked: { backgroundColor: '#184150' },
   collTileBuyable: { backgroundColor: '#245A6E' },
   collTileSelected: { borderColor: '#74BFDA' },

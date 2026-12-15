@@ -12,12 +12,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
 import Svg, { Polygon } from 'react-native-svg';
 import { GameMode, getArenaForTrophies, getNextMilestone } from '../features/arenas/arenaRules';
-import { ALL_HERO_IDS, getHeroUnlockRequirement, getUnitStatsForLevel, isCastleOnlyHero } from '../features/units/unitsRules';
-import { computeCastleStats } from '../features/castle/castleRules';
+import { ALL_HERO_IDS, getHeroUnlockRequirement, getHeroWorld, getUnitStatsForLevel, getUpgradeCost, isCastleOnlyHero, OwnedUnit } from '../features/units/unitsRules';
+import { computeCastleStats, getColumnHeights, MAX_CASTLE_BLOCKS } from '../features/castle/castleRules';
+import CastleView, { CASTLE_ART } from './CastleView';
 import { DEFAULT_RIG_BOXES, RigBoxes, WarRigId } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigFitWidth } from './WarRigView';
-import { AMMO_CONFIGS, ARENA_PRESETS } from '../game/castleLayouts';
-import { AmmoType, ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
+import { AMMO_CONFIGS, ARENA_PRESETS, DEFAULT_PLAYER_CASTLE } from '../game/castleLayouts';
+import { AmmoType, ArenaPreset, CastleCell } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { AppText as Text, GameText, OutlineText } from './GameText';
 import { CoinIcon, CrewIcon, GearIcon, GemIcon, GiftIcon, HammerIcon, IconLabel, MapIcon, TrophyIcon, WoodIcon } from './MenuIcons';
@@ -25,6 +26,9 @@ import { NATIVE_DRIVER } from '../utils/animation';
 import HomeRewardFx, { HomeRewardDelta, RewardKey, RewardTargets } from './HomeRewardFx';
 import { GEM_PACKS, GemPack, POWER_PACKS, PowerPack } from '../features/economy/gemShop';
 import { PowerIcon } from './PowerIcons';
+import { GrantedCard } from '../features/units/heroCards';
+import { HeroCard, HeroCardBack } from './HeroCard';
+import { HeroCardsModal } from './HeroCardsModal';
 
 const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
   jungle: require('../../assets/backgrounds/bg_jungle.webp'),
@@ -39,24 +43,6 @@ const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
 };
 
 const PLAYER_CASTLE_SPRITE = require('../../assets/sprites/player_castle.webp');
-const HULL_SPRITES: Record<BlockMaterial, any> = {
-  wood: require('../../assets/castle/layers/hull_front.webp'),
-  stone: require('../../assets/castle/layers/hull_front_stone.webp'),
-  reinforced: require('../../assets/castle/layers/hull_front_iron.webp'),
-  roof: require('../../assets/castle/layers/hull_front.webp'),
-};
-const TOP_ROOF_SPRITES: Record<BlockMaterial, any> = {
-  wood: require('../../assets/castle/layers/top_roof_wood.webp'),
-  stone: require('../../assets/castle/layers/top_roof.webp'),
-  reinforced: require('../../assets/castle/layers/top_roof_iron.webp'),
-  roof: require('../../assets/castle/layers/top_roof_wood.webp'),
-};
-const FLOOR_SPRITES: Record<BlockMaterial, any> = {
-  wood: require('../../assets/castle/layers/floor_wood.webp'),
-  stone: require('../../assets/castle/layers/floor_stone.webp'),
-  reinforced: require('../../assets/castle/layers/floor_iron.webp'),
-  roof: require('../../assets/castle/layers/floor_stone.webp'),
-};
 
 const CREW_SPRITES: Record<AmmoType, any> = {
   iron_ball: require('../../assets/heroes/castle/crew_iron_ball.webp'),
@@ -331,9 +317,20 @@ interface MainMenuProps {
   /** Main level shown on the home screen (Castle or Mad Max). */
   gameMode?: GameMode;
   /** Heroes the player has unlocked (CREW popup lists only these, for the current level). */
-  ownedUnits?: { defId: AmmoType; level: number }[];
+  ownedUnits?: OwnedUnit[];
+  /** Cards won in battle for heroes of this level, not claimed yet. */
+  pendingCards?: { heroId: AmmoType; count: number }[];
+  /** New heroes of this level whose card can be claimed. */
+  readyHeroCards?: AmmoType[];
+  claimedIds?: string[];
+  onClaimCards?: (heroIds: AmmoType[]) => GrantedCard[];
   /** What the next win pays on this level (shown above BATTLE). */
   winReward?: { trophies: number; coins: number; wood: number };
+  /** Battles left before the boss; 0 = the next battle is the boss. */
+  battlesToBoss?: number;
+  winStreak?: number;
+  /** Extra coins (%) if the next battle is won too. */
+  nextStreakPct?: number;
   coins: number;
   wood: number;
   gems?: number;
@@ -377,14 +374,21 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   trophies,
   gameMode = 'castle',
   ownedUnits = [],
+  pendingCards = [],
+  readyHeroCards = [],
+  claimedIds = [],
+  onClaimCards,
   winReward,
+  battlesToBoss = 4,
+  winStreak = 0,
+  nextStreakPct = 0,
   coins,
   wood,
   gems = 0,
   onBuyGemPack,
   powerInv = { shield: 0, bomb: 0 },
   onBuyPowerPack,
-  playerCastle = [{ col: 1, row: 0, material: 'wood' }],
+  playerCastle = DEFAULT_PLAYER_CASTLE,
   selectedRig = 'castle',
   warRigBoxes = DEFAULT_RIG_BOXES,
   selectedArenaId,
@@ -492,6 +496,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const shownWood = wood - fxPending.wood;
   const shownTrophies = Math.max(0, trophies - fxPending.trophies);
   const [crewModalOpen, setCrewModalOpen] = useState(false);
+  const [cardsOpen, setCardsOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const [shopTab, setShopTab] = useState<'coins' | 'wood' | 'powers'>('coins');
   const [infoModalOpen, setInfoModalOpen] = useState(false);
@@ -731,8 +736,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   // Same numbers as the "0/66" label, so the bar and the text always agree.
   const progressPct = Math.max(0, Math.min(100, (trophies / Math.max(1, nextMilestone)) * 100));
   const castleStats = computeCastleStats(playerCastle);
-  const castleStack =
-    playerCastle.length >= 3 ? CASTLE_STACKS.three : playerCastle.length === 2 ? CASTLE_STACKS.two : CASTLE_STACKS.one;
+  const castleRows = Math.max(...getColumnHeights(playerCastle));
+  const castleStack = castleRows >= 3 ? CASTLE_STACKS.three : castleRows === 2 ? CASTLE_STACKS.two : CASTLE_STACKS.one;
   const castleStackScale = castleStack.scale;
   const arenaNumber = roadArena.id >= 29 ? ((roadArena.id - 29) % 10) + 1 : roadArena.id;
   const arenaLabel = roadArena.id >= 29 ? 'MAD MAX' : 'ARENA';
@@ -767,6 +772,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     return { width, marginBottom: -s(14) };
   })();
   const leadHeroSprite = isRigMode ? CREW_SPRITES.scrap_raider : CREW_SPRITES.iron_ball;
+  // Card stack on the left: the waiting cards first, else the hero closest to an upgrade.
+  const waitingCards = readyHeroCards.length + pendingCards.reduce((n, p) => n + p.count, 0);
+  const bestOwned = ownedUnits
+    .filter((u) => getHeroWorld(u.defId) === gameMode)
+    .sort((a, b) => b.cards / getUpgradeCost(b.level).cards - a.cards / getUpgradeCost(a.level).cards)[0] as OwnedUnit | undefined;
+  const topCardW = s(66);
   const nextHeroId =
     ALL_HERO_IDS.find((id) => getHeroUnlockRequirement(id).unlockArena > currentArenaIndex) ??
     ALL_HERO_IDS[ALL_HERO_IDS.length - 1];
@@ -1004,27 +1015,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             {selectedRig !== 'castle' ? (
               <WarRigView boxes={warRigBoxes} width={rigHeroBox.width} style={{ marginBottom: rigHeroBox.marginBottom }} />
             ) : (
-              <>
-                {(() => {
-                  const topFloor = [2, 1, 0].map((r) => playerCastle.find((c) => c.row === r)).find(Boolean);
-                  const topMat: BlockMaterial = topFloor?.material ?? 'wood';
-                  return <Image source={TOP_ROOF_SPRITES[topMat]} style={styles.heroRoofImg} resizeMode="contain" />;
-                })()}
-                {[2, 1, 0].map((r) => {
-                  const cell = playerCastle.find((c) => c.row === r);
-                  if (!cell) return null;
-                  return (
-                    <View key={r} style={[styles.heroFloorWrap, { zIndex: 3 + r }]}>
-                      <Image source={FLOOR_SPRITES[cell.material]} style={styles.heroFloorImg} resizeMode="stretch" />
-                    </View>
-                  );
-                })}
-                {(() => {
-                  const baseFloor = playerCastle.find((c) => c.row === 0);
-                  const baseMat: BlockMaterial = baseFloor?.material ?? 'wood';
-                  return <Image source={HULL_SPRITES[baseMat]} style={styles.heroHullImg} resizeMode="contain" />;
-                })()}
-              </>
+              <CastleView castle={playerCastle} k={s(220) / CASTLE_ART.hullW} />
             )}
           </Animated.View>
 
@@ -1284,6 +1275,39 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </View>
         </Animated.View>
 
+        {/* ==================== HERO CARDS (left) ==================== */}
+        <Animated.View style={[styles.cardDock, { opacity: hudEntrance }]}>
+          <TouchableOpacity
+            style={styles.cardDockBtn}
+            onPress={() => setCardsOpen(true)}
+            activeOpacity={0.9}
+            accessibilityRole="button"
+            accessibilityLabel={waitingCards > 0 ? `${waitingCards} hero cards to claim` : 'Hero cards'}
+          >
+            <Animated.View style={waitingCards > 0 ? { transform: [{ scale: badgePulse }] } : undefined}>
+              <View style={[styles.cardUnder, { transform: [{ rotate: '-13deg' }, { translateX: -s(9) }] }]}><HeroCardBack width={topCardW} /></View>
+              <View style={[styles.cardUnder, { transform: [{ rotate: '11deg' }, { translateX: s(9) }] }]}><HeroCardBack width={topCardW} /></View>
+              {readyHeroCards.length > 0 ? (
+                <HeroCard heroId={readyHeroCards[0]} width={topCardW} ribbon="NEW" foot="CLAIM" />
+              ) : pendingCards.length > 0 ? (
+                <HeroCard heroId={pendingCards[0].heroId} width={topCardW} foot="CLAIM" />
+              ) : bestOwned ? (
+                <HeroCard heroId={bestOwned.defId} width={topCardW} level={bestOwned.level} have={bestOwned.cards} need={getUpgradeCost(bestOwned.level).cards} />
+              ) : (
+                <HeroCardBack width={topCardW} />
+              )}
+              {waitingCards > 0 && (
+                <View style={styles.cardDockBadge}>
+                  <OutlineText style={styles.redBadgeText}>{waitingCards > 99 ? '99+' : waitingCards}</OutlineText>
+                </View>
+              )}
+            </Animated.View>
+            <View style={[styles.cardDockLabel, waitingCards > 0 && styles.cardDockLabelReady]}>
+              <OutlineText style={styles.cardDockText}>{waitingCards > 0 ? 'CLAIM CARDS' : 'MY CARDS'}</OutlineText>
+            </View>
+          </TouchableOpacity>
+        </Animated.View>
+
         {/* ==================== RIGHT ACTION RAIL ==================== */}
         <Animated.View style={[styles.rightDock, { opacity: hudEntrance }]}>
           <TouchableOpacity style={styles.sideBtn} onPress={onOpenBuilder} activeOpacity={0.9}>
@@ -1344,10 +1368,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   </View>
                   <View style={styles.forgeTrack}>
                     <View
-                      style={[styles.forgeFill, { width: `${Math.min(100, (castleStats.builtCount / 3) * 100)}%` }]}
+                      style={[styles.forgeFill, { width: `${Math.min(100, (castleStats.builtCount / MAX_CASTLE_BLOCKS) * 100)}%` }]}
                     />
                     <OutlineText style={styles.forgeTrackText} strokeWidth={s(1.2)}>
-                      {Math.min(castleStats.builtCount, 3)}/3
+                      {castleStats.builtCount}/{MAX_CASTLE_BLOCKS}
                     </OutlineText>
                   </View>
                 </View>
@@ -1402,6 +1426,16 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </View>
 
           <View style={styles.battleDock}>
+            <View style={styles.extraRow}>
+              {winStreak > 0 && nextStreakPct > 0 && (
+                <View style={[styles.extraPill, styles.extraStreak]}>
+                  <OutlineText style={styles.extraText}>{`🔥 ${winStreak} WIN${winStreak > 1 ? 'S' : ''}  NEXT +${nextStreakPct}%`}</OutlineText>
+                </View>
+              )}
+              <View style={[styles.extraPill, battlesToBoss === 0 ? styles.extraBossNow : styles.extraBoss]}>
+                <OutlineText style={styles.extraText}>{battlesToBoss === 0 ? 'BOSS BATTLE!' : `BOSS IN ${battlesToBoss}`}</OutlineText>
+              </View>
+            </View>
             <View style={styles.winPill}>
               <OutlineText style={styles.winLabel} strokeWidth={s(1.1)}>WIN</OutlineText>
               <View style={styles.winItem}>
@@ -1543,6 +1577,18 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </View>
           </View>
         </Modal>
+
+        <HeroCardsModal
+          visible={cardsOpen}
+          gameMode={gameMode}
+          ownedUnits={ownedUnits}
+          pending={pendingCards}
+          readyHeroes={readyHeroCards}
+          claimedIds={claimedIds}
+          onClaim={(ids) => onClaimCards?.(ids) ?? []}
+          onOpenUnits={onOpenUnits}
+          onClose={() => setCardsOpen(false)}
+        />
 
 {/* ==================== CREW ROSTER MODAL ==================== */}
         <Modal visible={crewModalOpen} transparent animationType="fade">
@@ -1881,18 +1927,6 @@ const RAW_STYLES = {
   homeWaterFill: { width: '100%', height: '100%' },
   homeHullFoam: { position: 'absolute', alignSelf: 'center', height: 18, zIndex: 6 },
   homeDock: { position: 'absolute', left: 0, right: 0, bottom: -80, height: 90, width: '100%', zIndex: 7 },
-  heroRoofImg: {
-    // Every piece overlaps the one below a little: edge to edge, phones showed a hairline of sky.
-    // Upper pieces stand on the lower ones; the base's iron rail is in front of the first floor.
-    width: 206, height: 85, marginBottom: -2.5,
-    transform: [{ translateX: 2 }], zIndex: 8,
-  },
-  heroFloorWrap: {
-    width: 230, height: 42, marginBottom: -2.5,
-    transform: [{ translateX: 14.4 }],
-  },
-  heroFloorImg: { width: 230, height: 42 },
-  heroHullImg: { width: 220, height: 121, marginTop: -5.5, zIndex: 7 },
 
   crewLineup: {
     position: 'absolute', left: 0, right: 0, bottom: -4,
@@ -1905,6 +1939,19 @@ const RAW_STYLES = {
   },
 
   // ================= RIGHT RAIL =================
+  cardDock: { position: 'absolute', left: 26, top: 104, zIndex: 25 },
+  cardDockBtn: { alignItems: 'center', gap: 9 },
+  cardUnder: { position: 'absolute', top: 0, left: 0 },
+  cardDockBadge: {
+    position: 'absolute', top: -9, left: -10, minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 4,
+    backgroundColor: '#E5352B', borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center',
+  },
+  cardDockLabel: {
+    paddingHorizontal: 9, paddingVertical: 3, borderRadius: 7, borderWidth: 2,
+    backgroundColor: '#1F4A5B', borderColor: '#6FBAD2',
+  },
+  cardDockLabelReady: { backgroundColor: '#2E8B3A', borderColor: '#B5F5A8' },
+  cardDockText: { color: '#FFFFFF', fontSize: 10.5 },
   rightDock: {
     position: 'absolute', right: 14, bottom: 150,
     gap: 22, zIndex: 25,
@@ -2007,6 +2054,12 @@ const RAW_STYLES = {
   },
   levelBtnSwapText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', lineHeight: 13 },
   levelBtnText: { color: '#FFFFFF', fontSize: 11, letterSpacing: 0.3 },
+  extraRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 },
+  extraPill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 8, borderWidth: 2 },
+  extraStreak: { backgroundColor: '#C2621F', borderColor: '#FFD68A' },
+  extraBoss: { backgroundColor: '#1F4A5B', borderColor: '#6FBAD2' },
+  extraBossNow: { backgroundColor: '#C92F2F', borderColor: '#FFB9B0' },
+  extraText: { color: '#FFFFFF', fontSize: 10.5 },
   winPill: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     backgroundColor: 'rgba(14,74,34,0.9)',

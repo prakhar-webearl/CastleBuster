@@ -10,10 +10,10 @@
     "roof": 1
   },
   "tierStats": {
-    "wood": { "hp": 52, "weight": 10, "color": "#b45309" },
-    "stone": { "hp": 90, "weight": 16, "color": "#cbd5e1" },
-    "reinforced": { "hp": 150, "weight": 26, "color": "#475569" },
-    "roof": { "hp": 48, "weight": 11, "color": "#dc2626" }
+    "wood": { "hp": 52, "weight": 3, "color": "#b45309" },
+    "stone": { "hp": 90, "weight": 5, "color": "#cbd5e1" },
+    "reinforced": { "hp": 150, "weight": 9, "color": "#475569" },
+    "roof": { "hp": 48, "weight": 3, "color": "#dc2626" }
   },
   "blocks": {
     "wood_wall": {
@@ -21,10 +21,10 @@
       "name": "Timber Wall",
       "type": "wall",
       "tier": "wood",
-      "cost": { "wood": 50 },
+      "cost": { "wood": 15 },
       "buildTimeSec": 3,
       "hp": 52,
-      "weight": 10,
+      "weight": 3,
       "icon": "🪵"
     },
     "stone_tower": {
@@ -32,10 +32,10 @@
       "name": "Stone Bastion",
       "type": "tower",
       "tier": "stone",
-      "cost": { "wood": 50, "coins": 80 },
+      "cost": { "wood": 15, "coins": 25 },
       "buildTimeSec": 4,
       "hp": 90,
-      "weight": 16,
+      "weight": 5,
       "icon": "🧱"
     },
     "cannon_room": {
@@ -43,10 +43,10 @@
       "name": "Cannon Deck",
       "type": "cannonRoom",
       "tier": "stone",
-      "cost": { "wood": 60, "coins": 120 },
+      "cost": { "wood": 20, "coins": 40 },
       "buildTimeSec": 5,
       "hp": 90,
-      "weight": 18,
+      "weight": 6,
       "icon": "💣"
     },
     "iron_bastion": {
@@ -54,10 +54,10 @@
       "name": "Iron Citadel",
       "type": "wall",
       "tier": "reinforced",
-      "cost": { "wood": 80, "coins": 350 },
+      "cost": { "wood": 25, "coins": 115 },
       "buildTimeSec": 6,
       "hp": 150,
-      "weight": 26,
+      "weight": 9,
       "icon": "🛡️"
     },
     "roof_turret": {
@@ -65,10 +65,10 @@
       "name": "Watch Turret",
       "type": "roof",
       "tier": "roof",
-      "cost": { "wood": 50 },
+      "cost": { "wood": 15 },
       "buildTimeSec": 4,
       "hp": 48,
-      "weight": 11,
+      "weight": 3,
       "icon": "🏰"
     }
   }

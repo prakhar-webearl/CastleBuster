@@ -31,7 +31,14 @@ import {
   splitLegacyTrophies,
 } from './src/features/arenas/arenaRules';
 import castleConfig from './src/features/castle/castleConfig.json';
-import { canBuildSlot, canRemoveBlock, computeCastleStats } from './src/features/castle/castleRules';
+import {
+  BLOCK_UPGRADES,
+  canBuildSlot,
+  CHEAPEST_BLOCK_WOOD,
+  computeCastleStats,
+  MAX_CASTLE_BLOCKS,
+  toBlockCastle,
+} from './src/features/castle/castleRules';
 import {
   getEnemyEngineRigKey,
   getEngineRigKey,
@@ -65,11 +72,40 @@ import {
   getHeroUnlockRequirement,
   getSlotUnlockState,
   getUpgradeCost,
-  isCastleOnlyHero,
+  fixCrewForWorld,
+  getHeroWorld,
   OwnedUnit,
-  slotsFromCastleLevel,
+  CASTLE_HERO_SLOTS,
+  legacyCastleSlots,
+  SLOT_COORDS,
 } from './src/features/units/unitsRules';
+import {
+  addCardsToUnits,
+  dealCards,
+  getReadyHeroCards,
+  GrantedCard,
+  heroCardId,
+  isHeroCardClaimed,
+  mergeCards,
+  PendingCards,
+  pendingCardsOf,
+  readPendingCards,
+} from './src/features/units/heroCards';
 import { GeneratedOpponent, generateOpponentMatch } from './src/matchmaking/botCastleGenerator';
+import { ENEMY_TEAM_MEMORY, enemyTeamKey } from './src/matchmaking/enemyCrew';
+import { ENEMY_STYLES } from './src/matchmaking/enemyStyles';
+import {
+  asBoss,
+  BattleGoal,
+  battlesToBoss,
+  BOSS_REWARD_MULT,
+  bossBucket,
+  computeWinBonus,
+  goalMet,
+  rollBattleGoal,
+  streakPct,
+  WinBonus,
+} from './src/matchmaking/battleExtras';
 import {
   AMMO_CONFIGS,
   ARENA_PRESETS,
@@ -78,6 +114,7 @@ import {
 } from './src/game/castleLayouts';
 import { ENGINE_HTML } from './src/game/engineHtml';
 import { ARENA_BACKGROUND_URIS } from './src/game/arenaBackgrounds';
+import { setAim } from './src/utils/aimStore';
 import { loadGameProgress, saveGameProgress } from './src/utils/storage';
 import { initAudio, isSfxMuted, playSfx, prepareSfx, setSfxMuted, startEngineLoop, stopEngineLoop } from './src/audio/sfx';
 import { initMusic, isMusicEnabled, playVictoryMusic, setMenuMusicActive, setMusicEnabled, stopVictoryMusic } from './src/audio/music';
@@ -99,6 +136,8 @@ const NativeWebView = WebView as unknown as React.ComponentType<any>;
 // Daily Reward: one claim every 24 hours.
 const DAILY_REWARD_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const DAILY_REWARD = { coins: 150, wood: 75, gems: 2 };
+
+const rosterKey = (crew?: { ammo: string; alive: boolean }[]) => (crew ?? []).map((c) => c.ammo + (c.alive ? 1 : 0)).join();
 
 const INITIAL_BATTLE_STATE: BattleState = {
   turn: 'player',
@@ -190,6 +229,12 @@ function getRigTerrain(arenaId: number, bucket?: string) {
  * edge shows it briefly) and keeps the whole game inside the safe area, so a
  * navigation bar, gesture bar or camera cutout never covers buttons.
  */
+/** Heroes whose tower block is gone leave the crew. */
+const unseatHeroes = (equipped: (AmmoType | null)[], castle: CastleCell[]) =>
+  equipped.map((id, i) =>
+    i < CASTLE_HERO_SLOTS && castle.some((c) => c.col === SLOT_COORDS[i].col && c.row === SLOT_COORDS[i].row) ? id : null
+  );
+
 export default function App() {
   // Android shows the bar again after the app comes back from the background.
   useEffect(() => {
@@ -296,13 +341,6 @@ function GameApp() {
     if (selectedRig !== requiredRig) {
       setSelectedRig(requiredRig);
     }
-    if (requiredRig === 'war_rig') {
-      setEquippedIds((prev) =>
-        prev.some((id) => id && isCastleOnlyHero(id))
-          ? prev.map((id) => (id && isCastleOnlyHero(id) ? null : id))
-          : prev
-      );
-    }
   }, [gameMode, selectedRig]);
   const THEME_CYCLE: ArenaPreset['theme'][] = [
     'jungle',
@@ -345,10 +383,38 @@ function GameApp() {
   const [activeMatchArena, setActiveMatchArena] = useState<ArenaPreset>(ARENA_PRESETS[0]);
   const [matchedOpponent, setMatchedOpponent] = useState<GeneratedOpponent | null>(null);
   const [recentResults, setRecentResults] = useState<('win' | 'loss')[]>([]);
+  const [recentEnemyTeams, setRecentEnemyTeams] = useState<string[]>([]);
+  const lastEnemyRef = useRef<GeneratedOpponent | null>(null);
+  // Boss every 5th battle, bonus goal of this battle, and the win streak.
+  const [battlesPlayed, setBattlesPlayed] = useState(0);
+  const [winStreak, setWinStreak] = useState(0);
+  const [battleGoal, setBattleGoal] = useState<BattleGoal | null>(null);
+  const [isBossMatch, setIsBossMatch] = useState(false);
+  const [winBonus, setWinBonus] = useState<WinBonus | null>(null);
+  const [powersUsed, setPowersUsed] = useState(0);
+  const powersUsedRef = useRef(0);
+  const lastGoalKindRef = useRef<BattleGoal['kind'] | undefined>(undefined);
   // Last battle's rewards, animated on the home screen when the player gets back there.
   const [homeRewardFx, setHomeRewardFx] = useState<HomeRewardDelta | null>(null);
   const [claimedRewardIds, setClaimedRewardIds] = useState<string[]>([]);
+  // Cards won in battle wait here until the player claims them on the home page.
+  const [pendingCards, setPendingCards] = useState<PendingCards>({});
+  const [lastCardsWon, setLastCardsWon] = useState(0);
+  // Always the latest values, so a fast double tap can never claim the same card twice.
+  const pendingCardsRef = useRef<PendingCards>(pendingCards);
+  pendingCardsRef.current = pendingCards;
+  const claimedIdsRef = useRef<string[]>(claimedRewardIds);
+  claimedIdsRef.current = claimedRewardIds;
+  const ownedUnitsRef = useRef<OwnedUnit[]>(ownedUnits);
+  ownedUnitsRef.current = ownedUnits;
   const [storageReady, setStorageReady] = useState<boolean>(false);
+  // Castle heroes only fight in the castle arenas, Mad Max heroes only on the War Rig.
+  // Whatever put a wrong hero in the line-up (an old save, a purchase), it is taken out here.
+  const crewSeats = gameMode === 'madmax' ? rigBoxCount(warRigBoxes) : CASTLE_CREW_SLOTS;
+  useEffect(() => {
+    if (!storageReady) return;
+    setEquippedIds((prev) => fixCrewForWorld(prev, ownedUnits, gameMode, crewSeats));
+  }, [storageReady, gameMode, equippedIds, ownedUnits, crewSeats]);
   const [madMaxBonusClaimed, setMadMaxBonusClaimed] = useState<boolean>(false);
   const [lastDailyClaimAt, setLastDailyClaimAt] = useState<number>(0);
   const [sfxMuted, setSfxMutedState] = useState<boolean>(false);
@@ -376,7 +442,10 @@ function GameApp() {
         if (typeof saved.gems === 'number') setGems(saved.gems);
         if (saved.powerInv && typeof saved.powerInv.shield === 'number') setPowerInv({ shield: Math.max(0, saved.powerInv.shield), bomb: Math.max(0, saved.powerInv.bomb || 0) });
         if (Array.isArray(saved.playerCastle) && saved.playerCastle.length > 0) {
-          setPlayerCastle(saved.playerCastle);
+          // Castles from before blocks: every floor becomes three blocks, and no hero loses a place.
+          const old = saved.playerCastle;
+          const oldLevel = old.length + old.filter((c) => c.material === 'stone' || c.material === 'reinforced').length;
+          setPlayerCastle(toBlockCastle(old, legacyCastleSlots(oldLevel)));
         }
         if (typeof saved.selectedRig === 'string') {
           setSelectedRig(normalizeWarRigId(saved.selectedRig));
@@ -405,9 +474,15 @@ function GameApp() {
         if (Array.isArray(saved.claimedRewardIds)) {
           setClaimedRewardIds(saved.claimedRewardIds);
         }
+        setPendingCards(readPendingCards(saved.pendingCards));
         if (Array.isArray(saved.recentResults)) {
           setRecentResults(saved.recentResults);
         }
+        if (Array.isArray(saved.recentEnemyTeams)) {
+          setRecentEnemyTeams(saved.recentEnemyTeams.filter((t) => typeof t === 'string'));
+        }
+        if (typeof saved.battlesPlayed === 'number') setBattlesPlayed(Math.max(0, Math.floor(saved.battlesPlayed) || 0));
+        if (typeof saved.winStreak === 'number') setWinStreak(Math.max(0, Math.floor(saved.winStreak) || 0));
         if (saved.madMaxBonusClaimed === true) setMadMaxBonusClaimed(true);
         if (typeof saved.lastDailyClaimAt === 'number') setLastDailyClaimAt(saved.lastDailyClaimAt);
       }
@@ -454,7 +529,11 @@ function GameApp() {
       ownedUnits,
       equippedIds,
       claimedRewardIds,
+      pendingCards,
       recentResults,
+      recentEnemyTeams,
+      battlesPlayed,
+      winStreak,
       madMaxBonusClaimed,
       lastDailyClaimAt,
     });
@@ -476,7 +555,11 @@ function GameApp() {
     ownedUnits,
     equippedIds,
     claimedRewardIds,
+    pendingCards,
     recentResults,
+    recentEnemyTeams,
+    battlesPlayed,
+    winStreak,
     madMaxBonusClaimed,
     lastDailyClaimAt,
   ]);
@@ -578,14 +661,14 @@ function GameApp() {
   // Crew sent to battle. On the War Rig each hero sits in its chosen deck box, and only as
   // many heroes as there are boxes ride along.
   const playerCrewSpec = useMemo(() => {
-    if (selectedRig !== 'war_rig') return buildCrewFromEquipped(ownedUnits, equippedIds.slice(0, CASTLE_CREW_SLOTS));
-    const n = rigBoxCount(warRigBoxes);
+    const ids = fixCrewForWorld(equippedIds, ownedUnits, gameMode, crewSeats);
+    if (gameMode !== 'madmax') return buildCrewFromEquipped(ownedUnits, ids.slice(0, CASTLE_CREW_SLOTS));
     return buildCrewFromEquipped(
       ownedUnits,
-      equippedIds.map((id, i) => (i < n ? id : null)),
+      ids,
       getRigCrewCoords(rigCrewBoxes, warRigBoxes)
     );
-  }, [equippedIds, ownedUnits, rigCrewBoxes, selectedRig, warRigBoxes]);
+  }, [equippedIds, ownedUnits, rigCrewBoxes, gameMode, crewSeats, warRigBoxes]);
 
   const handleSeatRigCrew = useCallback(
     (slotIdx: number, boxIdx: number) => {
@@ -608,6 +691,7 @@ function GameApp() {
       setHomeRewardFx(null);
 
       const activeCrew = playerCrewSpec;
+      const boss = battlesToBoss(battlesPlayed) === 0;
       const opp = generateOpponentMatch({
         playerCastle,
         playerCrew: activeCrew,
@@ -615,7 +699,32 @@ function GameApp() {
         mode: gameMode,
         baseEnemyCrew: arena.enemyCrew,
         recentResults,
+        recentTeams: recentEnemyTeams,
+        lastStyle: lastEnemyRef.current?.style,
+        lastShift: lastEnemyRef.current?.shift,
+        forceBucket: boss ? bossBucket(battlesPlayed, recentResults) : undefined,
       });
+      if (boss) opp.bucket = asBoss(opp.bucket);
+      lastEnemyRef.current = opp;
+      // A boss is a goal of its own; other battles sometimes get a bonus goal.
+      const goal = boss
+        ? null
+        : rollBattleGoal({
+            crewSize: activeCrew.length,
+            mode: gameMode,
+            coinReward: arena.coinReward,
+            powers: powerInvRef.current.shield + powerInvRef.current.bomb,
+            played: battlesPlayed,
+            lastKind: lastGoalKindRef.current,
+          });
+      if (goal) lastGoalKindRef.current = goal.kind;
+      setBattleGoal(goal);
+      setIsBossMatch(boss);
+      setWinBonus(null);
+      powersUsedRef.current = 0;
+      setPowersUsed(0);
+      const teamKey = enemyTeamKey(opp.crew.map((c) => c.ammo));
+      setRecentEnemyTeams((prev) => [...prev, teamKey].slice(-ENEMY_TEAM_MEMORY));
       const matchArena: ArenaPreset = {
         ...arena,
         enemyName: opp.name,
@@ -625,6 +734,8 @@ function GameApp() {
         aiAccuracy: opp.aiAccuracy,
         difficultyBucket: opp.bucket.id,
         enemyHpMult: opp.enemyHpMult,
+        enemyStyle: opp.style,
+        enemyShift: opp.shift,
         // Enemy rig matched to yours: same box count and materials or better (more on hard rolls).
         enemyRigKey: getEnemyEngineRigKey(
           getArenaForTrophies(trophies, gameMode).id,
@@ -682,7 +793,7 @@ function GameApp() {
       // Matchmaking screen first; the battle loads once it says "Opponent Found!".
       setMatchmaking({ arena: matchArena, crew: activeCrew, startedAt: Date.now() });
     },
-    [equippedIds, ownedUnits, playerCastle, playerCrewSpec, recentResults, selectedRig, trophies, warRigBoxes, gameMode]
+    [equippedIds, ownedUnits, playerCastle, playerCrewSpec, recentResults, recentEnemyTeams, battlesPlayed, selectedRig, trophies, warRigBoxes, gameMode]
   );
 
   // After matchmaking: open the battle (the engine rolls the tanks in, then the VS banner).
@@ -765,12 +876,11 @@ function GameApp() {
       } else if (msg.type === 'FPS_UPDATE') {
         // FPS is not shown anywhere; skipping the state update saves a full re-render every second.
       } else if (msg.type === 'AIM_UPDATE') {
-        setBattleState((prev) => ({
-          ...prev,
-          aimAngleDeg: msg.angleDeg,
-          aimPowerPct: msg.powerPct,
-          isAiming: msg.isAiming,
-        }));
+        // The numbers go to the aim badge only; the screen itself changes just when aiming starts or ends.
+        setAim(msg.angleDeg, msg.powerPct);
+        setBattleState((prev) => (prev.isAiming === msg.isAiming
+          ? prev
+          : { ...prev, aimAngleDeg: msg.angleDeg, aimPowerPct: msg.powerPct, isAiming: msg.isAiming }));
       } else if (msg.type === 'SFX') {
         playSfx(msg.name);
       } else if (msg.type === 'SFX_PREPARE') {
@@ -779,10 +889,7 @@ function GameApp() {
         if (msg.moving) startEngineLoop(msg.intensity ?? 1, msg.water);
         else stopEngineLoop();
       } else if (msg.type === 'CREW_SELECTED') {
-        setBattleState((prev) => ({
-          ...prev,
-          selectedAmmo: msg.ammo,
-        }));
+        setBattleState((prev) => (prev.selectedAmmo === msg.ammo ? prev : { ...prev, selectedAmmo: msg.ammo }));
       } else if (msg.type === 'SHOT_FIRED') {
         if (Platform.OS !== 'web') {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
@@ -827,6 +934,8 @@ function GameApp() {
         }
       } else if (msg.type === 'GADGET_USED') {
         if (msg.owner === 'player') {
+          powersUsedRef.current += 1;
+          setPowersUsed(powersUsedRef.current);
           // Each use spends one from the saved stock.
           setBattleState((prev) => ({
             ...prev,
@@ -851,11 +960,13 @@ function GameApp() {
           blocksDestroyed: msg.blocksDestroyed,
           turn: msg.turn,
           round: msg.round,
+          maxRounds: msg.maxRounds ?? prev.maxRounds,
           turnSecondsLeft: msg.turnSecondsLeft,
           isResolvingShot: msg.isResolvingShot,
           selectedAmmo: msg.selectedAmmo ?? prev.selectedAmmo,
-          aliveCrewAmmos: msg.aliveCrewAmmos ?? prev.aliveCrewAmmos,
-          enemyCrew: msg.enemyCrew ?? prev.enemyCrew,
+          // Same list as before = same object, so the hero bars do not redraw every second.
+          aliveCrewAmmos: msg.aliveCrewAmmos && msg.aliveCrewAmmos.join() !== prev.aliveCrewAmmos?.join() ? msg.aliveCrewAmmos : prev.aliveCrewAmmos,
+          enemyCrew: msg.enemyCrew && rosterKey(msg.enemyCrew) !== rosterKey(prev.enemyCrew) ? msg.enemyCrew : prev.enemyCrew,
           zoomedOut: !!msg.zoomedOut,
           moveFuelPct: msg.moveFuelPct ?? prev.moveFuelPct,
           winner: msg.winner,
@@ -866,28 +977,42 @@ function GameApp() {
           const mult = matchedOpponent?.bucket.rewardMultiplier ?? 1.0;
           const lossMult = matchedOpponent?.bucket.trophyLossMultiplier ?? 1.0;
           setRecentResults((prev) => [...prev.slice(-9), msg.winner === 'player' ? 'win' : 'loss']);
+          setBattlesPlayed((n) => n + 1);
           if (msg.winner === 'player') {
+            const baseCoins = Math.round(activeMatchArena.coinReward * mult);
+            const bonus = computeWinBonus({
+              boss: isBossMatch,
+              goal: battleGoal,
+              facts: {
+                heroesAlive: msg.aliveCrewAmmos?.length ?? 0,
+                round: msg.round,
+                castleHpPct: msg.playerHpPercent,
+                powersUsed: powersUsedRef.current,
+              },
+              streakBefore: winStreak,
+              baseCoins,
+            });
+            setWinBonus(bonus);
+            setWinStreak(bonus.streak);
+            if (bonus.gems > 0) setGems((g) => g + bonus.gems);
             const fx = {
               trophies: Math.round(activeMatchArena.trophyReward * mult),
-              coins: Math.round(activeMatchArena.coinReward * mult),
+              coins: baseCoins + bonus.coins,
               wood: Math.round(activeMatchArena.woodReward * mult),
             };
             setHomeRewardFx({ id: Date.now(), win: true, ...fx });
             setTrophies((t) => t + fx.trophies);
             setCoins((c) => c + fx.coins);
             setWood((w) => w + fx.wood);
-            // Award config-driven unit cards on victory (scaled by bucket multiplier)
+            // Cards won: they wait on the home page until the player claims them.
             const cardsWon = Math.max(1, Math.round((activeMatchArena.cardReward ?? 2) * mult));
-            setOwnedUnits((prev) => {
-              if (prev.length === 0) return prev;
-              const cardAdds: Partial<Record<AmmoType, number>> = {};
-              for (let i = 0; i < cardsWon; i++) {
-                const pick = prev[Math.floor(Math.random() * prev.length)].defId;
-                cardAdds[pick] = (cardAdds[pick] ?? 0) + 1;
-              }
-              return prev.map((u) => (cardAdds[u.defId] ? { ...u, cards: u.cards + (cardAdds[u.defId] ?? 0) } : u));
-            });
+            const won = dealCards(ownedUnitsRef.current, gameModeRef.current, cardsWon);
+            setPendingCards((prev) => mergeCards(prev, won));
+            setLastCardsWon(Object.values(won).reduce((n, c) => n + (c ?? 0), 0));
           } else {
+            setLastCardsWon(0);
+            setWinBonus(null);
+            setWinStreak(0);
             const lost = Math.min(trophiesRef.current, Math.round(10 * lossMult));
             setHomeRewardFx({ id: Date.now(), win: false, trophies: -lost, coins: 15, wood: 5 });
             setTrophies((t) => Math.max(0, t - Math.round(10 * lossMult)));
@@ -898,7 +1023,7 @@ function GameApp() {
         }
       }
     },
-    [activeMatchArena, matchedOpponent, sendToEngine]
+    [activeMatchArena, matchedOpponent, sendToEngine, battleGoal, isBossMatch, winStreak]
   );
 
   useEffect(() => {
@@ -986,24 +1111,6 @@ function GameApp() {
     [gems]
   );
 
-  const handleRemoveCell = useCallback(
-    (col: number, row: number) => {
-      const check = canRemoveBlock(playerCastle, col, row);
-      if (!check.ok) return;
-      const nextCastle = playerCastle.filter((c) => !(c.col === col && c.row === row));
-      setPlayerCastle(nextCastle);
-      setWood((w) => w + 25);
-
-      // Castle -> Units sync: auto-unequip excess units if max slots dropped
-      const newStats = computeCastleStats(nextCastle);
-      const maxSlots = slotsFromCastleLevel(newStats.level);
-      setEquippedIds((prev) =>
-        prev.map((id, idx) => (idx >= maxSlots ? null : id))
-      );
-    },
-    [playerCastle]
-  );
-
   const handleDebugCastle = useCallback((action: 'add_res' | 'finish_all' | 'max_castle' | 'reset_castle') => {
     if (action === 'add_res') {
       setCoins((c) => c + 500);
@@ -1014,52 +1121,75 @@ function GameApp() {
       setRigBuild({});
     } else if (action === 'reset_castle') {
       setPlayerCastle(DEFAULT_PLAYER_CASTLE);
-      const maxSlots = slotsFromCastleLevel(computeCastleStats(DEFAULT_PLAYER_CASTLE).level);
-      setEquippedIds((prev) => prev.map((id, idx) => (idx >= maxSlots ? null : id)));
+      setEquippedIds((prev) => unseatHeroes(prev, DEFAULT_PLAYER_CASTLE));
     } else if (action === 'max_castle') {
-      setPlayerCastle([
-        { col: 1, row: 0, material: 'reinforced', hasWindow: true },
-        { col: 1, row: 1, material: 'reinforced', hasWindow: true },
-        { col: 1, row: 2, material: 'reinforced', hasWindow: true },
-      ]);
+      setPlayerCastle(
+        Array.from({ length: MAX_CASTLE_BLOCKS }, (_, i) => ({ col: i % 3, row: Math.floor(i / 3), material: 'reinforced' as const, hasWindow: true }))
+      );
     }
   }, []);
 
-  const grantRoadRewards = useCallback((rewards: ArenaReward[]) => {
-    const fresh = rewards.filter((r) => !claimedRewardIds.includes(r.id));
-    if (fresh.length === 0) return;
+  const grantRoadRewards = useCallback((rewards: ArenaReward[]): GrantedCard[] => {
+    const fresh = rewards.filter((r) => !claimedIdsRef.current.includes(r.id));
+    if (fresh.length === 0) return [];
     playSfx('claim');
-    setClaimedRewardIds((prev) => [...prev, ...fresh.map((r) => r.id)]);
+    claimedIdsRef.current = [...claimedIdsRef.current, ...fresh.map((r) => r.id)];
+    setClaimedRewardIds(claimedIdsRef.current);
+    let cards: PendingCards = {};
     for (const rw of fresh) {
       if (rw.type === 'coins') setCoins((c) => c + rw.amount);
       else if (rw.type === 'wood') setWood((w) => w + rw.amount);
       else if (rw.type === 'gems') setGems((g) => g + rw.amount);
       else if (rw.type === 'unit_card' || rw.type === 'chest') {
-        setOwnedUnits((prev) => {
-          if (prev.length === 0) return prev;
-          const pick = prev[Math.floor(Math.random() * prev.length)].defId;
-          return prev.map((u) => (u.defId === pick ? { ...u, cards: u.cards + (rw.type === 'chest' ? 3 : 2) } : u));
-        });
+        // One hero gets the whole stack.
+        const hero = Object.keys(dealCards(ownedUnitsRef.current, gameModeRef.current, 1))[0] as AmmoType | undefined;
+        if (hero) cards = mergeCards(cards, { [hero]: rw.type === 'chest' ? 3 : 2 });
         if (rw.type === 'chest') setCoins((c) => c + 150);
       } else if (rw.type === 'power') {
         setCoins((c) => c + rw.amount * 5);
       }
     }
-  }, [claimedRewardIds]);
+    setOwnedUnits((prev) => addCardsToUnits(prev, cards));
+    return pendingCardsOf(cards, gameModeRef.current).map((c) => ({ ...c, isNew: false }));
+  }, []);
 
-  const handleEquipSlot = useCallback((slotIdx: number, unitId: AmmoType | null) => {
-    if (unitId) {
-      if (selectedRig === 'war_rig' && isCastleOnlyHero(unitId)) {
-        showCustomNotice('Mad Max Mode', 'Castle heroes cannot be equipped on the War Rig. Use Mad Max heroes!');
-        return;
-      }
-      if (selectedRig === 'castle' && !isCastleOnlyHero(unitId)) {
-        showCustomNotice('Castle Mode', 'Mad Max heroes can only be equipped on the War Rig (Arena 29+).');
-        return;
+  const unlockedArenaIndex = Math.max(0, currentRoadArena.id - 1);
+  // Hero cards: nothing is added to the crew or can be bought before this claim.
+  const handleClaimCards = useCallback((heroIds: AmmoType[]): GrantedCard[] => {
+    const ready = getReadyHeroCards(ownedUnitsRef.current, claimedIdsRef.current, unlockedArenaIndex, gameMode);
+    const got: GrantedCard[] = [];
+    const cards: PendingCards = {};
+    for (const id of new Set(heroIds)) {
+      if (ready.includes(id)) got.push({ heroId: id, count: 0, isNew: true });
+      const count = pendingCardsRef.current[id] ?? 0;
+      if (count > 0) {
+        cards[id] = count;
+        got.push({ heroId: id, count, isNew: false });
       }
     }
+    if (got.length === 0) return got;
+    playSfx('claim');
+    const fresh = got.filter((g) => g.isNew).map((g) => heroCardId(g.heroId));
+    if (fresh.length > 0) {
+      claimedIdsRef.current = [...claimedIdsRef.current, ...fresh];
+      setClaimedRewardIds(claimedIdsRef.current);
+    }
+    const left = { ...pendingCardsRef.current };
+    for (const id of Object.keys(cards) as AmmoType[]) delete left[id];
+    pendingCardsRef.current = left;
+    setPendingCards(left);
+    setOwnedUnits((prev) => addCardsToUnits(prev, cards));
+    return got;
+  }, [gameMode, unlockedArenaIndex]);
+
+  const handleEquipSlot = useCallback((slotIdx: number, unitId: AmmoType | null) => {
+    if (unitId && getHeroWorld(unitId) !== gameMode) {
+      if (gameMode === 'madmax') showCustomNotice('Mad Max Mode', 'Castle heroes cannot be equipped on the War Rig. Use Mad Max heroes!');
+      else showCustomNotice('Castle Mode', 'Mad Max heroes can only be equipped on the War Rig, in Mad Max.');
+      return;
+    }
     setEquippedIds((prev) => prev.map((id, i) => (i === slotIdx ? unitId : id)));
-  }, [selectedRig]);
+  }, [gameMode, showCustomNotice]);
 
   // Castle crew: trade the heroes of two slots (one of them may be empty).
   const handleSwapSlots = useCallback((from: number, to: number) => {
@@ -1074,22 +1204,22 @@ function GameApp() {
   const handleBuyUnit = useCallback(
     (unitId: AmmoType) => {
       const arenaIdx = Math.max(0, getArenaForTrophies(trophies, gameMode).id - 1);
-      if (!canBuyHero(unitId, ownedUnits, coins, arenaIdx)) return;
+      // Heroes are bought in their own world (Mad Max arenas would open every castle hero).
+      if (getHeroWorld(unitId) !== gameMode || !canBuyHero(unitId, ownedUnits, coins, isHeroCardClaimed(unitId, claimedRewardIds))) return;
       const { unlockCoins } = getHeroUnlockRequirement(unitId);
       setCoins((c) => c - unlockCoins);
       playSfx('unlock');
       setOwnedUnits((prev) => [...prev, { defId: unitId, level: 1, cards: 0 }]);
-      const cLvl = computeCastleStats(playerCastle).level;
       const openSlot = equippedIds.findIndex(
         (id, i) =>
           id === null &&
-          getSlotUnlockState(i, cLvl, arenaIdx, selectedRig === 'war_rig' ? rigBoxCount(warRigBoxes) : undefined).status === 'open'
+          getSlotUnlockState(i, playerCastle, arenaIdx, selectedRig === 'war_rig' ? rigBoxCount(warRigBoxes) : undefined).status === 'open'
       );
       if (openSlot !== -1) {
         setEquippedIds((prev) => prev.map((id, i) => (i === openSlot ? unitId : id)));
       }
     },
-    [coins, trophies, ownedUnits, playerCastle, equippedIds, selectedRig, warRigBoxes, gameMode]
+    [coins, trophies, ownedUnits, playerCastle, equippedIds, selectedRig, warRigBoxes, gameMode, claimedRewardIds]
   );
 
   const handleUpgradeUnit = useCallback(
@@ -1111,35 +1241,16 @@ function GameApp() {
   const handleUpgradeCell = useCallback(
     (col: number, row: number) => {
       const existing = playerCastle.find((c) => c.col === col && c.row === row);
-      if (!existing) {
-        if (wood < 50) return;
-        setWood((w) => w - 50);
-        setPlayerCastle((prev) => [...prev, { col, row, material: row === 2 ? 'roof' : 'wood' }]);
-        return;
-      }
-      if (existing.material === 'wood' && coins >= 100) {
-        const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>).stone ?? 2;
-        if (getArenaForTrophies(trophies, gameMode).id < reqArena) return;
-        setCoins((c) => c - 100);
-        setPlayerCastle((prev) =>
-          prev.map((c) =>
-            c.col === col && c.row === row ? { ...c, material: 'stone', hasWindow: true } : c
-          )
-        );
-        return;
-      }
-      if (existing.material === 'stone' && coins >= 250) {
-        const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>).reinforced ?? 4;
-        if (getArenaForTrophies(trophies, gameMode).id < reqArena) return;
-        setCoins((c) => c - 250);
-        setPlayerCastle((prev) =>
-          prev.map((c) =>
-            c.col === col && c.row === row ? { ...c, material: 'reinforced', hasWindow: false } : c
-          )
-        );
-      }
+      const up = existing && BLOCK_UPGRADES[existing.material];
+      if (!up || coins < up.cost) return;
+      const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>)[up.next] ?? 1;
+      if (getArenaForTrophies(trophies, gameMode).id < reqArena) return;
+      setCoins((c) => c - up.cost);
+      setPlayerCastle((prev) =>
+        prev.map((c) => (c.col === col && c.row === row ? { ...c, material: up.next, hasWindow: up.next === 'stone' } : c))
+      );
     },
-    [coins, playerCastle, trophies, wood, gameMode]
+    [coins, playerCastle, trophies, gameMode]
   );
 
   const handleQuitToMenu = useCallback(() => {
@@ -1229,7 +1340,15 @@ function GameApp() {
           onRewardFxDone={() => setHomeRewardFx(null)}
           trophies={trophies}
           gameMode={gameMode}
-          winReward={matchRewards}
+          winReward={
+            battlesToBoss(battlesPlayed) === 0
+              ? {
+                  trophies: matchRewards.trophies * BOSS_REWARD_MULT,
+                  coins: matchRewards.coins * BOSS_REWARD_MULT,
+                  wood: matchRewards.wood * BOSS_REWARD_MULT,
+                }
+              : matchRewards
+          }
           powerInv={powerInv}
           onBuyPowerPack={(pack) => {
             if (gems < pack.gems) return;
@@ -1263,8 +1382,15 @@ function GameApp() {
           onOpenRoad={() => setPhase('road')}
           onOpenLeaderboard={() => setPhase('leaderboard')}
           onOpenProfile={() => setPhase('profile')}
+          battlesToBoss={battlesToBoss(battlesPlayed)}
+          winStreak={winStreak}
+          nextStreakPct={streakPct(winStreak + 1)}
+          pendingCards={pendingCardsOf(pendingCards, gameMode)}
+          readyHeroCards={getReadyHeroCards(ownedUnits, claimedRewardIds, unlockedArenaIndex, gameMode)}
+          claimedIds={claimedRewardIds}
+          onClaimCards={handleClaimCards}
           unitsBadgeCount={countUpgradableUnits(ownedUnits, coins)}
-          castleBadgeCount={wood >= 50 && computeCastleStats(playerCastle).builtCount < computeCastleStats(playerCastle).maxBlocks ? 1 : 0}
+          castleBadgeCount={wood >= CHEAPEST_BLOCK_WOOD && playerCastle.length < MAX_CASTLE_BLOCKS ? 1 : 0}
           roadBadgeCount={getClaimableRewards(trophies, claimedRewardIds, gameMode).length}
           onDevAction={(act) => {
             if (act === 'coins') setCoins((c) => c + 5000);
@@ -1303,7 +1429,11 @@ function GameApp() {
               ]);
               setEquippedIds(['iron_ball', 'goblin_bomber', null, null, null, null]);
               setClaimedRewardIds([]);
+              setPendingCards({});
               setRecentResults([]);
+              setRecentEnemyTeams([]);
+              setBattlesPlayed(0);
+              setWinStreak(0);
               setMadMaxBonusClaimed(false);
               setLastDailyClaimAt(0);
             }
@@ -1382,10 +1512,7 @@ function GameApp() {
           selectedRig={shownRig}
           warRigBoxes={warRigBoxes}
           coins={coins}
-          castleLevel={computeCastleStats(playerCastle).level}
-          floorsCount={Math.max(1, Math.min(3, playerCastle.length))}
-          topMaterial={[2, 1, 0].map((r) => playerCastle.find((c) => c.row === r)).find(Boolean)?.material ?? 'wood'}
-          bottomMaterial={playerCastle.find((c) => c.row === 0)?.material ?? 'wood'}
+          castle={playerCastle}
           arenaIndex={unlockedArenaIdx}
           arenaTheme={selectedArena.theme}
           ownedUnits={ownedUnits}
@@ -1393,6 +1520,8 @@ function GameApp() {
           rigCrewBoxes={rigCrewBoxes}
           onSeatRigCrew={handleSeatRigCrew}
           onEquipSlot={handleEquipSlot}
+          claimedIds={claimedRewardIds}
+          onClaimHeroCard={(id) => handleClaimCards([id])}
           onSwapSlots={handleSwapSlots}
           onBuyUnit={handleBuyUnit}
           onUpgradeUnit={handleUpgradeUnit}
@@ -1468,7 +1597,6 @@ function GameApp() {
           }}
           onBuildBlock={handleBuildBlock}
           onFinishWithGems={handleFinishBuildWithGems}
-          onRemoveCell={handleRemoveCell}
           onUpgradeCell={handleUpgradeCell}
           onDebugAction={handleDebugCastle}
           onBack={() => setPhase('menu')}
@@ -1535,6 +1663,20 @@ function GameApp() {
       {!(phase === 'gameover' && battleState.winner) && (
       <BattleHUD
         state={battleState}
+        goal={
+          battleGoal
+            ? {
+                text: battleGoal.text,
+                coins: battleGoal.coins,
+                ok: goalMet(battleGoal, {
+                  heroesAlive: battleState.aliveCrewAmmos?.length ?? 0,
+                  round: battleState.round,
+                  castleHpPct: battleState.playerHpPercent,
+                  powersUsed,
+                }),
+              }
+            : undefined
+        }
         playerTrophies={trophies}
         enemyName={activeMatchArena.enemyName}
         enemyTrophies={activeMatchArena.enemyTrophies}
@@ -1573,6 +1715,9 @@ function GameApp() {
           arenaName={activeMatchArena.name}
           strengthLabel={matchedOpponent?.bucket.label}
           strengthColor={matchedOpponent?.bucket.color}
+          goalText={battleGoal ? `${battleGoal.text}  +${battleGoal.coins} coins` : undefined}
+          styleLabel={matchedOpponent ? ENEMY_STYLES[matchedOpponent.style].label : undefined}
+          styleHint={matchedOpponent ? ENEMY_STYLES[matchedOpponent.style].hint : undefined}
           playerCrew={playerCrewSpec}
           enemyCrew={activeMatchArena.enemyCrew}
           onDone={handleVsDone}
@@ -1590,19 +1735,20 @@ function GameApp() {
           }
           coinReward={Math.round(activeMatchArena.coinReward * (matchedOpponent?.bucket.rewardMultiplier ?? 1))}
           woodReward={Math.round(activeMatchArena.woodReward * (matchedOpponent?.bucket.rewardMultiplier ?? 1))}
+          cardsWon={lastCardsWon}
+          bonus={winBonus}
           blocksDestroyed={battleState.blocksDestroyed}
           turns={battleState.round}
           onDoubleRewards={() => {
-            // the home screen's count-up should show the doubled coins / wood too
-            setHomeRewardFx((fx) => (fx ? { ...fx, coins: fx.coins * 2, wood: fx.wood * 2 } : fx));
-            if (battleState.winner === 'player') {
-              const mult = matchedOpponent?.bucket.rewardMultiplier ?? 1;
-              setCoins((c) => c + Math.round(activeMatchArena.coinReward * mult));
-              setWood((w) => w + Math.round(activeMatchArena.woodReward * mult));
-            } else {
-              setCoins((c) => c + 15);
-              setWood((w) => w + 5);
-            }
+            // Doubles the normal reward; goal and streak coins are paid once.
+            const won = battleState.winner === 'player';
+            const mult = matchedOpponent?.bucket.rewardMultiplier ?? 1;
+            const moreCoins = won ? Math.round(activeMatchArena.coinReward * mult) : 15;
+            const moreWood = won ? Math.round(activeMatchArena.woodReward * mult) : 5;
+            setCoins((c) => c + moreCoins);
+            setWood((w) => w + moreWood);
+            // the home screen's count-up should show them too
+            setHomeRewardFx((fx) => (fx ? { ...fx, coins: fx.coins + moreCoins, wood: fx.wood + moreWood } : fx));
           }}
           onRematch={() => startMatch(selectedArena)}
           onMenu={handleQuitToMenu}

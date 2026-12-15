@@ -7,7 +7,16 @@ import { FlatFill } from './FlatFill';
 import { AppText as Text, GameText } from './GameText';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import castleConfig from '../features/castle/castleConfig.json';
-import { canRemoveBlock, computeCastleStats } from '../features/castle/castleRules';
+import {
+  BLOCK_UPGRADES,
+  canBuildSlot,
+  CASTLE_COL_NAMES,
+  CASTLE_ROWS,
+  CHEAPEST_BLOCK_WOOD,
+  computeCastleStats,
+  getCastleCell,
+  getColumnHeights,
+} from '../features/castle/castleRules';
 import {
   DEFAULT_RIG_BOXES,
   getAddBoxCost,
@@ -23,7 +32,7 @@ import {
   WarRigId,
 } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigFitWidth } from './WarRigView';
-import BuildingFx from './BuildingFx';
+import CastleView, { CASTLE_ART } from './CastleView';
 import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { HammerIcon as ForgeHammerIcon, IconLabel, ResIcon } from './MenuIcons';
@@ -40,13 +49,6 @@ const HULL_SPRITES: Record<BlockMaterial, any> = {
   reinforced: require('../../assets/castle/layers/hull_front_iron.webp'),
   roof: require('../../assets/castle/layers/hull_front.webp'),
 };
-const TOP_ROOF_SPRITES: Record<BlockMaterial, any> = {
-  wood: require('../../assets/castle/layers/top_roof_wood.webp'),
-  stone: require('../../assets/castle/layers/top_roof.webp'),
-  reinforced: require('../../assets/castle/layers/top_roof_iron.webp'),
-  roof: require('../../assets/castle/layers/top_roof_wood.webp'),
-};
-
 /** Same road strips as the home screen, so the war rig stands on a road here too. */
 const BUILDER_ROADS: Record<string, any> = {
   jungle: require('../../assets/backgrounds/road_home_jungle.webp'),
@@ -75,13 +77,6 @@ const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
   madmax_lava: require('../../assets/backgrounds/bg_madmax_lava.webp'),
 };
 
-const FLOOR_SPRITES: Record<BlockMaterial, any> = {
-  wood: require('../../assets/castle/layers/floor_wood.webp'),
-  stone: require('../../assets/castle/layers/floor_stone.webp'),
-  reinforced: require('../../assets/castle/layers/floor_iron.webp'),
-  roof: require('../../assets/castle/layers/floor_stone.webp'),
-};
-
 interface CastleBuilderProps {
   coins: number;
   wood: number;
@@ -103,7 +98,6 @@ interface CastleBuilderProps {
   onFinishRigWithGems?: (index: number, gemCost: number) => void;
   onBuildBlock: (col: number, row: number, defId: string) => void;
   onFinishWithGems: (col: number, row: number, gemCost: number) => void;
-  onRemoveCell: (col: number, row: number) => void;
   onUpgradeCell: (col: number, row: number) => void;
   onDebugAction: (action: 'add_res' | 'finish_all' | 'max_castle' | 'reset_castle') => void;
   onBack: () => void;
@@ -111,21 +105,12 @@ interface CastleBuilderProps {
 
 type BuilderTab = 'building' | 'upgrading' | 'foundations' | 'rigs';
 
-const NEXT_MATERIAL: Record<BlockMaterial, { next: string; cost: number } | null> = {
-  wood: { next: 'Stone', cost: 100 },
-  stone: { next: 'Iron', cost: 250 },
-  reinforced: null,
-  roof: null,
-};
-
 const MAT_LABEL: Record<BlockMaterial, string> = {
   wood: 'WOOD',
   stone: 'STONE',
   reinforced: 'IRON',
   roof: 'TURRET',
 };
-
-const CHEAPEST_BUILD_COST = 50;
 
 const WhiteLockIcon = ({ size = 15 }: { size?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -223,7 +208,6 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   onUpgradeRigBox,
   onBuildBlock,
   onFinishWithGems,
-  onRemoveCell,
   onUpgradeCell,
   onDebugAction,
   onBack,
@@ -403,19 +387,25 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
       )}
     </View>
   );
-  const getCell = (col: number, row: number) => castle.find((c) => c.col === col && c.row === row);
-  const hasUpgradable = castle.some((c) => NEXT_MATERIAL[c.material] !== null);
+  const hasUpgradable = castle.some((c) => !!BLOCK_UPGRADES[c.material]);
   const allDefs = Object.values(castleConfig.blocks) as any[];
 
-  const topRow = castle.reduce((mx, c) => Math.max(mx, c.row), 0);
-  const maxRow = (castleConfig.maxGridRows ?? 3) - 1;
-  const ghostRows: { row: number; buildable: boolean }[] = [];
-  if (castle.length < stats.maxBlocks) {
-    for (let r = topRow + 1; r <= Math.min(maxRow, topRow + 2); r++) {
-      if (castle.some((c) => c.row === r)) continue;
-      ghostRows.push({ row: r, buildable: castle.some((c) => c.row === r - 1) });
+  // The next free place on top of each column, in the Building tab.
+  const castleGhosts =
+    tab !== 'building'
+      ? []
+      : getColumnHeights(castle)
+          .map((row, col) => ({ col, row, dimmed: wood < CHEAPEST_BLOCK_WOOD || !canBuildSlot(castle, col, row, stats.maxBlocks).ok }))
+          // not over a block still being built: its finish button is there
+          .filter((g) => g.row < CASTLE_ROWS && !((getCastleCell(castle, g.col, g.row - 1)?.buildEndsAt ?? 0) > nowMs));
+  const pressCastleGhost = (col: number, row: number) => {
+    const check = canBuildSlot(castle, col, row, stats.maxBlocks);
+    if (!check.ok) {
+      showToast(`⏳ ${check.reason}`);
+      return;
     }
-  }
+    setBuildTarget({ col, row });
+  };
 
   // War rig build view: the tank stands on the home-style road at the bottom, big,
   // and its info + add/upgrade buttons sit above it.
@@ -426,11 +416,6 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     Math.max(s(160), screenH - ROAD_TRACK_FROM_BOTTOM - s(14)),
     ghostCells
   );
-
-  const openBuildAt = (row: number) => {
-    setTab('building');
-    setBuildTarget({ col: 1, row });
-  };
 
   return (
     <View style={styles.outerRoot}>
@@ -651,143 +636,41 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               null
             ) : (
               <Animated.View style={[styles.verticalStack, { transform: [{ scale: popScale }] }]}>
-                {/* Empty build bays above the tower, reference style */}
-                {ghostRows.map(({ row: r, buildable }) => {
-                  const affordable = wood >= CHEAPEST_BUILD_COST;
-                  return (
-                    <TouchableOpacity
-                      key={`ghost_${r}`}
-                      style={[styles.ghostSlot, !buildable && styles.ghostSlotLocked]}
-                      onPress={() => {
-                        if (!buildable) {
-                          showToast('🔨 Build the floor below first');
-                          return;
-                        }
-                        const below = castle.find((c) => c.row === r - 1);
-                        if (below?.buildEndsAt && below.buildEndsAt > Date.now()) {
-                          showToast('⏳ Wait for the floor below');
-                          return;
-                        }
-                        openBuildAt(r);
-                      }}
-                      activeOpacity={0.82}
-                    >
-                      <View style={[styles.corner, styles.cTL]} />
-                      <View style={[styles.corner, styles.cTR]} />
-                      <View style={[styles.corner, styles.cBL]} />
-                      <View style={[styles.corner, styles.cBR]} />
-                      {!buildable && (
-                        <View style={[styles.ghostPlus, styles.ghostPlusLocked]}>
-                          <WhiteLockIcon size={11} />
+                <CastleView
+                  castle={castle}
+                  k={s(189) / CASTLE_ART.hullW}
+                  nowMs={nowMs}
+                  onPressBlock={setInspectTarget}
+                  ghosts={castleGhosts}
+                  onPressGhost={pressCastleGhost}
+                  onPressBuilding={(cell, remSec) => onFinishWithGems(cell.col, cell.row, Math.max(1, Math.ceil(remSec / 2)))}
+                  renderBuilding={(_, remSec) => (
+                    <View style={styles.gemFinishPill} pointerEvents="none">
+                      <IconLabel icon="gem" size={s(10)} textStyle={styles.gemFinishText}>{Math.max(1, Math.ceil(remSec / 2))}</IconLabel>
+                    </View>
+                  )}
+                  renderBlock={(cell) => {
+                    if (tab !== 'upgrading') return null;
+                    const up = BLOCK_UPGRADES[cell.material];
+                    const reqArena = up ? ((castleConfig.tierUnlockArenas as Record<string, number>)[up.next] ?? 1) : 1;
+                    if (!up) {
+                      return <View style={[styles.blockBadge, styles.blockBadgeMax]}><Text style={styles.blockBadgeText}>MAX</Text></View>;
+                    }
+                    if (arenaIndex < reqArena) {
+                      return (
+                        <View style={styles.blockBadge}>
+                          <WhiteLockIcon size={s(9)} />
+                          <Text style={styles.blockBadgeText}>A{reqArena}</Text>
                         </View>
-                      )}
-                      <GameText style={styles.ghostLabel}>FLOOR {r + 1}</GameText>
-                      <ResIcon name="wood" size={s(18)} />
-                      <GameText
-                        style={!affordable || !buildable ? [styles.ghostCostTxt, styles.ghostCostBad] : styles.ghostCostTxt}
-                      >
-                        {CHEAPEST_BUILD_COST}
-                      </GameText>
-                    </TouchableOpacity>
-                  );
-                })}
-
-                {/* TOP ROOF */}
-                {(() => {
-                  const topFloorCell = [2, 1, 0]
-                    .map((r) => getCell(1, r) || castle.find((c) => c.row === r))
-                    .find(Boolean);
-                  const topMat: BlockMaterial = topFloorCell?.material ?? 'wood';
-                  return (
-                    <TouchableOpacity
-                      onPress={() => topFloorCell && setInspectTarget(topFloorCell)}
-                      activeOpacity={0.9}
-                      style={styles.roofBtn}
-                    >
-                      <Image source={TOP_ROOF_SPRITES[topMat]} style={styles.topRoofImg} resizeMode="contain" />
-                    </TouchableOpacity>
-                  );
-                })()}
-
-                {/* Stacked floors */}
-                {[2, 1, 0].map((r) => {
-                  const cell = getCell(1, r) || castle.find((c) => c.row === r);
-                  if (!cell) return null;
-                  const isBuilding = !!(cell.buildEndsAt && cell.buildEndsAt > nowMs);
-                  const upgrade = NEXT_MATERIAL[cell.material];
-
-                  if (isBuilding && cell.buildEndsAt) {
-                    const remSec = Math.max(1, Math.ceil((cell.buildEndsAt - nowMs) / 1000));
-                    const gemCost = Math.max(1, Math.ceil(remSec / 2));
-                    const total = cell.buildStartedAt ? cell.buildEndsAt - cell.buildStartedAt : remSec * 1000;
-                    const progress = total > 0 ? 1 - (cell.buildEndsAt - nowMs) / total : 0;
+                      );
+                    }
                     return (
-                      <TouchableOpacity
-                        key={`fl_${r}`}
-                        style={[styles.floorLayerBtn, styles.floorBuilding]}
-                        onPress={() => onFinishWithGems(cell.col, cell.row, gemCost)}
-                        activeOpacity={0.85}
-                      >
-                        {/* builder at work on this floor; tap to finish it now with gems */}
-                        <BuildingFx width={s(198)} height={s(36)} progress={progress} remSec={remSec} compact builderHeight={s(62)} builderAt={0.24} />
-                        <View style={styles.buildTag}>
-                          <Text style={styles.hammerIcon}>Floor {r + 1} • {remSec}s</Text>
-                          <View style={styles.gemFinishPill}>
-                            <IconLabel icon="gem" size={s(11)} textStyle={styles.gemFinishText}>{gemCost}</IconLabel>
-                          </View>
-                        </View>
-                      </TouchableOpacity>
+                      <View style={[styles.blockBadge, coins >= up.cost && styles.blockBadgeOpen]}>
+                        <IconLabel icon="coin" size={s(10)} textStyle={styles.blockBadgeText}>{up.cost}</IconLabel>
+                      </View>
                     );
-                  }
-
-                  return (
-                    <TouchableOpacity
-                      key={`fl_${r}`}
-                      style={[styles.floorLayerBtn, { zIndex: 3 + r }, tab === 'upgrading' && upgrade && styles.floorUpgradeGlow]}
-                      onPress={() => setInspectTarget(cell)}
-                      activeOpacity={0.85}
-                    >
-                      <Image source={FLOOR_SPRITES[cell.material]} style={styles.floorImg} resizeMode="stretch" />
-                      {tab === 'upgrading' && (() => {
-                        const nextTier = cell.material === 'wood' ? 'stone' : cell.material === 'stone' ? 'reinforced' : null;
-                        const reqArena = nextTier ? ((castleConfig.tierUnlockArenas as Record<string, number>)[nextTier] ?? 1) : 1;
-                        const tierLocked = upgrade && arenaIndex < reqArena;
-                        return (
-                          <View style={styles.floorUpgradeBadge}>
-                            {upgrade && !tierLocked ? (
-                              <IconLabel
-                                icon="coin"
-                                size={s(10)}
-                                before={`↑ ${upgrade.next.toUpperCase()}`}
-                                textStyle={styles.tierBadgeText}
-                              >
-                                {upgrade.cost}
-                              </IconLabel>
-                            ) : (
-                              <Text style={styles.tierBadgeText}>
-                                {!upgrade ? '✨ MAX IRON' : `🔒 ARENA ${reqArena}`}
-                              </Text>
-                            )}
-                          </View>
-                        );
-                      })()}
-                    </TouchableOpacity>
-                  );
-                })}
-
-                {/* HULL + TRACKS */}
-                {(() => {
-                  const baseFloor = getCell(1, 0) || castle.find((c) => c.row === 0);
-                  const baseMat: BlockMaterial = baseFloor?.material ?? 'wood';
-                  return (
-                    <Image
-                      source={HULL_SPRITES[baseMat]}
-                      style={styles.hullTracksImg}
-                      resizeMode="contain"
-                      pointerEvents="none"
-                    />
-                  );
-                })()}
+                  }}
+                />
               </Animated.View>
             )}
             <View style={styles.groundShadow} pointerEvents="none" />
@@ -884,7 +767,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 <View>
                   <GameText style={styles.sheetTitle}>BUILD BLOCK</GameText>
                   <Text style={styles.sheetSub}>
-                    Floor {buildTarget ? buildTarget.row + 1 : ''} • pick your block
+                    {buildTarget ? `${CASTLE_COL_NAMES[buildTarget.col]} • Floor ${buildTarget.row + 1}` : ''} • pick your block
                   </Text>
                 </View>
                 <TouchableOpacity style={styles.closeBtn} onPress={() => setBuildTarget(null)}>
@@ -946,7 +829,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           </View>
         </Modal>
 
-        {/* Inspect / upgrade / remove */}
+        {/* Inspect / upgrade */}
         <Modal visible={!!inspectTarget} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setInspectTarget(null)}>
           <View style={styles.modalBackdrop}>
             {inspectTarget && (
@@ -966,15 +849,13 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 </View>
                 <GameText style={styles.sheetTitle}>{MAT_LABEL[inspectTarget.material]} BLOCK</GameText>
                 <Text style={styles.inspectSub}>
-                  Floor {inspectTarget.row + 1} • Slot ({inspectTarget.col + 1}, {inspectTarget.row + 1})
+                  {CASTLE_COL_NAMES[inspectTarget.col]} • Floor {inspectTarget.row + 1}
                 </Text>
 
                 {(() => {
-                  const upg = NEXT_MATERIAL[inspectTarget.material];
-                  const nextTier = inspectTarget.material === 'wood' ? 'stone' : inspectTarget.material === 'stone' ? 'reinforced' : null;
-                  const reqArena = nextTier ? ((castleConfig.tierUnlockArenas as Record<string, number>)[nextTier] ?? 1) : 1;
+                  const upg = BLOCK_UPGRADES[inspectTarget.material];
+                  const reqArena = upg ? ((castleConfig.tierUnlockArenas as Record<string, number>)[upg.next] ?? 1) : 1;
                   const tierLocked = !!upg && arenaIndex < reqArena;
-                  const remCheck = canRemoveBlock(castle, inspectTarget.col, inspectTarget.row);
                   return (
                     <View style={styles.inspectActions}>
                       {upg ? (
@@ -987,9 +868,9 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                           }}
                         >
                           {tierLocked ? (
-                            <Text style={styles.upgBtnText}>{`🔒 Reach Arena ${reqArena} for ${upg.next}`}</Text>
+                            <Text style={styles.upgBtnText}>{`🔒 Reach Arena ${reqArena} for ${upg.label}`}</Text>
                           ) : (
-                            <IconLabel icon="coin" size={s(15)} before={`⬆️ Upgrade to ${upg.next} `} textStyle={styles.upgBtnText}>
+                            <IconLabel icon="coin" size={s(15)} before={`⬆️ Upgrade to ${upg.label} `} textStyle={styles.upgBtnText}>
                               {upg.cost}
                             </IconLabel>
                           )}
@@ -997,27 +878,6 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                       ) : (
                         <Text style={styles.maxInfoText}>✨ Maximum Tier Reached</Text>
                       )}
-
-                      <TouchableOpacity
-                        style={[styles.sellBtn, !remCheck.ok && styles.btnDisabled]}
-                        onPress={() => {
-                          if (!remCheck.ok) {
-                            showToast(remCheck.reason || 'Cannot remove');
-                            setInspectTarget(null);
-                            return;
-                          }
-                          onRemoveCell(inspectTarget.col, inspectTarget.row);
-                          setInspectTarget(null);
-                        }}
-                      >
-                        {remCheck.ok ? (
-                          <IconLabel icon="wood" size={s(13)} before="🗑️ Remove (+25" textStyle={styles.sellBtnText}>
-                            Refund)
-                          </IconLabel>
-                        ) : (
-                          <Text style={styles.sellBtnText}>{`🔒 ${remCheck.reason}`}</Text>
-                        )}
-                      </TouchableOpacity>
                     </View>
                   );
                 })()}
@@ -1139,7 +999,7 @@ const RAW_STYLES = {
   iconButtonFill: {
     flex: 1,
     width: '100%',
-    borderRadius: 6,
+    borderRadius: 8.5,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1216,108 +1076,18 @@ const RAW_STYLES = {
     overflow: 'hidden',
   },
   verticalStack: { alignItems: 'center', justifyContent: 'flex-end' },
-  ghostSlot: {
-    width: 150,
-    height: 30,
-    transform: [{ translateX: 14 }],
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(42,103,126,0.78)',
-    borderRadius: 4,
-    marginBottom: 4,
-    paddingHorizontal: 6,
+  blockBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 2,
+    backgroundColor: 'rgba(87,114,126,0.95)', borderRadius: 6, borderWidth: 1.2, borderColor: '#DCE8ED',
+    paddingHorizontal: 4, paddingVertical: 1,
   },
-  corner: { position: 'absolute', width: 13, height: 10, borderColor: '#FFFFFF' },
-  cTL: { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3 },
-  cTR: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3 },
-  cBL: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3 },
-  cBR: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3 },
-  ghostPlus: {
-    width: 19,
-    height: 19,
-    borderRadius: 10,
-    backgroundColor: '#FFC93C',
-    borderWidth: 1.6,
-    borderColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ghostPlusTxt: { color: '#2A1608', fontSize: 13, fontWeight: '900', lineHeight: 15 },
-  ghostLabel: { color: '#FFFFFF', fontSize: 11, letterSpacing: 0.6, marginRight: 4 },
-  ghostCostPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: 'rgba(42,103,126,0.95)',
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 6,
-    borderWidth: 1.2,
-    borderColor: 'rgba(255, 255, 255, 0.28)',
-  },
-  ghostCostIcon: { fontSize: 9 },
-  ghostCostTxt: {
-    color: '#FFFFFF', fontSize: 16,
-  },
-  ghostCostBad: { color: '#FFB3AB' },
-  ghostSlotLocked: { borderColor: 'rgba(255, 255, 255, 0.5)', backgroundColor: 'rgba(87,114,126,0.72)' },
-  ghostPlusLocked: { backgroundColor: '#8A7A62' },
-  roofBtn: { zIndex: 8, marginBottom: -2.2, transform: [{ translateX: 2 }] },
-  topRoofImg: { width: 177, height: 73 },
-  floorLayerBtn: {
-    width: 198,
-    height: 36,
-    justifyContent: 'center',
-    alignItems: 'center',
-    // upper floors stand on the lower ones (zIndex is set per floor)
-    marginBottom: -2.2,
-    transform: [{ translateX: 12.4 }],
-  },
-  // in front of the roof and the floor above, so the builder is never hidden behind them
-  floorBuilding: { zIndex: 9 },
-  floorImg: { width: 198, height: 36 },
-  floorUpgradeGlow: { borderWidth: 2, borderColor: '#FFC93C', borderRadius: 6 },
-  floorUpgradeBadge: {
-    position: 'absolute',
-    backgroundColor: 'rgba(42,103,126,0.95)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    borderWidth: 1.2,
-    borderColor: '#FFC93C',
-  },
-  tierBadgeText: { color: '#FFFFFF', fontSize: 9.5, fontWeight: '900' },
-  floorScaffolding: {
-    width: 162,
-    height: 35,
-    transform: [{ translateX: 14 }],
-    backgroundColor: '#2A677E',
-    borderWidth: 2,
-    borderColor: '#FFC93C',
-    borderRadius: 6,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 2,
-    zIndex: 7,
-  },
-  hammerIcon: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
-  buildTag: {
-    position: 'absolute',
-    right: 6,
-    top: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(42,103,126,0.95)',
-    borderRadius: 6,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-  },
+  blockBadgeOpen: { backgroundColor: '#2E9A2A', borderColor: '#C9FFC0' },
+  blockBadgeMax: { backgroundColor: '#C08A17', borderColor: '#FFE9A8' },
+  blockBadgeText: { color: '#FFFFFF', fontSize: 9.5, fontWeight: '900' },
   gemFinishPill: {
+    position: 'absolute',
+    top: -17,
+    alignSelf: 'center',
     backgroundColor: '#3CA5CB',
     paddingHorizontal: 5,
     paddingVertical: 1,
@@ -1326,8 +1096,6 @@ const RAW_STYLES = {
     borderColor: '#FFFFFF',
   },
   gemFinishText: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
-  // its iron rail is in front of the first floor, so the castle sits inside the base
-  hullTracksImg: { width: 189, height: 104, marginTop: -4.7, zIndex: 7 },
   groundShadow: {
     width: 150,
     height: 7,
@@ -1495,11 +1263,11 @@ const RAW_STYLES = {
   tabBtn: {
     flex: 1, maxWidth: 160, height: 38, borderRadius: 10, overflow: 'visible',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderColor: '#1F5468', backgroundColor: '#1F5468',
+    borderWidth: 1.5, borderColor: '#1F5468',
   },
   tabFill: {
     flex: 1,
-    borderRadius: 6,
+    borderRadius: 8.5,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
@@ -1666,14 +1434,4 @@ const RAW_STYLES = {
   upgBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   btnDisabled: { opacity: 0.45 },
   maxInfoText: { color: '#FFC93C', fontSize: 12, fontWeight: '900' },
-  sellBtn: {
-    width: '100%',
-    backgroundColor: '#B91C1C',
-    paddingVertical: 9,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#7A1212',
-    alignItems: 'center',
-  },
-  sellBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
 } as const;

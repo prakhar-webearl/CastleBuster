@@ -49,6 +49,11 @@ interface VsMatchupBannerProps {
   arenaName: string;
   strengthLabel?: string;
   strengthColor?: string;
+  /** How this enemy fights, e.g. "Sniper" + "Aims at your heroes". */
+  styleLabel?: string;
+  styleHint?: string;
+  /** Bonus goal of this battle with its reward. */
+  goalText?: string;
   playerCrew: CrewMemberSpec[];
   enemyCrew: CrewMemberSpec[];
   onDone: () => void;
@@ -64,6 +69,9 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
   arenaName,
   strengthLabel,
   strengthColor = '#38bdf8',
+  styleLabel,
+  styleHint,
+  goalText,
   playerCrew,
   enemyCrew,
   onDone,
@@ -230,6 +238,12 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
           </View>
         </View>
         {crewRow(enemyCrew, true)}
+        {styleLabel ? (
+          <View style={styles.stylePill}>
+            <Text style={styles.styleName}>{styleLabel.toUpperCase()}</Text>
+            {styleHint ? <Text style={styles.styleHint}>{styleHint}</Text> : null}
+          </View>
+        ) : null}
       </Animated.View>
 
       {/* VS badge */}
@@ -251,6 +265,11 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
             <Text style={[styles.strengthText, { color: strengthColor }]}>
               {strengthLabel.toUpperCase()} MATCH
             </Text>
+          </View>
+        ) : null}
+        {goalText ? (
+          <View style={styles.goalPill}>
+            <Text style={styles.goalText} numberOfLines={1}>{`BONUS: ${goalText}`}</Text>
           </View>
         ) : null}
       </Animated.View>
@@ -419,6 +438,14 @@ const RAW_STYLES = {
     fontWeight: '900',
     letterSpacing: 1,
   },
+  goalPill: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 8, borderWidth: 2, borderColor: '#B5F5A8', backgroundColor: '#2E8B3A' },
+  goalText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
+  stylePill: {
+    alignSelf: 'flex-end', alignItems: 'flex-end', marginTop: 4, paddingHorizontal: 10, paddingVertical: 4,
+    borderRadius: 8, borderWidth: 2, borderColor: '#FFB9B0', backgroundColor: '#A3271F',
+  },
+  styleName: { color: '#FFC21A', fontSize: 13, fontWeight: '900', letterSpacing: 0.6 },
+  styleHint: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '800' },
   strengthPill: {
     backgroundColor: 'rgba(9, 9, 11, 0.85)',
     paddingHorizontal: 12,

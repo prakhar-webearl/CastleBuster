@@ -1,5 +1,5 @@
 import { HERO_PERK_KIND } from './heroPerks';
-import { AmmoType, CrewMemberSpec } from '../../types/game';
+import { AmmoType, CastleCell, CrewMemberSpec } from '../../types/game';
 import unitsConfig from './unitsConfig.json';
 
 export interface OwnedUnit {
@@ -43,33 +43,28 @@ export function getUnitStatsForLevel(defId: AmmoType, level: number): { hp: numb
   };
 }
 
-/**
- * Castle level -> max unit slots (capped at 6 to match 6 castle crew positions):
- * Level 1: 2, Level 2-3: 4, Level 4+: 6
- */
-export function slotsFromCastleLevel(castleLevel: number): number {
+/** Crew places a castle had at each level before it was built from blocks (old saves only). */
+export function legacyCastleSlots(castleLevel: number): number {
   if (castleLevel <= 1) return 2;
-  if (castleLevel <= 3) return 4;
-  return Math.min(unitsConfig.maxSlots ?? 6, 6);
+  return castleLevel <= 3 ? 4 : 6;
 }
 
+/** In a castle every tower block seats one hero (SLOT_COORDS); on a rig every deck box does. */
 export function getSlotUnlockState(
   slotIdx: number,
-  castleLevel: number,
+  castle: CastleCell[],
   arenaIndex: number,
   rigBoxCount?: number
 ): SlotUnlockState {
-  // On the War Rig every hero rides in a deck box, so seats come from boxes, not castle level.
   if (rigBoxCount !== undefined) {
     if (slotIdx >= rigBoxCount) return { status: 'lockedByCastle', reason: 'Add Rig Box' };
     return { status: 'open' };
   }
-  const castleSlots = slotsFromCastleLevel(castleLevel);
-  const reqArena = unitsConfig.slotUnlockArenas[slotIdx] ?? 0;
-
-  if (slotIdx >= castleSlots) {
-    return { status: 'lockedByCastle', reason: 'Upgrade Castle' };
+  const seat = slotIdx < CASTLE_HERO_SLOTS ? SLOT_COORDS[slotIdx] : undefined;
+  if (!seat || !castle.some((c) => c.col === seat.col && c.row === seat.row)) {
+    return { status: 'lockedByCastle', reason: 'Build Tower' };
   }
+  const reqArena = unitsConfig.slotUnlockArenas[slotIdx] ?? 0;
   if (arenaIndex < reqArena) {
     return { status: 'lockedByArena', reason: `Reach Arena ${reqArena + 1}` };
   }
@@ -122,15 +117,49 @@ export function isCastleOnlyHero(defId: AmmoType): boolean {
   return getHeroUnlockRequirement(defId).unlockArena < 28;
 }
 
+/** Castle arenas and Mad Max each have their own heroes; one world's heroes never fight in the other. */
+export type HeroWorld = 'castle' | 'madmax';
+export function getHeroWorld(defId: AmmoType): HeroWorld {
+  return isCastleOnlyHero(defId) ? 'castle' : 'madmax';
+}
+
+/**
+ * The crew line-up made valid for a world: heroes of the other world, doubles and heroes past
+ * the last seat leave it. A seat that held a wrong hero goes to the best free hero of this
+ * world. Returns the same array when nothing had to change.
+ */
+export function fixCrewForWorld(
+  equippedIds: (AmmoType | null)[],
+  owned: OwnedUnit[],
+  world: HeroWorld,
+  seats: number
+): (AmmoType | null)[] {
+  const used = new Set<AmmoType>();
+  const next = equippedIds.map((id, i) => {
+    if (!id || i >= seats || getHeroWorld(id) !== world || used.has(id)) return null;
+    used.add(id);
+    return id;
+  });
+  const bench = owned
+    .filter((u) => getHeroWorld(u.defId) === world && !used.has(u.defId))
+    .sort((a, b) => getUnitStatsForLevel(b.defId, b.level).damage - getUnitStatsForLevel(a.defId, a.level).damage);
+  equippedIds.forEach((id, i) => {
+    if (id && i < seats && getHeroWorld(id) !== world) next[i] = bench.shift()?.defId ?? null;
+  });
+  // Never an empty crew while there is a hero to send.
+  if (next.length > 0 && !next.some(Boolean)) next[0] = bench.shift()?.defId ?? null;
+  return next.some((id, i) => id !== equippedIds[i]) ? next : equippedIds;
+}
+
 export function canBuyHero(
   defId: AmmoType,
   ownedUnits: OwnedUnit[],
   coins: number,
-  arenaIndex: number
+  /** The hero's card (given when its arena is reached) has been claimed. */
+  cardClaimed: boolean
 ): boolean {
   if (ownedUnits.some((u) => u.defId === defId)) return false;
-  const { unlockArena, unlockCoins } = getHeroUnlockRequirement(defId);
-  return arenaIndex >= unlockArena && coins >= unlockCoins;
+  return cardClaimed && coins >= getHeroUnlockRequirement(defId).unlockCoins;
 }
 
 export function countUpgradableUnits(owned: OwnedUnit[], coins: number): number {
@@ -161,10 +190,8 @@ export const SLOT_COORDS: { col: number; row: number }[] = [
   { col: 1, row: 1 },
 ];
 
-/** Floors a castle needs so that no floor holds more than two heroes (a castle has at most 3). */
-export function floorsForCrew(heroCount: number): number {
-  return Math.max(1, Math.min(3, Math.ceil(heroCount / 2)));
-}
+/** Towers only: two per floor. */
+export const CASTLE_HERO_SLOTS = 6;
 
 export function buildCrewFromEquipped(
   owned: OwnedUnit[],
@@ -189,6 +216,11 @@ export function buildCrewFromEquipped(
       damage: st.damage,
     });
   });
+  if (result.length === 0 && slotCoords) {
+    // Mad Max: the rig never carries a castle hero, not even as a stand-in.
+    const st = getUnitStatsForLevel('scrap_raider', 1);
+    return [{ id: 'p_scrap_raider_0', ammo: 'scrap_raider', ...(slotCoords[0] ?? SLOT_COORDS[0]), hp: st.hp, level: 1, damage: st.damage }];
+  }
   return result.length > 0
     ? result
     : [{ id: 'p_iron_ball_0', ammo: 'iron_ball', col: 0, row: 0, hp: 120, level: 1, damage: 55 }];
@@ -196,7 +228,7 @@ export function buildCrewFromEquipped(
 
 /** Special powers (battle engine: heroFx / onHeroImpact). Shown in the hero details. */
 export const HERO_POWERS: Partial<Record<AmmoType, { name: string; text: string }>> = {
-  crome_prophet: { name: 'Mirror Flash', text: 'A hit blinds the enemy crew: their next shot wobbles off target.' },
+  crome_prophet: { name: 'Mirror Flash', text: 'Blinds every enemy hero inside the blast: their next shot wobbles off target.' },
   dune_stalker: { name: 'Sandstorm Cloak', text: 'Each shot wraps your crew in sand: the next enemy shot may miss.' },
   water_keeper: { name: 'Healing Spray', text: 'Each splash heals every hero in your crew by 22% HP.' },
   magnet_scavenger: { name: 'Magnet Pull', text: 'Rips armour off: +60% damage to steel and green boxes and stone walls.' },

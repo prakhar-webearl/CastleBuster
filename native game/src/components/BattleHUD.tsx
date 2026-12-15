@@ -1,7 +1,6 @@
-import React, { useMemo } from 'react';
-import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import React, { memo, useEffect, useMemo, useRef } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
-import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { IconLabel, ResIcon } from './MenuIcons';
@@ -9,6 +8,7 @@ import { AppText as Text, GameText } from './GameText';
 import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Rect, Stop } from 'react-native-svg';
 import { FlatFill } from './FlatFill';
 import { GADGET_REFILL_GEMS } from '../features/economy/gemShop';
+import { useAim } from '../utils/aimStore';
 
 /**
  * Hold-to-drive pedal: a flat rounded-square key with a chevron arrow; it shrinks a little
@@ -153,6 +153,8 @@ const CREW_PORTRAITS: Record<AmmoType, any> = {
 
 interface BattleHUDProps {
   state: BattleState;
+  /** Bonus goal of this battle; `ok` = still met. */
+  goal?: { text: string; coins: number; ok: boolean };
   playerTrophies: number;
   enemyName: string;
   enemyTrophies: number;
@@ -169,10 +171,148 @@ interface BattleHUDProps {
   onToggleSfx?: () => void;
 }
 
+/** Shown only until the engine reports the crew that is really in the battle. */
 const AMMO_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard', 'frost_golem', 'pyro_drake'];
+
+const NO_CREW: NonNullable<BattleState['enemyCrew']> = [];
+
+/** Angle and power while aiming; redraws on its own, many times a second. */
+const AimNumbers: React.FC<{ style: any }> = ({ style }) => {
+  const aim = useAim();
+  return <Text style={style}>{`⚡ ${aim.powerPct}%   ↗ ${aim.angleDeg}°`}</Text>;
+};
+
+const useHudStyles = () => {
+  const { s, fs, isSmallPhone } = useResponsive();
+  const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
+  return { s, isSmallPhone, styles };
+};
+
+/** One hero card of the bottom bar. */
+const CrewCard = memo<{ id: AmmoType; level: number; selected: boolean; onSelect: (id: AmmoType) => void }>(
+  ({ id, level, selected, onSelect }) => {
+    const { s, isSmallPhone, styles } = useHudStyles();
+    return (
+      <TouchableOpacity
+        style={[styles.crewCard, isSmallPhone && { width: s(42), height: s(42) }, selected && styles.crewCardSelected]}
+        onPress={() => onSelect(id)}
+        activeOpacity={0.85}
+      >
+        {/* Green Checkered Background */}
+        <View style={styles.checkerGrid} pointerEvents="none">
+          {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((cell) => (
+            <View key={cell} style={[styles.checkerCell, { backgroundColor: cell % 2 === 0 ? '#22c55e' : '#4ade80' }]} />
+          ))}
+        </View>
+        <Image source={CREW_PORTRAITS[id]} style={styles.crewPortrait} resizeMode="contain" resizeMethod="resize" fadeDuration={0} />
+        <Text style={styles.crewLvl}>Lvl {level}</Text>
+        <View style={styles.ammoPill}>
+          <Text style={styles.crewCount}>∞</Text>
+        </View>
+        {/* 4 White Corner Selection Brackets (reference style) */}
+        {selected && (
+          <>
+            <View style={[styles.cornerBracket, styles.cornerTL]} />
+            <View style={[styles.cornerBracket, styles.cornerTR]} />
+            <View style={[styles.cornerBracket, styles.cornerBL]} />
+            <View style={[styles.cornerBracket, styles.cornerBR]} />
+          </>
+        )}
+      </TouchableOpacity>
+    );
+  }
+);
+
+/**
+ * Hero bar: every living hero of your crew, in crew order. It sits between the drive buttons
+ * and the powers; a crew too big for that space (a full War Rig has 25) scrolls sideways.
+ */
+const CrewBar = memo<{
+  ids: AmmoType[];
+  /** Level of each hero of `ids`, comma separated. */
+  levels: string;
+  selected: AmmoType;
+  hidden: boolean;
+  screenW: number;
+  onSelect: (id: AmmoType) => void;
+}>(({ ids, levels, selected, hidden, screenW, onSelect }) => {
+  const { s, isSmallPhone, styles } = useHudStyles();
+  const cardW = s(isSmallPhone ? 42 : 50);
+  // a big crew sits closer together, so more of it is in view
+  const gap = s(ids.length > 8 || isSmallPhone ? 6 : 12);
+  const pad = s(5);
+  const avail = Math.max(s(120), screenW - s(166) - s(146));
+  const contentW = ids.length * (cardW + gap) - gap + pad * 2;
+  const barW = Math.min(avail, contentW);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const index = ids.indexOf(selected);
+  const showSelected = (animated: boolean) => {
+    if (index < 0 || contentW <= barW) return;
+    const x = pad + index * (cardW + gap) + cardW / 2 - barW / 2;
+    scrollRef.current?.scrollTo({ x: Math.max(0, Math.min(contentW - barW, x)), animated });
+  };
+  // Picking a hero by tapping it on the rig brings its card into view.
+  useEffect(() => showSelected(true), [selected]);
+  const lvl = levels.split(',');
+  return (
+    <View style={[styles.bottomCrewBar, hidden && { opacity: 0 }]} pointerEvents={hidden ? 'none' : 'box-none'}>
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        scrollEnabled={contentW > barW}
+        style={{ width: barW, flexGrow: 0 }}
+        contentContainerStyle={[styles.crewStack, { gap, padding: pad }]}
+        onContentSizeChange={() => showSelected(false)}
+      >
+        {ids.map((id, i) => (
+          <CrewCard key={id} id={id} level={Number(lvl[i]) || 1} selected={selected === id} onSelect={onSelect} />
+        ))}
+      </ScrollView>
+    </View>
+  );
+});
+
+/** Enemy roster down the right edge: every enemy hero, dead ones crossed out. */
+const EnemyRoster = memo<{ crew: NonNullable<BattleState['enemyCrew']>; screenH: number }>(({ crew, screenH }) => {
+  const { s, styles } = useHudStyles();
+  const big = crew.length > 10;
+  const top = s(80);
+  // (a big crew stops above the shield and bomb buttons instead of lying over them)
+  const avail = Math.max(s(120), screenH - top - s(big ? 124 : 16));
+  const gap = s(big ? 3 : 5);
+  // shrink tiles to fit; past the minimum they wrap into more columns (to the left)
+  const tile = Math.max(s(big ? 22 : 26), Math.min(s(38), Math.floor(avail / Math.max(1, crew.length)) - gap));
+  const cols = Math.max(1, Math.ceil(crew.length / Math.max(1, Math.floor((avail + gap) / (tile + gap)))));
+  const alive = crew.filter((c) => c.alive).length;
+  return (
+    <View pointerEvents="none" style={[styles.rosterWrap, { top, maxHeight: avail + s(22), gap }]}>
+      <View style={styles.rosterCount}>
+        <Text style={styles.rosterCountText}>{`${alive}/${crew.length}`}</Text>
+      </View>
+      <View style={[styles.rosterGrid, { maxHeight: avail, gap, width: cols * (tile + gap) }]}>
+        {crew.map((c, i) => (
+          <View
+            key={`${c.ammo}_${i}`}
+            style={[styles.rosterTile, { width: tile, height: tile }, c.alive ? styles.rosterTileAlive : styles.rosterTileDead]}
+          >
+            <Image source={CREW_PORTRAITS[c.ammo]} style={[styles.rosterImg, !c.alive && styles.rosterImgDead]} resizeMode="contain" resizeMethod="resize" fadeDuration={0} />
+            {!c.alive && (
+              <View style={styles.rosterX}>
+                <View style={[styles.rosterXBar, { transform: [{ rotate: '45deg' }] }]} />
+                <View style={[styles.rosterXBar, { transform: [{ rotate: '-45deg' }] }]} />
+              </View>
+            )}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+});
 
 export const BattleHUD: React.FC<BattleHUDProps> = ({
   state,
+  goal,
   playerTrophies,
   enemyName,
   enemyTrophies,
@@ -187,25 +327,21 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
   sfxMuted = false,
   onToggleSfx,
 }) => {
-  const { s, fs, isSmallPhone } = useResponsive();
-  const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
-  const smallPhoneCrewDockStyle = useMemo(() => ({ left: s(210), right: s(8) }), [s]);
-  const smallPhoneCrewStackStyle = useMemo(() => ({ gap: s(6) }), [s]);
-  const smallPhoneCrewCardStyle = useMemo(() => ({ width: s(42), height: s(42) }), [s]);
+  const { s, styles } = useHudStyles();
   const isPlayerTurn = state.turn === 'player' && !state.isResolvingShot && !state.winner;
   const fuelPct = Math.max(0, Math.min(100, state.moveFuelPct ?? 100));
   const timerPct = Math.max(0, Math.min(100, (state.turnSecondsLeft / 28) * 100));
 
+  const { width: screenW, height: screenH } = useWindowDimensions();
+  const crewIds = useMemo(
+    () => (state.aliveCrewAmmos?.length ? state.aliveCrewAmmos.filter((id, i, all) => all.indexOf(id) === i) : AMMO_ORDER),
+    [state.aliveCrewAmmos]
+  );
+  // One string instead of the map (a new object on every redraw), so the hero cards can rest.
+  const crewLevels = crewIds.map((id) => unitLevels?.[id] ?? 1).join();
+
   // Enemy roster down the right edge: every enemy hero, dead ones crossed out.
-  const { height: screenH } = useWindowDimensions();
-  const enemyCrew = state.enemyCrew ?? [];
-  const rosterTop = s(80);
-  const rosterAvail = Math.max(s(120), screenH - rosterTop - s(16));
-  const rosterGap = s(5);
-  // shrink tiles to fit; past the minimum they wrap into a second column (to the left)
-  const rosterTile = Math.max(s(26), Math.min(s(38), Math.floor(rosterAvail / Math.max(1, enemyCrew.length)) - rosterGap));
-  const rosterCols = Math.max(1, Math.ceil((enemyCrew.length * (rosterTile + rosterGap)) / rosterAvail));
-  const enemyAlive = enemyCrew.filter((c) => c.alive).length;
+  const enemyCrew = state.enemyCrew ?? NO_CREW;
 
   return (
     <View style={styles.container} pointerEvents="box-none">
@@ -290,40 +426,13 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
         </View>
       </View>
 
-      {enemyCrew.length > 0 && (
-        <View
-          pointerEvents="none"
-          style={[styles.rosterWrap, { top: rosterTop, maxHeight: rosterAvail + s(22), gap: rosterGap }]}
-        >
-          <View style={styles.rosterCount}>
-            <Text style={styles.rosterCountText}>{`${enemyAlive}/${enemyCrew.length}`}</Text>
-          </View>
-          <View style={[styles.rosterGrid, { maxHeight: rosterAvail, gap: rosterGap, width: rosterCols * (rosterTile + rosterGap) }]}>
-            {enemyCrew.map((c, i) => (
-              <View
-                key={`${c.ammo}_${i}`}
-                style={[
-                  styles.rosterTile,
-                  { width: rosterTile, height: rosterTile },
-                  c.alive ? styles.rosterTileAlive : styles.rosterTileDead,
-                ]}
-              >
-                <Image
-                  source={CREW_PORTRAITS[c.ammo]}
-                  style={[styles.rosterImg, !c.alive && styles.rosterImgDead]}
-                  resizeMode="contain"
-                />
-                {!c.alive && (
-                  <View style={styles.rosterX}>
-                    <View style={[styles.rosterXBar, { transform: [{ rotate: '45deg' }] }]} />
-                    <View style={[styles.rosterXBar, { transform: [{ rotate: '-45deg' }] }]} />
-                  </View>
-                )}
-              </View>
-            ))}
-          </View>
+      {goal && !state.winner && (
+        <View style={[styles.goalChip, goal.ok ? styles.goalChipOn : styles.goalChipOff]} pointerEvents="none">
+          <Text style={styles.goalChipText} numberOfLines={1}>{`${goal.ok ? '🎯' : '✕'} ${goal.text}  ${goal.ok ? `+${goal.coins} 🪙` : ''}`.trim()}</Text>
         </View>
       )}
+
+      {enemyCrew.length > 0 && <EnemyRoster crew={enemyCrew} screenH={screenH} />}
 
       {/* Battle actions, aiming feedback, and gadgets */}
       <View style={styles.midRow} pointerEvents="box-none">
@@ -332,9 +441,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
 
         {state.isAiming ? (
           <View style={styles.aimBadge} pointerEvents="none">
-            <Text style={styles.aimText}>
-              ⚡ {state.aimPowerPct}%   ↗ {state.aimAngleDeg}°
-            </Text>
+            <AimNumbers style={styles.aimText} />
           </View>
         ) : isPlayerTurn && state.round === 1 ? (
           <View style={styles.hintPill} pointerEvents="none">
@@ -398,67 +505,9 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
         </View>
       )}
 
-      {/* Bottom Character Selector Box (green-checkered cards; hides immediately when aiming starts!) */}
-      {isPlayerTurn && !state.isAiming && (
-        <View
-          style={[styles.bottomCrewBar, isSmallPhone && smallPhoneCrewDockStyle]}
-          pointerEvents="box-none"
-        >
-          <View style={[styles.crewStack, isSmallPhone && smallPhoneCrewStackStyle]} pointerEvents="box-none">
-            {AMMO_ORDER.map((id) => {
-              if (state.aliveCrewAmmos && !state.aliveCrewAmmos.includes(id)) return null;
-              const cfg = AMMO_CONFIGS[id];
-              const count = state.ammoCounts[id];
-              const selected = state.selectedAmmo === id;
-              const disabled = false;
-
-              return (
-                <TouchableOpacity
-                  key={id}
-                  style={[
-                    styles.crewCard,
-                    isSmallPhone && smallPhoneCrewCardStyle,
-                    selected && styles.crewCardSelected,
-                    disabled && styles.disabledBtn,
-                  ]}
-                  onPress={() => !disabled && onSelectAmmo(id)}
-                  activeOpacity={0.85}
-                >
-                  {/* Green Checkered Background */}
-                  <View style={styles.checkerGrid} pointerEvents="none">
-                    {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((cell) => (
-                      <View
-                        key={cell}
-                        style={[
-                          styles.checkerCell,
-                          { backgroundColor: cell % 2 === 0 ? '#22c55e' : '#4ade80' },
-                        ]}
-                      />
-                    ))}
-                  </View>
-
-                  <Image source={CREW_PORTRAITS[id]} style={styles.crewPortrait} resizeMode="contain" />
-
-                  <Text style={styles.crewLvl}>Lvl {unitLevels?.[id] ?? 1}</Text>
-                  <View style={styles.ammoPill}>
-                    <Text style={styles.crewCount}>∞</Text>
-                  </View>
-
-                  {/* 4 White Corner Selection Brackets (reference style) */}
-                  {selected && (
-                    <>
-                      <View style={[styles.cornerBracket, styles.cornerTL]} />
-                      <View style={[styles.cornerBracket, styles.cornerTR]} />
-                      <View style={[styles.cornerBracket, styles.cornerBL]} />
-                      <View style={[styles.cornerBracket, styles.cornerBR]} />
-                    </>
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-      )}
+      {/* Hero bar. It stays mounted while hidden: building up to 25 cards again at every turn
+          and after every aim made the game stutter. */}
+      <CrewBar ids={crewIds} levels={crewLevels} selected={state.selectedAmmo} hidden={!isPlayerTurn || state.isAiming} screenW={screenW} onSelect={onSelectAmmo} />
     </View>
   );
 };
@@ -763,6 +812,10 @@ const RAW_STYLES = {
     alignItems: 'flex-end',
     gap: 14,
   },
+  goalChip: { position: 'absolute', left: 12, top: 80, zIndex: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, borderWidth: 2 },
+  goalChipOn: { backgroundColor: '#2E8B3A', borderColor: '#B5F5A8' },
+  goalChipOff: { backgroundColor: '#3B525D', borderColor: '#8FA3B5' },
+  goalChipText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
   rosterWrap: { position: 'absolute', right: 6, alignItems: 'flex-end', zIndex: 5 },
   rosterCount: {
     paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8,
@@ -865,15 +918,14 @@ const RAW_STYLES = {
   },
   bottomCrewBar: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 10,
+    left: 166,
+    right: 146,
+    bottom: 5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   crewStack: {
     flexDirection: 'row',
-    gap: 12,
     alignItems: 'center',
   },
   crewCard: {

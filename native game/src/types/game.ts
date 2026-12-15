@@ -60,6 +60,10 @@ export interface ArenaPreset {
   aiAccuracy: number;
   difficultyBucket?: 'weaker' | 'equal' | 'stronger' | 'boss';
   enemyHpMult?: number;
+  /** How the enemy fights (what it aims at). */
+  enemyStyle?: 'sniper' | 'breaker' | 'bomber' | 'tank';
+  /** Enemy's starting spot, world px from the usual one (- = closer to the player). */
+  enemyShift?: number;
   /** Engine rig key for this match's enemy (War Rig matches; set at matchmaking). */
   enemyRigKey?: string;
   /** War Rig battles: how hilly the road is (0 flat .. 1 very rough). */
@@ -142,6 +146,8 @@ export type WebToRNMessage =
       blocksDestroyed: number;
       turn: TurnOwner;
       round: number;
+      /** Round limit of this battle (more for bigger crews). */
+      maxRounds?: number;
       turnSecondsLeft: number;
       isResolvingShot: boolean;
       selectedAmmo?: AmmoType;

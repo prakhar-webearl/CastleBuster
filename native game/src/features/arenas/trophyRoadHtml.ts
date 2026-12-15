@@ -249,11 +249,11 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
 
       // ---------- Arena title: number and name in one row, in the arena's own colours ----------
       const TITLE_COLORS = {
-        jungle: { top: '#2F8350', bot: '#103A23', line: '#B4F0BE' },
-        desert: { top: '#A0662A', bot: '#4A290C', line: '#FFE0A0' },
-        snow: { top: '#2F74AB', bot: '#113452', line: '#D2EEFF' },
-        lava: { top: '#AE3F25', bot: '#4B130B', line: '#FFC2A0' },
-        crystal: { top: '#7650C6', bot: '#2D1864', line: '#E2D0FF' },
+        jungle: { top: '#2F8350', line: '#B4F0BE' },
+        desert: { top: '#A0662A', line: '#FFE0A0' },
+        snow: { top: '#2F74AB', line: '#D2EEFF' },
+        lava: { top: '#AE3F25', line: '#FFC2A0' },
+        crystal: { top: '#7650C6', line: '#E2D0FF' },
       };
       // The row hangs right under the screen's own title bar, above the reward cards.
       function titleRow(H) {
@@ -299,16 +299,8 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         // plate
         ctx.beginPath();
         ctx.roundRect(left, top, w, h, 10 * k);
-        ctx.shadowColor = 'rgba(4, 8, 16, 0.5)';
-        ctx.shadowBlur = 10;
-        ctx.shadowOffsetY = 3;
-        const bg = ctx.createLinearGradient(0, top, 0, top + h);
-        bg.addColorStop(0, C.top);
-        bg.addColorStop(1, C.bot);
-        ctx.fillStyle = bg;
+        ctx.fillStyle = C.top;
         ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.shadowOffsetY = 0;
         // gold number end, cut on a slant like the home screen's bar
         ctx.save();
         ctx.clip();
@@ -318,10 +310,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.lineTo(left + tagW, top + h);
         ctx.lineTo(left, top + h);
         ctx.closePath();
-        const gold = ctx.createLinearGradient(0, top, 0, top + h);
-        gold.addColorStop(0, '#FFE27A');
-        gold.addColorStop(1, '#F0A324');
-        ctx.fillStyle = gold;
+        ctx.fillStyle = '#FACC5C';
         ctx.fill();
         ctx.beginPath();
         ctx.moveTo(left + tagW + slant, top);

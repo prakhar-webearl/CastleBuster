@@ -2,7 +2,7 @@ export type DifficultyBucket = 'weaker' | 'equal' | 'stronger' | 'boss';
 
 export interface BucketConfig {
   id: DifficultyBucket;
-  label: 'Easy' | 'Even' | 'Hard' | 'Very Hard';
+  label: 'Easy' | 'Even' | 'Hard' | 'Very Hard' | 'Boss';
   color: string;
   weight: number;          // Base probability weight (sums to 100)
   minRatio: number;        // Min opponent power / player power

@@ -1,8 +1,10 @@
 import { GameMode, getArenaForTrophies } from '../features/arenas/arenaRules';
-import { floorsForCrew, getUnitStatsForLevel, SLOT_COORDS } from '../features/units/unitsRules';
-import unitsConfig from '../features/units/unitsConfig.json';
-import { AmmoType, BlockMaterial, CastleCell, CrewMemberSpec } from '../types/game';
+import { CASTLE_COLS, CASTLE_ROWS } from '../features/castle/castleRules';
+import { CASTLE_HERO_SLOTS, SLOT_COORDS } from '../features/units/unitsRules';
+import { BlockMaterial, CastleCell, CrewMemberSpec } from '../types/game';
 import { computePower } from './computePower';
+import { ENEMY_STYLES, EnemyStyle, pickEnemyStyle, rollEnemyShift } from './enemyStyles';
+import { getEnemyHeroPool, levelEnemyTeam, pickEnemyTeam } from './enemyCrew';
 import {
   ADAPTIVE_TUNING,
   BOT_NAMES,
@@ -21,14 +23,10 @@ export interface GeneratedOpponent {
   bucket: BucketConfig;
   aiAccuracy: number;
   enemyHpMult: number;
+  style: EnemyStyle;
+  /** Starting spot, world px from the usual one. */
+  shift: number;
 }
-
-const MADMAX_THEME_CREWS: Record<number, AmmoType[]> = {
-  1: ['scrap_raider', 'crome_prophet', 'dune_stalker', 'water_keeper', 'magnet_scavenger', 'wardrum_bruiser', 'frost_wastelander'],
-  2: ['ice_pickaxer', 'arctic_harpooner', 'frost_brawler', 'steam_juggernaut', 'drill_miner'],
-  3: ['crystal_miner', 'sonic_striker', 'iron_bastion', 'plasma_gunner', 'amethyst_mage'],
-  4: ['scrap_cleaver', 'chain_hooker', 'magma_blaster', 'forge_hammer', 'molten_caster'],
-};
 
 function getConsecutiveStreak(recentResults: ('win' | 'loss')[]): {
   wins: number;
@@ -90,8 +88,31 @@ export function rollDifficultyBucket(
   return MATCHMAKING_BUCKETS.equal;
 }
 
+const MATERIALS: BlockMaterial[] = ['wood', 'stone', 'reinforced'];
+
+/** A random castle: every column has its own height, and the towers hold at least `seats` blocks. */
+function randomCastle(seats: number): CastleCell[] {
+  const pick = (max: number) => Math.floor(Math.random() * max);
+  let heights: number[];
+  do {
+    heights = Array.from({ length: CASTLE_COLS }, () => 1 + pick(CASTLE_ROWS));
+  } while (heights[0] + heights[2] < seats || heights[1] > Math.max(heights[0], heights[2]));
+  // Stronger walls at the bottom; now and then one block is a step weaker than its floor.
+  const castle: CastleCell[] = [];
+  let tier = pick(MATERIALS.length);
+  for (let row = 0; row < CASTLE_ROWS; row++) {
+    for (let col = 0; col < CASTLE_COLS; col++) {
+      if (row >= heights[col]) continue;
+      const material = MATERIALS[Math.max(0, tier - (Math.random() < 0.2 ? 1 : 0))];
+      castle.push({ col, row, material, hasWindow: material === 'stone' });
+    }
+    if (Math.random() < 0.5) tier = Math.max(0, tier - 1);
+  }
+  return castle;
+}
+
 /**
- * Generates a valid modular opponent castle (1..3 floors, Wood/Stone/Iron)
+ * Generates an opponent castle block by block (Wood/Stone/Iron, its own shape)
  * whose power matches the target ratio of the player's castle.
  */
 export function generateOpponentMatch(params: {
@@ -102,95 +123,58 @@ export function generateOpponentMatch(params: {
   mode?: GameMode;
   baseEnemyCrew: CrewMemberSpec[];
   recentResults: ('win' | 'loss')[];
+  /** Keys (enemyTeamKey) of the last enemy teams; they do not come back right away. */
+  recentTeams?: string[];
+  /** Style and spot of the last enemy; the next one differs. */
+  lastStyle?: EnemyStyle;
+  lastShift?: number;
   forceBucket?: DifficultyBucket;
 }): GeneratedOpponent {
-  const { playerCastle, playerCrew, playerTrophies, baseEnemyCrew, recentResults, forceBucket, mode } = params;
+  const { playerCastle, playerCrew, playerTrophies, baseEnemyCrew, recentResults, recentTeams = [], lastStyle, lastShift, forceBucket, mode } = params;
   const playerPower = computePower(playerCastle, playerCrew);
   const bucket = rollDifficultyBucket(recentResults, forceBucket);
   const targetRatio = bucket.minRatio + Math.random() * (bucket.maxRatio - bucket.minRatio);
   const targetPower = playerPower * targetRatio;
+  const style = pickEnemyStyle(lastStyle, recentResults.length);
+  const styleInfo = ENEMY_STYLES[style];
 
-  // Scale enemy crew level/HP/damage from arena & difficulty bucket (capped at maxLevel for base stats)
   const arenaId = getArenaForTrophies(playerTrophies, mode).id;
   const isMadMax = arenaId >= 29;
   const mmWorld = isMadMax ? Math.min(4, Math.floor((arenaId - 29) / 10) + 1) : 0;
   const mmStage = isMadMax ? ((arenaId - 29) % 10) + 1 : 0;
-  // Mad Max: the enemy matches your crew's level (one level up on hard rolls) instead of
-  // stacking arena multipliers on top — so no one-shot wipes.
-  const madMaxHeroMult = 1;
   const enemyHpMult = isMadMax ? Number((1 + mmWorld * 0.05).toFixed(2)) : 1;
   const scaledTargetPower = isMadMax ? targetPower * (1 + mmWorld * 0.12 + mmStage * 0.025) : targetPower;
 
-  const arenaBaseLvl = Math.ceil(arenaId / 2);
-  const bucketOffset =
-    bucket.id === 'weaker' ? -1 : bucket.id === 'stronger' ? 1 : bucket.id === 'boss' ? 2 : 0;
-  const maxLvl = unitsConfig.maxLevel ?? 5;
-  // Mad Max: the enemy crew is never below your best hero's level.
-  const playerTopLvl = playerCrew.reduce((m, u) => Math.max(m, u.level ?? 1), 1);
-  const enemyLevel = isMadMax
-    ? Math.max(1, Math.min(maxLvl, playerTopLvl + (bucket.id === 'stronger' || bucket.id === 'boss' ? 1 : 0)))
-    : Math.max(1, Math.min(maxLvl, arenaBaseLvl + bucketOffset));
+  // Mad Max: at least as many heroes as you bring. Castle: never more than your own towers could
+  // seat, so a ground-floor castle meets two, not four.
+  const playerSeats = playerCastle.filter((c) => c.col !== 1).length;
+  const crewSize = isMadMax
+    ? Math.max(2, Math.min(25, playerCrew.length))
+    : Math.min(baseEnemyCrew.length, CASTLE_HERO_SLOTS, Math.max(2, playerSeats));
+  const world = isMadMax ? 'madmax' : 'castle';
+  const team = pickEnemyTeam(getEnemyHeroPool(world, arenaId - 1, crewSize), crewSize, playerCrew.map((u) => u.ammo), recentTeams, style);
+  const leveledCrew = levelEnemyTeam(team, playerCrew.map((u) => u.level ?? 1), bucket.id, world).map((u, idx) => ({
+    ...u,
+    damage: Math.round(u.damage * styleInfo.damage),
+    id: `e${idx + 1}`,
+  }));
 
-  const themePool = isMadMax ? MADMAX_THEME_CREWS[mmWorld] : null;
-  const baseSlots = isMadMax ? (mmStage >= 6 ? Math.min(5, themePool?.length ?? 4) : Math.min(4, themePool?.length ?? 4)) : baseEnemyCrew.length;
-  // Mad Max: at least as many heroes as you bring.
-  const crewSlots = isMadMax ? Math.max(2, Math.min(25, playerCrew.length)) : baseSlots;
-  const slotCoords: Array<{ col: number; row: number }> = [
-    { col: 0, row: 0 },
-    { col: 2, row: 0 },
-    { col: 0, row: 1 },
-    { col: 2, row: 1 },
-    { col: 0, row: 2 },
-  ];
+  // The towers always hold the whole crew; only then is the castle matched to the target power.
+  const seatsNeeded = isMadMax ? 2 : leveledCrew.length;
+  const castles = Array.from({ length: 160 }, () => {
+    const castle = randomCastle(seatsNeeded);
+    return { castle, diff: Math.abs(computePower(castle, leveledCrew as CrewMemberSpec[]) - scaledTargetPower) };
+  }).sort((a, b) => a.diff - b.diff);
+  // Any castle about as close as the best one will do, so shapes differ from battle to battle.
+  const close = castles.filter((c) => c.diff <= castles[0].diff + scaledTargetPower * 0.02);
+  const bestCastle = close[Math.floor(Math.random() * close.length)].castle;
 
-  const sourceCrew: CrewMemberSpec[] = isMadMax && themePool
-    ? Array.from({ length: crewSlots }, (_, idx) => ({
-        id: `mm_e${idx + 1}`,
-        ammo: themePool[idx % themePool.length],
-        col: (slotCoords[idx] ?? { col: idx % 5 }).col,
-        row: (slotCoords[idx] ?? { row: Math.floor(idx / 5) }).row,
-        hp: 150,
-      }))
-    : // Arena castles: seated like the player's crew, two per floor from the ground up. Never more
-      // heroes than the player's own castle could seat, so a one-floor castle meets two, not four.
-      baseEnemyCrew.slice(0, Math.max(1, playerCastle.length) * 2).map((u, idx) => ({ ...u, ...SLOT_COORDS[idx % SLOT_COORDS.length] }));
-
-  const scaledEnemyCrew: CrewMemberSpec[] = sourceCrew.map((u) => {
-    const st = getUnitStatsForLevel(u.ammo, enemyLevel);
-    return {
-      ...u,
-      level: enemyLevel,
-      hp: Math.round(st.hp * madMaxHeroMult),
-      damage: Math.round(st.damage * madMaxHeroMult),
-    };
-  });
-
-  // Candidate modular castles (1 to 3 floors, combinations of wood/stone/reinforced)
-  const mats: BlockMaterial[] = ['wood', 'stone', 'reinforced'];
-  // The castle is always tall enough for its crew; only then is it matched to the target power.
-  const minFloors = isMadMax ? 1 : floorsForCrew(sourceCrew.length);
-  let bestCastle: CastleCell[] = Array.from({ length: minFloors }, (_, r) => ({ col: 1, row: r, material: 'wood' as const }));
-  let bestDiff = Infinity;
-
-  for (let floors = minFloors; floors <= 3; floors++) {
-    // Test 24 random & structured tier mixes per floor count
-    for (let attempt = 0; attempt < 24; attempt++) {
-      const candidate: CastleCell[] = [];
-      for (let r = 0; r < floors; r++) {
-        const mIdx =
-          attempt < 3
-            ? attempt // uniform wood / stone / iron
-            : Math.floor(Math.random() * mats.length);
-        candidate.push({ col: 1, row: r, material: mats[mIdx], hasWindow: mats[mIdx] === 'stone' });
-      }
-      const p = computePower(candidate, scaledEnemyCrew);
-      const diff = Math.abs(p - scaledTargetPower);
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        bestCastle = candidate;
-      }
-    }
-  }
+  // Castle heroes sit in tower blocks from the ground up; the engine seats rig crews in their boxes.
+  const towers = SLOT_COORDS.filter((c) => c.col !== 1 && bestCastle.some((b) => b.col === c.col && b.row === c.row));
+  const scaledEnemyCrew: CrewMemberSpec[] = leveledCrew.map((u, idx) => ({
+    ...u,
+    ...(isMadMax ? { col: idx % 5, row: Math.floor(idx / 5) } : towers[idx % towers.length]),
+  }));
 
   const finalPower = computePower(bestCastle, scaledEnemyCrew);
   const ratio = finalPower / Math.max(1, playerPower);
@@ -205,7 +189,9 @@ export function generateOpponentMatch(params: {
     power: finalPower,
     playerPower,
     bucket,
-    aiAccuracy: bucket.aiAccuracy,
-    enemyHpMult,
+    aiAccuracy: Math.max(0.3, Math.min(0.92, bucket.aiAccuracy + styleInfo.accuracy)),
+    enemyHpMult: Number((enemyHpMult * styleInfo.wallHp).toFixed(2)),
+    style,
+    shift: rollEnemyShift(lastShift),
   };
 }
