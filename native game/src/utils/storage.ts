@@ -37,6 +37,8 @@ export interface PersistedGameProgress {
   madMaxBonusClaimed?: boolean;
   /** Mad Max level trophies (the castle level keeps using `trophies`). */
   madTrophies?: number;
+  /** True once castle and Mad Max share the one `trophies` count. */
+  sharedTrophies?: boolean;
   gameMode?: 'castle' | 'madmax';
   /** Crew line-up remembered per main level. */
   equipByMode?: Partial<Record<'castle' | 'madmax', (string | null)[]>>;

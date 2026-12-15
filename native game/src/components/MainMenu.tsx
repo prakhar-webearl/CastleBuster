@@ -867,7 +867,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   >
                     <TileFill colors={TILE.resource} style={styles.fillR6} />
                     <View style={styles.resIconDisc}>
-                      <Icon size={s(34)} />
+                      {/* the gem art fills its square more than the coin does: drawn smaller to match */}
+                      <Icon size={key === 'gems' ? s(28) : s(34)} />
                     </View>
                     <OutlineText style={counting ? [styles.resVal, { color: '#7CFF6B' }] : styles.resVal} strokeWidth={s(1.4)}>
                       {value}
@@ -2079,7 +2080,8 @@ const RAW_STYLES = {
     width: 162, height: 54, borderRadius: 10, overflow: 'hidden',
     justifyContent: 'center', alignItems: 'center',
   },
-  battleBtnText: { color: '#FFFFFF', fontSize: 26, fontStyle: 'italic', letterSpacing: 1.1 },
+  // dark brown on the yellow button: white was hard to read there
+  battleBtnText: { color: '#6B3300', fontSize: 30, fontStyle: 'italic', letterSpacing: 1.5 },
 
   // ================= MODALS =================
   modalBackdrop: {

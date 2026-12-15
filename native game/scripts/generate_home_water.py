@@ -100,7 +100,6 @@ def make(theme):
     for x in range(28 * K, W, 108 * K):   # posts, standing in the water
         d.rounded_rectangle([x, 14 * K, x + 12 * K, dh], radius=2 * K, fill=wood[2] + (255,))
         d.rectangle([x + 2 * K, 22 * K, x + 4 * K, dh], fill=wood[1] + (255,))
-        d.ellipse([x - 7 * K, 59 * K, x + 19 * K, 65 * K], fill=foam + (190,))
     x = 0
     while x < W:
         w = rnd.randint(38, 62) * K

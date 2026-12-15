@@ -355,13 +355,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // A hero picture shrunk to about its battle size, in halving steps so it stays clean.
       const heroCache = {};
       function heroSprite(crewKey, flip) {
-        const key = crewKey + (flip ? '|m' : '');
+        // Made at least as big as the hero can ever be on this screen (closest zoom, full
+        // sharpness), so it is only ever shrunk when drawn, never stretched (stretching blurred it).
+        const H = Math.max(200, Math.min(560, Math.ceil((80 * viewScale * 2.6 * Math.min(window.devicePixelRatio || 1, 1.5)) / 20) * 20));
+        const key = crewKey + (flip ? '|m' : '') + '@' + H;
         if (heroCache[key]) return heroCache[key];
         const f = atlasReady && ATLAS_FRAMES[crewKey];
         const img = f ? atlasImg : extraCrewImgs[crewKey];
         if (!img || (!f && !(img.complete && img.naturalWidth > 0))) return null;
         let sw = f ? f.w : img.naturalWidth, sh = f ? f.h : img.naturalHeight;
-        const H = 190;
         let src = img, sx = f ? f.x : 0, sy = f ? f.y : 0;
         const aspect = f ? 1 : sw / sh;
         while (sh > H * 2) {
@@ -1944,10 +1946,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (!hero) return false;
           const c = document.createElement('canvas');
           const w = size * hero.aspect;
-          c.width = Math.max(1, Math.ceil(w * 2.5));
-          c.height = Math.max(1, Math.ceil(size * 2.5));
+          const res = Math.max(2.5, Math.min(5, viewScale * 2.6 * Math.min(window.devicePixelRatio || 1, 1.5)));
+          c.width = Math.max(1, Math.ceil(w * res));
+          c.height = Math.max(1, Math.ceil(size * res));
           const g = c.getContext('2d');
-          g.scale(2.5, 2.5);
+          g.scale(c.width / w, c.height / size);
           g.translate(-(seat.lx - w / 2), -(seat.ly + 15 - size));
           g.clip(clip);
           g.drawImage(hero.c, seat.lx - w / 2, seat.ly + 15 - size, w, size);
@@ -5256,11 +5259,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const secs = (now - lastFpsTime) / 1000;
           const fps = frameCount / secs;
           // (a steady 30 is the phone's own battery limit, not a struggle)
-          const slow = secs < 1.5 && !document.hidden && blocks.length > 0 && introTimer <= 0 && fps < 48 && !(fps > 28.5 && fps < 31.5);
+          const slow = secs < 1.5 && !document.hidden && blocks.length > 0 && introTimer <= 0 && fps < 36 && !(fps > 28.5 && fps < 31.5);
           slowSecs = slow ? slowSecs + 1 : 0;
-          if (slowSecs >= 2 && renderRes > 1) {
+          // (only one small step, and only after 4 slow seconds: going lower made heroes blurry)
+          if (slowSecs >= 4 && renderRes > 1.25) {
             slowSecs = 0;
-            renderRes = renderRes > 1.25 ? 1.25 : 1;
+            renderRes = 1.25;
             resize();
           }
           frameCount = 0;
@@ -5863,6 +5867,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // --- Render Frame ---
         ctx.fillStyle = currentArena ? currentArena.groundColor : '#0f172a';
         ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+        // Ready-made pictures are drawn smaller than they were made: shrink them cleanly.
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.save();
         // Smooth "trauma" shake: strength eases in with the square of the trauma, and the
         // motion is a blend of slower sine waves (no high-frequency jitter), mostly sideways.

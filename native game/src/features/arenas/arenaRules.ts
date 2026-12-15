@@ -28,10 +28,11 @@ export const ALL_ARENAS: ArenaNode[] = arenasConfig.arenas as ArenaNode[];
 export const BUSTER_HARBOR = arenasConfig.harbor;
 
 // ---- Two main levels -------------------------------------------------------
-// Castle (arenas 1-28) and Mad Max (arenas 29+) are separate games, each with
-// its own trophy count starting at 0. Mad Max arenas keep their ids (themes,
-// hero unlocks and rig rules key off them) but their trophy numbers are
-// re-based so the first Mad Max arena starts at 0 trophies.
+// Castle (arenas 1-28) and Mad Max (arenas 29+) share ONE trophy count: a win in
+// either level adds to it, a loss takes from it. Mad Max opens at
+// MADMAX_UNLOCK_TROPHIES and its road starts right there, so both roads move on
+// together from then on. Mad Max arenas keep their ids (themes, hero unlocks and
+// rig rules key off them); only their trophy numbers are moved.
 export type GameMode = 'castle' | 'madmax';
 export const MADMAX_FIRST_ARENA_ID = 29;
 /** Castle trophies needed before the Mad Max level opens. */
@@ -41,9 +42,9 @@ const MADMAX_BASE = ALL_ARENAS.find((a) => a.id === MADMAX_FIRST_ARENA_ID)?.trop
 export const CASTLE_ARENAS: ArenaNode[] = ALL_ARENAS.filter((a) => a.id < MADMAX_FIRST_ARENA_ID);
 export const MADMAX_ARENAS: ArenaNode[] = ALL_ARENAS.filter((a) => a.id >= MADMAX_FIRST_ARENA_ID).map((a) => ({
   ...a,
-  trophyStart: a.trophyStart - MADMAX_BASE,
-  trophyEnd: a.trophyEnd - MADMAX_BASE,
-  rewards: a.rewards.map((r) => ({ ...r, trophies: r.trophies - MADMAX_BASE })),
+  trophyStart: a.trophyStart - MADMAX_BASE + MADMAX_UNLOCK_TROPHIES,
+  trophyEnd: a.trophyEnd - MADMAX_BASE + MADMAX_UNLOCK_TROPHIES,
+  rewards: a.rewards.map((r) => ({ ...r, trophies: r.trophies - MADMAX_BASE + MADMAX_UNLOCK_TROPHIES })),
 }));
 
 export function arenasForMode(mode: GameMode = 'castle'): ArenaNode[] {
@@ -55,13 +56,18 @@ export function modeForArenaId(id: number): GameMode {
 }
 
 /**
- * Splits an old single-ladder trophy count (castle arenas then Mad Max) into
- * the two separate counts.
+ * One trophy count from an old save. `madmax` is the old separate Mad Max count (its
+ * road started at 0); `legacyLadder` an even older single count where Mad Max began
+ * after the last castle arena. Takes the higher, so neither road moves back.
  */
-export function splitLegacyTrophies(trophies: number): { castle: number; madmax: number } {
-  return trophies >= MADMAX_BASE
-    ? { castle: MADMAX_BASE, madmax: trophies - MADMAX_BASE }
-    : { castle: trophies, madmax: 0 };
+export function mergeSavedTrophies(castle: number, madmax: number, legacyLadder?: number): number {
+  let c = Math.max(0, castle);
+  let m = Math.max(0, madmax);
+  if (typeof legacyLadder === 'number') {
+    c = Math.min(legacyLadder, MADMAX_BASE);
+    m = Math.max(0, legacyLadder - MADMAX_BASE);
+  }
+  return Math.max(c, m > 0 ? m + MADMAX_UNLOCK_TROPHIES : 0);
 }
 
 export function getArenaForTrophies(trophies: number, mode: GameMode = 'castle'): ArenaNode {

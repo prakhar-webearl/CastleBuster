@@ -242,9 +242,13 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
           >
           {/* Header Banner: Tilted Black BATTLE Ribbon + FAILED / SUCCESSFUL */}
           <Animated.View style={[styles.titleWrap, { transform: [{ scale: titlePop }] }]}>
-            <View style={styles.battleBanner} />
-            <GameText style={[styles.battleWord, { color: isVictory ? '#FFC21A' : '#FF6B4A' }]}>BATTLE</GameText>
-            <GameText style={styles.statusWord}>{isVictory ? 'SUCCESSFUL' : 'FAILED'}</GameText>
+            {/* small tag "BATTLE", then the result big in its own colour on a coloured band */}
+            <View style={[styles.battleTag, { backgroundColor: isVictory ? '#E08A0B' : '#B8322A', borderColor: isVictory ? '#FFD87A' : '#FF9A8F' }]}>
+              <GameText style={styles.battleWord}>BATTLE</GameText>
+            </View>
+            <View style={[styles.battleBanner, { backgroundColor: isVictory ? '#1F5B2E' : '#5A1A17', borderColor: isVictory ? '#7BEE6A' : '#FF6B4A' }]}>
+              <GameText style={[styles.statusWord, { color: isVictory ? '#FFD03B' : '#FFFFFF' }]}>{isVictory ? 'SUCCESSFUL' : 'FAILED'}</GameText>
+            </View>
           </Animated.View>
 
           <View style={styles.statsRow}>
@@ -518,31 +522,26 @@ const RAW_STYLES = {
     paddingHorizontal: 30,
     zIndex: 3,
   },
+  battleTag: {
+    paddingHorizontal: 16, paddingVertical: 2, borderRadius: 8, borderWidth: 2,
+    marginBottom: -6, zIndex: 2,
+    transform: [{ rotate: '-3deg' }, { skewX: '-8deg' }],
+  },
   battleBanner: {
-    position: 'absolute',
-    top: '24%',
-    bottom: '14%',
-    left: -26,
-    right: -26,
-    backgroundColor: '#140C07',
-    borderTopWidth: 3,
-    borderBottomWidth: 3,
-    borderColor: '#E07A2E',
+    paddingHorizontal: 34, paddingTop: 8, paddingBottom: 6,
+    borderTopWidth: 3, borderBottomWidth: 3,
     transform: [{ rotate: '-3deg' }, { skewX: '-8deg' }],
   },
   battleWord: {
-    fontSize: 46,
-    lineHeight: 50,
-    letterSpacing: 1.5,
-    transform: [{ rotate: '-3deg' }],
+    color: '#FFFFFF',
+    fontSize: 20,
+    lineHeight: 24,
+    letterSpacing: 3,
   },
   statusWord: {
-    color: '#ffffff',
-    fontSize: 34,
-    lineHeight: 38,
-    letterSpacing: 1,
-    marginTop: -2,
-    transform: [{ rotate: '-3deg' }],
+    fontSize: 46,
+    lineHeight: 52,
+    letterSpacing: 2,
   },
   statsRow: { flexDirection: 'row', gap: 10, marginBottom: 18, zIndex: 3 },
   statChip: {

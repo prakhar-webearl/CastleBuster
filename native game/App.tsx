@@ -18,6 +18,8 @@ import { MatchResultModal } from './src/components/MatchResultModal';
 import MatchmakingScreen from './src/components/MatchmakingScreen';
 import LevelSelectScreen from './src/components/LevelSelectScreen';
 import { SplashScreen } from './src/components/SplashScreen';
+import { useFonts } from 'expo-font';
+import { GAME_FONT, GAME_FONT_FILE } from './src/components/GameText';
 import { TrophyRoadScreen } from './src/components/TrophyRoadScreen';
 import { UnitsScreen } from './src/components/UnitsScreen';
 import { VsMatchupBanner } from './src/components/VsMatchupBanner';
@@ -28,7 +30,7 @@ import {
   getArenaForTrophies,
   getClaimableRewards,
   getMatchRewards,
-  splitLegacyTrophies,
+  mergeSavedTrophies,
 } from './src/features/arenas/arenaRules';
 import castleConfig from './src/features/castle/castleConfig.json';
 import {
@@ -245,6 +247,10 @@ export default function App() {
     });
     return () => sub.remove();
   }, []);
+  // The game's own font, so every phone shows the same letters (not its own system font).
+  // A failed load just falls back to the system font.
+  const [fontReady, fontError] = useFonts({ [GAME_FONT]: GAME_FONT_FILE });
+  if (!fontReady && !fontError) return <View style={{ flex: 1, backgroundColor: '#0f172a' }} />;
   return (
     <SafeAreaProvider style={{ flex: 1, backgroundColor: '#0f172a' }}>
       {Platform.OS === 'android' && <NavigationBar hidden style="light" />}
@@ -282,18 +288,12 @@ function GameApp() {
   // Pre-battle "Searching for opponent" screen (holds the match it found).
   const [matchmaking, setMatchmaking] = useState<{ arena: ArenaPreset; crew: CrewMemberSpec[]; startedAt: number; launched?: boolean } | null>(null);
   const vsPendingRef = useRef(false);
-  // Castle and Mad Max are two separate main levels, each with its own trophies.
-  const [castleTrophies, setCastleTrophies] = useState<number>(0);
-  const [madTrophies, setMadTrophies] = useState<number>(0);
+  // Castle and Mad Max are two main levels with ONE shared trophy count.
+  const [trophies, setTrophies] = useState<number>(0);
   const [gameMode, setGameMode] = useState<GameMode>('castle');
   const gameModeRef = useRef<GameMode>('castle');
   gameModeRef.current = gameMode;
-  const madMaxUnlocked = castleTrophies >= MADMAX_UNLOCK_TROPHIES || madTrophies > 0;
-  // Trophies of the level being played; everything arena-related reads this.
-  const trophies = gameMode === 'madmax' ? madTrophies : castleTrophies;
-  const setTrophies = useCallback((v: number | ((t: number) => number)) => {
-    (gameModeRef.current === 'madmax' ? setMadTrophies : setCastleTrophies)(v);
-  }, []);
+  const madMaxUnlocked = trophies >= MADMAX_UNLOCK_TROPHIES;
   // Each level remembers its own crew line-up.
   const [equipByMode, setEquipByMode] = useState<Partial<Record<GameMode, (AmmoType | null)[]>>>({});
   const [levelSelectOpen, setLevelSelectOpen] = useState(false);
@@ -425,16 +425,18 @@ function GameApp() {
     loadGameProgress().then((saved) => {
       if (!active) return;
       if (saved) {
-        if (typeof saved.madTrophies === 'number') {
-          setCastleTrophies(typeof saved.trophies === 'number' ? saved.trophies : 0);
-          setMadTrophies(saved.madTrophies);
+        if (saved.sharedTrophies) {
+          setTrophies(typeof saved.trophies === 'number' ? saved.trophies : 0);
+          setGameMode(saved.gameMode === 'madmax' ? 'madmax' : 'castle');
+        } else if (typeof saved.madTrophies === 'number') {
+          // Older save with two separate counts: join them into one.
+          setTrophies(mergeSavedTrophies(typeof saved.trophies === 'number' ? saved.trophies : 0, saved.madTrophies));
           setGameMode(saved.gameMode === 'madmax' ? 'madmax' : 'castle');
         } else if (typeof saved.trophies === 'number') {
-          // Old single ladder (castle arenas, then Mad Max): split it in two.
-          const split = splitLegacyTrophies(saved.trophies);
-          setCastleTrophies(split.castle);
-          setMadTrophies(split.madmax);
-          setGameMode(saved.trophies >= split.castle && split.madmax > 0 ? 'madmax' : 'castle');
+          // Oldest single ladder (castle arenas, then Mad Max).
+          const t = mergeSavedTrophies(0, 0, saved.trophies);
+          setTrophies(t);
+          setGameMode(saved.trophies > t ? 'madmax' : 'castle');
         }
         if (saved.equipByMode && typeof saved.equipByMode === 'object') setEquipByMode(saved.equipByMode as Partial<Record<GameMode, (AmmoType | null)[]>>);
         if (typeof saved.coins === 'number') setCoins(saved.coins);
@@ -513,8 +515,8 @@ function GameApp() {
   useEffect(() => {
     if (!storageReady) return;
     saveGameProgress({
-      trophies: castleTrophies,
-      madTrophies,
+      trophies,
+      sharedTrophies: true,
       gameMode,
       equipByMode,
       coins,
@@ -539,8 +541,7 @@ function GameApp() {
     });
   }, [
     storageReady,
-    castleTrophies,
-    madTrophies,
+    trophies,
     gameMode,
     equipByMode,
     coins,
@@ -1063,6 +1064,14 @@ function GameApp() {
     setMusicEnabledState(next);
   }, []);
 
+  // One builder for the castle and the war rig together: while anything is being built,
+  // nothing new can be built or upgraded (finish it with gems to free him at once).
+  const builderBusy = useCallback(
+    (now = Date.now()) =>
+      playerCastle.some((c) => !!c.buildEndsAt && c.buildEndsAt > now) || Object.values(rigBuild).some((b) => b.end > now),
+    [playerCastle, rigBuild]
+  );
+
   const handleBuildBlock = useCallback(
     (col: number, row: number, defId: string) => {
       const def = (castleConfig.blocks as Record<string, any>)[defId];
@@ -1076,6 +1085,7 @@ function GameApp() {
       const costWood = def.cost?.wood ?? 0;
       const costCoins = def.cost?.coins ?? 0;
       if (wood < costWood || coins < costCoins) return;
+      if (builderBusy()) return;
       playSfx('coin');
 
       const now = Date.now();
@@ -1094,7 +1104,7 @@ function GameApp() {
         },
       ]);
     },
-    [coins, playerCastle, trophies, wood, gameMode]
+    [coins, playerCastle, trophies, wood, gameMode, builderBusy]
   );
 
   const handleFinishBuildWithGems = useCallback(
@@ -1245,12 +1255,13 @@ function GameApp() {
       if (!up || coins < up.cost) return;
       const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>)[up.next] ?? 1;
       if (getArenaForTrophies(trophies, gameMode).id < reqArena) return;
+      if (builderBusy()) return;
       setCoins((c) => c - up.cost);
       setPlayerCastle((prev) =>
         prev.map((c) => (c.col === col && c.row === row ? { ...c, material: up.next, hasWindow: up.next === 'stone' } : c))
       );
     },
-    [coins, playerCastle, trophies, gameMode]
+    [coins, playerCastle, trophies, gameMode, builderBusy]
   );
 
   const handleQuitToMenu = useCallback(() => {
@@ -1278,8 +1289,7 @@ function GameApp() {
   );
   const levelSelectOverlay = levelSelectOpen ? (
     <LevelSelectScreen
-      castleTrophies={castleTrophies}
-      madTrophies={madTrophies}
+      trophies={trophies}
       currentMode={gameMode}
       onSelect={chooseLevel}
       onClose={() => setLevelSelectOpen(false)}
@@ -1406,13 +1416,12 @@ function GameApp() {
                 return next;
               });
             } else if (act === 'madmax') {
-              setCastleTrophies((t) => Math.max(t, MADMAX_UNLOCK_TROPHIES));
+              setTrophies((t) => Math.max(t, MADMAX_UNLOCK_TROPHIES));
               setLevelSelectOpen(true);
             }
             else if (act === 'trophies_500') setTrophies((t) => t + 500);
             else if (act === 'reset') {
-              setCastleTrophies(0);
-              setMadTrophies(0);
+              setTrophies(0);
               setGameMode('castle');
               setEquipByMode({});
               setCoins(150);
@@ -1562,7 +1571,7 @@ function GameApp() {
             const cost = getAddBoxCost(rigBoxCount(warRigBoxes));
             if (coins < cost.coins || wood < cost.wood) return;
             // nothing goes on top of a box that is still being built
-            if (cell >= 5 && rigBuild[cell - 5] && rigBuild[cell - 5].end > Date.now()) return;
+            if (builderBusy()) return;
             setCoins((c) => c - cost.coins);
             setWood((w) => w - cost.wood);
             setWarRigBoxes((b) => (b[cell] ? b : addRigBoxAt(b, cell)));
@@ -1576,7 +1585,7 @@ function GameApp() {
             const up = mat ? RIG_NEXT_MATERIAL[mat] : null;
             if (!up) return;
             if (coins < up.coins || wood < up.wood) return;
-            if (rigBuild[index] && rigBuild[index].end > Date.now()) return;
+            if (builderBusy()) return;
             setCoins((c) => c - up.coins);
             setWood((w) => w - up.wood);
             setWarRigBoxes((b) => b.map((m, i) => (i === index ? up.next : m)));

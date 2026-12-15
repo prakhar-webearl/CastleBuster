@@ -24,10 +24,12 @@ interface Props {
   onClaim: (heroIds: AmmoType[]) => GrantedCard[];
   onOpenUnits: () => void;
   onClose: () => void;
+  /** Units screen: tapping a card opens that hero there instead of going to Units. */
+  onPickHero?: (heroId: AmmoType) => void;
 }
 
 /** Home screen's card album: claim the waiting cards, see every hero of this level as a card. */
-export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits, pending, readyHeroes, claimedIds, onClaim, onOpenUnits, onClose }) => {
+export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits, pending, readyHeroes, claimedIds, onClaim, onOpenUnits, onClose, onPickHero }) => {
   const { s, fs, height } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const [opened, setOpened] = useState<GrantedCard[] | null>(null);
@@ -46,9 +48,10 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
     setOpened(null);
     onClose();
   };
-  const goUnits = () => {
+  const openHero = (id: AmmoType) => {
     close();
-    onOpenUnits();
+    if (onPickHero) onPickHero(id);
+    else onOpenUnits();
   };
 
   return (
@@ -82,7 +85,7 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
             </ScrollView>
             <View style={styles.btnRow}>
               {opened.some((c) => c.isNew) && (
-                <TouchableOpacity style={styles.btn} onPress={goUnits} activeOpacity={0.85}>
+                <TouchableOpacity style={styles.btn} onPress={() => { close(); onOpenUnits(); }} activeOpacity={0.85}>
                   <FlatFill colors={['#4E9BB5', '#2F6A80']} style={styles.btnFill}>
                     <GameText style={styles.btnText}>GO TO UNITS</GameText>
                   </FlatFill>
@@ -130,7 +133,7 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
                     ))}
                   </View>
                 </View>
-              ) : (
+              ) : onPickHero ? null : (
                 <Text style={styles.empty}>No new cards. Win battles and gain trophies to get more!</Text>
               )}
 
@@ -140,7 +143,7 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
                   const u = ownedUnits.find((o) => o.defId === id) as OwnedUnit;
                   const max = u.level >= maxLevel;
                   return (
-                    <TouchableOpacity key={id} onPress={goUnits} activeOpacity={0.85}>
+                    <TouchableOpacity key={id} onPress={() => openHero(id)} activeOpacity={0.85}>
                       <HeroCard heroId={id} width={cardW} level={u.level} have={u.cards} need={max ? undefined : getUpgradeCost(u.level).cards} foot={max ? 'MAX' : undefined} footColor="#E0820F" />
                     </TouchableOpacity>
                   );
@@ -155,7 +158,7 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
                       const { unlockArena, unlockCoins } = getHeroUnlockRequirement(id);
                       const claimed = isHeroCardClaimed(id, claimedIds);
                       return (
-                        <TouchableOpacity key={id} onPress={goUnits} activeOpacity={0.85}>
+                        <TouchableOpacity key={id} onPress={() => openHero(id)} activeOpacity={0.85}>
                           <HeroCard
                             heroId={id}
                             width={cardW}

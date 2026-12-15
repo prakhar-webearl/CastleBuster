@@ -11,7 +11,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { OwnedUnit } from '../features/units/unitsRules';
 import { AmmoType } from '../types/game';
-import { AppText as Text, GameText } from './GameText';
+import { AppText as Text, GAME_FONT, GameText } from './GameText';
 
 const PencilSvg = () => (
   <Svg width={13} height={13} viewBox="0 0 24 24" fill="none">
@@ -151,7 +151,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 <TextInput
                   value={name}
                   onChangeText={setName}
-                  style={styles.nameInput}
+                  style={[styles.nameInput, { fontFamily: GAME_FONT, fontWeight: undefined }]}
                   maxLength={16}
                   autoFocus
                 />

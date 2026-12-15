@@ -26,6 +26,10 @@ const TEXT_COLORS: Record<string, string> = {
   '#e1eff4': SOFT, '#cfe7ef': SOFT, '#cee5ed': SOFT, '#c4dfe9': SOFT,
 };
 
+/** The game's own font (Lilita One, SIL Open Font License; see assets/fonts). */
+export const GAME_FONT = 'LilitaOne';
+export const GAME_FONT_FILE = require('../../assets/fonts/LilitaOne-Regular.ttf');
+
 type Tone = 'title' | 'body';
 type Editable = { -readonly [K in keyof TextStyle]: TextStyle[K] };
 
@@ -47,13 +51,32 @@ function resolve(style: StyleProp<TextStyle>, tone: Tone): TextStyle {
   if (tone !== 'body' && st.color === undefined) st.color = '#FFFFFF';
   if (typeof st.color === 'string') st.color = TEXT_COLORS[st.color.toLowerCase()] ?? st.color;
 
-  // Two weights only: heavy for headings and numbers, bold for body copy.
-  const w = Number(st.fontWeight);
-  if (tone !== 'body' || w >= 800) st.fontWeight = '900';
-  else if (st.fontWeight !== undefined || st.fontSize !== undefined) st.fontWeight = '700';
+  // One chunky game font everywhere. It has a single weight, so no weight is asked for
+  // (Android would otherwise swap in the system font to find a bold one).
+  if (!st.fontFamily) st.fontFamily = GAME_FONT;
+  if (st.fontFamily === GAME_FONT) delete st.fontWeight;
+  else {
+    const w = Number(st.fontWeight);
+    if (tone !== 'body' || w >= 800) st.fontWeight = '900';
+    else if (st.fontWeight !== undefined || st.fontSize !== undefined) st.fontWeight = '700';
+  }
 
   // No extra space above the letters on Android, so text sits centred in its button.
   st.includeFontPadding = false;
+
+  // Slanted letters lean out of their own box and the phone cuts the overhang off
+  // (the P of "MVP" read as an F, the S of "VS" lost its edge). Give them room on
+  // both sides, and enough line height for the tall strokes.
+  if (st.fontStyle === 'italic') {
+    const size = typeof st.fontSize === 'number' ? st.fontSize : 14;
+    const side = Math.ceil(size * 0.14);
+    const hasPad = (k: keyof TextStyle) => st[k] !== undefined;
+    if (!hasPad('padding') && !hasPad('paddingHorizontal') && !hasPad('paddingLeft') && !hasPad('paddingRight')) {
+      st.paddingHorizontal = side;
+    }
+    const minLine = Math.ceil(size * 1.25);
+    if (typeof st.lineHeight !== 'number' || st.lineHeight < minLine) st.lineHeight = minLine;
+  }
   return st;
 }
 

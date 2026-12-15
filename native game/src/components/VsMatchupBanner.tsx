@@ -409,8 +409,8 @@ const RAW_STYLES = {
   },
   vsBar: {
     position: 'absolute',
-    width: 150,
-    height: 60,
+    width: 170,
+    height: 66,
     backgroundColor: '#09090b',
     transform: [{ skewX: '-14deg' }],
     shadowColor: '#000',

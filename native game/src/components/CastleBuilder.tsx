@@ -246,6 +246,16 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     return () => clearInterval(id);
   }, [hasBuilding]);
 
+  // One builder: busy while any castle block or rig box is being built.
+  const builderLeftSec = Math.max(
+    0,
+    ...castle.map((c) => (c.buildEndsAt && c.buildEndsAt > nowMs ? Math.ceil((c.buildEndsAt - nowMs) / 1000) : 0)),
+    ...Object.values(rigBuild).map((b) => (b.end > nowMs ? Math.ceil((b.end - nowMs) / 1000) : 0))
+  );
+  const builderBusy = builderLeftSec > 0;
+  const busyTime = `${Math.floor(builderLeftSec / 60)}:${String(builderLeftSec % 60).padStart(2, '0')}`;
+  const busyMsg = `🔨 Builder is busy (${busyTime}). Wait, or finish the build with gems.`;
+
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2000);
@@ -289,6 +299,10 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
       return;
     }
     const target = cell ?? ghostCells[0];
+    if (builderBusy) {
+      showToast(busyMsg);
+      return;
+    }
     if (!canAffordAdd) {
       showToast(`Need ${addCost.coins} coins and ${addCost.wood} wood.`);
       return;
@@ -312,6 +326,10 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   };
   const upgradeSelBox = () => {
     if (rigBoxSel === null || !selMat || !selUp) return;
+    if (builderBusy) {
+      showToast(busyMsg);
+      return;
+    }
     if (coins < selUp.coins || wood < selUp.wood) {
       showToast(`Need ${selUp.coins} coins and ${selUp.wood} wood.`);
       return;
@@ -341,17 +359,21 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={upgradeSelBox}
-            style={[styles.rigUpgradeButton, row && styles.rigBtnCompact, coins >= selUp.coins && wood >= selUp.wood && styles.rigUpgradeButtonReady]}
+            style={[styles.rigUpgradeButton, row && styles.rigBtnCompact, !builderBusy && coins >= selUp.coins && wood >= selUp.wood && styles.rigUpgradeButtonReady]}
           >
-            <GameText style={coins >= selUp.coins && wood >= selUp.wood ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
+            <GameText style={!builderBusy && coins >= selUp.coins && wood >= selUp.wood ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
               {`${boxLabel(rigBoxSel!)}: ${selMat.toUpperCase()} → ${selUp.next.toUpperCase()}`}
             </GameText>
+            {builderBusy ? (
+              <Text style={styles.rigUpgradeSub}>{`BUILDER BUSY  •  ${busyTime}`}</Text>
+            ) : (
             <View style={styles.rigCostRow}>
               <IconLabel icon="coin" size={s(13)} textStyle={styles.rigUpgradeSub}>{selUp.coins}</IconLabel>
               <Text style={styles.rigUpgradeSub}>•</Text>
               <IconLabel icon="wood" size={s(13)} textStyle={styles.rigUpgradeSub}>{selUp.wood}</IconLabel>
               <Text style={styles.rigUpgradeSub}>{`•  +${RIG_BOX_ARMOR_PCT[selUp.next] - RIG_BOX_ARMOR_PCT[selMat]}% ARMOR`}</Text>
             </View>
+            )}
           </TouchableOpacity>
         ) : (
           <View style={[styles.rigMaxBadge, row && styles.rigBtnCompact, row && { justifyContent: 'center' }]}>
@@ -364,12 +386,14 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={() => addRigBox()}
-          style={[styles.rigUpgradeButton, { transform: [{ skewX: '-6deg' }] }, row && styles.rigBtnCompact, addArenaOk && canAffordAdd && styles.rigUpgradeButtonReady]}
+          style={[styles.rigUpgradeButton, { transform: [{ skewX: '-6deg' }] }, row && styles.rigBtnCompact, addArenaOk && canAffordAdd && !builderBusy && styles.rigUpgradeButtonReady]}
         >
-          <GameText style={addArenaOk && canAffordAdd ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
+          <GameText style={addArenaOk && canAffordAdd && !builderBusy ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
             {addArenaOk ? `ADD BOX ${boxCount + 1} / ${MAX_RIG_BOXES}` : `NEXT ROW LOCKED`}
           </GameText>
-          {addArenaOk ? (
+          {addArenaOk && builderBusy ? (
+            <Text style={styles.rigUpgradeSub}>{`BUILDER BUSY  •  ${busyTime}`}</Text>
+          ) : addArenaOk ? (
             <View style={styles.rigCostRow}>
               <IconLabel icon="coin" size={s(13)} textStyle={styles.rigUpgradeSub}>{addCost.coins}</IconLabel>
               <Text style={styles.rigUpgradeSub}>•</Text>
@@ -395,10 +419,14 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     tab !== 'building'
       ? []
       : getColumnHeights(castle)
-          .map((row, col) => ({ col, row, dimmed: wood < CHEAPEST_BLOCK_WOOD || !canBuildSlot(castle, col, row, stats.maxBlocks).ok }))
+          .map((row, col) => ({ col, row, dimmed: builderBusy || wood < CHEAPEST_BLOCK_WOOD || !canBuildSlot(castle, col, row, stats.maxBlocks).ok }))
           // not over a block still being built: its finish button is there
           .filter((g) => g.row < CASTLE_ROWS && !((getCastleCell(castle, g.col, g.row - 1)?.buildEndsAt ?? 0) > nowMs));
   const pressCastleGhost = (col: number, row: number) => {
+    if (builderBusy) {
+      showToast(busyMsg);
+      return;
+    }
     const check = canBuildSlot(castle, col, row, stats.maxBlocks);
     if (!check.ok) {
       showToast(`⏳ ${check.reason}`);
@@ -511,7 +539,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             <View style={styles.castleBanner}>
               <View style={styles.castleBannerBg} />
               <GameText style={styles.castleTitle}>{selectedRig === 'war_rig' ? 'WAR RIG' : 'CASTLE'}</GameText>
-              <GameText style={styles.levelText}>Level {stats.level}</GameText>
+              <GameText style={styles.levelText}>LVL {stats.level}</GameText>
             </View>
 
             <LinearGradient
@@ -688,7 +716,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               </FlatFill>
               <FlatFill colors={['#FF9A3D', '#E25A12']} style={styles.workerHammer}>
                 <ForgeHammerIcon size={s(22)} />
-                <GameText style={styles.workerLvl}>LVL 1</GameText>
+                <GameText style={styles.workerLvl}>{builderBusy ? busyTime : 'FREE'}</GameText>
               </FlatFill>
               <View style={styles.workerInfoDot}>
                 <GameText style={styles.workerInfoDotText}>i</GameText>
@@ -726,7 +754,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         {/* Bottom chunky tabs */}
         <View style={styles.tabsRow}>
           <TouchableOpacity
-            style={styles.tabBtn}
+            style={[styles.tabBtn, tab === 'building' && styles.tabBtnOn]}
             onPress={() => setTab('building')}
             activeOpacity={0.85}
           >
@@ -734,12 +762,12 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               colors={tab === 'building' ? ['#E07A2E', '#9A3D12'] : [...STEEL]}
               style={styles.tabFill}
             >
-              <GameText style={styles.tabText}>Building</GameText>
+              <GameText style={tab === 'building' ? styles.tabText : [styles.tabText, styles.tabTextOff]}>BUILDING</GameText>
             </FlatFill>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.tabBtn}
+            style={[styles.tabBtn, tab === 'upgrading' && styles.tabBtnOn]}
             onPress={() => setTab('upgrading')}
             activeOpacity={0.85}
           >
@@ -748,7 +776,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               style={styles.tabFill}
             >
               {hasUpgradable && tab !== 'upgrading' && <View style={styles.redDot} />}
-              <GameText style={styles.tabText}>Upgrading</GameText>
+              <GameText style={tab === 'upgrading' ? styles.tabText : [styles.tabText, styles.tabTextOff]}>UPGRADING</GameText>
             </FlatFill>
           </TouchableOpacity>
         </View>
@@ -782,7 +810,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                   const allowed = def.type !== 'roof';
                   const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>)[def.tier] ?? 1;
                   const tierLocked = arenaIndex < reqArena;
-                  const canClick = ok && allowed && !tierLocked;
+                  const canClick = ok && allowed && !tierLocked && !builderBusy;
                   const locked = tierLocked || !allowed;
 
                   return (
@@ -860,14 +888,16 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                     <View style={styles.inspectActions}>
                       {upg ? (
                         <TouchableOpacity
-                          style={[styles.upgBtn, (coins < upg.cost || tierLocked) && styles.btnDisabled]}
-                          disabled={coins < upg.cost || tierLocked}
+                          style={[styles.upgBtn, (coins < upg.cost || tierLocked || builderBusy) && styles.btnDisabled]}
+                          disabled={coins < upg.cost || tierLocked || builderBusy}
                           onPress={() => {
                             onUpgradeCell(inspectTarget.col, inspectTarget.row);
                             setInspectTarget(null);
                           }}
                         >
-                          {tierLocked ? (
+                          {builderBusy ? (
+                            <Text style={styles.upgBtnText}>{`🔨 Builder busy  •  ${busyTime}`}</Text>
+                          ) : tierLocked ? (
                             <Text style={styles.upgBtnText}>{`🔒 Reach Arena ${reqArena} for ${upg.label}`}</Text>
                           ) : (
                             <IconLabel icon="coin" size={s(15)} before={`⬆️ Upgrade to ${upg.label} `} textStyle={styles.upgBtnText}>
@@ -1030,13 +1060,20 @@ const RAW_STYLES = {
     gap: 8,
   },
   leftCol: { width: 178, flexShrink: 0, alignItems: 'stretch' },
-  castleBanner: { paddingLeft: 10, paddingTop: 4, paddingBottom: 5, marginBottom: -6, zIndex: 2 },
-  castleBannerBg: {
-    position: 'absolute', top: 0, bottom: 0, left: -14, right: 4,
-    backgroundColor: '#D9621F', transform: [{ skewX: '-10deg' }, { rotate: '-3deg' }],
+  // Clean slanted plate, fully on screen (it used to hang off the left edge, tilted).
+  castleBanner: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 12, paddingVertical: 5, marginBottom: -6, marginLeft: 6, zIndex: 2,
   },
-  castleTitle: { color: '#FFFFFF', fontSize: 26, lineHeight: 29, letterSpacing: 0.8, transform: [{ rotate: '-3deg' }] },
-  levelText: { color: '#FFEFC2', fontSize: 15, lineHeight: 17, marginLeft: 22, transform: [{ rotate: '-3deg' }] },
+  castleBannerBg: {
+    position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 9,
+    backgroundColor: '#D9621F', borderWidth: 2, borderColor: '#FFB27A', transform: [{ skewX: '-8deg' }],
+  },
+  castleTitle: { color: '#FFFFFF', fontSize: 24, lineHeight: 30, letterSpacing: 1.2 },
+  levelText: {
+    color: '#7A2E08', fontSize: 13, lineHeight: 17, letterSpacing: 0.5,
+    backgroundColor: '#FFE3B8', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1, overflow: 'hidden',
+  },
   statBoard: {
     borderRadius: 10, paddingHorizontal: 9, paddingTop: 12, paddingBottom: 9, gap: 4,
     borderWidth: 1.5, borderColor: '#1F5468',
@@ -1265,6 +1302,7 @@ const RAW_STYLES = {
     transform: [{ skewX: '-6deg' }],
     borderWidth: 1.5, borderColor: '#1F5468',
   },
+  tabBtnOn: { borderColor: '#FFB27A', borderWidth: 2 },
   tabFill: {
     flex: 1,
     borderRadius: 8.5,
@@ -1274,8 +1312,9 @@ const RAW_STYLES = {
   },
   tabInnerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tabText: {
-    color: '#FFFFFF', fontSize: 15, letterSpacing: 0.3,
+    color: '#FFFFFF', fontSize: 16, lineHeight: 20, letterSpacing: 1.2,
   },
+  tabTextOff: { color: '#BFD9E6' },
   redDot: {
     position: 'absolute',
     top: -3,

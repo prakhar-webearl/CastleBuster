@@ -6,6 +6,7 @@ import { heroPerkText } from '../features/units/heroPerks';
 import { getThrowInfo } from '../features/units/throwTypes';
 import { isHeroCardClaimed } from '../features/units/heroCards';
 import { TouchableOpacity } from './SoundTouchable';
+import { HeroCardsModal } from './HeroCardsModal';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
@@ -190,8 +191,6 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 }) => {
   const { s, fs, height } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
-  const cardsModalMaxHeight = Math.max(s(220), height - s(40));
-  const cardsListMaxHeight = Math.max(s(100), cardsModalMaxHeight - s(72));
   const upgradeModalMaxHeight = Math.max(s(200), height - s(32));
 
   const [selectedUnitId, setSelectedUnitId] = useState<AmmoType | null>(null);
@@ -1272,55 +1271,19 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
       </Modal>
 
       {/* ================= CARD INVENTORY ================= */}
-      <Modal visible={showCardsModal} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setShowCardsModal(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { maxHeight: cardsModalMaxHeight }]}>
-            <View style={styles.modalHeader}>
-              <GameText style={styles.modalTitle}>🃏 Hero Cards</GameText>
-              <TouchableOpacity style={styles.modalClose} onPress={() => setShowCardsModal(false)} activeOpacity={0.85}>
-                <GameText style={styles.modalCloseText}>✕</GameText>
-              </TouchableOpacity>
-            </View>
-            <GameText style={styles.modalSubtitle}>{totalCards} cards collected</GameText>
-            <ScrollView
-              style={[styles.modalScroll, { maxHeight: cardsListMaxHeight }]}
-              contentContainerStyle={styles.cardsList}
-              showsVerticalScrollIndicator={false}
-            >
-              {ALL_HERO_IDS.map((heroId) => {
-                const owned = ownedUnits.find((o) => o.defId === heroId);
-                const cost = owned ? getUpgradeCost(owned.level) : null;
-                const ready = owned ? canUpgradeUnit(owned, coins) : false;
-                return (
-                  <TouchableOpacity
-                    key={heroId}
-                    style={[styles.cardListRow, !owned && { opacity: 0.55 }]}
-                    activeOpacity={0.85}
-                    onPress={() => {
-                      setShowCardsModal(false);
-                      selectUnit(heroId);
-                    }}
-                  >
-                    <View style={styles.cardListImgFrame}>
-                      <LinearGradient colors={owned ? RARITY_GRAD[rarityKey(heroId)] : LOCKED_GRAD} style={styles.tileFill} pointerEvents="none" />
-                      <Image source={CREW_PORTRAITS[heroId]} style={styles.cardListImg} resizeMode="contain" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <GameText style={styles.cardListName}>{unitDef(heroId)?.name}</GameText>
-                      <Text style={styles.cardListSub}>{owned ? `Lvl. ${owned.level}` : 'Locked'}</Text>
-                    </View>
-                    <View style={[styles.cardCountBadge, ready && styles.cardCountReady]}>
-                      <GameText style={styles.cardCountText}>
-                        {owned && cost ? `${owned.cards}/${cost.cards}` : '🔒'}
-                      </GameText>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      {/* Same card album as the home screen; a card opens that hero here. */}
+      <HeroCardsModal
+        visible={showCardsModal}
+        gameMode={isRig ? 'madmax' : 'castle'}
+        ownedUnits={ownedUnits}
+        pending={[]}
+        readyHeroes={[]}
+        claimedIds={claimedIds}
+        onClaim={() => []}
+        onOpenUnits={() => {}}
+        onClose={() => setShowCardsModal(false)}
+        onPickHero={selectUnit}
+      />
     </View>
   );
 };
@@ -1865,23 +1828,4 @@ const RAW_STYLES = {
   },
   pickLvlText: { color: '#0B1518', fontSize: 7.5 },
 
-  cardsList: { gap: 5 },
-  cardListRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 9,
-    backgroundColor: '#143644', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 4,
-    borderWidth: 1.5, borderColor: '#6FBAD2',
-  },
-  cardListImgFrame: {
-    width: 36, height: 36, borderRadius: 7, overflow: 'hidden',
-    borderWidth: 1.5, borderColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center',
-  },
-  cardListImg: { width: 30, height: 30 },
-  cardListName: { color: '#FFFFFF', fontSize: 11.5 },
-  cardListSub: { color: '#F3DFAF', fontSize: 9, fontWeight: '700' },
-  cardCountBadge: {
-    backgroundColor: '#0B1F27', paddingHorizontal: 9, paddingVertical: 3,
-    borderRadius: 7, borderWidth: 1.5, borderColor: '#2F6A80',
-  },
-  cardCountReady: { backgroundColor: '#9A3D12', borderColor: '#F0A43A' },
-  cardCountText: { color: '#FFD24A', fontSize: 10 },
 } as const;

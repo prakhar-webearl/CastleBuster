@@ -18,8 +18,8 @@ const HEROES_MADMAX = [
 ];
 
 interface Props {
-  castleTrophies: number;
-  madTrophies: number;
+  /** One trophy count for both levels. */
+  trophies: number;
   currentMode: GameMode;
   onSelect: (mode: GameMode) => void;
   onClose: () => void;
@@ -29,11 +29,11 @@ interface Props {
  * Choice between the two main levels: Castle and Mad Max. Each has
  * its own trophies and arenas; Mad Max opens once the castle has enough trophies.
  */
-export default function LevelSelectScreen({ castleTrophies, madTrophies, currentMode, onSelect, onClose }: Props) {
+export default function LevelSelectScreen({ trophies, currentMode, onSelect, onClose }: Props) {
   const { width, height } = useWindowDimensions();
   const k = Math.min(width / 900, height / 420);
   const s = (v: number) => Math.round(v * k);
-  const madLocked = castleTrophies < MADMAX_UNLOCK_TROPHIES && madTrophies <= 0;
+  const madLocked = trophies < MADMAX_UNLOCK_TROPHIES;
 
   const enter = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -45,13 +45,12 @@ export default function LevelSelectScreen({ castleTrophies, madTrophies, current
 
   const card = (mode: GameMode) => {
     const isMad = mode === 'madmax';
-    const t = isMad ? madTrophies : castleTrophies;
-    const arena = getArenaForTrophies(t, mode);
+    const arena = getArenaForTrophies(trophies, mode);
     const locked = isMad && madLocked;
     const active = currentMode === mode;
     const heroes = isMad ? HEROES_MADMAX : HEROES_CASTLE;
     const accent = isMad ? '#F59E0B' : '#38BDF8';
-    const pct = Math.max(0, Math.min(1, castleTrophies / MADMAX_UNLOCK_TROPHIES));
+    const pct = Math.max(0, Math.min(1, trophies / MADMAX_UNLOCK_TROPHIES));
     return (
       <TouchableOpacity
         key={mode}
@@ -92,7 +91,7 @@ export default function LevelSelectScreen({ castleTrophies, madTrophies, current
           <View style={[styles.trophyPill, { marginTop: s(4), paddingHorizontal: s(10), paddingVertical: s(3), borderRadius: s(12) }]}>
             <Text style={{ fontSize: s(15) }}>🏆</Text>
             <OutlineText style={{ fontSize: s(17), marginLeft: s(5) }} strokeWidth={s(1.5)}>
-              {t}
+              {trophies}
             </OutlineText>
           </View>
           {!locked && (
@@ -108,13 +107,13 @@ export default function LevelSelectScreen({ castleTrophies, madTrophies, current
           <View style={[StyleSheet.absoluteFill, styles.lockShade]}>
             <Text style={{ fontSize: s(44) }}>🔒</Text>
             <OutlineText style={{ fontSize: s(16), marginTop: s(6), textAlign: 'center' }} strokeWidth={s(1.5)}>
-              {`Castle mein ${MADMAX_UNLOCK_TROPHIES} 🏆 chahiye`}
+              {`${MADMAX_UNLOCK_TROPHIES} 🏆 chahiye`}
             </OutlineText>
             <View style={[styles.lockBar, { width: cardW * 0.7, height: s(12), borderRadius: s(6), marginTop: s(10) }]}>
               <View style={{ width: `${pct * 100}%`, height: '100%', backgroundColor: '#FBBF24', borderRadius: s(6) }} />
             </View>
             <Text style={{ color: '#FDE68A', fontSize: s(12), fontWeight: '800', marginTop: s(4) }}>
-              {castleTrophies} / {MADMAX_UNLOCK_TROPHIES}
+              {trophies} / {MADMAX_UNLOCK_TROPHIES}
             </Text>
           </View>
         )}

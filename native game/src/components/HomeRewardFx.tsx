@@ -61,10 +61,11 @@ export default function HomeRewardFx({ delta, targets, onLand, onDone, s, width,
   const src = targets.source;
   const cx = src ? src.x : width / 2;
   const cy = src ? src.y : height * 0.42;
-  // amounts card floats just above the Battle button (kept on screen)
-  const cardW = s(260);
-  const cardLeft = Math.max(s(8), Math.min(width - cardW - s(8), cx - cardW / 2));
-  const cardTop = src ? Math.max(s(60), cy - s(150)) : cy - s(60);
+  // Amounts card in the middle of the screen, over the water in front of the castle: the
+  // right side holds the Castle / Units buttons, which it used to cover.
+  const cardW = s(240);
+  const cardLeft = (width - cardW) / 2;
+  const cardTop = Math.min(height - s(200), height * 0.5);
 
   useEffect(() => {
     const anims: Animated.CompositeAnimation[] = [];
@@ -138,9 +139,17 @@ export default function HomeRewardFx({ delta, targets, onLand, onDone, s, width,
           },
         ]}
       >
-        <OutlineText style={{ fontSize: s(20), color: delta.win ? '#FFC21A' : '#FF6B5A', letterSpacing: 1 }} strokeWidth={s(1.6)}>
-          {delta.win ? 'VICTORY!' : 'DEFEAT'}
-        </OutlineText>
+        <View
+          style={{
+            marginTop: -s(24), paddingHorizontal: s(18), paddingVertical: s(2), borderRadius: s(8), borderWidth: s(2),
+            backgroundColor: delta.win ? '#E08A0B' : '#B8322A', borderColor: delta.win ? '#FFD87A' : '#FF9A8F',
+            transform: [{ skewX: '-8deg' }],
+          }}
+        >
+          <OutlineText style={{ fontSize: s(20), lineHeight: s(25), color: '#FFFFFF', letterSpacing: s(1.5) }} strokeWidth={s(1.6)}>
+            {delta.win ? 'VICTORY!' : 'DEFEAT'}
+          </OutlineText>
+        </View>
         <View style={[styles.row, { gap: s(14), marginTop: s(6) }]}>
           {ORDER.filter((k) => delta[k] !== 0).map((k) => {
             const Icon = ICONS[k];
@@ -222,7 +231,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#1F4A5B',
     borderWidth: 3,
     borderColor: '#6FBAD2',
-    borderTopColor: '#E07A2E',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.5,

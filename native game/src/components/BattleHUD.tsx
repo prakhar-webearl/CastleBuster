@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useMemo, useRef } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
@@ -173,6 +173,67 @@ interface BattleHUDProps {
 
 /** Shown only until the engine reports the crew that is really in the battle. */
 const AMMO_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard', 'frost_golem', 'pyro_drake'];
+
+/** Colours of the "rounds left" banner: yellow, orange, then red for the last round. */
+const ROUNDS_LEFT_LOOK: Record<number, { bg: string; edge: string; text: string }> = {
+  3: { bg: '#F2B705', edge: '#FFE27A', text: '#FFFFFF' },
+  2: { bg: '#F27405', edge: '#FFB36B', text: '#FFFFFF' },
+  1: { bg: '#E0262B', edge: '#FF8A8A', text: '#FFFFFF' },
+};
+
+/**
+ * Big "3 ROUNDS LEFT" / "2 ROUNDS LEFT" / "1 ROUND LEFT" call-out when one of the last three
+ * rounds starts: it pops in, holds a moment and fades away. Touches go through it.
+ */
+const RoundsLeftBanner: React.FC<{ round: number; maxRounds: number; over: boolean }> = ({ round, maxRounds, over }) => {
+  const { s, fs } = useResponsive();
+  const anim = useRef(new Animated.Value(0)).current;
+  const [left, setLeft] = React.useState(0);
+  useEffect(() => {
+    const n = maxRounds - round + 1;
+    if (over || n < 1 || n > 3) return;
+    setLeft(n);
+    anim.setValue(0);
+    const run = Animated.sequence([
+      Animated.timing(anim, { toValue: 1, duration: 320, easing: Easing.out(Easing.back(2.2)), useNativeDriver: true }),
+      Animated.delay(1400),
+      Animated.timing(anim, { toValue: 2, duration: 380, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+    ]);
+    run.start(({ finished }) => finished && setLeft(0));
+    return () => run.stop();
+  }, [round, maxRounds, over]);
+  useEffect(() => {
+    if (over) setLeft(0);
+  }, [over]);
+  if (!left) return null;
+  const look = ROUNDS_LEFT_LOOK[left];
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', zIndex: 30 }]}>
+      <Animated.View
+        style={{
+          opacity: anim.interpolate({ inputRange: [0, 0.4, 1, 2], outputRange: [0, 1, 1, 0] }),
+          transform: [
+            { scale: anim.interpolate({ inputRange: [0, 1, 2], outputRange: [0.4, 1, 1.12] }) },
+            { translateY: anim.interpolate({ inputRange: [0, 1, 2], outputRange: [s(10), 0, -s(18)] }) },
+          ],
+          marginTop: -s(40),
+          paddingHorizontal: s(28),
+          paddingVertical: s(8),
+          borderRadius: s(16),
+          borderWidth: s(4),
+          backgroundColor: look.bg,
+          borderColor: look.edge,
+          alignItems: 'center',
+        }}
+      >
+        <GameText style={{ color: look.text, fontSize: fs(left === 1 ? 46 : 40), lineHeight: fs(left === 1 ? 52 : 46), letterSpacing: 1 }}>
+          {left === 1 ? '1 ROUND LEFT' : `${left} ROUNDS LEFT`}
+        </GameText>
+        {left === 1 && <GameText style={{ color: '#FFE3E3', fontSize: fs(15), lineHeight: fs(18) }}>FINAL ROUND!</GameText>}
+      </Animated.View>
+    </View>
+  );
+};
 
 const NO_CREW: NonNullable<BattleState['enemyCrew']> = [];
 
@@ -378,14 +439,14 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
           <View style={[styles.hudAvatar, styles.hudAvatarBlue]}>
             <Image source={CREW_PORTRAITS.iron_ball} style={styles.hudAvatarImg} resizeMode="contain" />
           </View>
-          <View>
-            <GameText style={[styles.hudName, styles.hudNameBlue]} numberOfLines={1}>Commander</GameText>
+          <View style={[styles.hudNameBox, styles.hudNameBoxBlue]}>
+            <GameText style={styles.hudName} numberOfLines={1}>Commander</GameText>
             <IconLabel icon="trophy" size={s(16)} textStyle={styles.hudTrophy} TextComponent={GameText} style={{ justifyContent: 'flex-start' }} before={playerTrophies} />
           </View>
         </View>
         <View style={[styles.hudPlate, styles.hudPlateRight]} pointerEvents="none">
-          <View style={{ alignItems: 'flex-end' }}>
-            <GameText style={[styles.hudName, styles.hudNameRed]} numberOfLines={1}>{enemyName}</GameText>
+          <View style={[styles.hudNameBox, styles.hudNameBoxRed]}>
+            <GameText style={styles.hudName} numberOfLines={1}>{enemyName}</GameText>
             <IconLabel icon="trophy" size={s(16)} textStyle={styles.hudTrophy} TextComponent={GameText} style={{ justifyContent: 'flex-end' }} before={enemyTrophies} />
           </View>
           <View style={[styles.hudAvatar, styles.hudAvatarRed]}>
@@ -396,8 +457,13 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
         {/* Center: VS, round, turn timer */}
         <View style={styles.hudCenter} pointerEvents="none">
           <GameText style={styles.hudVs}>Vs</GameText>
-          <GameText style={styles.hudRoundLabel}>ROUND</GameText>
-          <GameText style={styles.hudRound}>{state.round}/{state.maxRounds}</GameText>
+          <View style={styles.roundPill}>
+            <GameText style={styles.hudRoundLabel}>ROUND</GameText>
+            <GameText style={styles.hudRound}>
+              {state.round}
+              <GameText style={styles.hudRoundMax}>{` / ${state.maxRounds}`}</GameText>
+            </GameText>
+          </View>
           <View style={styles.timerPill}>
             <View
               style={[
@@ -426,6 +492,8 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
         </View>
       </View>
 
+      <RoundsLeftBanner round={state.round} maxRounds={state.maxRounds} over={!!state.winner} />
+
       {goal && !state.winner && (
         <View style={[styles.goalChip, goal.ok ? styles.goalChipOn : styles.goalChipOff]} pointerEvents="none">
           <Text style={styles.goalChipText} numberOfLines={1}>{`${goal.ok ? '🎯' : '✕'} ${goal.text}  ${goal.ok ? `+${goal.coins} 🪙` : ''}`.trim()}</Text>
@@ -445,7 +513,15 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
           </View>
         ) : isPlayerTurn && state.round === 1 ? (
           <View style={styles.hintPill} pointerEvents="none">
-            <Text style={styles.hintText}>Tap hero to select; drag to aim & fire!</Text>
+            <View style={styles.hintStep}>
+              <GameText style={styles.hintKey}>TAP</GameText>
+              <GameText style={styles.hintText}>a hero</GameText>
+            </View>
+            <View style={styles.hintDot} />
+            <View style={styles.hintStep}>
+              <GameText style={styles.hintKey}>DRAG</GameText>
+              <GameText style={styles.hintText}>to aim & fire!</GameText>
+            </View>
           </View>
         ) : (
           <View />
@@ -560,23 +636,36 @@ const RAW_STYLES = {
   hudAvatarBlue: { backgroundColor: '#2A62D6' },
   hudAvatarRed: { backgroundColor: '#C92F2F' },
   hudAvatarImg: { width: 36, height: 38, marginTop: 4 },
+  // Name + trophies on a coloured plate, so they read on any background.
+  hudNameBox: {
+    paddingHorizontal: 9, paddingTop: 2, paddingBottom: 3, borderRadius: 8, borderWidth: 2,
+    transform: [{ skewX: '-6deg' }],
+  },
+  hudNameBoxBlue: { backgroundColor: '#1D5FC4', borderColor: '#7CC8FF', alignItems: 'flex-start' },
+  hudNameBoxRed: { backgroundColor: '#B8262B', borderColor: '#FF9A8F', alignItems: 'flex-end' },
   hudName: {
-    fontSize: 15, maxWidth: 150,
+    color: '#FFFFFF', fontSize: 15, lineHeight: 18, maxWidth: 150, letterSpacing: 0.4,
   },
-  hudNameBlue: { color: '#3DB8FF' },
-  hudNameRed: { color: '#FF4B4B' },
   hudTrophy: {
-    color: '#FFFFFF', fontSize: 15,
+    color: '#FFD03B', fontSize: 14, lineHeight: 17,
   },
-  hudCenter: { position: 'absolute', top: -3, left: 0, right: 0, alignItems: 'center' },
+  hudCenter: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' },
   hudVs: {
-    color: '#FFFFFF', fontSize: 30, lineHeight: 34, fontStyle: 'italic',
+    color: '#FFFFFF', fontSize: 28, lineHeight: 34, fontStyle: 'italic',
+  },
+  roundPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 1, marginBottom: 2,
+    paddingHorizontal: 12, paddingVertical: 2, borderRadius: 9, borderWidth: 2,
+    backgroundColor: 'rgba(16,38,56,0.88)', borderColor: '#FFC21A',
   },
   hudRoundLabel: {
-    color: '#FFFFFF', fontSize: 11, lineHeight: 13, marginTop: 2,
+    color: '#FFC21A', fontSize: 12, lineHeight: 15, letterSpacing: 1.2,
   },
   hudRound: {
-    color: '#FFFFFF', fontSize: 20, lineHeight: 22,
+    color: '#FFFFFF', fontSize: 21, lineHeight: 25,
+  },
+  hudRoundMax: {
+    color: '#BFD9E6', fontSize: 15,
   },
   topWrapper: {
     width: '100%',
@@ -793,17 +882,29 @@ const RAW_STYLES = {
   },
   hintPill: {
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: 'rgba(18,58,82,0.92)',
+    borderWidth: 2,
+    borderColor: '#6FBAD2',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 12,
     marginTop: 20,
   },
-  hintText: {
-    color: '#f8fafc',
-    fontSize: 12,
-    fontWeight: '700',
+  hintStep: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // the action word sits on its own small gold tag
+  hintKey: {
+    color: '#3A2200', fontSize: 12, lineHeight: 15, letterSpacing: 0.8,
+    backgroundColor: '#FFC21A', borderRadius: 5, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden',
   },
+  hintText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    lineHeight: 16,
+  },
+  hintDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#6FBAD2' },
   powerDock: {
     position: 'absolute',
     right: 18,
