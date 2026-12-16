@@ -1,49 +1,30 @@
-// War rig roof caps (art: scripts/build_rig_caps.py). A deck column gets a steel cap on its
-// top box once it is at least 3 floors tall and its 3rd-floor box is steel or better; the cap
-// then moves up with every floor built on that column. Floors 1-2 never show a cap.
-// The battle engine (engineHtml.ts) applies the same rule to the boxes still standing.
-import type { ImageSourcePropType } from 'react-native';
+// War rig castle towers (art: the castle art export, castle_levels.py). The towers stand on the
+// boxes of the rig's top floor: one big belfry while that floor has a single box, then the
+// reference castle's row of towers and turrets as the floor fills up (2 to 5 boxes).
+// The battle engine (engineHtml.ts) uses the same table (RIG_CAP_LAYOUT is passed to it).
 import { RIG_CAP_GEOM } from '../../game/rigCapSprites';
 
 export { RIG_CAP_GEOM };
 
-export type RigCapKind = 'spike' | 'horn_l' | 'horn_r' | 'lamp' | 'exhaust' | 'tower';
+export type RigCapKind = 'belfry' | 'horn_l' | 'lamp' | 'tower' | 'exhaust' | 'horn_r';
 
-export const RIG_CAP_SPRITES: Record<RigCapKind, ImageSourcePropType> = {
-  spike: require('../../../assets/cars/rig_cap_spike.png'),
-  horn_l: require('../../../assets/cars/rig_cap_horn_l.png'),
-  horn_r: require('../../../assets/cars/rig_cap_horn_r.png'),
-  lamp: require('../../../assets/cars/rig_cap_lamp.png'),
-  exhaust: require('../../../assets/cars/rig_cap_exhaust.png'),
-  tower: require('../../../assets/cars/rig_cap_tower.png'),
+/** Tower kind on each box of the top floor (left to right), by how many boxes that floor has. */
+export const RIG_CAP_LAYOUT: Record<number, RigCapKind[]> = {
+  1: ['belfry'],
+  2: ['lamp', 'exhaust'],
+  3: ['lamp', 'tower', 'exhaust'],
+  4: ['horn_l', 'lamp', 'exhaust', 'horn_r'],
+  5: ['horn_l', 'lamp', 'tower', 'exhaust', 'horn_r'],
 };
 
-/** Floor (0-based row) whose box must be steel or better to unlock a column's cap. */
-export const RIG_CAP_UNLOCK_ROW = 2;
-const LAST_COL = 4;
+/** Height of each tower's art above its block (hull px), measured from the exported art. */
+export const RIG_CAP_ART_H: Record<RigCapKind, number> = { belfry: 278, horn_l: 175, lamp: 361, tower: 185, exhaust: 341, horn_r: 175 };
+/** Towers with an upper window (a second hero seat). */
+export const RIG_BIG_TOWERS: RigCapKind[] = ['lamp', 'exhaust'];
 
 /**
- * Which kind of cap each capped column wears. `heights[c]` is the column's floor count,
- * `capped[c]` whether it has earned a cap. The lookout tower goes on the tallest capped
- * column nearest the middle; outer columns get horns; the tower's neighbours a spotlight
- * (left) and an exhaust stack (right); the rest a spike.
+ * A big tower is built in 2 steps. Its base alone shows the art's bottom floor (RIG_GEOM.boxH)
+ * with the tower's roof (the art's top RIG_CAP_ROOF_H, cone + open belfry) set straight on it;
+ * the top step adds the floors between, lifting the roof up. Hull px from the art's top.
  */
-export function assignRigCapKinds(heights: number[], capped: boolean[]): Record<number, RigCapKind> {
-  const cols = heights.map((_, c) => c).filter((c) => capped[c]);
-  const out: Record<number, RigCapKind> = {};
-  if (cols.length === 0) return out;
-  const tallest = Math.max(...cols.map((c) => heights[c]));
-  const tower = cols
-    .filter((c) => heights[c] === tallest)
-    .sort((a, b) => Math.abs(a - 2) - Math.abs(b - 2) || a - b)[0];
-  for (const c of cols) {
-    out[c] =
-      c === tower ? 'tower'
-      : c === 0 ? 'horn_l'
-      : c === LAST_COL ? 'horn_r'
-      : c === tower - 1 ? 'lamp'
-      : c === tower + 1 ? 'exhaust'
-      : 'spike';
-  }
-  return out;
-}
+export const RIG_CAP_ROOF_H: Partial<Record<RigCapKind, number>> = { lamp: 160, exhaust: 179 };

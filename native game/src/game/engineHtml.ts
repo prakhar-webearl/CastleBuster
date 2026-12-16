@@ -3,8 +3,10 @@ import { ARENA_BACKGROUND_URIS } from './arenaBackgrounds';
 import { EXTRA_CREW_URIS } from './extraCrewSprites';
 import { EXTRA_ROOF_URIS } from './extraRoofSprites';
 import { EXTRA_HULL_URIS } from './extraHullSprites';
-import { EXTRA_RIG_URIS, RIG_GEOM, RIG_SLOT_KINDS, RIG_TOP_KINDS } from './extraRigSprites';
-import { RIG_CAP_GEOM, RIG_CAP_URIS } from './rigCapSprites';
+import { EXTRA_RIG_URIS, RIG_GEOM } from './extraRigSprites';
+import { RIG_CAP_GEOM, RIG_CAP_URIS, RIG_WING_GEOM } from './rigCapSprites';
+import { RIG_BIG_TOWERS, RIG_CAP_ART_H, RIG_CAP_LAYOUT, RIG_CAP_ROOF_H } from '../features/castle/rigCaps';
+import { RIG_KIND_LAYOUT, RIG_LEVELS, RIG_SUNK_SEAT_ROW, RIG_SUNK_TOWERS, RIG_TOWER_BY_COL } from '../features/castle/warRigsConfig';
 import { MADMAX_HELD_URIS, MADMAX_SHOOT_URIS } from './madmaxWeaponSprites';
 import { CASTLE_SHOOT_URIS } from './castleShootSprites';
 import { HERO_PERK_KIND } from '../features/units/heroPerks';
@@ -209,14 +211,22 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         im.src = EXTRA_HULL_DATA[k];
         extraHullImgs[k] = im;
       }
-      // War rig = tank hull + one box per deck slot. Rig keys look like 'war_rig:wwsg' (one
-      // letter per box in slot order: w(ood) / s(teel) / g(reen)); the rig image is assembled
-      // here from the part sprites, once per key.
+      // War rig = tank hull carrying a small castle. Rig keys look like 'war_rig:-111-11----1'
+      // (one digit per deck cell: the block's level 1..6, '-' = empty); the rig image is
+      // assembled here from the part sprites, once per key. Every floor is centred on the hull.
       const EXTRA_RIG_DATA = ${JSON.stringify({ ...EXTRA_RIG_URIS, ...RIG_CAP_URIS })};
       const RIG_CAP_GEOM = ${JSON.stringify(RIG_CAP_GEOM)};
       const RIG_GEOM = ${JSON.stringify(RIG_GEOM)};
-      const RIG_SLOT_KINDS = ${JSON.stringify(RIG_SLOT_KINDS)};
-      const RIG_TOP_KINDS = ${JSON.stringify(RIG_TOP_KINDS)};
+      const RIG_WING_GEOM = ${JSON.stringify(RIG_WING_GEOM)};
+      const RIG_KIND_LAYOUT = ${JSON.stringify(RIG_KIND_LAYOUT)};
+      const RIG_CAP_LAYOUT = ${JSON.stringify(RIG_CAP_LAYOUT)};
+      const RIG_CAP_ART_H = ${JSON.stringify(RIG_CAP_ART_H)};
+      const RIG_BIG_TOWERS = ${JSON.stringify(RIG_BIG_TOWERS)};
+      const RIG_SUNK_TOWERS = ${JSON.stringify(RIG_SUNK_TOWERS)};
+      const RIG_TOWER_BY_COL = ${JSON.stringify(RIG_TOWER_BY_COL)};
+      const RIG_CAP_ROOF_H = ${JSON.stringify(RIG_CAP_ROOF_H)};
+      const RIG_SUNK_SEAT_ROW = ${RIG_SUNK_SEAT_ROW};
+      const RIG_LEVELS = ${JSON.stringify(RIG_LEVELS)};
       const rigPartImgs = {};
       let rigPartsPending = 0;
       const extraRigImgs = {};
@@ -239,59 +249,44 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const RIG_K = 560 / RIG_GEOM.hullW;
       // Tall rigs (many box rows) shrink as a whole so the full stack fits on screen
       // between the road and the top HUD.
-      const RIG_MAX_H = 360;
+      const RIG_MAX_H = 440; // towers included
       const RIG_MAX_W = 600; // comp layers are 640 wide
-      // Rig box material -> block tier used for HP (castleConfig tierStats).
-      const RIG_MAT_TIER = { wood: 'wood', steel: 'stone', green: 'reinforced' };
+      // Rig block level -> block tier (hit effects) and HP.
+      const RIG_MAT_TIER = { wood: 'wood', iron: 'wood', steel: 'stone', brickwood: 'stone', brick: 'stone', stone: 'reinforced' };
+      const RIG_MAT_HP = { wood: 52, iron: 66, steel: 82, brickwood: 100, brick: 122, stone: 150 };
       function isRigKey(key) {
         return !!key && key.indexOf('war_rig') === 0;
       }
-      // Roof caps (same rule as src/features/castle/rigCaps.ts, on the boxes still standing):
-      // a column whose top standing box is on floor 3+ and whose floor-3 box is steel or
-      // better wears a cap on that top box. Returns { col: kind } for the capped columns.
+      // Castle towers (built ones, see src/features/castle/warRigsConfig.ts): drawn while any of
+      // their seat blocks stands. Returns { col: '<level>_<kind>' }; the sprite is 'cap_' + value.
       function getRigCapKinds(team) {
-        const heights = [0, 0, 0, 0, 0];
-        const capped = [false, false, false, false, false];
-        for (const b of blocks) {
-          if (!b.alive || b.owner !== team || !b.rigMat) continue;
-          heights[b.col] = Math.max(heights[b.col], b.row + 1);
-          if (b.row === 2 && b.rigMat !== 'wood') capped[b.col] = true;
-        }
-        const cols = [];
-        for (let c = 0; c < 5; c++) if (capped[c] && heights[c] >= 3) cols.push(c);
         const out = {};
-        if (!cols.length) return out;
-        let tallest = 0;
-        for (const c of cols) tallest = Math.max(tallest, heights[c]);
-        const tower = cols.filter((c) => heights[c] === tallest).sort((a, b) => Math.abs(a - 2) - Math.abs(b - 2) || a - b)[0];
-        for (const c of cols) {
-          out[c] = c === tower ? 'tower' : c === 0 ? 'horn_l' : c === 4 ? 'horn_r' : c === tower - 1 ? 'lamp' : c === tower + 1 ? 'exhaust' : 'spike';
+        // (the 3rd-floor piece under it counts too: it is the tower's foot)
+        const towers = getRigDims(team).towers;
+        for (const b of blocks) {
+          if (!b.alive || b.owner !== team) continue;
+          const t = towers.find((q) => q.col === b.col);
+          // a tower stands while one of its pieces does (the belfry: its own 3rd-floor piece)
+          if (!t || !(b.rigPart === 'tower' || (t.sunk && b.rigPart === 'box' && b.row === RIG_GEOM.rows - 1))) continue;
+          // '<level>_<kind>' + '|base' (only a big tower's base built) or '|top|<top level>'
+          out[b.col] = t.mat + '_' + t.kind + (!t.full ? '|base' : t.big ? '|top|' + t.topMat : '');
         }
         return out;
       }
       function parseRigMats(key) {
         const G = RIG_GEOM;
-        // One letter per deck cell (col = i % 5, row = i / 5); '-' = empty cell.
-        const code = (String(key).split(':')[1] || 'w').slice(0, G.cols * G.rows);
-        return code.split('').map((c) => (c === 's' ? 'steel' : c === 'g' ? 'green' : c === 'w' ? 'wood' : null));
+        // One digit per deck cell (col = i % 5, row = i / 5): level 1..6; '-' = empty cell.
+        const code = (String(key).split(':')[1] || '111').slice(0, G.cols * G.rows);
+        return code.split('').map((c) => RIG_LEVELS[Number(c) - 1] || null);
       }
-      // Base columns in use: the hull spans them (at least 2 columns long).
-      function getRigBaseSpan(mats) {
-        const G = RIG_GEOM;
-        let minCol = G.cols;
-        let maxCol = -1;
-        for (let c = 0; c < G.cols; c++) if (mats[c]) { minCol = Math.min(minCol, c); maxCol = Math.max(maxCol, c); }
-        if (maxCol < 0) return { minCol: 1, cols: 2 };
-        if (maxCol === minCol) maxCol = Math.min(G.cols - 1, minCol + 1);
-        return { minCol, cols: maxCol - minCol + 1 };
+      function rigRowCols(mats, row) {
+        const out = [];
+        for (let c = 0; c < RIG_GEOM.cols; c++) if (mats[row * RIG_GEOM.cols + c]) out.push(c);
+        return out;
       }
-      // Rig image space (hull px): rows of boxes stand on the deck; 'top' is the room above the hull.
-      function getRigTop(mats) {
-        const G = RIG_GEOM;
-        let rows = 0;
-        mats.forEach((m, i) => { if (m) rows = Math.max(rows, Math.floor(i / G.cols) + 1); });
-        return rows > 0 ? Math.max(0, Math.ceil((rows - 1) * G.rowStep + G.topH - G.deckY)) : 0;
-      }
+      // Rig key 'war_rig:<digits>': 15 block cells, then left / right wing, then a tower per column
+      // (on that column's 3rd-floor block). Seats (one hero each): every block; a wing at col -1 / 5
+      // on row 2; a tower at (col, 3), a big tower's upper window at (col, 4).
       const rigDimsCache = {};
       function getRigDims(team) {
         const key = team === 'player' ? playerRig : enemyRig;
@@ -299,19 +294,131 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (rigDimsCache[key]) return rigDimsCache[key];
         const G = RIG_GEOM;
         const mats = parseRigMats(key);
+        const code = String(key).split(':')[1] || '';
+        const extra = (i) => RIG_LEVELS[Number(code[G.cols * G.rows + i]) - 1] || null;
         const count = mats.filter(Boolean).length;
-        const span = getRigBaseSpan(mats);
-        const minCol = span.minCol;
-        const top = getRigTop(mats);
+        // Hull length = the 1st floor's blocks; every floor is centred on it.
+        const cols = Math.min(G.cols, Math.max(2, rigRowCols(mats, 0).length));
+        const vc = {}, kind = {};
+        const seats = [];
+        let topRow = 0;
+        for (let row = 0; row < G.rows; row++) {
+          const rc = rigRowCols(mats, row);
+          if (rc.length) topRow = row;
+          const kinds = (RIG_KIND_LAYOUT[row] || {})[rc.length] || '';
+          rc.forEach((c, i) => {
+            vc[c + ',' + row] = (cols - 1) / 2 + i - (rc.length - 1) / 2;
+            kind[c + ',' + row] = kinds[i] || 'A';
+            seats.push({ col: c, row, mat: mats[row * G.cols + c], part: 'box' });
+          });
+        }
+        // Towers (kind fixed per column) stand on the 3rd floor's blocks: key digit 17 + col =
+        // the tower's base (its seat on row 3), 22 + col = a big tower's top (seat on row 4); each
+        // has its own level. The middle column is the belfry: the 3rd-floor piece itself (sunk:
+        // it stands on the 2nd floor, its block isn't drawn and holds the belfry's hero).
+        const top3 = rigRowCols(mats, G.rows - 1);
+        const towers = [];
+        top3.forEach((c) => {
+          // the middle belfry, once its turret is built, is a block with a small turret on it
+          const tk = c === 2 && extra(2 + c) ? 'tower' : RIG_TOWER_BY_COL[c];
+          if (!tk) return;
+          if (c === 2 && tk === 'belfry') {
+            const bm = mats[(G.rows - 1) * G.cols + c];
+            towers.push({ col: c, kind: tk, mat: bm, topMat: bm, big: false, full: true, sunk: true });
+            return;
+          }
+          const bm = extra(2 + c);
+          if (!bm) return;
+          const big = RIG_BIG_TOWERS.indexOf(tk) >= 0;
+          const tm = big ? extra(7 + c) : null;
+          const full = !big || !!tm;
+          towers.push({ col: c, kind: tk, mat: bm, topMat: tm || bm, big, full, sunk: false });
+          const v = vc[c + ',' + (G.rows - 1)];
+          vc[c + ',' + G.rows] = v;
+          seats.push({ col: c, row: G.rows, mat: bm, part: 'tower', towerKind: tk, seatPart: 0 });
+          if (tm) {
+            vc[c + ',' + (G.rows + 1)] = v;
+            seats.push({ col: c, row: G.rows + 1, mat: tm, part: 'tower', towerKind: tk, seatPart: 1 });
+          }
+        });
+        // Built side wings hang off the ends of the full 3rd floor; their seat is centred in the wing.
+        const wings = [];
+        if (top3.length >= G.cols) {
+          for (const side of ['l', 'r']) {
+            const wm = extra(side === 'l' ? 0 : 1);
+            if (!wm) continue;
+            const W = RIG_WING_GEOM[side];
+            const av = vc[top3[side === 'l' ? 0 : top3.length - 1] + ',' + (G.rows - 1)];
+            const bx = G.col0X + av * G.colStep;
+            const wx = side === 'l' ? bx - W.w + W.tuck : bx + G.boxW - W.tuck;
+            const col = side === 'l' ? -1 : G.cols;
+            vc[col + ',' + (G.rows - 1)] = (wx + (W.w - G.boxW) / 2 - G.col0X) / G.colStep;
+            wings.push({ side, col, mat: wm, wx });
+            seats.push({ col, row: G.rows - 1, mat: wm, part: 'wing', side });
+          }
+        }
+        let lowest = 6;
+        for (const m of mats) if (m) lowest = Math.min(lowest, RIG_LEVELS.indexOf(m) + 1);
+        const baseMat = RIG_LEVELS[Math.max(0, lowest - 1)];
+        // Room above the hull: the top floor's boxes and the towers on them.
+        const top = count ? Math.max(0, Math.ceil((topRow + 1) * G.rowStep - G.deckY + RIG_CAP_GEOM.up)) : 0;
         const k = RIG_K * Math.min(1, RIG_MAX_H / ((top + G.hullH) * RIG_K));
-        const cols = Math.min(G.cols, Math.max(2, span.cols));
         const H = G.hulls[String(cols)];
         const rigW = H.hullW * k;
         const rigH = (top + G.hullH) * k;
         // Deck line, measured up from the tracks' bottom (world px).
         const deckUp = (G.hullH - G.deckY) * k;
-        rigDimsCache[key] = { G, mats, count, minCol, top, k, rigH, deckUp, rigW, cols, hullW: H.hullW, gear: H.gear };
+        rigDimsCache[key] = { G, mats, count, minCol: 0, vc, kind, seats, towers, wings, baseMat, top, k, rigH, deckUp, rigW, cols, hullW: H.hullW, gear: H.gear };
         return rigDimsCache[key];
+      }
+      // Column position of a seat from the hull's first box column (floors are centred).
+      function rigVC(team, col, row) {
+        const v = getRigDims(team).vc[col + ',' + row];
+        return v === undefined ? col : v;
+      }
+      const isRigBox = (b) => !!b.rigMat && (!b.rigPart || b.rigPart === 'box');
+      // Top-left of the tower art on column col / of a wing (rig px, unscaled, hull at y = top).
+      // The lone belfry (RIG_SUNK_TOWERS) takes its block's place: it drops one floor and the block under it isn't drawn.
+      function rigTowerSunk(team, col) {
+        return getRigDims(team).towers.some((q) => q.col === col && q.sunk);
+      }
+      function rigCapOrigin(team, col) {
+        const G = RIG_GEOM;
+        const sink = rigTowerSunk(team, col) ? G.rowStep : 0;
+        return { x: G.col0X + rigVC(team, col, G.rows - 1) * G.colStep - RIG_CAP_GEOM.padX, y: G.deckY - G.rows * G.rowStep - RIG_CAP_GEOM.up + sink };
+      }
+      // A block hidden under a sunk tower (it still holds a hero and takes hits).
+      const isHiddenRigBox = (b) => b.rigPart === 'box' && b.row === RIG_GEOM.rows - 1 && rigTowerSunk(b.owner, b.col);
+      function rigBoxKey(team, mat, col, row) {
+        return 'box_' + mat + '_' + (getRigDims(team).kind[col + ',' + row] || (row >= RIG_GEOM.rows ? 'T' : 'A'));
+      }
+      // A tower / wing seat's look: its slice of the tower or wing art (box-sized, hull px x 2),
+      // so a hero there shows through a window cut in it like in a box.
+      function getRigSeatArt(team, b) {
+        const key = 'seat_' + b.rigPart + '_' + b.rigMat + '_' + (b.towerKind || b.side || '') + '_' + b.col + '_' + b.row + '_' + (team === 'player' ? playerRig : enemyRig);
+        if (rigPartImgs[key]) return key;
+        const G = RIG_GEOM, S = 2;
+        const img = b.rigPart === 'tower' ? rigPartImgs['cap_' + b.rigMat + '_' + b.towerKind] : rigPartImgs['wing_' + b.rigMat + '_' + b.side];
+        if (!img || !img.complete || !img.naturalWidth) return null;
+        const c = document.createElement('canvas');
+        c.width = G.boxW * S;
+        c.height = G.boxH * S;
+        const g = c.getContext('2d');
+        const sx = G.col0X + rigVC(team, b.col, b.row) * G.colStep;
+        const sy = G.deckY - b.row * G.rowStep - G.boxH;
+        let px, py, pw, ph;
+        if (b.rigPart === 'tower') {
+          const C = RIG_CAP_GEOM;
+          const o = rigCapOrigin(team, b.col);
+          px = o.x; py = o.y; pw = C.w; ph = C.h;
+        } else {
+          const W = RIG_WING_GEOM[b.side];
+          const wg = getRigDims(team).wings.find((w) => w.side === b.side);
+          px = wg ? wg.wx : sx; py = G.deckY - G.rows * G.rowStep - W.drop; pw = W.w; ph = W.h;
+        }
+        g.drawImage(img, (px - sx) * S, (py - sy) * S, pw * S, ph * S);
+        rigPartImgs[key] = c;
+        return key;
       }
       // The block of one cell, looked up instead of searched (a big tank battle has 50 boxes).
       let blockGrid = {};
@@ -330,7 +437,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function rigBoxLocal(team, col, row) {
         const { G, top, k, rigH, rigW, minCol } = getRigDims(team);
         const w = G.boxW * k, h = G.boxH * k;
-        const x = (G.col0X + (col - minCol) * G.colStep) * k - rigW / 2;
+        const x = (G.col0X + rigVC(team, col, row) * G.colStep) * k - rigW / 2;
         return { x: team === 'enemy' ? -x - w : x, y: 6 - rigH + (top + G.deckY - row * G.rowStep - G.boxH) * k, w, h };
       }
 
@@ -610,10 +717,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         for (const b of blocks) if (b.alive && b.owner === team && b.col === col) topRow = Math.max(topRow, b.row);
         const box = blocks.find((b) => b.alive && b.owner === team && b.col === col && b.row === row);
         if (!box) return null;
-        const isTop = row === topRow && !getRigCapKinds(team)[col];
-        const h = isTop ? G.topH : G.boxH;
-        const key = isTop ? 'top_' + box.rigMat + '_' + RIG_TOP_KINDS[col] : 'box_' + box.rigMat + '_' + RIG_SLOT_KINDS[row][col];
-        const x = -rigW / 2 + (G.col0X + (col - minCol) * G.colStep) * k;
+        const h = G.boxH;
+        let key;
+        if (isHiddenRigBox(box)) {
+          // a block under the belfry: the hero looks out of the belfry's lower window
+          const t = getRigDims(team).towers.find((q) => q.col === col);
+          key = getRigSeatArt(team, { ...box, rigPart: 'tower', rigMat: t.mat, towerKind: t.kind });
+        } else key = box.rigPart && box.rigPart !== 'box' ? getRigSeatArt(team, box) : rigBoxKey(team, box.rigMat, col, row);
+        if (!key) return null;
+        const x = -rigW / 2 + (G.col0X + rigVC(team, col, row) * G.colStep) * k;
         const y = 6 - rigH + (top + G.deckY - row * G.rowStep - h) * k - moveBob;
         const bodyY = y + (h - G.boxH) * k;
         const bh = G.boxH * k;
@@ -1507,14 +1619,31 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // Area of one wall / box in its team's comp canvas.
       function getBlockCompRect(b) {
         const W = playerComp.width, H = playerComp.height;
+        if (isTeamWarRig(b.owner) && b.rigPart && b.rigPart !== 'box') {
+          // A tower / wing seat repaints its whole tower or wing.
+          const { G, top, k, rigH, rigW } = getRigDims(b.owner);
+          let ax, ay, aw, ah;
+          if (b.rigPart === 'tower') {
+            const o = rigCapOrigin(b.owner, b.col);
+            ax = o.x; ay = o.y; aw = RIG_CAP_GEOM.w; ah = RIG_CAP_GEOM.h;
+          } else {
+            const W = RIG_WING_GEOM[b.side];
+            const wg = getRigDims(b.owner).wings.find((q) => q.side === b.side);
+            ax = wg ? wg.wx : 0; ay = G.deckY - G.rows * G.rowStep - W.drop; aw = W.w; ah = W.h;
+          }
+          let x0 = (W - rigW) / 2 + ax * k;
+          if (b.owner === 'enemy') x0 = W - x0 - aw * k;
+          const y0 = H - rigH + (top + ay) * k;
+          return { x0, x1: x0 + aw * k, y0, y1: y0 + ah * k, push: 1.5 };
+        }
         if (isTeamWarRig(b.owner)) {
           const { G, top, k, rigH, rigW, minCol } = getRigDims(b.owner);
           const w = G.boxW * k;
-          let x0 = (W - rigW) / 2 + (G.col0X + (b.col - minCol) * G.colStep) * k;
+          let x0 = (W - rigW) / 2 + (G.col0X + rigVC(b.owner, b.col, b.row) * G.colStep) * k;
           if (b.owner === 'enemy') x0 = W - x0 - w;
           const y1 = H - rigH + (top + G.deckY - b.row * G.rowStep) * k;
           const covered = blocks.some((o) => o !== b && (o.alive || o.carving) && o.owner === b.owner && o.col === b.col && o.row > b.row);
-          const extra = covered ? 0 : getRigCapKinds(b.owner)[b.col] ? RIG_CAP_GEOM.up * k : Math.max(0, G.topH - G.boxH) * k;
+          const extra = covered ? 0 : Math.max(0, G.topH - G.boxH) * k;
           return { x0, x1: x0 + w, y0: y1 - G.boxH * k - extra, y1, push: 1.5 };
         }
         const { drawW, hullH } = getCastleDrawSize(b.owner);
@@ -1691,7 +1820,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // in small bites cut out of the live picture: slow on phones, and it looked torn, not broken.)
       let rigBreaks = []; // { b, at, hitX, hitY, dirX, dirY }
       let lastCaps = { player: null, enemy: null };
-      const boxArtKey = (b, isTop) => (isTop ? 'top_' + b.rigMat + '_' + RIG_TOP_KINDS[b.col] : 'box_' + b.rigMat + '_' + RIG_SLOT_KINDS[b.row][b.col]);
+      const boxArtKey = (b) => rigBoxKey(b.owner, b.rigMat, b.col, b.row);
       const isTopBox = (b) => {
         for (let r = b.row + 1; r < RIG_GEOM.rows; r++) {
           const o = blockAt(b.owner, b.col, r);
@@ -1794,7 +1923,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             } });
           }
         }
-        const matCol = b.rigMat === 'steel' ? '#6b7280' : b.rigMat === 'green' ? '#5f7a52' : '#9a5b2c';
+        const matCol = { wood: '#9a5b2c', iron: '#7a5a3a', steel: '#6b7280', brickwood: '#c9a27a', brick: '#d8b48a', stone: '#9ca3af' }[b.rigMat] || '#9a5b2c';
         spawnDebris(b.x, b.y, matCol, crowd ? 3 : 6, dirX * 0.6, -0.9);
         if (b.rigMat !== 'wood') {
           for (let i = 0; i < (crowd ? 5 : 12) && sparks.length < 110; i++) {
@@ -1839,7 +1968,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
       // A roof cap whose column no longer carries one is blown off.
       function throwCap(team, col, kind) {
-        const img = rigPartImgs['cap_' + kind];
+        if (String(kind).indexOf('|base') >= 0) return; // a lone base breaks like a box
+        const img = rigPartImgs['cap_' + String(kind).split('|')[0]];
         let b = null;
         for (let r = 0; r < RIG_GEOM.rows; r++) { const o = blockAt(team, col, r); if (o && (o.alive || o.carving || !b)) b = o; }
         if (!img || !b) return;
@@ -1850,6 +1980,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         });
       }
       function markBoxDirty(b) {
+        if (b.rigPart && b.rigPart !== 'box') {
+          const R = getBlockCompRect(b);
+          markDirty(b.owner, R.x0 - 8, R.y0 - 8, R.x1 + 8, R.y1 + 8);
+          return;
+        }
         const q = rigBoxLocal(b.owner, b.col, b.row);
         const x = q.x + playerComp.width / 2, y = q.y + playerComp.height - 6;
         markDirty(b.owner, x - 8, y - q.h - 8, x + q.w + 8, y + q.h + 8);
@@ -2112,6 +2247,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       function destroyBlockVisual(b, dirX, dirY, hitX, hitY, delay = 0) {
         if (!b) return;
+        if (isTeamWarRig(b.owner) && (isHiddenRigBox(b) || (b.rigPart && b.rigPart !== 'box'))) {
+          // A hidden block / a tower or wing seat has no box art to break apart: just repaint.
+          markBoxDirty(b);
+          return;
+        }
         if (isTeamWarRig(b.owner)) {
           // The blast runs outwards: boxes further from the hit let go a moment later.
           const hx = hitX === undefined ? b.x : hitX, hy = hitY === undefined ? b.y : hitY;
@@ -2522,7 +2662,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (isTeamWarRig(team)) {
           // Centre of deck box (col, row); the enemy rig is mirrored.
           const { G, top, k, rigH, rigW, minCol } = getRigDims(team);
-          const xc = (G.col0X + (col - minCol) * G.colStep + G.boxW / 2) * k - rigW / 2;
+          const xc = (G.col0X + rigVC(team, col, row) * G.colStep + G.boxW / 2) * k - rigW / 2;
           lx = team === 'enemy' ? -xc : xc;
           ly = 6 - rigH + (top + G.deckY - row * G.rowStep - G.boxH / 2) * k;
         } else {
@@ -2544,7 +2684,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // left there (blown away) it stands on whatever is below.
       function getRigSeatLocal(team, col, row) {
         const { G, top, k, rigH, rigW, minCol } = getRigDims(team);
-        const xc = (G.col0X + (col - minCol) * G.colStep + G.boxW / 2) * k - rigW / 2;
+        const xc = (G.col0X + rigVC(team, col, row) * G.colStep + G.boxW / 2) * k - rigW / 2;
         const floorY = 6 - rigH + (top + G.deckY - row * G.rowStep) * k;
         const box = blockAt(team, col, row);
         const inBox = !!box && box.alive;
@@ -2754,22 +2894,22 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (isTeamWarRig(owner)) {
             // War rig: every deck box is a block; the tank base itself has no block, so it
             // can't be damaged. Small rigs get tougher boxes so a 1-box rig isn't one-shot.
-            const { G, mats, count, k } = getRigDims(owner);
+            // Towers and wings are blocks too: one per hero seat (a big tower has two).
+            const { G, seats, count, k } = getRigDims(owner);
             const hpScale = Math.max(1, 6 / Math.max(1, count));
             const mult = owner === 'player' ? playerHpMult : enemyHpMult;
-            mats.forEach((m, i) => {
-              if (!m) return; // empty deck cell
-              const col = i % G.cols;
-              const row = Math.floor(i / G.cols);
+            for (const st of seats) {
+              const m = st.mat;
               const tier = RIG_MAT_TIER[m] || 'wood';
-              const p = cellToWorld(originX, col, row, owner);
-              const hp = Math.round(BLOCK_STATS[tier].hp * hpScale * mult);
+              const p = cellToWorld(originX, st.col, st.row, owner);
+              const hp = Math.round((RIG_MAT_HP[m] || BLOCK_STATS[tier].hp) * hpScale * mult);
               blocks.push({
-                owner, col, row, material: tier, rigMat: m, hasWindow: false,
+                owner, col: st.col, row: st.row, material: tier, rigMat: m, hasWindow: false,
+                rigPart: st.part, towerKind: st.towerKind, side: st.side,
                 x: p.x, y: p.y, w: G.boxW * k, h: G.boxH * k,
                 hp, maxHp: hp, alive: true,
               });
-            });
+            }
             return;
           }
           for (let row = 0; row < 3; row++) {
@@ -2798,15 +2938,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
         // War rig crews ride in deck boxes: keep the player's chosen box, else take a free one.
         function seatRigCrew(list, team) {
-          const { mats } = getRigDims(team);
-          const cells = [];
-          mats.forEach((m, i) => { if (m) cells.push(i); });
+          // Seats: blocks first (bottom up), then wings and towers.
+          const cells = getRigDims(team).seats.filter((st) => !st.noSeat).map((st) => st.col + ',' + st.row);
           const n = cells.length;
-          const G = RIG_GEOM;
           const used = new Set();
           const out = list.map((u) => {
-            const idx = u.row * G.cols + u.col;
-            if (team === 'player' && u.col < G.cols && mats[idx] && !used.has(idx)) {
+            const idx = u.col + ',' + u.row;
+            if (team === 'player' && cells.includes(idx) && !used.has(idx)) {
               used.add(idx);
               return { ...u };
             }
@@ -2815,10 +2953,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           for (const u of out) {
             if (u._seat === undefined) continue;
             let b = cells.find((c) => !used.has(c));
-            if (b === undefined) b = cells[out.indexOf(u) % Math.max(1, n)] ?? 0; // more crew than boxes: share
+            if (b === undefined) b = cells[out.indexOf(u) % Math.max(1, n)] ?? '0,0'; // more crew than seats: share
             used.add(b);
-            u.col = b % G.cols;
-            u.row = Math.floor(b / G.cols);
+            const [bc, br] = b.split(',').map(Number);
+            u.col = bc;
+            u.row = br;
             delete u._seat;
           }
           return out;
@@ -6178,7 +6317,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   cctx.scale(-1, 1);
                 }
                 // Hull body only: the track and wheels are drawn live under it (they move).
-                cctx.drawImage(rigPartImgs['body_' + cols], rx, ry + top * k, rigW, G.hullH * k);
+                cctx.drawImage(rigPartImgs['body_' + cols + '_' + getRigDims(team).baseMat] || rigPartImgs['body_' + cols + '_wood'], rx, ry + top * k, rigW, G.hullH * k);
                 // Boxes still standing.
                 const standing = teamBlocks.filter((b) => (b.alive || b.carving) && b.rigMat).sort((a, b) => a.row - b.row);
                 const colTop = {};
@@ -6199,28 +6338,51 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 bl.globalCompositeOperation = 'source-over';
                 bl.clearRect(0, 0, comp.width, comp.height);
                 if (flipX) { bl.translate(comp.width, 0); bl.scale(-1, 1); }
-                const capAt = [];
+                // Side wings (decoration) hang behind the ends of the full 3rd floor.
+                for (const wg of getRigDims(team).wings) {
+                  const wb = standing.find((o) => o.rigPart === 'wing' && o.side === wg.side);
+                  const img = wb && rigPartImgs['wing_' + wb.rigMat + '_' + wg.side];
+                  if (!img) continue;
+                  const W = RIG_WING_GEOM[wg.side];
+                  bl.drawImage(img, rx + wg.wx * k, ry + (top + G.deckY - G.rows * G.rowStep - W.drop) * k, W.w * k, W.h * k);
+                }
                 const touched = (b) => {
                   const q = rigBoxLocal(team, b.col, b.row);
                   const x = q.x + comp.width / 2, y = q.y + comp.height - 6;
                   return x + q.w + 8 > D.x0 && x - 8 < D.x1 && y + q.h + 8 > D.y0 && y - q.h < D.y1;
                 };
                 for (const b of standing) {
-                  if (!touched(b) && !(b.row === colTop[b.col] && capKinds[b.col])) continue;
-                  // A capped column's top box is a plain box; its cap is drawn after the boxes.
-                  const isTopBox = b.row === colTop[b.col] && !capKinds[b.col];
-                  const h = isTopBox ? G.topH : G.boxH;
-                  const part = rigPartImgs[isTopBox ? 'top_' + b.rigMat + '_' + RIG_TOP_KINDS[b.col] : 'box_' + b.rigMat + '_' + RIG_SLOT_KINDS[b.row][b.col]];
-                  const bxp = rx + (G.col0X + (b.col - minCol) * G.colStep) * k;
+                  if (!isRigBox(b) || isHiddenRigBox(b) || !touched(b)) continue;
+                  const h = G.boxH;
+                  const part = rigPartImgs[rigBoxKey(team, b.rigMat, b.col, b.row)];
+                  const bxp = rx + (G.col0X + rigVC(b.owner, b.col, b.row) * G.colStep) * k;
                   const byp = ry + (top + G.deckY - b.row * G.rowStep - h) * k;
                   if (part) bl.drawImage(part, bxp, byp, G.boxW * k, h * k);
-                  if (b.row === colTop[b.col] && capKinds[b.col]) capAt.push([capKinds[b.col], bxp, byp]);
                 }
-                for (const [kind, cx0, cy0] of capAt) {
-                  const capImg = rigPartImgs['cap_' + kind];
-                  if (capImg) {
-                    bl.drawImage(capImg, cx0 - RIG_CAP_GEOM.padX * k, cy0 - RIG_CAP_GEOM.up * k, RIG_CAP_GEOM.w * k, RIG_CAP_GEOM.h * k);
-                  }
+                // Built towers stand on their 3rd-floor block while one of their seats holds.
+                for (const c in capKinds) {
+                  const [capKey, stage, topMat] = capKinds[c].split('|');
+                  const capImg = rigPartImgs['cap_' + capKey];
+                  if (!capImg || !capImg.naturalWidth) continue;
+                  const o = rigCapOrigin(team, +c);
+                  const C = RIG_CAP_GEOM;
+                  const px = capImg.naturalHeight / C.h; // art px per hull px
+                  const dx = rx + o.x * k, dy0 = ry + (top + o.y) * k;
+                  if (stage === 'base') {
+                    // a big tower's base alone: its bottom floor, with its roof set straight on it
+                    const roofH = RIG_CAP_ROOF_H[capKey.split('_').slice(1).join('_')] || 0;
+                    const baseTop = C.h - G.boxH;
+                    bl.drawImage(capImg, 0, baseTop * px, capImg.naturalWidth, G.boxH * px, dx, dy0 + baseTop * k, C.w * k, G.boxH * k);
+                    if (roofH) bl.drawImage(capImg, 0, 0, capImg.naturalWidth, roofH * px, dx, dy0 + (baseTop - roofH) * k, C.w * k, roofH * k);
+                  } else if (stage === 'top') {
+                    // the base floor in the base's level, everything above in the top's
+                    const kind = capKey.split('_').slice(1).join('_');
+                    const topImg = rigPartImgs['cap_' + topMat + '_' + kind];
+                    const baseTop = C.h - G.boxH;
+                    bl.drawImage(capImg, 0, baseTop * px, capImg.naturalWidth, G.boxH * px, dx, dy0 + baseTop * k, C.w * k, G.boxH * k);
+                    const ti = topImg && topImg.naturalWidth ? topImg : capImg;
+                    bl.drawImage(ti, 0, 0, ti.naturalWidth, baseTop * (ti.naturalHeight / C.h), dx, dy0, C.w * k, baseTop * k);
+                  } else bl.drawImage(capImg, dx, dy0, C.w * k, C.h * k);
                 }
                 // Your own turn: the boxes open up into one dark room (outline kept, brick inner wall).
                 if (rigOpen) {
@@ -6231,20 +6393,20 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   const occ = {};
                   for (const b of standing) occ[b.col + ',' + b.row] = 1;
                   for (const b of standing) {
-                    const x0 = rx + (G.col0X + (b.col - minCol) * G.colStep) * k;
+                    const x0 = rx + (G.col0X + rigVC(b.owner, b.col, b.row) * G.colStep) * k;
                     const yb = ry + (top + G.deckY - b.row * G.rowStep) * k;
                     bl.fillRect(x0 + 4, yb - G.boxH * k + 4, G.boxW * k - 8, G.boxH * k - 6);
                   }
                   // Close the seams between neighbouring boxes so it reads as one room.
                   for (const b of standing) {
-                    const x0 = rx + (G.col0X + (b.col - minCol) * G.colStep) * k;
+                    const x0 = rx + (G.col0X + rigVC(b.owner, b.col, b.row) * G.colStep) * k;
                     const yb = ry + (top + G.deckY - b.row * G.rowStep) * k;
                     if (occ[(b.col + 1) + ',' + b.row]) bl.fillRect(x0 + G.boxW * k - 6, yb - G.boxH * k + 4, 14, G.boxH * k - 6);
                     if (occ[b.col + ',' + (b.row + 1)]) bl.fillRect(x0 + 4, yb - G.boxH * k - 8, G.boxW * k - 8, 14);
                   }
                   bl.globalCompositeOperation = 'source-over';
                   for (const b of standing) {
-                    const x0 = rx + (G.col0X + (b.col - minCol) * G.colStep) * k;
+                    const x0 = rx + (G.col0X + rigVC(b.owner, b.col, b.row) * G.colStep) * k;
                     const yb = ry + (top + G.deckY - b.row * G.rowStep) * k;
                     // (the picked hero's golden ledge is drawn live, with the hero)
                     drawRigLedge(bl, x0 + (G.boxW * k) / 2, yb - G.boxH * k * 0.2, G.boxW * k * 0.62, false);
@@ -6279,14 +6441,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   const rx = (comp.width - rigW) / 2;
                   const ry = comp.height - rigH;
                   const flipX = (team === 'player' && RIG_PLAYER_FLIP[activeRig]) || (team === 'enemy' && !RIG_PLAYER_FLIP[activeRig]);
-                  const slots = teamBlocks.filter((b) => b.rigMat && touched(b));
+                  const slots = teamBlocks.filter((b) => isRigBox(b) && !isHiddenRigBox(b) && touched(b));
                   if (slots.length > 0) {
                     cctx.save();
                     if (flipX) { cctx.translate(comp.width, 0); cctx.scale(-1, 1); }
                     const wallPath = () => {
                       cctx.beginPath();
                       for (const b of slots) {
-                        const x0 = rx + (G.col0X + (b.col - minCol) * G.colStep) * k;
+                        const x0 = rx + (G.col0X + rigVC(b.owner, b.col, b.row) * G.colStep) * k;
                         const yb = ry + (top + G.deckY - b.row * G.rowStep) * k;
                         // Only the box's front armour breaks; its brick back wall always stays whole.
                         const rag = {};
@@ -6302,7 +6464,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                     cctx.globalCompositeOperation = 'source-over';
                     for (const b of slots) {
                       if (b.alive || b.carving) continue;
-                      const x0 = rx + (G.col0X + (b.col - minCol) * G.colStep) * k;
+                      const x0 = rx + (G.col0X + rigVC(b.owner, b.col, b.row) * G.colStep) * k;
                       const yb = ry + (top + G.deckY - b.row * G.rowStep) * k;
                       drawRigLedge(cctx, x0 + (G.boxW * k) / 2, yb - G.boxH * k * RIG_FRAME_BASE, G.boxW * k * 0.62, false);
                     }

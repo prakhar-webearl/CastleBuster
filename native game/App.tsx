@@ -47,6 +47,9 @@ import {
   getEngineRigKey,
   DEFAULT_RIG_BOXES,
   decodeRigBoxes,
+  isLegacyRigCode,
+  getRigBuildCost,
+  rigSeatCount,
   encodeRigBoxes,
   getAddBoxCost,
   addRigBoxAt,
@@ -411,7 +414,7 @@ function GameApp() {
   const [storageReady, setStorageReady] = useState<boolean>(false);
   // Castle heroes only fight in the castle arenas, Mad Max heroes only on the War Rig.
   // Whatever put a wrong hero in the line-up (an old save, a purchase), it is taken out here.
-  const crewSeats = gameMode === 'madmax' ? rigBoxCount(warRigBoxes) : CASTLE_CREW_SLOTS;
+  const crewSeats = gameMode === 'madmax' ? rigSeatCount(warRigBoxes) : CASTLE_CREW_SLOTS;
   useEffect(() => {
     if (!storageReady) return;
     setEquippedIds((prev) => fixCrewForWorld(prev, ownedUnits, gameMode, crewSeats));
@@ -459,8 +462,10 @@ function GameApp() {
         } else if (typeof saved.warRigLevel === 'number' && saved.warRigLevel >= 1) {
           setWarRigBoxes(rigBoxesFromLegacyLevel(saved.warRigLevel));
         }
-        if (Array.isArray(saved.rigCrewBoxes)) setRigCrewBoxes(saved.rigCrewBoxes);
-        if (saved.rigBuild && typeof saved.rigBuild === 'object') {
+        // A rig saved before the castle rig was rebuilt into new cells: its seats and builds start fresh.
+        const legacyRig = isLegacyRigCode(saved.warRigBoxes);
+        if (Array.isArray(saved.rigCrewBoxes) && !legacyRig) setRigCrewBoxes(saved.rigCrewBoxes);
+        if (saved.rigBuild && typeof saved.rigBuild === 'object' && !legacyRig) {
           const now0 = Date.now();
           const live: Record<number, { start: number; end: number }> = {};
           for (const [k0, v] of Object.entries(saved.rigBuild)) {
@@ -598,7 +603,7 @@ function GameApp() {
   // shrinks, so heroes stay equipped if the player switches back to the castle).
   useEffect(() => {
     if (!storageReady) return;
-    const want = getCrewSlotCount(selectedRig === 'war_rig', rigBoxCount(warRigBoxes));
+    const want = getCrewSlotCount(selectedRig === 'war_rig', rigSeatCount(warRigBoxes));
     if (equippedIds.length < want) {
       setEquippedIds((prev) => (prev.length >= want ? prev : [...prev, ...Array(want - prev.length).fill(null)]));
     }
@@ -1224,7 +1229,7 @@ function GameApp() {
       const openSlot = equippedIds.findIndex(
         (id, i) =>
           id === null &&
-          getSlotUnlockState(i, playerCastle, arenaIdx, selectedRig === 'war_rig' ? rigBoxCount(warRigBoxes) : undefined).status === 'open'
+          getSlotUnlockState(i, playerCastle, arenaIdx, selectedRig === 'war_rig' ? rigSeatCount(warRigBoxes) : undefined).status === 'open'
       );
       if (openSlot !== -1) {
         setEquippedIds((prev) => prev.map((id, i) => (i === openSlot ? unitId : id)));
@@ -1638,10 +1643,9 @@ function GameApp() {
           warRigBoxes={warRigBoxes}
           onSelectRig={setSelectedRig}
           onAddRigBox={(cell: number) => {
-            if (rigBoxCount(warRigBoxes) >= MAX_RIG_BOXES) return;
-            // only where the placement rules allow and the floor is unlocked
+            // only where the placement rules allow and the floor is unlocked (blocks, then the 2 wings)
             if (!getRigBuildOptions(warRigBoxes, getArenaForTrophies(trophies, gameMode).id).open.includes(cell)) return;
-            const cost = getAddBoxCost(rigBoxCount(warRigBoxes));
+            const cost = getRigBuildCost(warRigBoxes, cell);
             if (coins < cost.coins || wood < cost.wood) return;
             // nothing goes on top of a box that is still being built
             if (builderBusy()) return;
@@ -1650,7 +1654,7 @@ function GameApp() {
             setWarRigBoxes((b) => (b[cell] ? b : addRigBoxAt(b, cell)));
             // a new box takes longer the bigger the rig gets
             const now = Date.now();
-            const sec = Math.min(60, 4 + rigBoxCount(warRigBoxes) * 2);
+            const sec = cost.sec;
             setRigBuild((m) => ({ ...m, [cell]: { start: now, end: now + sec * 1000 } }));
           }}
           onUpgradeRigBox={(index: number) => {
@@ -1663,7 +1667,7 @@ function GameApp() {
             setWood((w) => w - up.wood);
             setWarRigBoxes((b) => b.map((m, i) => (i === index ? up.next : m)));
             const now = Date.now();
-            const sec = up.next === 'green' ? 45 : 20;
+            const sec = up.sec;
             setRigBuild((m) => ({ ...m, [index]: { start: now, end: now + sec * 1000 } }));
           }}
           rigBuild={rigBuild}

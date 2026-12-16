@@ -29,6 +29,14 @@ import {
   RIG_BOX_ARMOR_PCT,
   RIG_MATERIAL_LABEL,
   RIG_NEXT_MATERIAL,
+  isRigWingCell,
+  isRigTowerCell,
+  isRigTowerTopCell,
+  getRigBuildCells,
+  getRigBuildCost,
+  getRigCellLabel,
+  getRigSeatOwnerCell,
+  getRigBoxLevel,
   RigBoxes,
   WarRigId,
 } from '../features/castle/warRigsConfig';
@@ -264,11 +272,11 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
 
   const stats = computeCastleStats(castle);
 
-  // ---- War rig deck: add boxes (row by row), upgrade each box wood -> steel -> green ----
+  // ---- War rig castle: add blocks floor by floor, upgrade each block through 6 levels ----
   const rigArmor = getRigArmorPct(warRigBoxes);
   const boxCount = rigBoxCount(warRigBoxes);
-  const addCost = getAddBoxCost(boxCount);
-  // Cells the player may build on now (base 3 -> 2nd floor 3 -> free), shown as "+" slots.
+  const blocksDone = boxCount >= MAX_RIG_BOXES; // only towers / side wings are left to build
+  // Cells the player may build on now (either end of the lowest floor that isn't full), shown as "+" slots.
   const buildOpts = getRigBuildOptions(warRigBoxes, arenaIndex);
   // Boxes still being built: no box can go on top of one until it is done.
   const rigBusy = (i: number) => !!rigBuild[i] && rigBuild[i].end > nowMs;
@@ -280,37 +288,43 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     if (!b || b.end <= nowMs) continue;
     rigBuilding[i] = { progress: Math.max(0, Math.min(1, (nowMs - b.start) / Math.max(1, b.end - b.start))), remSec: Math.max(1, Math.ceil((b.end - nowMs) / 1000)) };
   }
-  const addArena: number | null = boxCount >= MAX_RIG_BOXES ? null : ghostCells.length ? arenaIndex : buildOpts.lockedArena;
+  const castleDone = getRigBuildCells(warRigBoxes).length === 0;
+  const addArena: number | null = castleDone ? null : ghostCells.length ? arenaIndex : buildOpts.lockedArena;
   const addArenaOk = ghostCells.length > 0;
+  const floorCount = (row: number) => warRigBoxes.slice(row * 5, row * 5 + 5).filter(Boolean).length;
   const rigBuildHint =
-    [1, 2, 3].some((c) => !warRigBoxes[c]) ? 'BUILD THE BASE: 3 BOXES'
-    : [6, 7, 8].some((c) => !warRigBoxes[c]) ? '2ND FLOOR: 3 BOXES'
-    : boxCount >= MAX_RIG_BOXES ? 'DECK FULL'
-    : 'BUILD UP OR ADD A COLUMN';
-  const boxLabel = (cell: number) => {
-    const { col, row } = getRigSlot(cell);
-    return `FLOOR ${row + 1} · COL ${col + 1}`;
-  };
+    castleDone ? 'CASTLE COMPLETE'
+    : blocksDone ? 'BUILD THE TOWERS AND SIDE WINGS'
+    : floorCount(0) < 5 ? `1ST FLOOR: ${floorCount(0)} / 5 BLOCKS`
+    : floorCount(1) < 5 ? `2ND FLOOR: ${floorCount(1)} / 5 BLOCKS`
+    : `3RD FLOOR: ${floorCount(2)} / 5 BLOCKS`;
+  const boxLabel = (cell: number) => getRigCellLabel(cell);
+  // The ADD button builds the first open slot: blocks first, then wings, then towers.
+  const addTarget: number | undefined = ghostCells[0];
+  const addCost = getRigBuildCost(warRigBoxes, addTarget ?? 0);
+  const isTowerCell = (c: number) => isRigTowerCell(c);
+  const addWhat = addTarget === undefined ? 'block' : isRigWingCell(addTarget) ? 'wing' : isRigTowerTopCell(addTarget) ? 'towerTop' : isTowerCell(addTarget) ? 'tower' : 'block';
   const canAffordAdd = coins >= addCost.coins && wood >= addCost.wood;
   const mmLabel = (arenaId: number) => `Mad Max ${Math.floor((arenaId - 29) / 10) + 1}.${((arenaId - 29) % 10) + 1}`;
   const addRigBox = (cell?: number) => {
     if (addArena === null) return;
     if (!addArenaOk) {
-      showToast(`Next deck row unlocks at ${mmLabel(addArena)} (Arena ${addArena}).`);
+      showToast(`Next floor unlocks at ${mmLabel(addArena)} (Arena ${addArena}).`);
       return;
     }
     const target = cell ?? ghostCells[0];
+    const cost = getRigBuildCost(warRigBoxes, target);
     if (builderBusy) {
       showToast(busyMsg);
       return;
     }
-    if (!canAffordAdd) {
-      showToast(`Need ${addCost.coins} coins and ${addCost.wood} wood.`);
+    if (coins < cost.coins || wood < cost.wood) {
+      showToast(`Need ${cost.coins} coins and ${cost.wood} wood.`);
       return;
     }
     onAddRigBox?.(target);
-    setRigBoxSel(target);
-    showToast(`Box ${boxCount + 1} added!`);
+    setRigBoxSel(getRigSeatOwnerCell(target));
+    showToast(isRigWingCell(target) ? 'Wing added!' : isRigTowerTopCell(target) ? 'Tower top added!' : isTowerCell(target) ? 'Tower added!' : `Block ${boxCount + 1} added!`);
   };
   const selMat = rigBoxSel !== null ? warRigBoxes[rigBoxSel] : undefined;
   const selUp = selMat ? RIG_NEXT_MATERIAL[selMat] : null;
@@ -336,7 +350,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
       return;
     }
     onUpgradeRigBox?.(rigBoxSel);
-    showToast(`${boxLabel(rigBoxSel)} upgraded to ${RIG_MATERIAL_LABEL[selUp.next]}!`);
+    showToast(`${boxLabel(rigBoxSel)} upgraded to LV ${getRigBoxLevel(selUp.next)} ${RIG_MATERIAL_LABEL[selUp.next]}!`);
   };
   const renderRigActions = (row = false) => (
     <View style={row ? { flexDirection: 'row', alignSelf: 'stretch', gap: 6 } : { alignSelf: 'stretch', gap: 6 }}>
@@ -363,7 +377,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             style={[styles.rigUpgradeButton, row && styles.rigBtnCompact, !builderBusy && coins >= selUp.coins && wood >= selUp.wood && styles.rigUpgradeButtonReady]}
           >
             <GameText style={!builderBusy && coins >= selUp.coins && wood >= selUp.wood ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
-              {`${boxLabel(rigBoxSel!)}: ${selMat.toUpperCase()} → ${selUp.next.toUpperCase()}`}
+              {`${boxLabel(rigBoxSel!)}: LV ${getRigBoxLevel(selMat)} → LV ${getRigBoxLevel(selUp.next)} ${RIG_MATERIAL_LABEL[selUp.next].toUpperCase()}`}
             </GameText>
             {builderBusy ? (
               <Text style={styles.rigUpgradeSub}>{`BUILDER BUSY  •  ${busyTime}`}</Text>
@@ -378,7 +392,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           </TouchableOpacity>
         ) : (
           <View style={[styles.rigMaxBadge, row && styles.rigBtnCompact, row && { justifyContent: 'center' }]}>
-            <GameText style={styles.rigMaxText}>{`${boxLabel(rigBoxSel!)}: GREEN  •  MAX`}</GameText>
+            <GameText style={styles.rigMaxText}>{`${boxLabel(rigBoxSel!)}: LV 6 STONE  •  MAX`}</GameText>
           </View>
         )
       ) : null}
@@ -390,7 +404,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           style={[styles.rigUpgradeButton, { transform: [{ skewX: '-6deg' }] }, row && styles.rigBtnCompact, addArenaOk && canAffordAdd && !builderBusy && styles.rigUpgradeButtonReady]}
         >
           <GameText style={addArenaOk && canAffordAdd && !builderBusy ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
-            {addArenaOk ? `ADD BOX ${boxCount + 1} / ${MAX_RIG_BOXES}` : `NEXT ROW LOCKED`}
+            {!addArenaOk ? `NEXT FLOOR LOCKED` : addWhat === 'wing' ? `ADD SIDE WING` : addWhat === 'tower' ? `ADD TOWER` : addWhat === 'towerTop' ? `ADD TOWER TOP` : `ADD BLOCK ${boxCount + 1} / ${MAX_RIG_BOXES}`}
           </GameText>
           {addArenaOk && builderBusy ? (
             <Text style={styles.rigUpgradeSub}>{`BUILDER BUSY  •  ${busyTime}`}</Text>
@@ -399,7 +413,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               <IconLabel icon="coin" size={s(13)} textStyle={styles.rigUpgradeSub}>{addCost.coins}</IconLabel>
               <Text style={styles.rigUpgradeSub}>•</Text>
               <IconLabel icon="wood" size={s(13)} textStyle={styles.rigUpgradeSub}>{addCost.wood}</IconLabel>
-              <Text style={styles.rigUpgradeSub}>{`•  +${RIG_BOX_ARMOR_PCT.wood}% ARMOR`}</Text>
+              {addWhat === 'block' && <Text style={styles.rigUpgradeSub}>{`•  +${RIG_BOX_ARMOR_PCT.wood}% ARMOR`}</Text>}
             </View>
           ) : (
             <Text style={styles.rigUpgradeSub}>{`Unlocks at ${mmLabel(addArena)}`}</Text>
@@ -407,7 +421,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         </TouchableOpacity>
       ) : (
         <View style={[styles.rigMaxBadge, row && styles.rigBtnCompact, row && { justifyContent: 'center' }]}>
-          <GameText style={styles.rigMaxText}>{`DECK FULL  •  ${MAX_RIG_BOXES} BOXES`}</GameText>
+          <GameText style={styles.rigMaxText}>{`CASTLE COMPLETE  •  ${MAX_RIG_BOXES} BLOCKS`}</GameText>
         </View>
       )}
     </View>
@@ -931,7 +945,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               boxes={warRigBoxes}
               width={rigFitW}
               selectedIndex={rigBoxSel}
-              onPressBox={(i) => setRigBoxSel((cur) => (cur === i ? null : i))}
+              onPressBox={(i) => setRigBoxSel((cur) => (cur === getRigSeatOwnerCell(i) ? null : getRigSeatOwnerCell(i)))}
               building={rigBuilding}
               ghostCells={ghostCells}
               onPressGhost={(cell) => addRigBox(cell)}
