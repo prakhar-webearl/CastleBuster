@@ -15,6 +15,24 @@ export interface CastleStats {
 export const CASTLE_COLS = castleConfig.maxGridCols;
 export const CASTLE_ROWS = castleConfig.maxGridRows;
 export const MAX_CASTLE_BLOCKS = CASTLE_COLS * CASTLE_ROWS;
+
+/**
+ * Castle level: one level per 4 Castle arenas (1-4 = 1 ... 25-28 = 7). Each level allows one
+ * more block: 3 (the start castle) up to 9 (the whole castle).
+ */
+export const CASTLE_LEVEL_BLOCKS = [3, 4, 5, 6, 7, 8, 9];
+export const CASTLE_MAX_LEVEL = CASTLE_LEVEL_BLOCKS.length;
+const CASTLE_ARENAS_PER_LEVEL = 4;
+export function getCastleLevel(arenaId: number): number {
+  return Math.max(1, Math.min(CASTLE_MAX_LEVEL, 1 + Math.floor((arenaId - 1) / CASTLE_ARENAS_PER_LEVEL)));
+}
+/** First Castle arena of a castle level. */
+export function getCastleLevelArena(level: number): number {
+  return 1 + (Math.max(1, level) - 1) * CASTLE_ARENAS_PER_LEVEL;
+}
+export function getCastleMaxBlocks(arenaId: number): number {
+  return CASTLE_LEVEL_BLOCKS[getCastleLevel(arenaId) - 1];
+}
 export const CASTLE_COL_NAMES = ['Left Tower', 'Middle', 'Right Tower'];
 
 /** Coins to take one block to its next material. */
@@ -104,7 +122,8 @@ export function canBuildSlot(
 /**
  * Pure function: computes Castle Level, Max Blocks, Total HP, Weight, and Battle Speed Factor.
  */
-export function computeCastleStats(castle: CastleCell[]): CastleStats {
+/** arenaId (a Castle arena): the castle's level and block limit follow it. */
+export function computeCastleStats(castle: CastleCell[], arenaId?: number): CastleStats {
   const readyOrBuilding = castle;
   const totalHp = readyOrBuilding.reduce((s, c) => s + (TIER_STATS[c.material]?.hp ?? 52), 0);
   const totalWeight = readyOrBuilding.reduce((s, c) => s + (TIER_STATS[c.material]?.weight ?? 10), 0);
@@ -113,9 +132,10 @@ export function computeCastleStats(castle: CastleCell[]): CastleStats {
     (c) => c.material === 'stone' || c.material === 'reinforced'
   ).length;
   // One level per three blocks above the ground floor, and one per three upgraded blocks.
-  const level =
+  const blockLevel =
     1 + Math.floor(Math.max(0, readyOrBuilding.length - CASTLE_COLS) / CASTLE_COLS) + Math.floor(upgradedCount / CASTLE_COLS);
-  const maxBlocks = MAX_CASTLE_BLOCKS;
+  const level = arenaId !== undefined ? getCastleLevel(arenaId) : blockLevel;
+  const maxBlocks = arenaId !== undefined ? getCastleMaxBlocks(arenaId) : MAX_CASTLE_BLOCKS;
 
   const cap = castleConfig.foundationCapacity;
   const speedMultiplier = Math.max(0.45, Math.min(1.0, cap / Math.max(40, totalWeight)));

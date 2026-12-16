@@ -74,7 +74,7 @@ export const THROW_EXTRA = {
   quake: [0.35, 0.22], // smash: share that travels one / two floors down
   quakeSide: 0.22, // smash on the lowest floor: share to the boxes beside it
   quakeCrew: 0.07, // smash: share to heroes in the shaken rooms
-  burnTurns: 2, // fire: how many turns it burns
+  burnTurns: 2, // fire: total burn = this many x the per-turn share, all dealt in the same turn
   burn: 0.25, // fire: share of the hero's damage per turn, walls
   burnCrew: 0.15, // fire: the same for a hero
 } as const;
@@ -87,7 +87,7 @@ export const THROW_INFO: Record<ThrowType, { icon: string; name: string; text: s
   sky: { icon: '☄️', name: 'Sky Drop', text: 'Move the mark: the shot drops on it from above.' },
   split: { icon: '💎', name: 'Split Shot', text: 'Breaks into 3 pieces in the air and covers a wide area.' },
   smash: { icon: '🔨', name: 'Heavy Smash', text: 'Slow and heavy: the shock also hits the floors below.' },
-  fire: { icon: '🔥', name: 'Fire Shot', text: 'Small blast, then the spot burns for 2 turns.' },
+  fire: { icon: '🔥', name: 'Fire Shot', text: 'Small blast, then the spot burns down right away, in the same turn.' },
 };
 
 export const getThrowInfo = (id: string) => THROW_INFO[HERO_THROW[id] ?? 'lob'];

@@ -15,6 +15,8 @@ import {
   getClaimableRewards,
   getNextMilestone,
 } from '../features/arenas/arenaRules';
+import { getRigLevel, getRigLevelArena, getRigMaxPieces } from '../features/castle/warRigsConfig';
+import { getCastleLevel, getCastleLevelArena, getCastleMaxBlocks } from '../features/castle/castleRules';
 import { getHeroUnlockRequirement } from '../features/units/unitsRules';
 import unitsConfig from '../features/units/unitsConfig.json';
 import { TROPHY_ROAD_HTML } from '../features/arenas/trophyRoadHtml';
@@ -64,6 +66,16 @@ const ArenaResourceIcon: React.FC<{ type: ArenaResourceType }> = ({ type }) => {
   return null;
 };
 
+/** The War Rig / Castle level that starts at this arena (a bigger castle), if any. */
+function rigLevelUpAt(arenaId: number): { level: number; pieces: number; kind: 'rig' | 'castle' } | null {
+  if (arenaId < 29) {
+    const level = getCastleLevel(arenaId);
+    return getCastleLevelArena(level) === arenaId ? { level, pieces: getCastleMaxBlocks(arenaId), kind: 'castle' } : null;
+  }
+  const level = getRigLevel(arenaId);
+  return getRigLevelArena(level) === arenaId ? { level, pieces: getRigMaxPieces(arenaId), kind: 'rig' } : null;
+}
+
 export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
   trophies,
   mode = 'castle',
@@ -99,7 +111,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
         type: 'SYNC_ROAD',
         trophies,
         claimedIds,
-        arenas: arenasForMode(mode),
+        arenas: arenasForMode(mode).map((a) => ({ ...a, rigLevelUp: rigLevelUpAt(a.id) })),
         harbor: { ...BUSTER_HARBOR, trophyStart: arenasForMode(mode)[arenasForMode(mode).length - 1].trophyEnd },
         glide,
         bgUris: ARENA_BACKGROUND_URIS,
@@ -376,6 +388,20 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                   </GameText>
                 </View>
                 {!!infoArena.unlockHint && <Text style={styles.infoHint}>{infoArena.unlockHint}</Text>}
+                {(() => {
+                  const up = rigLevelUpAt(infoArena.id);
+                  if (!up) return null;
+                  return (
+                    <View style={styles.rigLevelTile}>
+                      <GameText style={styles.rigLevelTitle}>{`🏰 ${up.kind === 'rig' ? 'WAR RIG' : 'CASTLE'} LEVEL ${up.level}`}</GameText>
+                      <GameText style={styles.rigLevelSub}>
+                        {up.kind === 'rig'
+                          ? up.level === 1 ? `Start castle: ${up.pieces} pieces` : `Build up to ${up.pieces} castle pieces`
+                          : up.level === 1 ? `Start castle: ${up.pieces} blocks` : `Build up to ${up.pieces} blocks`}
+                      </GameText>
+                    </View>
+                  );
+                })()}
                 {infoHeroes.length > 0 && (
                   <View style={styles.heroRow}>
                     {infoHeroes.map((hero) => (
@@ -579,6 +605,18 @@ const RAW_STYLES = {
     gap: 2,
   },
   heroImg: { width: 70, height: 70 },
+  rigLevelTile: {
+    marginTop: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#F97316',
+    backgroundColor: '#2A1608',
+    alignItems: 'center' as const,
+  },
+  rigLevelTitle: { color: '#FB923C', fontSize: 12, letterSpacing: 0.6 },
+  rigLevelSub: { color: '#FFFFFF', fontSize: 10, marginTop: 2 },
   heroUnlockLabel: { color: '#FDE047', fontSize: 9, letterSpacing: 0.8 },
   heroUnlockName: { color: '#FFFFFF', fontSize: 11 },
   heroUnlockCost: { color: '#FDE68A', fontSize: 10 },

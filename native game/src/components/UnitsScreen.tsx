@@ -8,6 +8,7 @@ import { isHeroCardClaimed } from '../features/units/heroCards';
 import { TouchableOpacity } from './SoundTouchable';
 import { HeroCardsModal } from './HeroCardsModal';
 import { HeroCard } from './HeroCard';
+import HeroTryModal from './HeroTryModal';
 import { GamePopup, PopupButton } from './GamePopup';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
@@ -196,6 +197,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   const upgradeModalMaxHeight = Math.max(s(200), height - s(32));
 
   const [selectedUnitId, setSelectedUnitId] = useState<AmmoType | null>(null);
+  // TRY: practice match with the hero shown in the detail panel
+  const [tryHero, setTryHero] = useState<AmmoType | null>(null);
   const [pickingSlotIdx, setPickingSlotIdx] = useState<number | null>(null);
   const [showCardsModal, setShowCardsModal] = useState<boolean>(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
@@ -743,13 +746,13 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                     >
                       <FlatFill colors={['#8CE44F', '#3FAE19']} style={styles.heroUpgradeFill}>
                         {selectedCardReady ? (
-                          <GameText style={styles.heroUpgradeText}>Claim Card</GameText>
+                          <GameText style={styles.heroUpgradeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>Claim Card</GameText>
                         ) : !selectedOwned && selectedFits && selectedClaimed ? (
-                          <IconLabel icon="coin" size={s(20)} before="Unlock" textStyle={styles.heroUpgradeText} TextComponent={GameText}>
+                          <IconLabel icon="coin" size={s(16)} before="Unlock" textStyle={styles.heroUpgradeText} TextComponent={GameText} numberOfLines={1}>
                             {selectedUnlock?.unlockCoins ?? 0}
                           </IconLabel>
                         ) : (
-                          <GameText style={styles.heroUpgradeText}>
+                          <GameText style={styles.heroUpgradeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
                             {selectedOwned
                               ? selectedOwned.level >= maxLevel
                                 ? 'Max Level'
@@ -762,13 +765,13 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                       </FlatFill>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={[styles.heroInfoBtn, { transform: [{ skewX: '-6deg' }] }]}
+                      style={[styles.tryBtn, { transform: [{ skewX: '-6deg' }] }]}
                       activeOpacity={0.86}
-                      onPress={() => (selectedOwned ? setShowUpgradeModal(true) : setShowCardsModal(true))}
+                      onPress={() => setTryHero(selectedUnitId as AmmoType)}
                       accessibilityRole="button"
-                      accessibilityLabel="Unit details"
+                      accessibilityLabel="Try this hero"
                     >
-                      <GameText style={styles.heroInfoText}>▶</GameText>
+                      <GameText style={styles.tryText}>▶ TRY</GameText>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -1095,6 +1098,14 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         </ScrollView>
       </LinearGradient>
 
+      <HeroTryModal
+        visible={!!tryHero}
+        heroId={tryHero}
+        heroName={tryHero ? String((unitsConfig.units as Record<string, { name?: string }>)[tryHero]?.name ?? tryHero) : ''}
+        ownedUnits={ownedUnits}
+        arenaTheme={arenaTheme}
+        onClose={() => setTryHero(null)}
+      />
       {/* ================= TRAIN / UPGRADE MODAL ================= */}
       {/* ================= UPGRADE HERO (same frame as the home card album) ================= */}
       <GamePopup
@@ -1503,6 +1514,12 @@ const RAW_STYLES = {
 
   // The hero is the star of this panel: it gets all the height the rest leaves.
   heroSpriteBox: { flex: 1, alignSelf: 'stretch', justifyContent: 'flex-end', alignItems: 'center', minHeight: 130 },
+  tryBtn: {
+    flexShrink: 0, paddingHorizontal: 10, borderRadius: 10,
+    backgroundColor: '#2563EB', borderWidth: 1.5, borderColor: '#93C5FD',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  tryText: { color: '#FFFFFF', fontSize: 12, letterSpacing: 0.6 },
   heroGlow: { position: 'absolute', top: '2%', bottom: '2%', aspectRatio: 1, borderRadius: 999 },
   heroShadow: {
     position: 'absolute', bottom: 0, width: '48%', height: 18, borderRadius: 999,
@@ -1533,13 +1550,14 @@ const RAW_STYLES = {
     justifyContent: 'center', alignItems: 'center',
   },
   heroCardArrowText: { color: '#FFFFFF', fontSize: 12 },
-  heroActionRow: { flexDirection: 'row', alignSelf: 'center', gap: 6, marginTop: 7 },
+  // fills the column: the green button takes what TRY leaves, so nothing is cut at the edge
+  heroActionRow: { flexDirection: 'row', alignSelf: 'stretch', gap: 6, marginTop: 7, paddingHorizontal: 4 },
   heroUpgradeBtn: {
-    minWidth: 150, borderRadius: 10, overflow: 'hidden',
+    flex: 1, minWidth: 0, borderRadius: 10, overflow: 'hidden',
     borderWidth: 1.5, borderColor: SOFT_EDGE,
   },
-  heroUpgradeFill: { paddingVertical: 6, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
-  heroUpgradeText: { color: '#FFFFFF', fontSize: 17, letterSpacing: 0.3 },
+  heroUpgradeFill: { paddingVertical: 6, paddingHorizontal: 8, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
+  heroUpgradeText: { color: '#FFFFFF', fontSize: 15, letterSpacing: 0.3 },
   heroInfoBtn: {
     width: 40, borderRadius: 10, backgroundColor: '#2F6A80',
     borderWidth: 1.5, borderColor: SOFT_EDGE,
@@ -1575,7 +1593,7 @@ const RAW_STYLES = {
   },
   descIcon: { width: 28, height: 30 },
   descDivider: { width: 2, alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 1 },
-  descText: { flex: 1, color: '#FFFFFF', fontSize: 11.5, lineHeight: 15 },
+  descText: { flex: 1, color: '#FFFFFF', fontSize: 10.5, lineHeight: 13.5 },
 
   // ================= RIGHT PANE =================
   rightPanel: { flex: 0.54, paddingHorizontal: 12, paddingVertical: 8 },

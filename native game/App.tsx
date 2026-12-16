@@ -1036,6 +1036,8 @@ function GameApp() {
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onMsg = (e: MessageEvent) => {
+      // only the battle's own frame (the Units page's TRY window has its own)
+      if (iframeRef.current && e.source !== iframeRef.current.contentWindow) return;
       if (typeof e.data === 'string') handleEngineMessage(e.data);
     };
     window.addEventListener('message', onMsg);
@@ -1085,7 +1087,7 @@ function GameApp() {
       const arenaId = getArenaForTrophies(trophies, gameMode).id;
       const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>)[def.tier] ?? 1;
       if (arenaId < reqArena) return;
-      const stats = computeCastleStats(playerCastle);
+      const stats = computeCastleStats(playerCastle, getArenaForTrophies(trophies, 'castle').id);
       const check = canBuildSlot(playerCastle, col, row, stats.maxBlocks);
       if (!check.ok) return;
       const costWood = def.cost?.wood ?? 0;
@@ -1638,6 +1640,7 @@ function GameApp() {
           gems={gems}
           arenaTheme={selectedArena.theme}
           arenaIndex={getArenaForTrophies(trophies, gameMode).id}
+          castleArenaId={getArenaForTrophies(trophies, 'castle').id}
           castle={playerCastle}
           selectedRig={shownRig}
           warRigBoxes={warRigBoxes}

@@ -1,4 +1,5 @@
 import { RIG_GEOM, RIG_WING_GEOM } from './warRigParts';
+import { RIG_HULL_EXTRA } from './rigGear';
 import { RIG_BIG_TOWERS, RIG_CAP_ART_H, RIG_CAP_GEOM, RIG_CAP_ROOF_H, RigCapKind } from './rigCaps';
 
 export type WarRigId = 'castle' | 'war_rig';
@@ -374,8 +375,39 @@ export function getAddBoxCost(boxCount: number): { coins: number; wood: number }
  * this arena; `lockedArena` = earliest arena that opens a buildable cell when none is open
  * (null when the deck is full).
  */
-export function getRigBuildOptions(boxes: RigBoxes, arenaId: number): { open: number[]; lockedArena: number | null } {
+/**
+ * War Rig level: one level per 5 Mad Max arenas (29-33 = 1 ... 64-68 = 8). Each level allows
+ * this many castle pieces in all (blocks, tower bases, tower tops and wings); level 8 = the
+ * whole castle. A new rig (3 + 2 + 1) is level 1's 6.
+ */
+export const RIG_LEVEL_PIECES = [6, 7, 9, 12, 15, 18, 21, 24];
+export const RIG_MAX_LEVEL = RIG_LEVEL_PIECES.length;
+const RIG_LEVEL_ARENA0 = 29;
+const RIG_ARENAS_PER_LEVEL = 5;
+export function getRigLevel(arenaId: number): number {
+  return Math.max(1, Math.min(RIG_MAX_LEVEL, 1 + Math.floor((arenaId - RIG_LEVEL_ARENA0) / RIG_ARENAS_PER_LEVEL)));
+}
+/** First arena of a War Rig level. */
+export function getRigLevelArena(level: number): number {
+  return RIG_LEVEL_ARENA0 + (Math.max(1, level) - 1) * RIG_ARENAS_PER_LEVEL;
+}
+export function getRigMaxPieces(arenaId: number): number {
+  return RIG_LEVEL_PIECES[getRigLevel(arenaId) - 1];
+}
+/** Castle pieces built (blocks, tower bases, tower tops, wings). */
+export function rigPieceCount(boxes: RigBoxes): number {
+  let n = 0;
+  for (let i = 0; i < boxes.length; i++) if (boxes[i]) n++;
+  return n;
+}
+
+export function getRigBuildOptions(boxes: RigBoxes, arenaId: number): { open: number[]; lockedArena: number | null; levelCap?: boolean } {
   const cells = getRigBuildCells(boxes);
+  // the War Rig's level caps the pieces: the next level (a few arenas on) allows more
+  if (cells.length && rigPieceCount(boxes) >= getRigMaxPieces(arenaId)) {
+    const lvl = getRigLevel(arenaId);
+    return { open: [], lockedArena: lvl < RIG_MAX_LEVEL ? getRigLevelArena(lvl + 1) : null, levelCap: true };
+  }
   const open = cells.filter((c) => arenaId >= getRigCellUnlockArena(c));
   if (open.length || !cells.length) return { open, lockedArena: null };
   return { open, lockedArena: Math.min(...cells.map(getRigCellUnlockArena)) };
@@ -607,7 +639,9 @@ export function getRigLayout(boxes: RigBoxes, ghostCells: number[] = []) {
   });
   ghosts.push(...towerGhosts, ...wingGhosts);
   const hullW = (G.hulls as Record<string, { hullW: number }>)[String(span.cols)].hullW;
-  const all = [...parts, ...caps, ...wings, ...ghosts, { x: 0, y: 0, w: hullW, h: G.hullH }];
+  // heavier levels stand on a taller running gear (added under the hull)
+  const hullH = G.hullH + (RIG_HULL_EXTRA[getRigBaseMaterial(boxes)] ?? 0);
+  const all = [...parts, ...caps, ...wings, ...ghosts, { x: 0, y: 0, w: hullW, h: hullH }];
   const minX = Math.min(...all.map((q) => q.x));
   const minY = Math.min(...all.map((q) => q.y));
   const maxX = Math.max(...all.map((q) => q.x + q.w));
@@ -619,7 +653,7 @@ export function getRigLayout(boxes: RigBoxes, ghostCells: number[] = []) {
     hullKey: `hull_${span.cols}_${getRigBaseMaterial(boxes)}`,
     hullX: dx,
     hullW,
-    height: dy + G.hullH,
+    height: dy + hullH,
     hullY: dy,
     parts: parts.filter((q) => q.key).map(move),
     caps: caps.map(move),

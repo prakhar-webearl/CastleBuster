@@ -354,6 +354,26 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.restore();
       }
 
+      // War Rig level-up marker: this arena raises the War Rig level (more castle pieces).
+      function drawRigLevelBadge(x, y, lv) {
+        const line1 = (lv.kind === 'castle' ? 'CASTLE LV ' : 'WAR RIG LV ') + lv.level;
+        const line2 = 'UP TO ' + lv.pieces + (lv.kind === 'castle' ? ' BLOCKS' : ' PIECES');
+        const boxW = Math.max(112, Math.min(150, Math.max(measureTextWidth(line1, 11), measureTextWidth(line2, 10.5)) + 22));
+        const boxH = 40;
+        ctx.save();
+        ctx.fillStyle = 'rgba(8, 13, 23, 0.94)';
+        ctx.strokeStyle = 'rgba(249, 115, 22, 0.75)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(x - boxW / 2, y - 2, boxW, boxH, 10);
+        ctx.fill();
+        ctx.stroke();
+        drawPlainText('🏰 ' + line1, x, y + 12, 11, '#FB923C');
+        drawFittedText(line2, x, y + 27, 10.5, boxW - 16, '#FFFFFF', 8.5);
+        ctx.restore();
+        return boxH;
+      }
+
       // ---------- Reward art ----------
       // Shared game icons (assets/common/svgs) for coins, gems, wood and trophies.
       const ICON_IMGS = { coins: new Image(), gems: new Image(), wood: new Image(), trophy: new Image() };
@@ -1613,11 +1633,13 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
             const titleW = drawArenaTitle(badgeX, a, H, titleMaxW(startX, H));
             const heroes = a.heroUnlocks || [];
             if (heroes.length) drawHeroUnlockBadge(badgeX, row.bottom + 8, heroes);
+            const heroH = heroes.length ? 34 + heroes.length * 14 : 0;
+            const rigH = a.rigLevelUp ? drawRigLevelBadge(badgeX, row.bottom + 8 + heroH, a.rigLevelUp) + 8 : 0;
             hitBoxes.push({
               x: badgeX - titleW / 2,
               y: row.y,
               w: titleW,
-              h: row.h + (heroes.length ? 34 + heroes.length * 14 : 0),
+              h: row.h + heroH + rigH,
               canClaim: false,
               arena: a,
             });

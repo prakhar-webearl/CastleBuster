@@ -15,6 +15,8 @@ import {
   CASTLE_ROWS,
   CHEAPEST_BLOCK_WOOD,
   computeCastleStats,
+  CASTLE_MAX_LEVEL,
+  getCastleLevelArena,
   getCastleCell,
   getColumnHeights,
 } from '../features/castle/castleRules';
@@ -25,6 +27,11 @@ import {
   getRigSlot,
   rigBoxCount,
   getRigArmorPct,
+  getRigLevel,
+  getRigMaxPieces,
+  rigPieceCount,
+  rigMaterials,
+  type RigBoxMaterial,
   MAX_RIG_BOXES,
   RIG_BOX_ARMOR_PCT,
   RIG_MATERIAL_LABEL,
@@ -92,6 +99,8 @@ interface CastleBuilderProps {
   gems: number;
   arenaTheme?: ArenaPreset['theme'];
   arenaIndex?: number;
+  /** The Castle arena reached: sets the castle's level and block limit. */
+  castleArenaId?: number;
   castle: CastleCell[];
   selectedRig?: WarRigId;
   warRigBoxes?: RigBoxes;
@@ -209,6 +218,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   gems,
   arenaTheme = 'jungle',
   arenaIndex = 1,
+  castleArenaId = 1,
   castle,
   selectedRig = 'castle',
   warRigBoxes = DEFAULT_RIG_BOXES,
@@ -270,7 +280,10 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2000);
   };
 
-  const stats = computeCastleStats(castle);
+  const stats = computeCastleStats(castle, castleArenaId);
+  // Castle full for its level: the next level (a few arenas on) allows one more block.
+  const castleCapped = castle.length >= stats.maxBlocks && stats.level < CASTLE_MAX_LEVEL;
+  const castleNextArena = getCastleLevelArena(stats.level + 1);
 
   // ---- War rig castle: add blocks floor by floor, upgrade each block through 6 levels ----
   const rigArmor = getRigArmorPct(warRigBoxes);
@@ -291,9 +304,16 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const castleDone = getRigBuildCells(warRigBoxes).length === 0;
   const addArena: number | null = castleDone ? null : ghostCells.length ? arenaIndex : buildOpts.lockedArena;
   const addArenaOk = ghostCells.length > 0;
+  // War Rig level (from the Mad Max arena) caps how many castle pieces may be built.
+  const rigLevel = getRigLevel(arenaIndex);
+  const rigPieces = rigPieceCount(warRigBoxes);
+  const rigMaxPieces = getRigMaxPieces(arenaIndex);
+  const levelCapped = !!buildOpts.levelCap;
+  const rigTopMat = rigMaterials(warRigBoxes).reduce<RigBoxMaterial | null>((best, m) => (!best || getRigBoxLevel(m) > getRigBoxLevel(best) ? m : best), null);
   const floorCount = (row: number) => warRigBoxes.slice(row * 5, row * 5 + 5).filter(Boolean).length;
   const rigBuildHint =
     castleDone ? 'CASTLE COMPLETE'
+    : levelCapped ? `WAR RIG LVL ${rigLevel} FULL: ${rigPieces} / ${rigMaxPieces} PIECES`
     : blocksDone ? 'BUILD THE TOWERS AND SIDE WINGS'
     : floorCount(0) < 5 ? `1ST FLOOR: ${floorCount(0)} / 5 BLOCKS`
     : floorCount(1) < 5 ? `2ND FLOOR: ${floorCount(1)} / 5 BLOCKS`
@@ -309,7 +329,11 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const addRigBox = (cell?: number) => {
     if (addArena === null) return;
     if (!addArenaOk) {
-      showToast(`Next floor unlocks at ${mmLabel(addArena)} (Arena ${addArena}).`);
+      showToast(
+        levelCapped
+          ? `War Rig Level ${rigLevel} allows ${rigMaxPieces} pieces. Level ${rigLevel + 1} (${getRigMaxPieces(addArena)} pieces) unlocks at ${mmLabel(addArena)}.`
+          : `Next floor unlocks at ${mmLabel(addArena)} (Arena ${addArena}).`
+      );
       return;
     }
     const target = cell ?? ghostCells[0];
@@ -404,7 +428,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           style={[styles.rigUpgradeButton, { transform: [{ skewX: '-6deg' }] }, row && styles.rigBtnCompact, addArenaOk && canAffordAdd && !builderBusy && styles.rigUpgradeButtonReady]}
         >
           <GameText style={addArenaOk && canAffordAdd && !builderBusy ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
-            {!addArenaOk ? `NEXT FLOOR LOCKED` : addWhat === 'wing' ? `ADD SIDE WING` : addWhat === 'tower' ? `ADD TOWER` : addWhat === 'towerTop' ? `ADD TOWER TOP` : `ADD BLOCK ${boxCount + 1} / ${MAX_RIG_BOXES}`}
+            {!addArenaOk ? (levelCapped ? `LEVEL ${rigLevel} FULL  ${rigPieces}/${rigMaxPieces}` : `NEXT FLOOR LOCKED`) : addWhat === 'wing' ? `ADD SIDE WING` : addWhat === 'tower' ? `ADD TOWER` : addWhat === 'towerTop' ? `ADD TOWER TOP` : `ADD BLOCK ${boxCount + 1} / ${MAX_RIG_BOXES}`}
           </GameText>
           {addArenaOk && builderBusy ? (
             <Text style={styles.rigUpgradeSub}>{`BUILDER BUSY  •  ${busyTime}`}</Text>
@@ -416,7 +440,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               {addWhat === 'block' && <Text style={styles.rigUpgradeSub}>{`•  +${RIG_BOX_ARMOR_PCT.wood}% ARMOR`}</Text>}
             </View>
           ) : (
-            <Text style={styles.rigUpgradeSub}>{`Unlocks at ${mmLabel(addArena)}`}</Text>
+            <Text style={styles.rigUpgradeSub}>{levelCapped ? `More pieces at ${mmLabel(addArena)}` : `Unlocks at ${mmLabel(addArena)}`}</Text>
           )}
         </TouchableOpacity>
       ) : (
@@ -444,7 +468,11 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     }
     const check = canBuildSlot(castle, col, row, stats.maxBlocks);
     if (!check.ok) {
-      showToast(`⏳ ${check.reason}`);
+      showToast(
+        castleCapped
+          ? `Castle Level ${stats.level} allows ${stats.maxBlocks} blocks. Level ${stats.level + 1} (${stats.maxBlocks + 1} blocks) unlocks at Arena ${castleNextArena}.`
+          : `⏳ ${check.reason}`
+      );
       return;
     }
     setBuildTarget({ col, row });
@@ -554,7 +582,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             <View style={styles.castleBanner}>
               <View style={styles.castleBannerBg} />
               <GameText style={styles.castleTitle}>{selectedRig === 'war_rig' ? 'WAR RIG' : 'CASTLE'}</GameText>
-              <GameText style={styles.levelText}>LVL {stats.level}</GameText>
+              <GameText style={styles.levelText}>LVL {selectedRig === 'war_rig' ? rigLevel : stats.level}</GameText>
             </View>
 
             <LinearGradient
@@ -565,8 +593,10 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             >
               <View style={styles.statBoardNotch} />
               {[
-                { label: 'MAX BLOCKS', icon: <CastleIcon size={s(24)} />, value: `${stats.builtCount}/${stats.maxBlocks}` },
-                { label: 'MAX TIER', icon: <BrickIcon size={s(24)} />, value: stats.maxTierLabel },
+                selectedRig === 'war_rig'
+                  ? { label: 'MAX PIECES', icon: <CastleIcon size={s(24)} />, value: `${rigPieces}/${rigMaxPieces}` }
+                  : { label: 'MAX BLOCKS', icon: <CastleIcon size={s(24)} />, value: `${stats.builtCount}/${stats.maxBlocks}` },
+                { label: 'MAX TIER', icon: <BrickIcon size={s(24)} />, value: selectedRig === 'war_rig' ? (rigTopMat ? RIG_MATERIAL_LABEL[rigTopMat] : '-') : stats.maxTierLabel },
               ].map((row) => (
                 <View key={row.label} style={styles.statBlock}>
                   <GameText style={styles.statLabel}>{row.label}</GameText>
@@ -581,7 +611,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 <View style={styles.statRibbon}>
                   <View style={styles.statIconWrap}><ShieldIcon size={s(22)} /></View>
                   <View style={styles.statInlineRow}>
-                    <GameText style={styles.statValue}>{stats.totalHp}</GameText>
+                    <GameText style={styles.statValue}>{selectedRig === 'war_rig' ? `+${rigArmor}%` : stats.totalHp}</GameText>
                     <BoltIcon size={s(14)} />
                     <GameText style={styles.statValue}>{Math.round(stats.speedMultiplier * 100)}%</GameText>
                   </View>
@@ -594,7 +624,15 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                   <GameText style={styles.hintInfoText}>i</GameText>
                 </View>
                 <GameText style={styles.hintText}>
-                  Upgrade <GameText style={styles.hintHighlight}>blocks</GameText> to increase your Castle Level!
+                  {selectedRig === 'war_rig' ? (
+                    <>Win <GameText style={styles.hintHighlight}>arenas</GameText> to raise your War Rig level!</>
+                  ) : (
+                    castleCapped ? (
+                      <>Level full! <GameText style={styles.hintHighlight}>Arena {castleNextArena}</GameText> gives 1 more block.</>
+                    ) : (
+                      <>Win <GameText style={styles.hintHighlight}>arenas</GameText> to raise your Castle level!</>
+                    )
+                  )}
                 </GameText>
               </View>
               )}

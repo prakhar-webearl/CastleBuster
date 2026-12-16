@@ -735,7 +735,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const nextMilestone = nextRoadMilestone ? nextRoadMilestone.trophies : roadArena.trophyEnd;
   // Same numbers as the "0/66" label, so the bar and the text always agree.
   const progressPct = Math.max(0, Math.min(100, (trophies / Math.max(1, nextMilestone)) * 100));
-  const castleStats = computeCastleStats(playerCastle);
+  const castleStats = computeCastleStats(playerCastle, getArenaForTrophies(trophies, 'castle').id);
   const castleRows = Math.max(...getColumnHeights(playerCastle));
   const castleStack = castleRows >= 3 ? CASTLE_STACKS.three : castleRows === 2 ? CASTLE_STACKS.two : CASTLE_STACKS.one;
   const castleStackScale = castleStack.scale;
@@ -765,8 +765,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   // Home car: wide enough to read on a phone, but capped in height so the towers of
   // later levels stay below the top bar. (The castle floor scale doesn't apply to it.)
   const rigHeroBox = (() => {
-    const maxW = s(360);
-    const maxH = s(196);
+    // (the castle rig is tall: its towers may rise up to just under the arena banner)
+    const maxW = s(430);
+    const maxH = s(232);
     const width = Math.round(getWarRigFitWidth(warRigBoxes, maxW, maxH));
     // Tracks sit on the road (the art has a little room under the tracks).
     return { width, marginBottom: -s(14) };
@@ -1369,10 +1370,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   </View>
                   <View style={styles.forgeTrack}>
                     <View
-                      style={[styles.forgeFill, { width: `${Math.min(100, (castleStats.builtCount / MAX_CASTLE_BLOCKS) * 100)}%` }]}
+                      style={[styles.forgeFill, { width: `${Math.min(100, (castleStats.builtCount / castleStats.maxBlocks) * 100)}%` }]}
                     />
                     <OutlineText style={styles.forgeTrackText} strokeWidth={s(1.2)}>
-                      {castleStats.builtCount}/{MAX_CASTLE_BLOCKS}
+                      {castleStats.builtCount}/{castleStats.maxBlocks}
                     </OutlineText>
                   </View>
                 </View>
