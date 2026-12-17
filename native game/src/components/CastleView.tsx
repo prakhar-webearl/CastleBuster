@@ -1,5 +1,5 @@
-import React from 'react';
-import { Image, ImageSourcePropType, StyleProp, View, ViewStyle } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, Image, ImageSourcePropType, StyleProp, View, ViewStyle } from 'react-native';
 import { CASTLE_COL_NAMES, getCastleCell, getColumnHeights } from '../features/castle/castleRules';
 import { BlockMaterial, CastleCell } from '../types/game';
 import BuildingFx from './BuildingFx';
@@ -72,6 +72,55 @@ export const CASTLE_ART = {
 /** Solid wall of each column (no ledge overhang): buttons and badges are centred on it. */
 const WALL_X = [13, 80, 224];
 const WALL_W = [66, 143, 65];
+/** The arched window of a tower block (left / right column), in art px inside the block. */
+const TOWER_WINDOW: Record<number, { x: number; y: number; w: number; h: number }> = {
+  0: { x: 41, y: 30, w: 12, h: 21 },
+  2: { x: 39, y: 30, w: 11, h: 21 },
+};
+
+/** A warm lamp-lit window: soft orange halo, golden glass, bright core, gentle flicker. */
+function LitWindow({ left, top, w, h, phase }: { left: number; top: number; w: number; h: number; phase: number }) {
+  const flicker = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    const step = (to: number, ms: number) => Animated.timing(flicker, { toValue: to, duration: ms, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
+    const loop = Animated.loop(Animated.sequence([
+      Animated.delay(phase * 700),
+      step(0.78, 420), step(1, 380), step(0.9, 260), step(1, 520), step(0.82, 300), step(1, 640),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [flicker, phase]);
+  const halo = Math.max(w, h) * 1.9;
+  return (
+    <>
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: 'absolute', left: left + w / 2 - halo / 2, top: top + h * 0.45 - halo / 2,
+          width: halo, height: halo, borderRadius: halo / 2,
+          backgroundColor: 'rgba(255,170,60,0.30)', opacity: flicker,
+        }}
+      />
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute', left, top, width: w, height: h,
+          borderTopLeftRadius: w / 2, borderTopRightRadius: w / 2, borderRadius: 1,
+          backgroundColor: '#F7A531', overflow: 'hidden', alignItems: 'center', justifyContent: 'flex-end',
+        }}
+      >
+        <Animated.View
+          style={{
+            width: w * 0.62, height: h * 0.78, marginBottom: h * 0.06,
+            borderTopLeftRadius: w * 0.31, borderTopRightRadius: w * 0.31,
+            backgroundColor: '#FFE38A', opacity: flicker,
+          }}
+        />
+      </View>
+    </>
+  );
+}
+
 /** Towers stand in front of the middle part. */
 const DRAW_ORDER = [1, 0, 2];
 
@@ -94,11 +143,13 @@ interface Props {
   /** Extra content over a block under construction. */
   renderBuilding?: (cell: CastleCell, remSec: number) => React.ReactNode;
   onPressBuilding?: (cell: CastleCell, remSec: number) => void;
+  /** Light the tower windows (lamps inside), as on the home screen. */
+  litWindows?: boolean;
 }
 
 /** The castle drawn from its blocks: each column has its own height and its own roof. */
 export default function CastleView({
-  castle, k, style, onPressBlock, ghosts = [], onPressGhost, renderBlock, nowMs, renderBuilding, onPressBuilding,
+  castle, k, style, onPressBlock, ghosts = [], onPressGhost, renderBlock, nowMs, renderBuilding, onPressBuilding, litWindows = false,
 }: Props) {
   const heights = getColumnHeights(castle);
   const height = artHeight(Math.max(1, ...heights));
@@ -133,6 +184,19 @@ export default function CastleView({
               resizeMode="stretch"
             />
           </React.Fragment>
+        );
+      })}
+      {litWindows && cells.filter((c) => TOWER_WINDOW[c.col] && !isBuilding(c)).map((c) => {
+        const win = TOWER_WINDOW[c.col];
+        return (
+          <LitWindow
+            key={`lit_${c.col}_${c.row}`}
+            left={(A.blockX[c.col] + win.x - A.hullX) * k}
+            top={(blockY(c.row) + win.y) * k}
+            w={win.w * k}
+            h={win.h * k}
+            phase={(c.col + c.row * 2) % 3}
+          />
         );
       })}
       <Image

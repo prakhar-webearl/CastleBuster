@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleProp, Text as RNText, TextProps, TextStyle } from 'react-native';
+import { StyleProp, StyleSheet, Text as RNText, TextProps, TextStyle, View, ViewStyle } from 'react-native';
 
 /**
  * One text look for the whole game. Screens choose size, colour and spacing; this file
@@ -99,3 +99,52 @@ export const AppText = make('body');
 export const OutlineText: React.FC<GameTextProps & { strokeWidth?: number }> = ({ strokeWidth: _unused, ...props }) => (
   <GameText {...props} />
 );
+
+
+/**
+ * Home screen only: the GameText look with a solid dark outline round every letter (the home
+ * reference). Drawn as 8 dark copies nudged round the text; layout styles (position, margins,
+ * flex, transform) go on a wrapper so the text sits exactly where a plain GameText would.
+ */
+const LAYOUT_KEYS = [
+  'position', 'top', 'left', 'right', 'bottom', 'zIndex', 'elevation',
+  'margin', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'marginHorizontal', 'marginVertical',
+  'alignSelf', 'flex', 'flexGrow', 'flexShrink', 'transform',
+] as const;
+const STROKE_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.71, 0.71], [-0.71, 0.71], [0.71, -0.71], [-0.71, -0.71]];
+export const HudStrokeText: React.FC<GameTextProps & { strokeWidth?: number; strokeColor?: string }> = ({
+  strokeWidth = 1.5,
+  strokeColor = '#1B1410',
+  style,
+  children,
+  ...rest
+}) => {
+  const flat = (StyleSheet.flatten(style) || {}) as TextStyle & Record<string, any>;
+  const outer: Record<string, any> = {};
+  const inner: Record<string, any> = {};
+  for (const k of Object.keys(flat)) {
+    if ((LAYOUT_KEYS as readonly string[]).includes(k)) outer[k] = flat[k];
+    else inner[k] = flat[k];
+  }
+  // top / left / right on a wrapper that is not positioned would do nothing: keep them only when absolute
+  if (outer.position !== 'absolute') { delete outer.top; delete outer.left; delete outer.right; delete outer.bottom; }
+  const w = Math.max(0.8, strokeWidth * 1.15);
+  return (
+    <View style={outer as ViewStyle}>
+      {STROKE_DIRS.map(([dx, dy], i) => (
+        <GameText
+          key={i}
+          {...rest}
+          accessible={false}
+          importantForAccessibility="no"
+          style={[inner, { position: 'absolute', left: dx * w, right: -dx * w, top: dy * w, color: strokeColor }]}
+        >
+          {children}
+        </GameText>
+      ))}
+      <GameText {...rest} style={inner}>
+        {children}
+      </GameText>
+    </View>
+  );
+};
