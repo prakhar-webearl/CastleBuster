@@ -45,6 +45,14 @@ const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
 const PLAYER_CASTLE_SPRITE = require('../../assets/sprites/player_castle.webp');
 // Home screen only: the jungle lake picture (battle and other screens keep bg_jungle).
 const HOME_BG_JUNGLE = require('../../assets/backgrounds/home_bg_jungle.webp');
+/**
+ * Jungle home on the water: one painted picture with the lake and the dock already in it.
+ * Rows of that picture (art px): the castle's waterline sits in the lake just behind the dock,
+ * and the crew's feet on the dock's planks.
+ */
+const HOME_PAINTED_DOCK = require('../../assets/backgrounds/home_bg_jungle_dock.webp');
+// walk: the crew's feet in the middle of the planks (490-518); they walk in one row there.
+const PAINTED = { w: 1460, h: 672, water: 468, walk: 509 };
 
 const CREW_SPRITES: Record<AmmoType, any> = {
   iron_ball: require('../../assets/heroes/castle/crew_iron_ball.webp'),
@@ -302,7 +310,7 @@ const SWIMMERS: { id: AmmoType; h: number; ms: number; start: number; line: numb
 ];
 const SWIM_SHOW = 0.5; // how much of the hero shows above the water
 
-function SwimmingHeroes({ s, width }: { s: (n: number) => number; width: number }) {
+function SwimmingHeroes({ s, width, shift = 0 }: { s: (n: number) => number; width: number; shift?: number }) {
   const [clocks] = useState(() => SWIMMERS.map((w) => new Animated.Value(w.start * 2)));
   const [bob] = useState(() => SWIMMERS.map(() => new Animated.Value(0)));
   useEffect(() => {
@@ -344,7 +352,7 @@ function SwimmingHeroes({ s, width }: { s: (n: number) => number; width: number 
         return (
           <Animated.View
             key={w.id}
-            style={{ position: 'absolute', left: 0, bottom: s(w.line) - s(8), width: W, height: showH + s(16), transform: [{ translateX: x }, { scaleX: flip }] }}
+            style={{ position: 'absolute', left: 0, bottom: s(w.line) - s(8) + shift, width: W, height: showH + s(16), transform: [{ translateX: x }, { scaleX: flip }] }}
           >
             {/* only the part above the water shows */}
             <View style={{ position: 'absolute', left: 0, bottom: s(8), width: W, height: showH, overflow: 'hidden' }}>
@@ -396,7 +404,7 @@ const visits = (spots: SirenSpot[], frames: (spot: SirenSpot) => Pt[]) => {
 // one shared clock, so the swimming and the perch layers stay exactly in step
 const sirenClock = new Animated.Value(0);
 const sirenBob = new Animated.Value(0);
-function SirenVisitor({ s, width, layer, deck }: { s: (n: number) => number; width: number; layer: 'sea' | 'dock'; deck: { x: number; y: number } }) {
+function SirenVisitor({ s, width, layer, deck, shift = 0, dockY }: { s: (n: number) => number; width: number; layer: 'sea' | 'dock'; deck: { x: number; y: number }; shift?: number; dockY?: number }) {
   const clock = sirenClock;
   const bob = sirenBob;
   useEffect(() => {
@@ -416,10 +424,10 @@ function SirenVisitor({ s, width, layer, deck }: { s: (n: number) => number; wid
 
   const H = s(66);
   const W = H * SIREN_AR;
-  const seaY = s(SIREN_LINE); // water line (bottom offset)
+  const seaY = s(SIREN_LINE) + shift; // water line (bottom offset)
   // visit 1: the dock left of the castle, facing it; visit 2: the boat's rail, facing the middle
   const spots: SirenSpot[] = [
-    { x: width * 0.28 - W / 2, y: -s(3), face: 1 },
+    { x: width * 0.28 - W / 2, y: dockY ?? -s(3), face: 1 },
     { x: deck.x - W / 2, y: deck.y, face: -1 },
   ];
 
@@ -692,7 +700,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   rewardFx = null,
   onRewardFxDone,
 }) => {
-  const { s, fs, width } = useResponsive();
+  const { s, fs, width, height: winH, scale: uiScale } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
 
   // ---- Post-battle reward animation: counters start at the old values and count to the new ----
@@ -881,6 +889,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     [selectedRig]
   );
 
+  // Jungle home (painted dock): the crew walk in one row on the planks, like the reference,
+  // instead of three depth lanes (the back lanes would stand in the water behind the dock).
+  const flatDock = selectedRig === 'castle' && (arenaTheme ?? (ARENA_PRESETS.find((a) => a.id === selectedArenaId) ?? ARENA_PRESETS[0])?.theme) === 'jungle';
   const heroMotions = useMemo(() => {
     return activePatrolOrder.map((id, i) => {
       const clock = heroClocks[i];
@@ -894,7 +905,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       // so the march reads as a group walking in depth instead of a tight queue.
       // Three depth lanes, so a faster hero passes a slower one in front or behind it.
       const lane = i % 3;
-      const laneOffset = lane === 0 ? 0 : lane === 1 ? -s(6) : -s(11);
+      const laneOffset = flatDock || lane === 0 ? 0 : lane === 1 ? -s(6) : -s(11);
       const bobAmt = s(1.6);
       const liftAmt = s(2.6);
       // Short chibi legs (castle crew) swing less, or the feet slide out of the sprite.
@@ -991,10 +1002,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         dustScale: interp(num((f) => 0.6 + 0.6 * (1 - f.dust))),
         facing: interp(num((f) => f.facing)),
         depth: laneOffset,
-        bodyScale: HERO_BODY_SCALE[i] * (lane === 0 ? 1 : lane === 1 ? 0.92 : 0.85),
+        bodyScale: HERO_BODY_SCALE[i] * (flatDock || lane === 0 ? 1 : lane === 1 ? 0.92 : 0.85),
       };
     });
-  }, [activePatrolOrder, crewGap, crewReach, heroClocks, heroSlotW, s, width]);
+  }, [activePatrolOrder, crewGap, crewReach, flatDock, heroClocks, heroSlotW, s, width]);
 
 
   const topSlideY = hudEntrance.interpolate({ inputRange: [0, 1], outputRange: [-28, 0] });
@@ -1045,12 +1056,30 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const railGap = railPop ? 14 : 6;
   const railBtnH = railPop ? 44 : Math.max(34, Math.min(44, (railRoom - 2 * railGap) / 3));
   const onWater = !isRigMode && !!HOME_WATER_ART.front[homeTheme];
+  // Jungle: the painted lake + dock picture. Work out where its rows land on this screen
+  // (the picture covers the screen, so it is scaled and cropped to fit).
+  const paintedDock = onWater && homeTheme === 'jungle';
+  const scrW = rootSize.h > 0 ? rootSize.w : width;
+  const scrH = rootSize.h > 0 ? rootSize.h : winH;
+  const bgK = Math.max(scrW / PAINTED.w, scrH / PAINTED.h);
+  const bgOffX = (scrW - PAINTED.w * bgK) / 2;
+  const bgOffY = (scrH - PAINTED.h * bgK) / 2;
+  /** A row of the painted picture, in design units up from the screen's bottom edge. */
+  const paintedUp = (row: number) => (scrH - (bgOffY + row * bgK)) / uiScale;
+  // The castle's waterline (design units from the bottom; `near` is taken off again below).
+  const waterSurface = paintedDock ? paintedUp(PAINTED.water) + castleStack.near : HOME_WATER.surface;
+  // The sea heroes and the siren keep their place behind the castle, moved with the waterline.
+  const swimShift = paintedDock ? s(paintedUp(PAINTED.water) - HOME_WATER.surface) : 0;
+  // The crew walk on the painted dock's planks.
+  const crewBottom = paintedDock ? s(paintedUp(PAINTED.walk) - HOME_WATER.stageBottom) : null;
+  // The lake and dock in front of the hull: the same picture again, cut at the waterline.
+  const frontCutH = scrH - (bgOffY + PAINTED.water * bgK);
   // Where the siren perches on the castle boat: the rail at its right end (stage coordinates).
   // (the waterline is HOME_WATER.surface - stageBottom - near up the stage; the hull art is
   // 121 design units tall at scale 1, 56 of them under water)
   const sirenDeck = {
     x: width / 2 + s(110 * castleStackScale) - s(26),
-    y: s(HOME_WATER.surface - HOME_WATER.stageBottom - castleStack.near + (121 - HOME_WATER.hullDraft) * castleStackScale) - s(6),
+    y: s(waterSurface - HOME_WATER.stageBottom - castleStack.near + (121 - HOME_WATER.hullDraft) * castleStackScale) - s(6),
   };
   // The castle rides the swell while the water in front of it moves a little the other way.
   const castleFloat = [
@@ -1089,15 +1118,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       onLayout={(e) => setRootSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
       <Image
-        source={homeTheme === 'jungle' ? HOME_BG_JUNGLE : ARENA_BACKGROUNDS[homeTheme]}
+        source={paintedDock ? HOME_PAINTED_DOCK : homeTheme === 'jungle' ? HOME_BG_JUNGLE : ARENA_BACKGROUNDS[homeTheme]}
         style={styles.bgImage}
         resizeMode="cover"
       />
-      <Image
-        source={onWater ? HOME_WATER_ART.back[homeTheme] : HOME_ROADS[homeTheme] ?? HOME_ROADS.jungle}
-        style={styles.homeRoad}
-        resizeMode="stretch"
-      />
+      {!paintedDock && (
+        <Image
+          source={onWater ? HOME_WATER_ART.back[homeTheme] : HOME_ROADS[homeTheme] ?? HOME_ROADS.jungle}
+          style={styles.homeRoad}
+          resizeMode="stretch"
+        />
+      )}
 
       {/* Light vignette only: the art stays bright and colourful, the HUD sits on
           a soft shade at the top and bottom edges so it stays readable. */}
@@ -1338,8 +1369,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           {/* the sea heroes swim behind the boat, so they never cover it or the crew */}
           {onWater && (
             <>
-              <SwimmingHeroes s={s} width={width} />
-              <SirenVisitor s={s} width={width} layer="sea" deck={sirenDeck} />
+              <SwimmingHeroes s={s} width={width} shift={swimShift} />
+              <SirenVisitor s={s} width={width} layer="sea" deck={sirenDeck} shift={swimShift} />
             </>
           )}
 
@@ -1349,7 +1380,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               // Scale from the bottom so the castle stays planted on the ground.
               { transformOrigin: 'bottom', transform: [...(onWater ? castleFloat : []), { scale: isRigMode ? 1 : castleStackScale }] },
               // Every castle height sits equally deep: its hull's waterline meets the surface.
-              onWater && { marginBottom: s(HOME_WATER.surface - castleStack.near - HOME_WATER.stageBottom - HOME_WATER.hullDraft * castleStackScale) },
+              onWater && { marginBottom: s(waterSurface - castleStack.near - HOME_WATER.stageBottom - HOME_WATER.hullDraft * castleStackScale) },
             ]}
           >
             {selectedRig !== 'castle' ? (
@@ -1362,21 +1393,32 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           {/* Water over the castle's tracks, then the dock the crew walk on */}
           {onWater && (
             <>
-              <Animated.View style={[styles.homeWaterFront, { bottom: s(HOME_WATER_FRONT_BOTTOM - castleStack.near), transform: waterDrift }]}>
-                <Image source={HOME_WATER_ART.front[homeTheme]} style={styles.homeWaterFill} resizeMode="stretch" />
-              </Animated.View>
+              {paintedDock ? (
+                // the painted lake and dock again, from the waterline down, so the hull sits in the water behind the dock
+                <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: -s(HOME_WATER.stageBottom), height: frontCutH, overflow: 'hidden', zIndex: 6 }}>
+                  <Image
+                    source={HOME_PAINTED_DOCK}
+                    style={{ position: 'absolute', left: bgOffX, top: -PAINTED.water * bgK, width: PAINTED.w * bgK, height: PAINTED.h * bgK }}
+                    resizeMode="stretch"
+                  />
+                </View>
+              ) : (
+                <Animated.View style={[styles.homeWaterFront, { bottom: s(HOME_WATER_FRONT_BOTTOM - castleStack.near), transform: waterDrift }]}>
+                  <Image source={HOME_WATER_ART.front[homeTheme]} style={styles.homeWaterFill} resizeMode="stretch" />
+                </Animated.View>
+              )}
               <Image
                 source={HULL_FOAM}
-                style={[styles.homeHullFoam, { bottom: s(HOME_FOAM_BOTTOM - castleStack.near), width: s(220 * castleStackScale + 34), tintColor: FOAM_TINT[homeTheme] }]}
+                style={[styles.homeHullFoam, { bottom: paintedDock ? s(paintedUp(PAINTED.water) - 13 - HOME_WATER.stageBottom) : s(HOME_FOAM_BOTTOM - castleStack.near), width: s(220 * castleStackScale + 34), tintColor: FOAM_TINT[homeTheme] }]}
                 resizeMode="stretch"
               />
-              <Image source={HOME_WATER_ART.dock[homeTheme]} style={styles.homeDock} resizeMode="stretch" />
-              <SirenVisitor s={s} width={width} layer="dock" deck={sirenDeck} />
+              {!paintedDock && <Image source={HOME_WATER_ART.dock[homeTheme]} style={styles.homeDock} resizeMode="stretch" />}
+              <SirenVisitor s={s} width={width} layer="dock" deck={sirenDeck} dockY={crewBottom !== null ? crewBottom + s(1) : undefined} />
             </>
           )}
 
           {/* Heroes in the fortress courtyard */}
-          <View key={selectedRig} style={styles.crewLineup}>
+          <View key={selectedRig} style={[styles.crewLineup, crewBottom !== null && { bottom: crewBottom }]}>
             {[...heroMotions].sort((a, b) => a.depth - b.depth).map((motion) => {
               const rig = HERO_RIGS[motion.id];
               const parts = HERO_RIG_PARTS[motion.id];
@@ -1425,6 +1467,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       transform: [{ translateX: motion.patrolX }, { translateY: motion.patrolY }],
                     }}
                   >
+                    {flatDock && (
+                      // soft shadow on the planks under the feet
+                      <View pointerEvents="none" style={{ position: 'absolute', bottom: -s(2), width: dW * 0.62, height: s(7), borderRadius: s(7), backgroundColor: 'rgba(60,30,8,0.28)' }} />
+                    )}
                     <Animated.View
                       style={{
                         width: dW,
