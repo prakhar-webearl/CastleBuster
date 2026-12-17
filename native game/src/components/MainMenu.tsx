@@ -1193,19 +1193,31 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             <TouchableOpacity style={styles.arenaBar} onPress={onOpenRoad} activeOpacity={0.92}>
               <View style={styles.arenaHexBox}>
                 <Svg width={s(64)} height={s(68)} viewBox="0 0 56 60" style={styles.arenaHexSvg}>
-                  <Polygon points="28,0 55,14.5 55,45.5 28,60 1,45.5 1,14.5" fill="#091B33" />
-                  <Polygon points="28,2 53,15.5 53,44.5 28,58 3,44.5 3,15.5" fill="#6FD6FF" />
+                  <Defs>
+                    <SvgGrad id="hxRim" x1="0" y1="0" x2="0" y2="1">
+                      <Stop offset="0" stopColor="#A8FAFF" />
+                      <Stop offset="0.35" stopColor="#35C8FF" />
+                      <Stop offset="1" stopColor="#0064C8" />
+                    </SvgGrad>
+                    <SvgGrad id="hxFace" x1="0" y1="0" x2="0" y2="1">
+                      <Stop offset="0" stopColor={roadArena.id >= 29 ? '#6E2B0C' : '#0B3559'} />
+                      <Stop offset="1" stopColor={roadArena.id >= 29 ? '#361204' : '#051A2E'} />
+                    </SvgGrad>
+                  </Defs>
+                  <Polygon points="28,0 55,14.5 55,45.5 28,60 1,45.5 1,14.5" fill="#061529" />
+                  <Polygon points="28,2 53,15.5 53,44.5 28,58 3,44.5 3,15.5" fill="url(#hxRim)" />
+                  <Polygon points="28,5.5 49.5,17.3 49.5,42.7 28,54.5 6.5,42.7 6.5,17.3" fill="#06182C" />
                   <Polygon
-                    points="28,4.6 50.5,16.9 50.5,43.1 28,55.4 5.5,43.1 5.5,16.9"
-                    fill={roadArena.id >= 29 ? '#8A3A14' : '#185AC4'}
+                    points="28,6.8 48.3,18 48.3,42 28,53.2 7.7,42 7.7,18"
+                    fill="url(#hxFace)"
                   />
                   <Polygon
-                    points="28,4.6 50.5,16.9 50.5,22 28,9.8 5.5,22 5.5,16.9"
-                    fill="rgba(255,255,255,0.18)"
+                    points="28,6.8 48.3,18 48.3,23 28,11.8 7.7,23 7.7,18"
+                    fill="rgba(255,255,255,0.08)"
                   />
                 </Svg>
-                <OutlineText style={styles.arenaHexLabel} strokeWidth={s(1.1)} numberOfLines={1}>{arenaLabel}</OutlineText>
-                <OutlineText style={styles.arenaHexNum} strokeWidth={s(1.8)}>{arenaNumber}</OutlineText>
+                <OutlineText style={styles.arenaHexLabel} strokeWidth={s(0.7)} strokeColor="rgba(0,0,0,0.55)" numberOfLines={1}>{arenaLabel}</OutlineText>
+                <OutlineText style={styles.arenaHexNum} strokeWidth={s(0.8)} strokeColor="rgba(0,0,0,0.55)">{arenaNumber}</OutlineText>
               </View>
 
               <View style={styles.arenaBarBody}>
