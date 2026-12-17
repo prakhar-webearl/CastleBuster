@@ -101,7 +101,7 @@
     "blastRadius": 1.9,
     "blastForce": 22,
     "count": 4,
-    "speedMultiplier": 1.0,
+    "speedMultiplier": 0.88,
     "level": 1
   },
   "frost_wastelander": {

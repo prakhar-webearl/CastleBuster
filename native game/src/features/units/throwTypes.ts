@@ -18,6 +18,7 @@ export const HERO_THROW: Record<string, ThrowType> = {
 
   archer: 'multi',
   plasma_gunner: 'multi',
+  crystal_breaker: 'multi', // fires several rockets at once (not one that splits later)
 
   arctic_harpooner: 'pierce',
   sonic_striker: 'pierce',
@@ -30,7 +31,6 @@ export const HERO_THROW: Record<string, ThrowType> = {
   amethyst_mage: 'sky',
   frost_golem: 'sky',
 
-  crystal_breaker: 'split',
   crystal_miner: 'split',
   frost_wastelander: 'split',
 

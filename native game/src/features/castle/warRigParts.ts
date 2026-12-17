@@ -7,6 +7,12 @@ export { RIG_CAP_GEOM, RIG_WING_GEOM };
 export const RIG_GEOM = {"hullW": 840, "hullH": 191, "deckY": 54.634, "col0X": 49.512, "colStep": 112.683, "rowStep": 112.683, "cols": 5, "rows": 3, "boxW": 116, "boxH": 113, "topH": 113, "hulls": {"2": {"hullW": 502, "gear": {"lcx": 60.098, "rcx": 414.537, "cy": 148.878, "rr": 31.073, "link": 14.341, "shoeW": 11.61, "shoeH": 7.512, "wheels": [[122.927, 150.244], [214.439, 150.244], [305.951, 150.244]], "wheelR": 26.634, "sprocket": [61.463, 147.512], "idler": [413.171, 147.512]}}, "3": {"hullW": 615, "gear": {"lcx": 60.098, "rcx": 527.22, "cy": 148.878, "rr": 31.073, "link": 14.341, "shoeW": 11.61, "shoeH": 7.512, "wheels": [[122.927, 150.244], [214.439, 150.244], [305.951, 150.244], [397.463, 150.244]], "wheelR": 26.634, "sprocket": [61.463, 147.512], "idler": [525.854, 147.512]}}, "4": {"hullW": 727, "gear": {"lcx": 60.098, "rcx": 639.902, "cy": 148.878, "rr": 31.073, "link": 14.341, "shoeW": 11.61, "shoeH": 7.512, "wheels": [[122.927, 150.244], [214.439, 150.244], [305.951, 150.244], [397.463, 150.244], [488.976, 150.244]], "wheelR": 26.634, "sprocket": [61.463, 147.512], "idler": [638.537, 147.512]}}, "5": {"hullW": 840, "gear": {"lcx": 60.098, "rcx": 752.585, "cy": 148.878, "rr": 31.073, "link": 14.341, "shoeW": 11.61, "shoeH": 7.512, "wheels": [[122.927, 150.244], [214.439, 150.244], [305.951, 150.244], [397.463, 150.244], [488.976, 150.244], [580.488, 150.244], [672.0, 150.244]], "wheelR": 26.634, "sprocket": [61.463, 147.512], "idler": [751.22, 147.512]}}}};
 
 export const RIG_PART_SPRITES: Record<string, ImageSourcePropType> = {
+  parapet_wood: require('../../../assets/cars/rig_parapet_wood.webp'),
+  parapet_iron: require('../../../assets/cars/rig_parapet_iron.webp'),
+  parapet_steel: require('../../../assets/cars/rig_parapet_steel.webp'),
+  parapet_brickwood: require('../../../assets/cars/rig_parapet_brickwood.webp'),
+  parapet_brick: require('../../../assets/cars/rig_parapet_brick.webp'),
+  parapet_stone: require('../../../assets/cars/rig_parapet_stone.webp'),
   box_wood_A: require('../../../assets/cars/rig_box_wood_A.webp'),
   box_wood_B: require('../../../assets/cars/rig_box_wood_B.webp'),
   box_wood_C: require('../../../assets/cars/rig_box_wood_C.webp'),

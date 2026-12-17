@@ -5,6 +5,7 @@ import { EXTRA_ROOF_URIS } from './extraRoofSprites';
 import { EXTRA_HULL_URIS } from './extraHullSprites';
 import { EXTRA_RIG_URIS, RIG_GEOM } from './extraRigSprites';
 import { RIG_GEAR_URIS } from './rigGearSprites';
+import { RIG_PARAPET_URIS } from './rigParapetSprites';
 import { RIG_GEAR, RIG_HULL_EXTRA } from '../features/castle/rigGear';
 import { RIG_CAP_GEOM, RIG_CAP_URIS, RIG_WING_GEOM } from './rigCapSprites';
 import { RIG_BIG_TOWERS, RIG_CAP_ART_H, RIG_CAP_LAYOUT, RIG_CAP_ROOF_H } from '../features/castle/rigCaps';
@@ -184,7 +185,39 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         wizard: { fly: 56, ax: 0.68, hand: 0.55 },
         frost_golem: { fly: 48, ax: 0.6, hand: 0.5 },
         pyro_drake: { fly: 58, ax: 0.7, hand: 0.55 },
+        // Mad Max heroes. spin: tumbles end over end (tools, bombs, rocks); otherwise it flies
+        // nose first (arrows, harpoons, rockets, comets). rot: the art's own tilt, undone.
+        scrap_raider: { fly: 52, ax: 0.5, hand: 0.46, spin: true },
+        forge_hammer: { fly: 54, ax: 0.5, hand: 0.5, spin: true },
+        // an anchor hook: flies flukes first (the art leans up-right, undone by rot), chain behind
+        frost_brawler: { fly: 64, ax: 0.42, hand: 0.56, rot: 0.42 },
+        // a chain hook: flies hook first (the art leans up-right, undone by rot), chain behind
+        chain_hooker: { fly: 62, ax: 0.75, hand: 0.52, rot: 0.3 },
+        crome_prophet: { fly: 50, ax: 0.5, hand: 0.44, spin: true },
+        ice_pickaxer: { fly: 54, ax: 0.5, hand: 0.5, spin: true },
+        iron_bastion: { fly: 54, ax: 0.5, hand: 0.5, spin: true },
+        scrap_cleaver: { fly: 52, ax: 0.5, hand: 0.46, spin: true },
+        magnet_scavenger: { fly: 50, ax: 0.5, hand: 0.44, spin: true },
+        molten_caster: { fly: 50, ax: 0.5, hand: 0.44, spin: true },
+        wardrum_bruiser: { fly: 50, ax: 0.5, hand: 0.46, spin: true },
+        water_keeper: { fly: 50, ax: 0.5, hand: 0.44, spin: true },
+        dune_stalker: { fly: 52, ax: 0.5, hand: 0.46, spin: true },
+        plasma_gunner: { fly: 46, ax: 0.5, hand: 0.4, spin: true },
+        crystal_miner: { fly: 54, ax: 0.5, hand: 0.46, spin: true },
+        arctic_harpooner: { fly: 70, ax: 0.6, hand: 0.62 },
+        sonic_striker: { fly: 72, ax: 0.6, hand: 0.64 },
+        wasteland_chief: { fly: 72, ax: 0.6, hand: 0.64 },
+        crystal_breaker: { fly: 56, ax: 0.6, hand: 0.48 },
+        drill_miner: { fly: 54, ax: 0.6, hand: 0.46 },
+        frost_wastelander: { fly: 60, ax: 0.6, hand: 0.5, rot: 0.6 },
+        steam_juggernaut: { fly: 56, ax: 0.6, hand: 0.46 },
+        lava_forged: { fly: 50, ax: 0.6, hand: 0.42 },
+        magma_blaster: { fly: 60, ax: 0.7, hand: 0.5 },
+        amethyst_mage: { fly: 64, ax: 0.7, hand: 0.6 },
       };
+      // Heroes whose object is heavy and can't be thrown far: a shorter aim guide (share of the
+      // normal one). Their shot is slower too (speedMultiplier in ammoConfig.json).
+      const AIM_REACH = { scrap_raider: 0.55 };
       const madmaxHeldImgs = {};
       for (const k in MADMAX_HELD_DATA) {
         const im = new Image();
@@ -216,7 +249,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // War rig = tank hull carrying a small castle. Rig keys look like 'war_rig:-111-11----1'
       // (one digit per deck cell: the block's level 1..6, '-' = empty); the rig image is
       // assembled here from the part sprites, once per key. Every floor is centred on the hull.
-      const EXTRA_RIG_DATA = ${JSON.stringify({ ...EXTRA_RIG_URIS, ...RIG_CAP_URIS, ...RIG_GEAR_URIS })};
+      const EXTRA_RIG_DATA = ${JSON.stringify({ ...EXTRA_RIG_URIS, ...RIG_CAP_URIS, ...RIG_GEAR_URIS, ...RIG_PARAPET_URIS })};
       const RIG_GEAR = ${JSON.stringify(RIG_GEAR)};
       const RIG_HULL_EXTRA = ${JSON.stringify(RIG_HULL_EXTRA)};
       const RIG_CAP_GEOM = ${JSON.stringify(RIG_CAP_GEOM)};
@@ -361,6 +394,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             seats.push({ col, row: G.rows - 1, mat: wm, part: 'wing', side });
           }
         }
+        // Battlement tops: the highest block of each column wears one (not under a tower or the
+        // belfry). Fixed for the match: a broken block takes its top with it.
+        const parapets = {};
+        for (let row = 0; row < G.rows; row++) {
+          for (const c of rigRowCols(mats, row)) {
+            const v = vc[c + ',' + row];
+            // (a block half under the floor above, as in a pyramid, still shows its top beside it)
+            const covered = row + 1 < G.rows ? rigRowCols(mats, row + 1).reduce((t, c2) => t + Math.max(0, 1 - Math.abs(vc[c2 + ',' + (row + 1)] - v)), 0) : 0;
+            const towered = row === G.rows - 1 && towers.some((q) => q.col === c);
+            if (covered < 0.9 && !towered) parapets[c + ',' + row] = 1;
+          }
+        }
         let lowest = 6;
         for (const m of mats) if (m) lowest = Math.min(lowest, RIG_LEVELS.indexOf(m) + 1);
         const baseMat = RIG_LEVELS[Math.max(0, lowest - 1)];
@@ -375,7 +420,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // Deck line, measured up from the tracks' bottom (world px).
         const deckUp = (hullH - G.deckY) * k;
         const gear = (RIG_GEAR[String(cols)] && RIG_GEAR[String(cols)][baseMat]) || H.gear;
-        rigDimsCache[key] = { G, mats, count, minCol: 0, vc, kind, seats, towers, wings, baseMat, top, k, rigH, deckUp, rigW, cols, hullW: H.hullW, hullH, gear };
+        rigDimsCache[key] = { G, mats, count, minCol: 0, vc, kind, seats, towers, wings, parapets, baseMat, top, k, rigH, deckUp, rigW, cols, hullW: H.hullW, hullH, gear };
         return rigDimsCache[key];
       }
       // Column position of a seat from the hull's first box column (floors are centred).
@@ -1434,6 +1479,22 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let sparks = [];
       let trails = [];
       let explosions = [];
+      // Lava Forged: the molten shot sets the spot ablaze first, then blows it apart
+      let lavaFuses = [];
+      // Sonic Striker: a harpoon that hits a hero head-on pins it (kills it), and stays stuck a moment
+      let pinnedShots = [];
+      // the hero opened up in a pin hero's try: a shot that comes near it homes in on it
+      let tryTarget = null;
+      // Plasma Gunner: its bombs stick to whatever they hit, blink, then go off one after another
+      let stickyBombs = [];
+      // Magnet Scavenger: lightning arcs from the hit to every hero it shocks
+      let zaps = [];
+      // Wardrum Bruiser: the drum thuds into the wall, drops off it and goes off where it lands
+      let droppingDrums = [];
+      const STICKY_FUSE = 0.9, STICKY_STEP = 0.22;
+      const PIN_FLY = 0.5, PIN_DIST = 190; // how long / how far the harpoon carries its hero
+      const LAVA_FUSE = 1.15;
+      const getMoveBonusFor = (target) => (target === 'enemy' ? getMoveBonus() : 1.0);
       let floatingTexts = [];
       let playerDecals = [];
       let enemyDecals = [];
@@ -1735,6 +1796,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const restsOn = (o, d) => o.y < d.y - bh * 0.3 && d.y - o.y < bh * 2.3 && Math.abs(o.x - d.x) < bw * 0.78;
         const onDeck = (o) => o.rigPart === 'box' && o.row === 0;
         const queue = [broken];
+        const melt = broken.meltAt === nowSec; // magma: what it held up melts down too
         let guard = 0;
         while (queue.length && guard++ < 60) {
           const d = queue.shift();
@@ -1758,6 +1820,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               o.hp = 0;
               o.alive = false;
               if (!held) o.collapsed = true; // fell for want of support: leaves no ruin up there
+              if (melt) o.meltAt = nowSec;
               res.blocks++;
               destroyBlockVisual(o, 0, 1, d.x, d.y, 0.22 + 0.12 * Math.min(4, guard));
               queue.push(o);
@@ -1773,6 +1836,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           w.hp = 0;
           w.alive = false;
           w.collapsed = true;
+          if (melt) w.meltAt = nowSec;
           res.blocks++;
           for (const cu of crewUnits) {
             if (!cu.alive || cu.owner !== team || cu.col !== w.col || cu.row !== w.row) continue;
@@ -2212,7 +2276,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
       // A roof cap whose column no longer carries one is blown off.
       // A wing that breaks: its top half flies off, the rest stays as a broken brick wall.
-      function throwWing(b) {
+      function throwWing(b, melt = false) {
         const img = rigPartImgs['wing_' + b.rigMat + '_' + b.side];
         if (!img || !img.naturalWidth) return;
         const W = RIG_WING_GEOM[b.side], k = getRigDims(b.owner).k;
@@ -2231,7 +2295,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const away = b.side === 'l' ? -1 : 1;
         throwPiece(b, sheet, { x: 0, y: 0, w: ww, h: wh, at: 0 }, {
           x: b.x, y: b.y - wh * 0.15,
-          move: { hold: 0, vx: (flipX ? -away : away) * (90 + Math.random() * 120), vy: -200 - Math.random() * 120, vr: (Math.random() - 0.5) * 5, life: 1.6 },
+          move: melt ? { hold: 0, vx: 0, vy: 0, vr: 0, life: 9, melt: { delay: 0.1, dur: 1.3 } } : { hold: 0, vx: (flipX ? -away : away) * (90 + Math.random() * 120), vy: -200 - Math.random() * 120, vr: (Math.random() - 0.5) * 5, life: 1.6 },
         });
       }
       function throwCap(team, col, kind) {
@@ -2249,7 +2313,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const bw = getRigDims(team).G.boxW * k;
         const left = team === 'enemy' ? bw + C.padX * k - cw : -C.padX * k;
         const out = team === 'enemy' ? 1 : -1;
+        const melt = blocks.some((o) => o.owner === team && o.col === col && o.meltAt && nowSec - o.meltAt < 1.5);
         for (const q of sheet.parts) {
+          if (melt) {
+            throwPiece(b, sheet, { x: left + q.x, y: -C.up * k + q.y, w: q.w, h: q.h, at: q.at }, {
+              move: { hold: 0, vx: 0, vy: 0, vr: 0, life: 9, melt: { delay: (q.j / sheet.ny) * 0.9, dur: 0.8 } },
+            });
+            continue;
+          }
           const fromBottom = sheet.ny - 1 - q.j;
           const mid = (q.x + q.w / 2) / cw - 0.5; // -0.5 .. 0.5 across the tower
           throwPiece(b, sheet, { x: left + q.x, y: -C.up * k + q.y, w: q.w, h: q.h, at: q.at }, {
@@ -2530,13 +2601,145 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
       }
 
+      // Magma: the box does not break, it melts away from the top down. The wall goes in thin
+      // strips (no falling chunks), a glowing molten edge runs down it and a lava pool spreads
+      // at its foot, then cools.
+      let meltDowns = [];
+      const MELT_SECS = 1.4;
+      function meltBlock(b, delay) {
+        const R = getBlockCompRect(b);
+        const quads = isTeamWarRig(b.owner) ? rigWallChunks(b, R) : castleWallChunks(b, R);
+        const list = quads
+          .map((pts) => ({ pts, my: (pts[0].y + pts[2].y) / 2 + (Math.random() - 0.5) * 6 }))
+          .sort((p, q) => p.my - q.my);
+        b.carving = true;
+        list.forEach((c, i) => {
+          carves.push({ team: b.owner, at: carveClock + delay + 0.15 + MELT_SECS * (i / Math.max(1, list.length - 1)), pts: c.pts, block: b, keep: true, chunk: null, melt: true });
+        });
+        meltDowns.push({ x: b.x, y: b.y, w: b.w, h: b.h, t: -delay, owner: b.owner });
+        if (meltDowns.length > 12) meltDowns.shift();
+      }
+      function updateMelts(dt) {
+        for (const m of meltDowns) m.t += dt;
+        meltDowns = meltDowns.filter((m) => m.t < MELT_SECS + 2.2);
+        for (const m of meltDowns) {
+          const u = m.t / MELT_SECS;
+          if (u < 0 || u > 1) continue;
+          const fy = m.y - m.h * 0.5 + m.h * u;
+          if (Math.random() < 0.5 && sparks.length < 120) {
+            sparks.push({ x: m.x + (Math.random() - 0.5) * m.w * 0.8, y: fy, vx: (Math.random() - 0.5) * 12, vy: 40 + Math.random() * 40, life: 0.45, maxLife: 0.5, color: Math.random() < 0.5 ? '#fb923c' : '#fde047' });
+          }
+          if (Math.random() < 0.25 && trails.length < 260) {
+            trails.push({ x: m.x + (Math.random() - 0.5) * m.w * 0.6, y: fy - 4, vx: (Math.random() - 0.5) * 12, vy: -40 - Math.random() * 20, r: 6, maxR: 22, life: 0.9, maxLife: 0.9, isDust: true, color: 'rgba(241,245,249,0.6)' });
+          }
+        }
+      }
+      function drawMelts() {
+        if (meltDowns.length === 0) return;
+        ctx.save();
+        for (const m of meltDowns) {
+          const u = Math.max(0, Math.min(1, m.t / MELT_SECS));
+          if (m.t < 0) continue;
+          const top = m.y - m.h * 0.5, foot = m.y + m.h * 0.5;
+          // lava pool at the foot: spreads as it melts, then cools dark and fades
+          const cool = Math.max(0, (m.t - MELT_SECS) / 2.2);
+          const pw = m.w * (0.3 + 0.75 * u);
+          ctx.globalAlpha = 1 - cool;
+          ctx.fillStyle = cool > 0 ? 'rgb(' + Math.round(234 - 150 * cool) + ',' + Math.round(88 - 50 * cool) + ',' + Math.round(12 + 10 * cool) + ')' : '#ea580c';
+          ctx.beginPath();
+          ctx.ellipse(m.x, foot - 2, pw * 0.5, 5 + 3 * u, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(254,240,138,' + 0.8 * (1 - cool) + ')';
+          ctx.beginPath();
+          ctx.ellipse(m.x - pw * 0.1, foot - 4, pw * 0.22, 2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          if (u >= 1) continue;
+          // the glowing molten edge where it is melting now, with drips running off it
+          const fy = top + m.h * u;
+          ctx.globalCompositeOperation = 'lighter';
+          const g = ctx.createLinearGradient(0, fy - 10, 0, fy + 12);
+          g.addColorStop(0, 'rgba(255,120,20,0)');
+          g.addColorStop(0.45, 'rgba(255,190,80,0.85)');
+          g.addColorStop(1, 'rgba(255,90,0,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(m.x - m.w * 0.5, fy - 10, m.w, 22);
+          ctx.globalCompositeOperation = 'source-over';
+          for (let i = 0; i < 5; i++) {
+            const dx = m.x + (i / 4 - 0.5) * m.w * 0.8;
+            const len = Math.min(foot - fy, 8 + ((i * 37) % 5) * 5 + 10 * Math.sin(m.t * 3 + i) ** 2);
+            ctx.fillStyle = '#f97316';
+            ctx.fillRect(dx - 2, fy, 4, len);
+            ctx.fillStyle = '#ea580c';
+            ctx.beginPath();
+            ctx.arc(dx, fy + len, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+      function zigzag(x0, y0, x1, y1, jag) {
+        const n = Math.max(4, Math.round(Math.hypot(x1 - x0, y1 - y0) / 22));
+        const nx = -(y1 - y0), ny = x1 - x0, L = Math.hypot(nx, ny) || 1;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        for (let i = 1; i < n; i++) {
+          const k = i / n, off = (Math.random() - 0.5) * jag;
+          ctx.lineTo(x0 + (x1 - x0) * k + (nx / L) * off, y0 + (y1 - y0) * k + (ny / L) * off);
+        }
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      }
+      function drawZaps(dt) {
+        for (const z of zaps) z.t += dt;
+        zaps = zaps.filter((z) => z.t < z.life);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (const z of zaps) {
+          if (z.t < 0) continue;
+          const a = 1 - z.t / z.life;
+          ctx.strokeStyle = 'rgba(96,165,250,' + 0.55 * a + ')';
+          ctx.lineWidth = 7;
+          zigzag(z.x0, z.y0, z.x1, z.y1, 26);
+          ctx.strokeStyle = 'rgba(240,249,255,' + a + ')';
+          ctx.lineWidth = 2.2;
+          zigzag(z.x0, z.y0, z.x1, z.y1, 22);
+        }
+        // a shocked hero flickers in blue light with little arcs crackling round it
+        for (const u of crewUnits) {
+          if (u.shockAt === undefined) continue;
+          const t = nowSec - u.shockAt;
+          if (t < 0 || t > 0.8) continue;
+          const a = 1 - t / 0.8;
+          if (Math.random() < 0.75) {
+            const g = ctx.createRadialGradient(u.x, u.y - 10, 0, u.x, u.y - 10, 40);
+            g.addColorStop(0, 'rgba(191,219,254,' + 0.6 * a + ')');
+            g.addColorStop(1, 'rgba(59,130,246,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(u.x - 40, u.y - 50, 80, 80);
+          }
+          ctx.strokeStyle = 'rgba(224,242,254,' + a + ')';
+          ctx.lineWidth = 1.6;
+          for (let k = 0; k < 3; k++) {
+            const ang = Math.random() * Math.PI * 2, r = 14 + Math.random() * 12;
+            zigzag(u.x, u.y - 10, u.x + Math.cos(ang) * r, u.y - 10 + Math.sin(ang) * r, 8);
+          }
+        }
+        ctx.restore();
+      }
       function destroyBlockVisual(b, dirX, dirY, hitX, hitY, delay = 0) {
         if (!b) return;
+        if (b.meltAt === nowSec && !(isTeamWarRig(b.owner) && (isHiddenRigBox(b) || (b.rigPart && b.rigPart !== 'box')))) {
+          meltBlock(b, delay);
+          return;
+        }
         if (isTeamWarRig(b.owner) && (isHiddenRigBox(b) || (b.rigPart && b.rigPart !== 'box'))) {
           // A hidden block / a tower or wing seat has no box art of its own: it bursts in its
           // material and is repainted (a tower falls once its last piece goes, see throwCap).
           rigMatBurst(b.x, b.y, b.rigMat, dirX, 0.8);
-          if (b.rigPart === 'wing') throwWing(b);
+          if (b.rigPart === 'wing') throwWing(b, b.meltAt === nowSec);
           if (b.rigPart === 'wing' || b.rigPart === 'tower') {
             const R = getBlockCompRect(b);
             (b.owner === 'player' ? playerHoleCtx : enemyHoleCtx).clearRect(R.x0 - 1, R.y0 - 1, R.x1 - R.x0 + 2, R.y1 - R.y0 + 2);
@@ -2544,8 +2747,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             carves = carves.filter((c) => c.own !== b);
             holeVersion++;
           }
-          if (explosions.length < 5) explosions.push({ x: b.x, y: b.y, life: 1, age: 0, maxR: 32, scale: 0.55, rotation: Math.random() * 6.28 });
-          screenShake = Math.max(screenShake, 8);
+          if (b.meltAt !== nowSec && explosions.length < 5) explosions.push({ x: b.x, y: b.y, life: 1, age: 0, maxR: 32, scale: 0.55, rotation: Math.random() * 6.28 });
+          screenShake = Math.max(screenShake, b.meltAt === nowSec ? 3 : 8);
           markBoxDirty(b);
           return;
         }
@@ -2724,8 +2927,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // Throw timing (s): whole swing, and when in it the hand lets go of the shot.
       // Short: the shot must leave right after you let go, or a moving target (the +1 ring)
       // has already slid away from where you aimed.
-      const THROW_T = 0.42;
-      const THROW_RELEASE = 0.1;
+      const THROW_T = 0.5;
+      const THROW_RELEASE = 0.14;
       let pendingShot = null;
       let isResolvingShot = false;
       let resolveTimer = 0;
@@ -3092,6 +3295,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         sparks = [];
         trails = [];
         explosions = [];
+        lavaFuses = [];
+        pinnedShots = [];
+        meltDowns = [];
+        tryTarget = null;
+        stickyBombs = [];
+        zaps = [];
+        droppingDrums = [];
         floatingTexts = [];
         playerDecals = [];
         enemyDecals = [];
@@ -3648,7 +3858,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const hullTopY = comp.height - hullH + 8;
           const cutLimitY = isRig ? comp.height - 42 : hullTopY;
           // War rig: a hit tears a smaller hole in the box; the dark inner wall shows through it.
-          let cut = compY < cutLimitY ? 0.55 : false;
+          let cut = compY < cutLimitY && ammoId !== 'magma_blaster' ? 0.55 : false;
           if (cut && !isRig) {
             // Castle: only a wall that still stands gets a hole, sized to the damage it has taken,
             // and never so many that a standing wall looks destroyed. Roofs are only scorched.
@@ -3681,7 +3891,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             if (!own || (own.holes || 0) >= 3) cut = false;
             else {
               own.holes = (own.holes || 0) + 1;
-              spawnBoxChips(own, x, y, dirX, 4);
+              if (ammoId !== 'magma_blaster') spawnBoxChips(own, x, y, dirX, 4);
             }
           }
           stampCraterIntoLayers(targetOwner, compX, compY, craterR, dirX, dirY, 16, cut, own);
@@ -3697,6 +3907,27 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             cList.push({ lx: x - cx, ly: y - gy });
             if (cList.length > 8) cList.shift();
           }
+        }
+
+        // Magma Blaster does not blow up: its molten load splats on and melts in.
+        if (ammoId === 'magma_blaster') {
+          trails.push({ x, y, r: 18, color: '#f97316', life: 0.22, maxLife: 0.22, isFlash: true });
+          for (let i = 0; i < 16; i++) {
+            if (sparks.length > 120) sparks.shift();
+            const a = Math.atan2(-dirY, -dirX) + (Math.random() - 0.5) * 2.2;
+            const sp = 60 + Math.random() * 170;
+            sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, life: 0.5 + Math.random() * 0.35, maxLife: 0.85, color: ['#fde047', '#fb923c', '#ea580c', '#f97316'][i % 4] });
+          }
+          for (let d = 0; d < 6; d++) {
+            trails.push({ x: x + (Math.random() - 0.5) * 30, y: y - 6, vx: (Math.random() - 0.5) * 30, vy: -50 - Math.random() * 40, r: 8, maxR: 30, life: 1.0, maxLife: 1.0, isDust: true, color: 'rgba(241,245,249,0.75)' });
+          }
+          if (castleHit) {
+            if (targetOwner === 'enemy') enemyRecoilX = Math.max(enemyRecoilX, 5 * dmgScale);
+            else playerRecoilX = Math.min(playerRecoilX, -5 * dmgScale);
+          }
+          screenShake = Math.min(18, Math.max(screenShake, 2 + dmgScale * 2));
+          shakeTime = 0;
+          return;
         }
 
         // 2. Multi-stage explosion with a softened burst and broken shockwave arcs.
@@ -3852,33 +4083,83 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let worldMatrix = null;
       const handWorld = {};
 
-      // Selected hero holding the object it will throw, in its throwing hand (hero's local
-      // space; the sprite faces right). Idle: held at the hand, swaying with the hero.
-      // Aiming: the arm winds back over the shoulder, further the harder you pull.
-      function drawHandObject(team, ammoId, spriteSize, charge, aimAng, aiming) {
+      // The selected hero holds the object it will throw. Idle: in the front hand at chest height.
+      // Aiming / throwing: lifted over the head in its own hands; the swing is the hero's own
+      // upper body leaning back and whipping forward (the object turns with it).
+      // How far the thrower's upper body turns with the aim angle (rad, + = forward): aiming high
+      // leans it back and up, aiming flat or low brings it forward over the throw.
+      function aimBodyTurn(a) {
+        return -Math.max(-0.5, Math.min(0.8, a - 0.55)) * 0.7;
+      }
+      // How each throw type is held and thrown:
+      //  over:    lifted over the head and heaved over it (arcs, bombs, smash, fire, split)
+      //  forward: held at the shoulder, pointed along the aim and thrust (piercing, multi shots)
+      //  up:      raised straight up to the sky (sky drop)
+      function throwPose(ammoId) {
+        const k = throwOf(ammoId);
+        return k === 'pierce' || k === 'multi' ? 'forward' : k === 'sky' ? 'up' : 'over';
+      }
+      // Heavy objects (short reach, or the smash heroes) get a deeper, bigger, slower-looking heave.
+      const isHeavyThrow = (ammoId) => !!AIM_REACH[ammoId] || throwOf(ammoId) === 'smash';
+      // Upper-body lean while aiming (rad, - = back), for this hero's pose.
+      function aimLean(ammoId, pull, a) {
+        const pose = throwPose(ammoId);
+        let v;
+        if (pose === 'up') v = -(0.2 + 0.3 * pull) + aimBodyTurn(1.25) * 0.6;
+        else if (pose === 'forward') v = -(0.06 + 0.18 * pull) + aimBodyTurn(a) * 0.85;
+        else v = -(0.14 + 0.32 * pull) * (isHeavyThrow(ammoId) ? 1.25 : 1) + aimBodyTurn(a);
+        return Math.max(-0.95, Math.min(0.45, v));
+      }
+      // A hook's chain: dark iron links from the hero's hand to the hook, sagging a little.
+      function drawChain(x0, y0, x1, y1) {
+        const len = Math.hypot(x1 - x0, y1 - y0);
+        const n = Math.max(2, Math.floor(len / 11));
+        const sag = Math.min(40, len * 0.08);
+        const a = Math.atan2(y1 - y0, x1 - x0);
+        ctx.fillStyle = '#9aa4b0';
+        ctx.strokeStyle = '#2b3440';
+        ctx.lineWidth = 2;
+        for (let i = 1; i < n; i++) {
+          const t = i / n;
+          ctx.save();
+          ctx.translate(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + Math.sin(t * Math.PI) * sag);
+          ctx.rotate(a);
+          ctx.beginPath();
+          // links alternate: one seen flat, the next edge-on
+          ctx.ellipse(0, 0, 6, i % 2 ? 2.2 : 3.6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+      function drawHandObject(team, ammoId, spriteSize, charge, aimAng, aiming, throwK, bodyAng = 0) {
         const img = madmaxShootImgs[ammoId];
         if (!img || !img.complete || !img.naturalWidth) return;
         const pull = aiming ? charge : 0;
-        // grip point: front hand at chest height
-        const gx = spriteSize * 0.2;
-        const gy = -spriteSize * 0.5;
-        // wind-up: back along the throw line and up over the shoulder
-        const dx = Math.cos(aimAng);
-        const dy = -Math.sin(aimAng);
-        // (the upper body already leans back; the hand only cocks a little further)
-        const back = pull * spriteSize * 0.12;
-        const hx = gx - dx * back;
-        const hy = gy - dy * back - pull * spriteSize * 0.08 + (aiming ? 0 : Math.sin(nowSec * 3.2) * 1.2);
-        const size = spriteSize * (SHOOT_FIT[ammoId] ? SHOOT_FIT[ammoId].hand : 0.3);
+        const raised = aiming || throwK != null;
+        const pose = throwPose(ammoId);
+        const fit = SHOOT_FIT[ammoId] || { hand: 0.3, spin: true };
+        // idle: in the front hand at chest height. Aiming / throwing, by pose: over the head
+        // (further back with more pull), at the shoulder pulled back along the aim, or straight up.
+        let hx = spriteSize * 0.2;
+        let hy = -spriteSize * 0.5 + Math.sin(nowSec * 3.2) * 1.2;
+        if (raised && pose === 'over') { hx = spriteSize * (0.06 - 0.1 * pull); hy = -spriteSize * (0.98 + 0.04 * pull); }
+        else if (raised && pose === 'forward') { hx = spriteSize * (0.18 - 0.22 * pull); hy = -spriteSize * 0.7; }
+        else if (raised && pose === 'up') { hx = spriteSize * 0.04; hy = -spriteSize * (1.08 + 0.05 * pull); }
+        const th = throwK != null ? throwK * 2.2 : 0;
+        const size = spriteSize * fit.hand;
         ctx.save();
         ctx.translate(hx, hy);
         // remember where the hand is in the world (the shot starts here)
         if (worldMatrix && typeof ctx.getTransform === 'function') {
           const m = worldMatrix.inverse().multiply(ctx.getTransform());
-          handWorld[team + ':' + ammoId] = { x: m.e, y: m.f, t: nowSec };
+          handWorld[team + ':' + ammoId] = { x: m.e, y: m.f, t: nowSec, s: size * Math.hypot(m.a, m.b) };
         }
-        // held object tilts back with the arm
-        ctx.rotate(aiming ? -aimAng * 0.4 - pull * 0.5 : Math.sin(nowSec * 2.4) * 0.08);
+        // held object turns with the arm (spins forward through the whip)
+        // a pointed object points where it will fly (straight up for a sky drop); a tumbling one
+        // tilts back with the pull and spins forward through the throw
+        if (raised && !fit.spin) ctx.rotate((pose === 'up' ? -Math.PI / 2 : -aimAng) - bodyAng + (fit.rot || 0)); // (the body's own turn undone)
+        else ctx.rotate(throwK != null ? -0.6 + th : aiming ? -0.25 - pull * 0.35 - (aimAng - 0.55) * 0.5 : Math.sin(nowSec * 2.4) * 0.08);
         // soft contact shadow so it reads as gripped, not floating
         ctx.fillStyle = 'rgba(0,0,0,0.22)';
         ctx.beginPath();
@@ -3907,6 +4188,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const THROW_RULES = ${JSON.stringify(THROW_RULES)};
       const THROW_X = ${JSON.stringify(THROW_EXTRA)};
       const throwOf = (ammoId) => HERO_THROW[ammoId] || 'lob';
+      // Heroes whose shot flies (almost) straight instead of curving down, whatever their throw type.
+      const HERO_GRAVITY = { wasteland_chief: 0.04, sonic_striker: 0.04, frost_brawler: 0.55 };
+      // Heroes that finish a hero they hit head-on (when the hit is enough to kill it):
+      // carry = whisked off on the harpoon; yank = hooked, pulled off and dropped to the ground
+      const PIN_HERO = { sonic_striker: 'carry', chain_hooker: 'yank' };
+      // these aim like a gun (up, flat or down); the rest curve, so they only aim upwards
+      const aimsStraight = (ammoId) => HERO_GRAVITY[ammoId] != null && HERO_GRAVITY[ammoId] < 0.2;
+      // hooks on a chain: the chain is seen paying out from the hero to the hook
+      const CHAIN_SHOT = { frost_brawler: true, chain_hooker: true };
+      const ruleOf = (ammoId) => (HERO_GRAVITY[ammoId] != null ? { ...THROW_RULES[throwOf(ammoId)], gravity: HERO_GRAVITY[ammoId] } : THROW_RULES[throwOf(ammoId)]);
       // Archer: 3 arrows, a 4th at Lvl.3 and a 5th at Lvl.5 (each with its full damage).
       const multiCount = (ammoId, lvl) => ammoId === 'archer' ? 3 + (lvl >= 3 ? 1 : 0) + (lvl >= 5 ? 1 : 0) : 3;
       const MULTI_SPREAD = 0.08;
@@ -3980,12 +4271,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // (what used to come over the next turns) is dealt while the flames play out, and the
       // turn only ends once the fire is out: nothing keeps burning into the next turn.
       const BURN_SECS = 2.4;
-      function ignite(team, hitX, hitY, dmg) {
+      function ignite(team, hitX, hitY, dmg, melt = false) {
         const near = (o) => Math.hypot(o.x - hitX, o.y - hitY);
         const lit = (o) => o.alive && o.owner === team && o.hurtAt === nowSec;
         const burn = (o, share) => {
           const total = Math.max(1, Math.round(dmg * share)) * THROW_X.burnTurns;
-          o.burn = { total, t: 0, delay: 0.35, acc: 0, shown: 0, textAt: 0 };
+          o.burn = { total, t: 0, delay: melt ? 0.1 : 0.35, acc: 0, shown: 0, textAt: 0, melt };
         };
         blocks.filter(lit).sort((a, b) => near(a) - near(b)).slice(0, 2).forEach((b) => burn(b, THROW_X.burn));
         crewUnits.filter(lit).sort((a, b) => near(a) - near(b)).slice(0, 1).forEach((u) => burn(u, THROW_X.burnCrew));
@@ -4002,9 +4293,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (!o.alive) { o.burn = null; continue; }
           if (B.delay > 0) { B.delay -= dt; continue; }
           B.t += dt;
-          const due = Math.min(B.total, Math.round((B.total * Math.min(1, B.t / BURN_SECS))));
+          const dur = B.dur || BURN_SECS;
+          const due = Math.min(B.total, Math.round((B.total * Math.min(1, B.t / dur))));
           const step = due - B.acc;
-          const done = B.t >= BURN_SECS;
+          const done = B.t >= dur;
           if (step > 0) {
             B.acc = due;
             B.shown += step;
@@ -4016,6 +4308,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               if (o.hp <= 0) {
                 o.hp = 0;
                 o.alive = false;
+                if (B.melt) o.meltAt = nowSec;
                 o.burn = null;
                 blocksDestroyed++;
                 broke = o;
@@ -4110,14 +4403,27 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const level = (B) => {
           if (B.total === undefined) return 1;
           if (B.delay > 0) return 0.35;
-          const u = B.t / BURN_SECS;
+          const u = B.t / (B.dur || BURN_SECS);
           return Math.max(0.15, Math.min(1, u * 4) * (u > 0.75 ? 1 - (u - 0.75) / 0.3 : 1));
         };
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
+        const melting = [];
         for (const b of blocks) {
           if (!b.alive || !b.burn) continue;
           const k = level(b.burn);
+          if (b.burn.melt) {
+            // red-hot: the box glows from inside, pulsing
+            const r = b.w * 0.62;
+            const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r);
+            g.addColorStop(0, 'rgba(255,170,60,' + (0.55 * k) * (0.85 + 0.15 * Math.sin(nowSec * 6 + b.x)) + ')');
+            g.addColorStop(0.6, 'rgba(234,88,12,' + 0.3 * k + ')');
+            g.addColorStop(1, 'rgba(120,20,0,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(b.x - r, b.y - r, r * 2, r * 2);
+            melting.push(b);
+            continue;
+          }
           const n = b.w > 70 ? 5 : 4;
           for (let i = 0; i < n; i++) {
             const fx = b.x + (i / (n - 1) - 0.5) * b.w * 0.72;
@@ -4125,13 +4431,94 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             drawFireTongue(fx, fy, (26 + ((i * 53) % 4) * 6) * (0.75 + 0.25 * Math.sin(nowSec * 5 + i)), b.x * 0.1 + i * 2.3, k);
           }
         }
-        for (const u of crewUnits) if (u.alive && u.burn) drawFireTongue(u.x - 10, u.y + 13, 26, u.x * 0.1, level(u.burn));
+        for (const u of crewUnits) if (u.alive && u.burn && !u.burn.melt) drawFireTongue(u.x - 10, u.y + 13, 26, u.x * 0.1, level(u.burn));
+        ctx.globalCompositeOperation = 'source-over';
+        // molten metal running down the melting boxes, a blob at each tip
+        for (const b of melting) {
+          const B = b.burn;
+          const u = B.delay > 0 ? 0 : Math.min(1, B.t / (B.dur || BURN_SECS));
+          const top = b.y - b.h * 0.42;
+          const n = b.w > 70 ? 5 : 4;
+          for (let i = 0; i < n; i++) {
+            const seed = (i * 53 + Math.round(b.x)) % 7;
+            const dx = b.x + (i / (n - 1) - 0.5) * b.w * 0.74 + Math.sin(nowSec * 1.3 + i) * 1.2;
+            const grow = Math.min(1, u * (1.3 + seed * 0.12) + 0.08);
+            const len = b.h * (0.35 + seed * 0.07) * grow;
+            const w = 4 + (seed % 3) * 1.5;
+            const lg = ctx.createLinearGradient(0, top, 0, top + len);
+            lg.addColorStop(0, '#fef08a');
+            lg.addColorStop(0.35, '#fb923c');
+            lg.addColorStop(1, '#c2410c');
+            ctx.fillStyle = lg;
+            ctx.beginPath();
+            ctx.moveTo(dx - w * 0.5, top);
+            ctx.lineTo(dx + w * 0.5, top);
+            ctx.lineTo(dx + w * 0.35, top + len);
+            ctx.lineTo(dx - w * 0.35, top + len);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#ea580c';
+            ctx.beginPath();
+            ctx.arc(dx, top + len, w * 0.75, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(254,240,138,0.9)';
+            ctx.beginPath();
+            ctx.arc(dx - w * 0.2, top + len - w * 0.25, w * 0.25, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // the molten pool along the top edge
+          ctx.fillStyle = 'rgba(249,115,22,' + (0.55 + 0.35 * Math.min(1, u * 3)) + ')';
+          ctx.beginPath();
+          ctx.ellipse(b.x, top, b.w * 0.42, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // a hero caught in it glows hot
+        for (const u of crewUnits) {
+          if (!u.alive || !u.burn || !u.burn.melt) continue;
+          const g = ctx.createRadialGradient(u.x, u.y, 0, u.x, u.y, 34);
+          g.addColorStop(0, 'rgba(255,150,40,0.45)');
+          g.addColorStop(1, 'rgba(255,80,0,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(u.x - 34, u.y - 34, 68, 68);
+        }
+        ctx.globalCompositeOperation = 'lighter';
+        // Lava Forged fuse: flames take hold on the hit spot and roar higher until it blows
+        for (const f of lavaFuses) {
+          const u = f.t / LAVA_FUSE;
+          const k = Math.min(1, u * 3);
+          const grow = 0.7 + 0.6 * u;
+          for (let i = 0; i < (f.lit ? 0 : 6); i++) {
+            const fx = f.x + (i / 5 - 0.5) * 64;
+            const fy = f.y + 14 + ((i * 37) % 5) * 3;
+            drawFireTongue(fx, fy, (30 + ((i * 53) % 4) * 7) * grow * (0.8 + 0.2 * Math.sin(nowSec * 7 + i)), f.x * 0.1 + i * 2.3, k);
+          }
+          // white-hot glow swelling just before the blast
+          const glow = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, 30 + 40 * u);
+          glow.addColorStop(0, 'rgba(255,240,200,' + (0.25 + 0.5 * u * u) + ')');
+          glow.addColorStop(1, 'rgba(255,120,30,0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, 30 + 40 * u, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
+        for (const f of lavaFuses) {
+          if (Math.random() > 0.5 || trails.length > 260) continue;
+          trails.push({ x: f.x + (Math.random() - 0.5) * 50, y: f.y - 20, vx: (Math.random() - 0.5) * 18, vy: -45 - Math.random() * 30, r: 8, maxR: 24, life: 0.9, maxLife: 0.9, isSmoke: true });
+          if (sparks.length < 110) sparks.push({ x: f.x + (Math.random() - 0.5) * 40, y: f.y, vx: (Math.random() - 0.5) * 60, vy: -120 - Math.random() * 80, life: 0.6, maxLife: 0.8, color: Math.random() < 0.5 ? '#fde047' : '#fb923c' });
+        }
         // dark smoke and embers rising off everything that burns
         for (const o of [...blocks, ...crewUnits]) {
           if (!o.alive || !o.burn || Math.random() > 0.35) continue;
           const w = o.w || 30;
           if (trails.length > 260) continue;
+          if (o.burn.melt) {
+            trails.push({ x: o.x + (Math.random() - 0.5) * w * 0.7, y: o.y - (o.h || 30) * 0.45, vx: (Math.random() - 0.5) * 14, vy: -40 - Math.random() * 25, r: 6, maxR: 22, life: 0.9, maxLife: 0.9, isDust: true, color: 'rgba(241,245,249,0.6)' });
+            if (Math.random() < 0.55 && sparks.length < 110) {
+              sparks.push({ x: o.x + (Math.random() - 0.5) * w * 0.7, y: o.y + (o.h || 30) * 0.3, vx: (Math.random() - 0.5) * 10, vy: 30 + Math.random() * 40, life: 0.5, maxLife: 0.6, color: Math.random() < 0.5 ? '#fb923c' : '#ea580c' });
+            }
+            continue;
+          }
           trails.push({
             x: o.x + (Math.random() - 0.5) * w * 0.7, y: o.y - (o.h || 30) * 0.1,
             vx: (Math.random() - 0.5) * 18, vy: -45 - Math.random() * 30,
@@ -4239,7 +4626,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const angle = aimAngleRad + sway;
         const vx = Math.cos(angle) * speed;
         const vy = -Math.sin(angle) * speed;
-        const len = 190 * aimPower;
+        const reach = AIM_REACH[selectedAmmo] || 1;
+        const len = 190 * aimPower * (reach < 1 ? 0.75 : 1);
         ctx.save();
         ctx.lineCap = 'round';
         if (spread && kind !== 'sky') {
@@ -4293,7 +4681,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.stroke();
         } else if (kind === 'smash') {
           aimCone(origin, angle, len * 0.85, 13, 34, col[2]);
-          aimDots(origin.x, origin.y, vx, vy, g, 0.1, 0.72, 14, 0.7, col, 0.1);
+          // a straight flier (low gravity) shows a longer straight line
+          aimDots(origin.x, origin.y, vx, vy, g, 0.1, rule.gravity < 0.2 ? 0.55 : 0.72, 14, 0.7, col, 0.1);
         } else {
           aimCone(origin, angle, len, 8, 22, col[2]);
           if (kind === 'split') {
@@ -4348,7 +4737,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               at = { x: at.x, y: y - 10, vx: out[0], vy: out[1] };
             }
           } else {
-            const e = aimDots(origin.x, origin.y, vx, vy, g, 0.065, 0.93, 9, 0.35, col);
+            const e = aimDots(origin.x, origin.y, vx, vy, g, 0.065, 0.93 * reach, 9, 0.35 / reach, col);
             if (kind === 'fire' && !e.ground) {
               ctx.fillStyle = 'rgba(249, 115, 22, 0.35)';
               ctx.strokeStyle = '#fb923c';
@@ -4508,10 +4897,32 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           heroFx[shooter].boosted = cfg.lvl || 1;
           powerText(shooter, '🥁 THUNDER BEAT!', '#fb923c');
         } else if (cfg.id === 'magnet_scavenger' && castleHit) {
-          powerText(targetOwner, '🧲 ARMOUR RIPPED!', '#93c5fd');
-          for (let i = 0; i < 6; i++) {
-            sparks.push({ x: hitX, y: hitY, vx: (Math.random() - 0.5) * 420, vy: -Math.random() * 380, life: 0.4, maxLife: 0.4, color: '#93c5fd' });
+          // the magnet charges the whole castle: a current runs through it and shocks every hero inside
+          powerText(targetOwner, '⚡ SHOCK CURRENT!', '#93c5fd');
+          for (let i = 0; i < 10; i++) {
+            sparks.push({ x: hitX, y: hitY, vx: (Math.random() - 0.5) * 420, vy: -Math.random() * 380, life: 0.4, maxLife: 0.4, color: i % 2 ? '#e0f2fe' : '#60a5fa' });
           }
+          trails.push({ x: hitX, y: hitY, r: 10, maxR: 70, color: 'rgba(147,197,253,0.95)', life: 0.4, maxLife: 0.4, isRing: true });
+          const shock = Math.max(4, Math.round(baseDmg * (0.15 + 0.03 * perkUp(cfg.lvl))));
+          let n = 0;
+          for (const u of crewUnits) {
+            if (!u.alive || u.owner !== targetOwner) continue;
+            const delay = 0.06 * n++;
+            zaps.push({ x0: hitX, y0: hitY, x1: u.x, y1: u.y - 10, t: -delay, life: 0.5 });
+            u.hp -= shock;
+            u.hurtAt = nowSec;
+            u.shockAt = nowSec + delay;
+            floatingTexts.push({ x: u.x, y: u.y - 58, text: '⚡-' + shock, color: '#93c5fd', life: 1.0, maxLife: 1.0, scale: 0.7 });
+            if (u.hp <= 0) {
+              u.hp = 0;
+              u.alive = false;
+              u.diedAt = nowSec;
+              killed++;
+              spawnDebris(u.x, u.y, '#60a5fa', 10, 0, -1);
+            }
+          }
+          screenShake = Math.max(screenShake, 6);
+          sfxLater('crew_down', 0.05);
         }
         return killed;
       }
@@ -4864,6 +5275,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             const dmg = Math.round(baseDmg * dmgMult * magnet * matPerk * ((dist <= blastPx ? 1 - 0.4 * (dist / blastPx) : 0) + shock));
             b.hp -= dmg;
             b.hurtAt = nowSec;
+            if (cfg.id === 'magma_blaster') b.meltAt = nowSec;
             b.hurtDir = dirX >= 0 ? 1 : -1;
             totalDmg += dmg;
             if (b.hp <= 0) {
@@ -4905,6 +5317,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 if (above.hp <= 0) {
                   above.hp = 0;
                   above.alive = false;
+                  if (cfg.id === 'magma_blaster') above.meltAt = nowSec;
                   blocksDestroyed++;
                   destroyedNow++;
                   destroyBlockVisual(above, 0, 1, b.x, b.y, 0.22);
@@ -5006,7 +5419,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             if (u.alive && u.owner === targetOwner && u.col === b.col && u.row === b.row && hurtCrew(u, Math.max(1, Math.round(baseDmg * dmgMult * THROW_X.quakeCrew)), '#fb923c')) crewKilledNow++;
           }
         }
-        if (kind === 'fire' && castleHit) ignite(targetOwner, hitX, hitY, (cfg.fullDamage || baseDmg) * dmgMult);
+        if (kind === 'fire' && castleHit && cfg.id !== 'lava_forged') ignite(targetOwner, hitX, hitY, (cfg.fullDamage || baseDmg) * dmgMult, cfg.id === 'magma_blaster');
 
         crewKilledNow += onHeroImpact(cfg, hitX, hitY, targetOwner, castleHit, baseDmg);
 
@@ -5075,7 +5488,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const shotLvl = (shooter && shooter.level) || 1;
         const perkK = HERO_PERK_KIND[ammoId];
         const kind = throwOf(ammoId);
-        const rule = THROW_RULES[kind];
+        const rule = ruleOf(ammoId);
         const cfg = {
           ...baseCfg,
           lvl: shotLvl,
@@ -5128,10 +5541,20 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             y: origin.y,
             vx: Math.cos(a) * speed * dirX,
             vy: -Math.sin(a) * speed,
-            gk: THROW_RULES[kind].gravity,
+            gk: ruleOf(ammoId).gravity,
+            chainFrom: CHAIN_SHOT[ammoId] ? { x: origin.x, y: origin.y } : undefined,
             age: 0,
             trailTimer: 0,
           };
+          // seen leaving the hand: drawn from the hand (and at its size) for a moment, then on its
+          // true path, which starts on the aim line
+          const hw = handWorld[owner + ':' + ammoId];
+          if (hw && nowSec - hw.t < 0.2) {
+            const fit = SHOOT_FIT[ammoId];
+            p.relDx = hw.x - origin.x;
+            p.relDy = hw.y - origin.y;
+            p.relS = hw.s ? Math.max(0.3, Math.min(1.2, hw.s / (fit ? fit.fly : 34))) : 1;
+          }
           if (kind === 'bounce') p.bounces = bounceCount();
           else if (kind === 'split') p.splitAt = splitTime(p.vy);
           else if (kind === 'pierce') p.pierce = 1;
@@ -5146,7 +5569,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
 
         // Launch: muzzle blast + castle recoil + small camera kick
-        spawnMuzzleBlast(origin.x, origin.y, dirX, angleRad, ammoId);
+        const relHand = handWorld[owner + ':' + ammoId];
+        const relAt = relHand && nowSec - relHand.t < 0.2 ? relHand : origin;
+        spawnMuzzleBlast(relAt.x, relAt.y, dirX, angleRad, ammoId);
         const kick = (ammoId === 'iron_ball' ? 12 : ammoId === 'goblin_bomber' ? 10 : 7) * (0.7 + power * 0.5);
         if (owner === 'player') {
           playerRecoilX = Math.min(playerRecoilX, -kick);
@@ -5188,7 +5613,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // Careful aim of an enemy hero: of many angles, the one that lands closest to one of the marks.
       function findBestShot(ammo, marks) {
         const origin = getShooterPos('enemy', ammo);
-        const rule = THROW_RULES[throwOf(ammo)];
+        const rule = ruleOf(ammo);
         const speedK = enemySpeedK(ammo);
         const g = GRAVITY * rule.gravity;
         let best = null;
@@ -5286,11 +5711,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const dx = Math.abs(origin.x - t.x);
         const dy = origin.y - t.y; // + is up
         const kind = throwOf(aiAmmo);
-        const rule = THROW_RULES[kind];
+        const rule = ruleOf(aiAmmo);
         const miss = 1 - currentArena.aiAccuracy;
         if (kind === 'sky') {
           const x = t.x + (Math.random() * 2 - 1) * miss * 150;
           fireProjectile('enemy', aiAmmo, 0.9, Math.max(0.3, Math.min(1.1, skyPowerFor('enemy', x))));
+          return;
+        }
+        if (aimsStraight(aiAmmo)) {
+          // a straight shooter just points at the target (a little off, by its skill)
+          fireProjectile('enemy', aiAmmo, Math.atan2(dy, dx) + (Math.random() * 2 - 1) * miss * 0.12, 0.85);
           return;
         }
         const speedK = enemySpeedK(aiAmmo);
@@ -5502,7 +5932,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (dragDist > 8 && !aimCancelActive) {
           const useDx = Math.abs(dx) > 5 ? Math.abs(dx) : 40;
           const useDy = Math.abs(dy) + 30; // continuous: no sudden angle jump when crossing the start line
-          aimAngleRad = Math.max(0.16, Math.min(1.15, Math.atan2(useDy, useDx + 25)));
+          if (aimsStraight(selectedAmmo)) {
+            // A straight shooter aims like a gun: pull down to aim up, pull up to aim down (and flat
+            // in between), so the line goes exactly where the finger says.
+            aimAngleRad = Math.max(-0.6, Math.min(0.9, Math.atan2(dy, useDx + 25)));
+          } else aimAngleRad = Math.max(0.16, Math.min(1.15, Math.atan2(useDy, useDx + 25)));
           aimPower = Math.max(0.35, Math.min(1.0, dragDist / 150));
           // A click when the pull reaches full power (again only after letting go of some).
           if (aimPower >= 1 && !aimFullPlayed) {
@@ -5583,6 +6017,30 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               if (msg.practiceHero && hasPlayerAmmo(msg.practiceHero)) {
                 selectedAmmo = msg.practiceHero;
                 prepareHero(selectedAmmo);
+              }
+              // Sonic Striker's power is pinning a hero it hits head-on: so in its try the enemy
+              // castle comes already broken open in front of its front-most hero, a clear shot at it.
+              if (PIN_HERO[msg.practiceHero]) {
+                // a straight shot (Sonic Striker) gets the front-most hero, opened at its own height;
+                // a curving one (Chain Hooker) the top-most front hero, opened above it too, so the
+                // shot can drop onto it
+                const curve = !aimsStraight(msg.practiceHero);
+                const foes = crewUnits.filter((c) => c.alive && c.owner === 'enemy');
+                const frontX = foes.length ? Math.min(...foes.map((c) => c.x)) : 0;
+                // curving: the top hero of the front-most column; straight: the front-most hero
+                const u = (curve ? foes.filter((c) => c.x < frontX + 30) : foes).sort((a, b) => (curve ? a.y - b.y : 0) || a.x - b.x)[0];
+                if (u) {
+                  tryTarget = u;
+                  const inLine = blocks.filter((b) => b.alive && b.owner === 'enemy' && (
+                    (b.x - b.w * 0.5 < u.x + 20 && Math.abs(b.y - u.y) < b.h * 0.5 + 34) // its own box and what is in front of it
+                    || (curve && Math.abs(b.x - u.x) < b.w * 0.6 && b.y < u.y) // and what is over it
+                    || (curve && b.x < u.x && b.y < u.y + 34))); // and the way in from above, in front
+                  for (const b of inLine) {
+                    b.hp = 0;
+                    b.alive = false;
+                    destroyBlockVisual(b, -1, 0.5, b.x, b.y, 0.15);
+                  }
+                }
               }
               syncStateToRN();
             }
@@ -5917,6 +6375,103 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         updateIslands();
         updateCarves(dt);
         updateBurns(dt);
+        updateMelts(dt);
+        for (let i = stickyBombs.length - 1; i >= 0; i--) {
+          const q = stickyBombs[i];
+          q.t += dt;
+          if (q.t >= q.fuse) {
+            stickyBombs.splice(i, 1);
+            applyExplosion(q.x, q.y, q.owner, q.cfg, q.vx, q.vy);
+            postImpactTimer = 0;
+          }
+        }
+        for (let i = droppingDrums.length - 1; i >= 0; i--) {
+          const q = droppingDrums[i];
+          q.t += dt;
+          q.vy += GRAVITY * dt;
+          q.x += q.vx * dt;
+          q.y += q.vy * dt;
+          q.rot += q.vr * dt;
+          const ground = getGroundY(q.x) - 14;
+          const onBox = q.vy > 0 && blocks.some((b) => b.alive && b.owner === q.owner && Math.abs(q.x - b.x) < b.w * 0.5 && q.y > b.y - b.h * 0.5 - 12 && q.y < b.y - b.h * 0.5 + 6);
+          // (it drops about one box down the wall, so the blast still lands on the castle)
+          if (!q.landT && (q.y >= ground || onBox || q.y - q.y0 > 50) && q.t > 0.12) {
+            // lands: a dull bounce, a puff of dust, then it goes off
+            q.landT = q.t;
+            if (q.y > ground) q.y = ground;
+            q.vy = -Math.abs(q.vy) * 0.25;
+            q.vx *= 0.35;
+            q.vr *= 0.4;
+            trails.push({ x: q.x, y: q.y + 8, vx: 0, vy: -20, r: 8, maxR: 26, life: 0.5, maxLife: 0.5, isDust: true, color: dustColor() });
+            sfx('hit_ground');
+          }
+          if (q.landT) { if (q.vy > 0) q.vy = 0; q.y = Math.min(q.y, ground); } // a small hop, then it sits
+          if ((q.landT && q.t - q.landT > 0.28) || q.t > 0.95) {
+            droppingDrums.splice(i, 1);
+            applyExplosion(q.x, Math.min(ground, q.y), q.owner, q.cfg, q.vx, Math.max(60, q.vy));
+            postImpactTimer = 0;
+          }
+        }
+        for (let i = pinnedShots.length - 1; i >= 0; i--) {
+          const q = pinnedShots[i];
+          q.t += dt;
+          if (q.landed) continue; // (kept: its stone stays for the rest of the match)
+          let down = false;
+          if (q.mode === 'yank') {
+            // hooked: first dragged along its floor towards the thrower, kicking up dust (slow at
+            // first, then faster), out over the castle's edge; then it falls free and lands flat
+            const DRAG = 0.8;
+            if (q.t < DRAG) {
+              const k = q.t / DRAG;
+              const e = k * k * (3 - 2 * k);
+              q.x = q.x0 + (q.pullX - q.x0) * e;
+              q.y = q.y0 - Math.abs(Math.sin(q.t * 26)) * 3; // bumping along
+              q.vy = -60;
+              q.rot = -q.dir * (0.55 + Math.sin(q.t * 31) * 0.08); // leaning back, struggling
+              if (sparks.length < 110 && Math.random() < 0.7) {
+                sparks.push({ x: q.x, y: q.y + q.size * 0.4, vx: q.dir * (40 + Math.random() * 80), vy: -30 - Math.random() * 60, life: 0.35, maxLife: 0.35, color: Math.random() < 0.5 ? '#d6d3d1' : '#a8a29e' });
+              }
+              if (trails.length < 240 && Math.random() < 0.25) {
+                trails.push({ x: q.x, y: q.y + q.size * 0.4, vx: q.dir * 20, vy: -20, r: 5, maxR: 16, life: 0.6, maxLife: 0.6, isSmoke: true });
+              }
+            } else {
+              q.vy += 1500 * dt;
+              q.y += q.vy * dt;
+              q.x -= q.dir * 70 * dt;
+              q.rot = Math.max(-1.5, Math.min(1.5, q.rot - q.dir * 3.2 * dt));
+              const rest = getGroundY(q.x) - q.size * 0.2;
+              if (q.y >= rest) {
+                q.y = rest;
+                q.rot = -q.dir * 1.5;
+                down = true;
+              }
+            }
+          } else {
+            const k = Math.min(1, q.t / PIN_FLY);
+            const e = 1 - Math.pow(1 - k, 3);
+            q.x = q.x0 + q.dir * PIN_DIST * e;
+            q.y = q.y0 + Math.tan(q.ang) * q.dir * PIN_DIST * e * 0.5 - Math.sin(k * Math.PI) * 10;
+            q.rot = q.dir * k * 1.3;
+            down = k >= 1;
+          }
+          if (down) {
+            q.landed = true;
+            q.landT = q.t;
+            screenShake = Math.max(screenShake, q.mode === 'yank' ? 7 : 5);
+            spawnDebris(q.x, q.y + (q.mode === 'yank' ? q.size * 0.2 : 0), q.mode === 'yank' ? '#a8a29e' : '#94a3b8', q.mode === 'yank' ? 10 : 7, 0, -1);
+            if (q.mode === 'yank') sfx('hit_ground');
+            floatingTexts.push({ x: q.x, y: q.y - 40, text: '💀 R.I.P.', color: '#cbd5e1', vy: -28, life: 1.25, maxLife: 1.25, scale: 1.05 });
+          }
+        }
+        for (let i = lavaFuses.length - 1; i >= 0; i--) {
+          const f = lavaFuses[i];
+          f.t += dt;
+          if (f.t >= LAVA_FUSE) {
+            lavaFuses.splice(i, 1);
+            applyExplosion(f.x, f.y, f.owner, f.cfg, f.vx, f.vy);
+            postImpactTimer = 0;
+          }
+        }
 
         if (introTimer > 0) {
           introTimer = Math.max(0, introTimer - simDt);
@@ -6094,6 +6649,19 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const p = projectiles[i];
           p.age += dt;
           p.vy += GRAVITY * (p.gk || 1) * dt;
+          // try of a pin hero: once the shot is anywhere near the opened-up hero, it homes in on it
+          if (practiceMode && tryTarget && tryTarget.alive && PIN_HERO[p.cfg.id] && p.owner === 'player') {
+            const hx = tryTarget.x - p.x, hy = tryTarget.y - p.y, d = Math.hypot(hx, hy);
+            // near it, or anywhere above / short of it once the shot is coming down: a high lob
+            // or a weak throw still reaches the hero
+            if (p.homing || (hx / 320) ** 2 + (hy / 280) ** 2 < 1 || (p.vy > 0 && Math.abs(hx) < 650)) {
+              p.homing = true;
+              const sp = Math.max(700, Math.hypot(p.vx, p.vy));
+              const k = Math.min(1, dt * 9);
+              p.vx += ((hx / (d || 1)) * sp - p.vx) * k;
+              p.vy += ((hy / (d || 1)) * sp - p.vy) * k;
+            }
+          }
           p.x += p.vx * dt;
           p.y += p.vy * dt;
 
@@ -6188,6 +6756,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           let hit = false;
           const groundAtP = getGroundY(p.x);
           let struckBox = null;
+          let struckHero = null;
           // A piercing shot has to get clear of the wall it broke through before it can hit again.
           const inWall = p.from && Math.hypot(p.x - p.from.x, p.y - p.from.y) < 22;
           const clearOfWall = !p.from || Math.hypot(p.x - p.from.x, p.y - p.from.y) > 58;
@@ -6214,6 +6783,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 if (!u.alive || u.owner !== p.targetOwner) continue;
                 if (Math.abs(p.x - u.x) < 28 && Math.abs(p.y - u.y) < 32) {
                   hit = true;
+                  struckHero = u;
                   break;
                 }
               }
@@ -6222,7 +6792,69 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
           if (hit || p.age > 4.0 || p.x < -100 || p.x > WORLD_W + 100) {
             const shielded = p.targetOwner === 'player' ? playerShieldActive : enemyShieldActive;
-            if (hit) applyExplosion(p.x, Math.min(groundAtP - 12, p.y), p.targetOwner, p.cfg, p.vx, p.vy);
+            // Sonic Striker straight into a hero (not after breaking through a wall): if the hit is
+            // enough to finish it, it is pinned and carried off. (In its try it always is, to show it.)
+            const pinDmg = Math.round((p.cfg.damage || 0) * getMoveBonusFor(p.targetOwner));
+            const pinMode = PIN_HERO[p.cfg.id];
+            // In the try, a shot that lands close to the opened-up hero catches it too: the try is
+            // there to show the move, not to test pin-point aim.
+            if (practiceMode && pinMode && hit && !struckHero && !shielded) {
+              struckHero = (tryTarget && tryTarget.alive && tryTarget.owner === p.targetOwner && Math.hypot(tryTarget.x - p.x, tryTarget.y - p.y) < 130 ? [tryTarget] : crewUnits
+                .filter((u) => u.alive && u.owner === p.targetOwner && Math.hypot(u.x - p.x, u.y - p.y) < 75))
+                .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0] || null;
+            }
+            if (hit && struckHero && pinMode && (!p.cfg.through || practiceMode) && !shielded
+              && (practiceMode || struckHero.hp <= pinDmg)) {
+              hurtCrew(struckHero, Math.max(1, Math.ceil(struckHero.hp)), '#a5f3fc');
+              sfxLater('crew_down', 0.1);
+              floatingTexts.push({ x: struckHero.x, y: struckHero.y - 80, text: pinMode === 'yank' ? '🪝 HOOKED!' : '📌 PINNED!', color: pinMode === 'yank' ? '#fcd34d' : '#a5f3fc', life: 1.4, maxLife: 1.4, scale: 1 });
+              trails.push({ x: struckHero.x, y: struckHero.y, r: 10, maxR: 60, color: 'rgba(165,243,252,0.95)', life: 0.4, maxLife: 0.4, isRing: true });
+              struckHero.carried = true;
+              struckBox = null; // the shot is spent on the hero: it does not go on through a wall
+              pinnedShots.push({
+                x0: struckHero.x, y0: struckHero.y, x: struckHero.x, y: struckHero.y,
+                dir: (p.owner === 'player' ? 1 : -1), ang: Math.atan2(p.vy, p.vx), flip: p.vx < 0, t: 0,
+                id: p.cfg.id, mode: pinMode, from: p.chainFrom, rot: 0, vy: 0,
+                pullX: (() => {
+                  const own = blocks.filter((b) => b.alive && b.owner === struckHero.owner);
+                  const toward = p.owner === 'player' ? -1 : 1; // towards the thrower
+                  // clear of the whole tank / castle, its hull included
+                  const ox = struckHero.owner === 'player' ? playerX : enemyX;
+                  const half = getCastleDrawSize(struckHero.owner).drawW * 0.5;
+                  const edge = toward < 0
+                    ? Math.min(ox - half, ...own.map((b) => b.x - b.w * 0.5))
+                    : Math.max(ox + half, ...own.map((b) => b.x + b.w * 0.5));
+                  return toward < 0 ? Math.min(struckHero.x - 60, edge - 45) : Math.max(struckHero.x + 60, edge + 45);
+                })(),
+                crew: 'crew_' + struckHero.ammo, heroFlip: struckHero.owner === 'enemy', size: heroDrawSize(struckHero.owner),
+              });
+              screenShake = Math.max(screenShake, 7);
+            }
+            if (hit && p.cfg.id === 'wardrum_bruiser' && !shielded) {
+              const away = p.vx > 0 ? -1 : 1;
+              droppingDrums.push({ y0: Math.min(groundAtP - 14, p.y), x: p.x + away * 6, y: Math.min(groundAtP - 14, p.y), vx: away * (40 + Math.random() * 20), vy: -130, rot: 0, vr: away * 7, t: 0, landT: 0, owner: p.targetOwner, cfg: p.cfg });
+              trails.push({ x: p.x, y: p.y, r: 8, maxR: 40, color: 'rgba(254,215,170,0.85)', life: 0.3, maxLife: 0.3, isRing: true });
+              spawnDebris(p.x, p.y, '#78350f', 4, away, -1);
+              screenShake = Math.max(screenShake, 4);
+              sfx('hit_ground');
+            } else if (hit && p.cfg.id === 'plasma_gunner' && !shielded) {
+              const sx = p.x, sy = Math.min(groundAtP - 12, p.y);
+              stickyBombs.push({ x: sx, y: sy, owner: p.targetOwner, cfg: p.cfg, vx: p.vx, vy: p.vy, t: 0, fuse: STICKY_FUSE + stickyBombs.length * STICKY_STEP, ang: Math.atan2(p.vy, p.vx), on: struckBox });
+              spawnDebris(sx, sy, '#a5f3fc', 3, 0, -1);
+              sfx('hit_ground');
+            } else if (hit && p.cfg.id === 'lava_forged' && !shielded) {
+              const fx = p.x, fy = Math.min(groundAtP - 12, p.y);
+              const lit = blocks
+                .filter((b) => b.alive && b.owner === p.targetOwner && Math.hypot(b.x - fx, b.y - fy) < 150)
+                .sort((a, b) => Math.hypot(a.x - fx, a.y - fy) - Math.hypot(b.x - fx, b.y - fy))
+                .slice(0, 3);
+              // the same fire damage as before (two walls' worth of burn), split across the lit boxes
+              const fireTotal = Math.round((p.cfg.damage || 0) * getMoveBonusFor(p.targetOwner) * THROW_X.burn * THROW_X.burnTurns * 2);
+              const share = lit.length ? Math.max(1, Math.round(fireTotal / lit.length)) : 0;
+              for (const b of lit) b.burn = { total: share, t: 0, delay: 0.1, acc: 0, shown: 0, textAt: 0, dur: LAVA_FUSE - 0.12 };
+              lavaFuses.push({ x: fx, y: fy, owner: p.targetOwner, cfg: p.cfg, vx: p.vx, vy: p.vy, t: 0, lit: lit.length });
+              trails.push({ x: p.x, y: p.y, r: 8, maxR: 46, color: 'rgba(251,146,60,0.9)', life: 0.35, maxLife: 0.35, isRing: true });
+            } else if (hit) applyExplosion(p.x, Math.min(groundAtP - 12, p.y), p.targetOwner, p.cfg, p.vx, p.vy);
             postImpactTimer = 0;
             // Piercing shot: through the wall it goes, weaker, to the hero or wall behind.
             if (struckBox && p.pierce > 0 && !shielded) {
@@ -6243,7 +6875,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (projectiles.length === 0 && !pendingShot) {
             postImpactTimer += dt;
           }
-          if (projectiles.length === 0 && !pendingShot && explosions.length === 0 && carves.length === 0 && !anyBurning() && carveClock - lastCarveAt > 0.7 && postImpactTimer >= resolveHold && resolveTimer > 1.0) {
+          if (projectiles.length === 0 && !pendingShot && explosions.length === 0 && carves.length === 0 && !anyBurning() && lavaFuses.length === 0 && stickyBombs.length === 0 && droppingDrums.length === 0 && !pinnedShots.some((q) => !q.landed || q.t - q.landT < 1.1) && carveClock - lastCarveAt > 0.7 && postImpactTimer >= resolveHold && resolveTimer > 1.0) {
             resolveHold = 0.9;
             isResolvingShot = false;
             burnTick();
@@ -6885,13 +7517,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   const x = q.x + comp.width / 2, y = q.y + comp.height - 6;
                   return x + q.w + 8 > D.x0 && x - 8 < D.x1 && y + q.h + 8 > D.y0 && y - q.h < D.y1;
                 };
+                const parTops = getRigDims(team).parapets || {};
                 for (const b of standing) {
-                  if (!isRigBox(b) || isHiddenRigBox(b) || !touched(b)) continue;
+                  const par = parTops[b.col + ',' + b.row];
+                  if (!isRigBox(b) || isHiddenRigBox(b) || (!touched(b) && !par)) continue;
                   const h = G.boxH;
                   const part = rigPartImgs[rigBoxKey(team, b.rigMat, b.col, b.row)];
                   const bxp = rx + (G.col0X + rigVC(b.owner, b.col, b.row) * G.colStep) * k;
                   const byp = ry + (top + G.deckY - b.row * G.rowStep - h) * k;
                   if (part) bl.drawImage(part, bxp, byp, G.boxW * k, h * k);
+                  // its battlement top (kangoore), sitting a little down over the block's top edge
+                  const pi = par && rigPartImgs['parapet_' + b.rigMat];
+                  if (pi && pi.naturalWidth) bl.drawImage(pi, bxp + (G.boxW / 2 - 59) * k, byp - 45 * k, 118 * k, 52 * k);
                 }
                 // Built towers stand on their 3rd-floor block while one of their seats holds.
                 for (const c in capKinds) {
@@ -7552,6 +8189,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 drawRigLedge(ctx, ux, uy + 14, 46, isSelected, 1.1);
               } // end castle shelf
 
+              if (!u.alive && u.carried) continue; // carried off by a harpoon (drawn where it ends up)
               if (!u.alive) {
                 const age = u.diedAt ? Math.max(0, nowSec - u.diedAt) : 2;
                 if (age < 1.35) {
@@ -7704,37 +8342,44 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 cheerLean = 0.06 * (1 - k);
               }
               const cheering = cheerLean !== 0 || cheerHop !== 0;
-              const lunge = stepK * 12 * teamDir + knock;
-              const tilt = stepK * 0.08 * teamDir + (u.hurtDir || 1) * 0.35 * hurtK + cheerLean * teamDir;
+              // a heavy throw (short-reach heroes) puts the whole body into it
+              const heavyK = isShootingNow && isHeavyThrow(u.ammo) ? 1.4 : 1;
+              const lunge = stepK * 16 * heavyK * teamDir + knock;
+              // aiming: the whole hero leans a little with the aim too (feet stay put)
+              const aimTilt = isSelected && isAiming && turn === 'player' && !isResolvingShot && !isShootingNow ? aimBodyTurn(throwPose(u.ammo) === 'up' ? 1.25 : aimAngleRad) * 0.25 * teamDir : 0;
+              const tilt = aimTilt + stepK * 0.12 * teamDir + (u.hurtDir || 1) * 0.35 * hurtK + cheerLean * teamDir;
               // The thrower squashes down as the shot is pulled back (storing power), then
               // stretches up through the release.
               let squash = 0;
-              if (isSelected && isAiming && turn === 'player' && !isResolvingShot && !isShootingNow) squash = 0.09 * aimPower;
-              else if (isShootingNow) squash = throwP < relP ? 0.09 * (1 - throwP / relP) : -0.06 * Math.sin(Math.min(1, (throwP - relP) / 0.25) * Math.PI);
+              const heavyS = isHeavyThrow(u.ammo) ? 1.5 : 1;
+              if (isSelected && isAiming && turn === 'player' && !isResolvingShot && !isShootingNow) squash = 0.09 * aimPower * heavyS;
+              else if (isShootingNow) squash = throwP < relP ? 0.09 * heavyS * (1 - throwP / relP) : -0.06 * heavyS * Math.sin(Math.min(1, (throwP - relP) / 0.25) * Math.PI);
               // Throw pose (upper body twists at the waist, legs stay planted):
               // aiming = wind back (more pull, more lean); firing = whip forward, then settle.
               let upperAng = u.alive ? Math.sin(nowSec * 2.1 + u.col) * 0.02 : 0;
               if (isShootingNow) {
                 // 1) cock back further, 2) whip forward through the release, 3) settle
                 const p = throwP;
-                const aimLean = team === 'player' ? -(0.12 + 0.24 * aimPower) : -0.2;
-                const deep = aimLean - 0.22;
+                const startLean = team === 'player' ? aimLean(u.ammo, aimPower, aimAngleRad) : aimLean(u.ammo, 0.8, 0.6);
+                // heavy objects cock further back; a thrust (forward pose) barely cocks
+                const pose = throwPose(u.ammo);
+                const deep = startLean - (isHeavyThrow(u.ammo) ? 0.4 : pose === 'forward' ? 0.15 : 0.3);
+                const whip = pose === 'forward' ? 0.4 : pose === 'up' ? 0.3 : 0.68;
                 const cockEnd = relP * 0.55;
                 if (p < cockEnd) {
                   const k = p / cockEnd;
-                  upperAng = aimLean + (deep - aimLean) * (k * (2 - k));
+                  upperAng = startLean + (deep - startLean) * (k * (2 - k));
                 } else if (p < relP + 0.12) {
                   const k = (p - cockEnd) / (relP + 0.12 - cockEnd);
-                  upperAng = deep + (0.5 - deep) * (k * k * (3 - 2 * k));
+                  upperAng = deep + (whip - deep) * (k * k * (3 - 2 * k));
                 } else {
                   const k = (p - relP - 0.12) / (1 - relP - 0.12);
-                  upperAng = 0.5 * (1 - k) * (1 - k);
+                  upperAng = whip * (1 - k) * (1 - k);
                 }
               } else if (isSelected && isAiming && turn === 'player' && !isResolvingShot) {
                 // pulled back with the power, and turned with the aim: aiming high leans the
                 // body back and up, aiming flat or low brings it forward over the throw
-                const aimTurn = Math.max(-0.35, Math.min(0.5, aimAngleRad - 0.55)) * 0.32;
-                upperAng = -(0.12 + 0.24 * aimPower) - aimTurn;
+                upperAng = aimLean(u.ammo, aimPower, aimAngleRad);
               } else if (isSelected && turn === 'player' && !isResolvingShot && !winner) {
                 upperAng = -0.06 + Math.sin(nowSec * 3) * 0.025; // ready stance
               }
@@ -7842,7 +8487,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 // spinning and glowing harder as the aim is pulled back.
                 const holdingShot = isShootingNow && throwP < relP;
                 if (holdingShot || (isSelected && !isShootingNow && turn === 'player' && !isResolvingShot && !winner)) {
-                  drawHandObject(team, u.ammo, spriteSize, aimPower, isAiming || holdingShot ? (team === 'player' ? aimAngleRad : 0.6) : 0.5, isAiming || holdingShot);
+                  drawHandObject(team, u.ammo, spriteSize, team === 'player' ? aimPower : 0.8, isAiming || holdingShot ? (team === 'player' ? aimAngleRad : 0.6) : 0.5, isAiming || holdingShot, holdingShot ? throwP / relP : null, upperAng);
                 }
                 ctx.restore(); // upper-body space
                 ctx.restore();
@@ -8207,7 +8852,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const cfg = { ...baseAim, speedMultiplier: baseAim.speedMultiplier * (HERO_PERK_KIND[selectedAmmo] === 'speed' ? 1 + 0.04 * perkUp(aimLvl) : 1) };
           const origin = getShooterPos('player', selectedAmmo);
           const kind = throwOf(selectedAmmo);
-          const rule = THROW_RULES[kind];
+          const rule = ruleOf(selectedAmmo);
           cfg.speedMultiplier *= rule.speed;
           const speed = getShotSpeed('player', aimPower, cfg);
           // Blind hero: the guide sways inside a fan that shows how far the shot can stray.
@@ -8347,14 +8992,132 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
 
         drawBurning();
+        drawMelts();
+        drawZaps(dt);
 
+        // Plasma Gunner's stuck bombs: blinking faster and faster, then boom
+        const drumImg = madmaxShootImgs.wardrum_bruiser;
+        for (const q of droppingDrums) {
+          if (!drumImg || !drumImg.complete || !drumImg.naturalWidth) continue;
+          const dw = (SHOOT_FIT.wardrum_bruiser || { fly: 50 }).fly;
+          const dh = dw * (drumImg.naturalHeight / drumImg.naturalWidth);
+          ctx.save();
+          ctx.translate(q.x, q.y);
+          ctx.rotate(q.rot);
+          ctx.drawImage(drumImg, -dw / 2, -dh / 2, dw, dh);
+          // about to go: it glows hot
+          if (q.landT) {
+            ctx.globalCompositeOperation = 'lighter';
+            const k = Math.min(1, (q.t - q.landT) / 0.28);
+            const gl = ctx.createRadialGradient(0, 0, 0, 0, 0, dw * 0.7);
+            gl.addColorStop(0, 'rgba(255,230,160,' + 0.8 * k + ')');
+            gl.addColorStop(1, 'rgba(251,146,60,0)');
+            ctx.fillStyle = gl;
+            ctx.beginPath();
+            ctx.arc(0, 0, dw * 0.7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        const stickImg = madmaxShootImgs.plasma_gunner;
+        for (const q of stickyBombs) {
+          const left = q.fuse - q.t;
+          const rate = left < 0.35 ? 18 : left < 0.7 ? 10 : 5;
+          const blink = Math.sin(q.t * rate * Math.PI) > 0;
+          const pulse = 1 + (left < 0.35 ? 0.15 * Math.sin(q.t * 60) : 0);
+          ctx.save();
+          ctx.translate(q.x, q.y);
+          ctx.scale(pulse, pulse);
+          if (stickImg && stickImg.complete && stickImg.naturalWidth > 0) {
+            const sw = (SHOOT_FIT.plasma_gunner || { fly: 46 }).fly * 0.8;
+            const sh = sw * (stickImg.naturalHeight / stickImg.naturalWidth);
+            ctx.save();
+            ctx.rotate(q.ang);
+            ctx.drawImage(stickImg, -sw / 2, -sh / 2, sw, sh);
+            ctx.restore();
+          }
+          if (blink) {
+            ctx.globalCompositeOperation = 'lighter';
+            const r = 16 + (left < 0.35 ? 8 : 0);
+            const gl = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+            gl.addColorStop(0, 'rgba(255,255,255,0.95)');
+            gl.addColorStop(0.3, 'rgba(56,189,248,0.8)');
+            gl.addColorStop(1, 'rgba(56,189,248,0)');
+            ctx.fillStyle = gl;
+            ctx.beginPath();
+            ctx.arc(0, 0, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        // Sonic Striker: the harpooned hero is carried off on the harpoon, then a stone where it lands
+        for (const q of pinnedShots) {
+          const after = q.landed ? q.t - q.landT : -1;
+          const pinImg = madmaxShootImgs[q.id || 'sonic_striker'];
+          // the chain stays taut from the thrower to the hooked hero while it is pulled off
+          if (q.from && !q.landed) drawChain(q.from.x, q.from.y, q.x, q.y);
+          if (after < 0.6) {
+            // the hero, skewered and tumbling back, fading once it has landed
+            const spr = heroSprite(q.crew, q.heroFlip);
+            if (spr) {
+              const w = q.size * spr.aspect;
+              ctx.save();
+              ctx.globalAlpha = after > 0 ? Math.max(0, 1 - after / 0.6) : 1;
+              ctx.translate(q.x, q.y);
+              ctx.rotate(q.rot || 0);
+              ctx.drawImage(spr.c, -w / 2, -q.size * 0.55, w, q.size);
+              ctx.restore();
+            }
+          }
+          if (pinImg && pinImg.complete && pinImg.naturalWidth > 0 && after < 1.6) {
+            const fit = SHOOT_FIT[q.id || 'sonic_striker'];
+            const sw = fit.fly, sh = sw * (pinImg.naturalHeight / pinImg.naturalWidth);
+            ctx.save();
+            ctx.globalAlpha = after > 1.2 ? Math.max(0, (1.6 - after) / 0.4) : 1;
+            ctx.translate(q.x + q.dir * 10, q.y);
+            ctx.rotate(q.ang + (q.landed ? Math.sin(Math.min(1, after * 6) * Math.PI) * 0.08 : 0));
+            if (fit.rot) ctx.rotate(fit.rot);
+            if (q.flip) ctx.scale(1, -1);
+            ctx.drawImage(pinImg, -sw * fit.ax, -sh / 2, sw, sh);
+            ctx.restore();
+          }
+          if (q.landed) {
+            // a small stone where the hero ended up
+            const a = Math.min(1, (after - 0.3) / 0.3);
+            if (a > 0) {
+              const gy = Math.min(getGroundY(q.x) - 2, q.y + q.size * 0.4);
+              ctx.save();
+              ctx.globalAlpha = a;
+              ctx.translate(q.x, gy);
+              ctx.fillStyle = '#94a3b8';
+              ctx.strokeStyle = '#334155';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(-10, 0);
+              ctx.lineTo(-10, -16);
+              ctx.arc(0, -16, 10, Math.PI, 0);
+              ctx.lineTo(10, 0);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#334155';
+              ctx.font = 'bold 7px sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText('RIP', 0, -12);
+              ctx.restore();
+            }
+          }
+        }
         // 7. Styled Projectiles (Lit Bomb, Feathered Arrow, Iron Ball, Arcane Orb)
         for (const p of projectiles) {
           if (p.splashed) continue; // under water
+          if (p.chainFrom) drawChain(p.chainFrom.x, p.chainFrom.y, p.x, p.y);
           if (p.skyX !== undefined) drawSkyMark(p.skyX, p.targetOwner, GUIDE.sky, 0.75); // both sides see where it will land
           ctx.save();
-          ctx.translate(p.x, p.y);
+          const relE = p.relDx !== undefined ? Math.pow(Math.max(0, 1 - p.age / 0.16), 2) : 0;
+          ctx.translate(p.x + (relE ? p.relDx * relE : 0), p.y + (relE ? p.relDy * relE : 0));
           if (p.size) ctx.scale(p.size, p.size);
+          if (relE) { const rs = 1 + (p.relS - 1) * relE; ctx.scale(rs, rs); }
           if (p.gk < 1 && p.pierce !== undefined) {
             // light streak behind a piercing shot
             const a = Math.atan2(p.vy, p.vx);
@@ -8389,6 +9152,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             else {
               ctx.rotate(Math.atan2(p.vy, p.vx));
               if (p.vx < 0 && fit) ctx.scale(1, -1); // keep the light on top when flying left
+              if (fit && fit.rot) ctx.rotate(fit.rot);
             }
             const sw = fit ? fit.fly : 34;
             const sh = sw * (shootImg.naturalHeight / shootImg.naturalWidth);
@@ -8567,6 +9331,32 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // 8c. Pooled Real-Texture Castle Shards (Step 2)
         for (let i = textureShards.length - 1; i >= 0; i--) {
           const s = textureShards[i];
+          if (s.melt) {
+            s.mt = (s.mt || 0) + simDt;
+            const u = Math.max(0, Math.min(1, (s.mt - s.melt.delay) / s.melt.dur));
+            if (u >= 1) { releasePooledCanvas(s.canvas); textureShards.splice(i, 1); continue; }
+            const f = 1 - u;
+            const sw = s.sw || s.w, sh = s.sh || s.h;
+            ctx.save();
+            ctx.translate(s.x, s.y);
+            ctx.rotate(s.rot);
+            const wv = s.w * (1 + 0.18 * u); // slumps wider as it goes soft
+            ctx.drawImage(s.canvas || s.src, s.sx || 0, (s.sy || 0) + sh * u, sw, sh * f, -wv / 2, s.h / 2 - s.h * f, wv, s.h * f);
+            if (u > 0) {
+              ctx.globalCompositeOperation = 'lighter';
+              const ty = s.h / 2 - s.h * f;
+              const g = ctx.createLinearGradient(0, ty - 4, 0, ty + 14);
+              g.addColorStop(0, 'rgba(255,200,90,0.9)');
+              g.addColorStop(1, 'rgba(255,90,0,0)');
+              ctx.fillStyle = g;
+              ctx.fillRect(-wv / 2, ty - 4, wv, 18);
+            }
+            ctx.restore();
+            if (u > 0 && Math.random() < 0.3 && sparks.length < 120) {
+              sparks.push({ x: s.x + (Math.random() - 0.5) * s.w * 0.8, y: s.y + s.h / 2 - s.h * f, vx: (Math.random() - 0.5) * 10, vy: 30 + Math.random() * 40, life: 0.45, maxLife: 0.5, color: Math.random() < 0.5 ? '#fb923c' : '#fde047' });
+            }
+            continue;
+          }
           if (s.hold > 0) {
             // still in place, shaking loose
             s.hold -= simDt;

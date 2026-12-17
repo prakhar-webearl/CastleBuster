@@ -231,6 +231,6 @@ export const HERO_POWERS: Partial<Record<AmmoType, { name: string; text: string 
   crome_prophet: { name: 'Mirror Flash', text: 'Blinds every enemy hero inside the blast: their next shot wobbles off target.' },
   dune_stalker: { name: 'Sandstorm Cloak', text: 'Each shot wraps your crew in sand: the next enemy shot may miss.' },
   water_keeper: { name: 'Healing Spray', text: 'Each splash heals every hero in your crew by 22% HP.' },
-  magnet_scavenger: { name: 'Magnet Pull', text: 'Rips armour off: +60% damage to steel and green boxes and stone walls.' },
+  magnet_scavenger: { name: 'Shock Current', text: 'Rips armour off (+60% vs steel, green and stone) and shocks every hero in the castle.' },
   wardrum_bruiser: { name: 'Thunder Beat', text: 'Shockwave hurts every enemy hero, and your next shot hits 30% harder.' },
 };

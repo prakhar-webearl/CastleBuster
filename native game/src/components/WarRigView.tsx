@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, ImageSourcePropType, StyleProp, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { Image, ImageSourcePropType, StyleProp, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { RIG_GEOM, RIG_PART_SPRITES } from '../features/castle/warRigParts';
 import { getRigLayout, getRigSlot, isRigTowerTopCell, RigBoxes, WAR_RIG_PLAYER_FLIP } from '../features/castle/warRigsConfig';
 import { RIG_BIG_TOWERS, RIG_CAP_ART_H, RIG_CAP_GEOM } from '../features/castle/rigCaps';
@@ -19,6 +19,8 @@ interface Props {
   /** Builder mode: empty deck cells where a box can be added, shown as tappable "+" slots. */
   ghostCells?: number[];
   onPressGhost?: (cell: number) => void;
+  /** "+" slots the base is still too weak for: drawn locked (a tap still calls onPressGhost). */
+  lockedGhosts?: number[];
   style?: StyleProp<ViewStyle>;
   /** Crew portraits seated inside boxes, keyed by box index. */
   occupants?: Record<number, ImageSourcePropType | undefined>;
@@ -101,7 +103,7 @@ function Ledge({ cx, top, w, selected }: { cx: number; top: number; w: number; s
 }
 
 /** The player's war rig: the tank hull with its deck boxes, assembled from part sprites. */
-export default function WarRigView({ boxes, width, onPressBox, selectedIndex, ghostCells, onPressGhost, style, occupants, showSeats, emptySeats, ledgeSeats, building }: Props) {
+export default function WarRigView({ boxes, width, onPressBox, selectedIndex, ghostCells, onPressGhost, lockedGhosts, style, occupants, showSeats, emptySeats, ledgeSeats, building }: Props) {
   const layout = getRigLayout(boxes, onPressGhost ? ghostCells ?? [] : []);
   const extraTop = 0;
   const k = width / layout.width;
@@ -120,9 +122,9 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
           resizeMode="stretch"
         />
         {/* 1. black silhouettes (antennas and caps included) */}
-        {layout.parts.map((p) => (
+        {[...layout.parts, ...layout.parapets].map((p) => (
           <Image
-            key={`sil_${p.index}`}
+            key={`sil_${p.key}_${p.index}`}
             source={RIG_PART_SPRITES[p.key]}
             pointerEvents="none"
             style={{ position: 'absolute', left: p.x * k, top: p.y * k, width: p.w * k, height: p.h * k, tintColor: '#050507' }}
@@ -235,18 +237,26 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
         layout.wings.map((q) => (
           <Image key={`dark_w_${q.index}`} source={RIG_PART_SPRITES[q.key]} pointerEvents="none" style={[abs(q), DARK]} resizeMode="stretch" />
         ))}
-      {layout.parts.map((p) => (
-        <Image
-          key={p.index}
-          source={RIG_PART_SPRITES[p.key]}
-          pointerEvents="none"
-          style={[abs(p), { opacity: building?.[p.index] ? 0.4 : 1 }]}
-          resizeMode="stretch"
-        />
-      ))}
+      {/* Blocks floor by floor, each floor's battlement tops (kangoore) right after it, so the
+          floor above covers a top that sits half under it. */}
+      {[...layout.parts.map((p) => ({ p, top: false })), ...layout.parapets.map((p) => ({ p, top: true }))]
+        .sort((a, b) => Math.floor(a.p.index / 5) - Math.floor(b.p.index / 5) || Number(a.top) - Number(b.top))
+        .map(({ p, top }) => (
+          <Image
+            key={`${top ? 'par' : 'box'}_${p.index}`}
+            source={RIG_PART_SPRITES[p.key]}
+            pointerEvents="none"
+            style={[abs(p), { opacity: building?.[p.index] ? 0.4 : 1 }]}
+            resizeMode="stretch"
+          />
+        ))}
       {ledgeSeats &&
         layout.parts.map((q) => (
           <Image key={`dark_p_${q.index}`} source={RIG_PART_SPRITES[q.key]} pointerEvents="none" style={[abs(q), DARK]} resizeMode="stretch" />
+        ))}
+      {ledgeSeats &&
+        layout.parapets.map((q) => (
+          <Image key={`dark_par_${q.index}`} source={RIG_PART_SPRITES[q.key]} pointerEvents="none" style={[abs(q), DARK]} resizeMode="stretch" />
         ))}
       {/* Towers on the 2nd floor. A big tower with only its base: the art's bottom floor with its
           roof set straight on it (the top step lifts the roof up). While the top is being built
@@ -373,7 +383,31 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
           </View>
         );
       })}
-      {layout.ghosts.map((ghost) => (
+      {layout.ghosts.map((ghost) => lockedGhosts?.includes(ghost.cell) ? (
+        <TouchableOpacity
+          key={`ghost_${ghost.cell}`}
+          activeOpacity={0.8}
+          onPress={() => onPressGhost?.(ghost.cell)}
+          style={{
+            position: 'absolute',
+            left: ghost.x * k,
+            top: (ghost.y + extraTop) * k,
+            width: ghost.w * k,
+            height: ghost.h * k,
+            borderWidth: 2,
+            borderStyle: 'dashed',
+            borderColor: 'rgba(251,146,60,0.9)',
+            borderRadius: 6,
+            backgroundColor: 'rgba(15,23,42,0.35)',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <View style={{ width: '34%', aspectRatio: 1, borderRadius: 999, backgroundColor: '#64748B', borderWidth: 2, borderColor: '#FB923C', alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontSize: Math.max(8, ghost.w * k * 0.16) }}>🔒</Text>
+          </View>
+        </TouchableOpacity>
+      ) : (
         <TouchableOpacity
           key={`ghost_${ghost.cell}`}
           activeOpacity={0.8}

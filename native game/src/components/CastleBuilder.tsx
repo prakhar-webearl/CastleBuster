@@ -290,10 +290,15 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const boxCount = rigBoxCount(warRigBoxes);
   const blocksDone = boxCount >= MAX_RIG_BOXES; // only towers / side wings are left to build
   // Cells the player may build on now (either end of the lowest floor that isn't full), shown as "+" slots.
-  const buildOpts = getRigBuildOptions(warRigBoxes, arenaIndex);
+  // (arenaIndex is 0-based; the War Rig rules take the arena id, like the app does)
+  const rigArenaId = arenaIndex + 1;
+  const buildOpts = getRigBuildOptions(warRigBoxes, rigArenaId);
   // Boxes still being built: no box can go on top of one until it is done.
   const rigBusy = (i: number) => !!rigBuild[i] && rigBuild[i].end > nowMs;
   const ghostCells = buildOpts.open.filter((c) => c < 5 || !rigBusy(c - 5));
+  // Slots the base is still too weak for: shown locked, a tap says what to do first.
+  const weakCells = buildOpts.blocked.map((b) => b.cell);
+  const weakReason = (cell: number) => buildOpts.blocked.find((b) => b.cell === cell)?.reason ?? '';
   const rigBuilding: Record<number, { progress: number; remSec: number }> = {};
   for (const key of Object.keys(rigBuild)) {
     const i = Number(key);
@@ -302,18 +307,20 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     rigBuilding[i] = { progress: Math.max(0, Math.min(1, (nowMs - b.start) / Math.max(1, b.end - b.start))), remSec: Math.max(1, Math.ceil((b.end - nowMs) / 1000)) };
   }
   const castleDone = getRigBuildCells(warRigBoxes).length === 0;
-  const addArena: number | null = castleDone ? null : ghostCells.length ? arenaIndex : buildOpts.lockedArena;
+  const addArena: number | null = castleDone ? null : ghostCells.length ? rigArenaId : buildOpts.lockedArena;
+  const baseTooWeak = !castleDone && !ghostCells.length && !buildOpts.levelCap && weakCells.length > 0;
   const addArenaOk = ghostCells.length > 0;
   // War Rig level (from the Mad Max arena) caps how many castle pieces may be built.
-  const rigLevel = getRigLevel(arenaIndex);
+  const rigLevel = getRigLevel(rigArenaId);
   const rigPieces = rigPieceCount(warRigBoxes);
-  const rigMaxPieces = getRigMaxPieces(arenaIndex);
+  const rigMaxPieces = getRigMaxPieces(rigArenaId);
   const levelCapped = !!buildOpts.levelCap;
   const rigTopMat = rigMaterials(warRigBoxes).reduce<RigBoxMaterial | null>((best, m) => (!best || getRigBoxLevel(m) > getRigBoxLevel(best) ? m : best), null);
   const floorCount = (row: number) => warRigBoxes.slice(row * 5, row * 5 + 5).filter(Boolean).length;
   const rigBuildHint =
     castleDone ? 'CASTLE COMPLETE'
     : levelCapped ? `WAR RIG LVL ${rigLevel} FULL: ${rigPieces} / ${rigMaxPieces} PIECES`
+    : baseTooWeak ? 'BASE TOO WEAK: UPGRADE IT FIRST'
     : blocksDone ? 'BUILD THE TOWERS AND SIDE WINGS'
     : floorCount(0) < 5 ? `1ST FLOOR: ${floorCount(0)} / 5 BLOCKS`
     : floorCount(1) < 5 ? `2ND FLOOR: ${floorCount(1)} / 5 BLOCKS`
@@ -327,6 +334,14 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const canAffordAdd = coins >= addCost.coins && wood >= addCost.wood;
   const mmLabel = (arenaId: number) => `Mad Max ${Math.floor((arenaId - 29) / 10) + 1}.${((arenaId - 29) % 10) + 1}`;
   const addRigBox = (cell?: number) => {
+    if (cell !== undefined && weakCells.includes(cell)) {
+      showToast(weakReason(cell));
+      return;
+    }
+    if (baseTooWeak) {
+      showToast(weakReason(weakCells[0]));
+      return;
+    }
     if (addArena === null) return;
     if (!addArenaOk) {
       showToast(
@@ -421,14 +436,14 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         )
       ) : null}
       {/* The compact dock shows one action: the selected box's upgrade, else add box. */}
-      {row && selMat ? null : addArena !== null ? (
+      {row && selMat ? null : addArena !== null || baseTooWeak ? (
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={() => addRigBox()}
           style={[styles.rigUpgradeButton, { transform: [{ skewX: '-6deg' }] }, row && styles.rigBtnCompact, addArenaOk && canAffordAdd && !builderBusy && styles.rigUpgradeButtonReady]}
         >
           <GameText style={addArenaOk && canAffordAdd && !builderBusy ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
-            {!addArenaOk ? (levelCapped ? `LEVEL ${rigLevel} FULL  ${rigPieces}/${rigMaxPieces}` : `NEXT FLOOR LOCKED`) : addWhat === 'wing' ? `ADD SIDE WING` : addWhat === 'tower' ? `ADD TOWER` : addWhat === 'towerTop' ? `ADD TOWER TOP` : `ADD BLOCK ${boxCount + 1} / ${MAX_RIG_BOXES}`}
+            {baseTooWeak ? `BASE TOO WEAK` : !addArenaOk ? (levelCapped ? `LEVEL ${rigLevel} FULL  ${rigPieces}/${rigMaxPieces}` : `NEXT FLOOR LOCKED`) : addWhat === 'wing' ? `ADD SIDE WING` : addWhat === 'tower' ? `ADD TOWER` : addWhat === 'towerTop' ? `ADD TOWER TOP` : `ADD BLOCK ${boxCount + 1} / ${MAX_RIG_BOXES}`}
           </GameText>
           {addArenaOk && builderBusy ? (
             <Text style={styles.rigUpgradeSub}>{`BUILDER BUSY  •  ${busyTime}`}</Text>
@@ -440,7 +455,11 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               {addWhat === 'block' && <Text style={styles.rigUpgradeSub}>{`•  +${RIG_BOX_ARMOR_PCT.wood}% ARMOR`}</Text>}
             </View>
           ) : (
-            <Text style={styles.rigUpgradeSub}>{levelCapped ? `More pieces at ${mmLabel(addArena)}` : `Unlocks at ${mmLabel(addArena)}`}</Text>
+            <Text style={styles.rigUpgradeSub} numberOfLines={1}>
+              {baseTooWeak
+                ? `UPGRADE THE BASE TO ${(weakReason(weakCells[0]).match(/Level \d+/) ?? ['A HIGHER LEVEL'])[0].toUpperCase()}`
+                : levelCapped ? `More pieces at ${mmLabel(addArena ?? 0)}` : `Unlocks at ${mmLabel(addArena ?? 0)}`}
+            </Text>
           )}
         </TouchableOpacity>
       ) : (
@@ -485,7 +504,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     warRigBoxes,
     s(560),
     Math.max(s(160), screenH - ROAD_TRACK_FROM_BOTTOM - s(14)),
-    ghostCells
+    [...ghostCells, ...weakCells]
   );
 
   return (
@@ -985,7 +1004,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               selectedIndex={rigBoxSel}
               onPressBox={(i) => setRigBoxSel((cur) => (cur === getRigSeatOwnerCell(i) ? null : getRigSeatOwnerCell(i)))}
               building={rigBuilding}
-              ghostCells={ghostCells}
+              ghostCells={[...ghostCells, ...weakCells]}
+              lockedGhosts={weakCells}
               onPressGhost={(cell) => addRigBox(cell)}
             />
           </Animated.View>

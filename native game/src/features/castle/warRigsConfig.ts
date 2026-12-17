@@ -401,16 +401,59 @@ export function rigPieceCount(boxes: RigBoxes): number {
   return n;
 }
 
-export function getRigBuildOptions(boxes: RigBoxes, arenaId: number): { open: number[]; lockedArena: number | null; levelCap?: boolean } {
-  const cells = getRigBuildCells(boxes);
+/**
+ * A strong base before you build higher (the castle grows like a real one):
+ * - width: a floor may be as wide as the floor under it, never wider (getRigBuildCells).
+ * - level: every block on the floors under the new piece must be upgraded to at least this level.
+ */
+export const RIG_BASE_LEVEL_NEED = {
+  floor2: 1, // 2nd floor
+  floor3: 2, // 3rd floor: base at Wood + Iron
+  tower: 4, // towers (4th floor): base at Brick + Wood
+  towerTop: 5, // tall tower tops (5th floor): base and the tower at Brick
+  wing: 3, // side wings: base at Steel Cover
+} as const;
+
+/** Lowest block level on rows 0..lastRow (0 if one is missing a level). */
+function baseLevel(boxes: RigBoxes, lastRow: number, extra: number[] = []): number {
+  let lo = 6;
+  for (let i = 0; i < (lastRow + 1) * RIG_COLS; i++) if (boxes[i]) lo = Math.min(lo, getRigBoxLevel(boxes[i] as RigBoxMaterial));
+  for (const c of extra) if (boxes[c]) lo = Math.min(lo, getRigBoxLevel(boxes[c] as RigBoxMaterial));
+  return lo;
+}
+
+/** Why a build cell can't be built yet (null = it can). */
+export function getRigCellBlock(boxes: RigBoxes, cell: number): string | null {
+  const lvlName = (n: number) => `Level ${n} (${RIG_MATERIAL_LABEL[RIG_LEVELS[n - 1]]})`;
+  const needLevel = (n: number, lastRow: number, what: string, extra: number[] = []) =>
+    baseLevel(boxes, lastRow, extra) < n ? `Upgrade every block under it to ${lvlName(n)} first to build ${what}.` : null;
+  if (isRigWingCell(cell)) return needLevel(RIG_BASE_LEVEL_NEED.wing, RIG_ROWS - 1, 'a side wing');
+  if (isRigTowerTopCell(cell)) return needLevel(RIG_BASE_LEVEL_NEED.towerTop, RIG_ROWS - 1, 'the tower top', [RIG_TOWER_CELL0 + (cell - RIG_TOWER_TOP_CELL0)]);
+  if (isRigTowerCell(cell)) return needLevel(RIG_BASE_LEVEL_NEED.tower, RIG_ROWS - 1, 'a tower');
+  const row = Math.floor(cell / RIG_COLS);
+  if (row === 0) return null;
+  return needLevel(row === 1 ? RIG_BASE_LEVEL_NEED.floor2 : RIG_BASE_LEVEL_NEED.floor3, row - 1, `on the ${row === 1 ? '2nd' : '3rd'} floor`);
+}
+
+export function getRigBuildOptions(
+  boxes: RigBoxes,
+  arenaId: number
+): { open: number[]; lockedArena: number | null; levelCap?: boolean; blocked: { cell: number; reason: string }[] } {
+  const all = getRigBuildCells(boxes);
+  const blocked: { cell: number; reason: string }[] = [];
+  const cells = all.filter((c) => {
+    const why = getRigCellBlock(boxes, c);
+    if (why) blocked.push({ cell: c, reason: why });
+    return !why;
+  });
   // the War Rig's level caps the pieces: the next level (a few arenas on) allows more
   if (cells.length && rigPieceCount(boxes) >= getRigMaxPieces(arenaId)) {
     const lvl = getRigLevel(arenaId);
-    return { open: [], lockedArena: lvl < RIG_MAX_LEVEL ? getRigLevelArena(lvl + 1) : null, levelCap: true };
+    return { open: [], lockedArena: lvl < RIG_MAX_LEVEL ? getRigLevelArena(lvl + 1) : null, levelCap: true, blocked: [] };
   }
   const open = cells.filter((c) => arenaId >= getRigCellUnlockArena(c));
-  if (open.length || !cells.length) return { open, lockedArena: null };
-  return { open, lockedArena: Math.min(...cells.map(getRigCellUnlockArena)) };
+  if (open.length || !cells.length) return { open, lockedArena: null, blocked };
+  return { open, lockedArena: Math.min(...cells.map(getRigCellUnlockArena)), blocked };
 }
 
 export function getRigArmorPct(boxes: RigBoxes): number {
@@ -539,6 +582,9 @@ export function getRigWingRow(boxes: RigBoxes): number {
   return rowCols(boxes, RIG_ROWS - 1).length >= RIG_COLS ? RIG_ROWS - 1 : -1;
 }
 
+/** Battlement top art size (hull px) and how far it sits down over its block's top edge. */
+export const RIG_PARAPET = { w: 118, h: 52, sink: 7 } as const;
+
 /**
  * Layout of the assembled rig in the hull's pixel space. `ghostCells` (builder) are empty
  * cells shown as "+" slots at the ends of their floor; the image makes room for them.
@@ -638,10 +684,26 @@ export function getRigLayout(boxes: RigBoxes, ghostCells: number[] = []) {
     return { cell: i, x: colX(vc), y: boxTop(row), w: G.boxW, h: G.boxH };
   });
   ghosts.push(...towerGhosts, ...wingGhosts);
+  // Battlement tops (kangoore): the highest block of each column wears one (not under a tower
+  // or the belfry); a block built on it takes it up. "+" slots on such a block sit above it.
+  const parapets: RigPartPlacement[] = [];
+  for (const p of parts) {
+    if (!p.key) continue;
+    const { col, row } = getRigSlot(p.index);
+    const vc = places[p.index].vc;
+    // (a block half under the floor above, as in a pyramid, still shows its top beside it)
+    const covered = cells.filter((c) => getRigSlot(c).row === row + 1).reduce((t, c) => t + Math.max(0, 1 - Math.abs(places[c].vc - vc)), 0);
+    if (covered >= 0.9 || caps.some((cp) => cp.index === RIG_TOWER_CELL0 + col && row === RIG_ROWS - 1)) continue;
+    parapets.push({ key: `parapet_${boxes[p.index]}`, index: p.index, x: p.x + p.w / 2 - RIG_PARAPET.w / 2, y: p.y - RIG_PARAPET.h + RIG_PARAPET.sink, w: RIG_PARAPET.w, h: RIG_PARAPET.h });
+  }
+  for (const g of ghosts) {
+    const on = parapets.some((q) => Math.min(g.x + g.w, q.x + q.w) - Math.max(g.x, q.x) > 0.75 * g.w && Math.abs(g.y + g.h - (q.y + q.h - RIG_PARAPET.sink)) < 25);
+    if (on) g.y -= RIG_PARAPET.h - RIG_PARAPET.sink;
+  }
   const hullW = (G.hulls as Record<string, { hullW: number }>)[String(span.cols)].hullW;
   // heavier levels stand on a taller running gear (added under the hull)
   const hullH = G.hullH + (RIG_HULL_EXTRA[getRigBaseMaterial(boxes)] ?? 0);
-  const all = [...parts, ...caps, ...wings, ...ghosts, { x: 0, y: 0, w: hullW, h: hullH }];
+  const all = [...parts, ...caps, ...wings, ...ghosts, ...parapets, { x: 0, y: 0, w: hullW, h: hullH }];
   const minX = Math.min(...all.map((q) => q.x));
   const minY = Math.min(...all.map((q) => q.y));
   const maxX = Math.max(...all.map((q) => q.x + q.w));
@@ -659,6 +721,8 @@ export function getRigLayout(boxes: RigBoxes, ghostCells: number[] = []) {
     caps: caps.map(move),
     wings: wings.map(move),
     ghosts: ghosts.map(move),
+    /** Battlement tops on the highest blocks (drawn over their block). */
+    parapets: parapets.map(move),
     /** Where each hero rides (blocks, towers, wings), box-sized. */
     seats: seats.map(move),
   };
