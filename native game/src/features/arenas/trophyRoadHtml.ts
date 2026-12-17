@@ -24,6 +24,8 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
       let ARENAS = ${ARENAS_JSON};
       let HARBOR = ${HARBOR_JSON};
       const HERO_UNLOCK_LABELS = {
+        venomfin_reaver: 'VENOMFIN REAVER',
+        kraken_corsair: 'KRAKEN CORSAIR',
         scrap_raider: 'SCRAP RAIDER',
         frost_wastelander: 'FROST WASTELANDER',
         crystal_breaker: 'CRYSTAL BREAKER',

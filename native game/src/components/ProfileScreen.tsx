@@ -58,6 +58,8 @@ const AVATAR_CHOICES: { id: AmmoType; name: string; src: any }[] = [
   { id: 'wizard', name: 'Wizard', src: require('../../assets/heroes/castle/crew_wizard.webp') },
   { id: 'frost_golem', name: 'Frost Golem', src: require('../../assets/heroes/castle/crew_frost_golem.webp') },
   { id: 'pyro_drake', name: 'Pyro Drake', src: require('../../assets/heroes/castle/crew_pyro_drake.webp') },
+  { id: 'venomfin_reaver', name: 'Venomfin Reaver', src: require('../../assets/heroes/castle/crew_venomfin_reaver.webp') },
+  { id: 'kraken_corsair', name: 'Kraken Corsair', src: require('../../assets/heroes/castle/crew_kraken_corsair.webp') },
 ];
 
 const BANNER_COLORS = [

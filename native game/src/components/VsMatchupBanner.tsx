@@ -5,6 +5,7 @@ import Svg, { Defs, LinearGradient as SvgGradient, Polygon, Stop } from 'react-n
 import { AmmoType, CrewMemberSpec } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { NATIVE_DRIVER } from '../utils/animation';
+import { HERO_ICONS } from '../features/units/heroIcons';
 import { IconLabel } from './MenuIcons';
 
 export const CREW_PORTRAITS: Record<AmmoType, any> = {
@@ -14,31 +15,33 @@ export const CREW_PORTRAITS: Record<AmmoType, any> = {
   wizard: require('../../assets/heroes/castle/crew_wizard.webp'),
   frost_golem: require('../../assets/heroes/castle/crew_frost_golem.webp'),
   pyro_drake: require('../../assets/heroes/castle/crew_pyro_drake.webp'),
-  scrap_raider: require('../../assets/heroes/madmax/crew_scrap_raider.png'),
-  frost_wastelander: require('../../assets/heroes/madmax/crew_frost_wastelander.png'),
-  crystal_breaker: require('../../assets/heroes/madmax/crew_crystal_breaker.png'),
-  lava_forged: require('../../assets/heroes/madmax/crew_lava_forged.png'),
-  wasteland_chief: require('../../assets/heroes/madmax/crew_wasteland_chief.png'),
-  ice_pickaxer: require('../../assets/heroes/madmax/crew_ice_pickaxer.png'),
-  arctic_harpooner: require('../../assets/heroes/madmax/crew_arctic_harpooner.png'),
-  frost_brawler: require('../../assets/heroes/madmax/crew_frost_brawler.png'),
-  steam_juggernaut: require('../../assets/heroes/madmax/crew_steam_juggernaut.png'),
-  drill_miner: require('../../assets/heroes/madmax/crew_drill_miner.png'),
-  crystal_miner: require('../../assets/heroes/madmax/crew_crystal_miner.png'),
-  sonic_striker: require('../../assets/heroes/madmax/crew_sonic_striker.png'),
-  iron_bastion: require('../../assets/heroes/madmax/crew_iron_bastion.png'),
-  plasma_gunner: require('../../assets/heroes/madmax/crew_plasma_gunner.png'),
-  amethyst_mage: require('../../assets/heroes/madmax/crew_amethyst_mage.png'),
-  scrap_cleaver: require('../../assets/heroes/madmax/crew_scrap_cleaver.png'),
-  chain_hooker: require('../../assets/heroes/madmax/crew_chain_hooker.png'),
-  magma_blaster: require('../../assets/heroes/madmax/crew_magma_blaster.png'),
-  forge_hammer: require('../../assets/heroes/madmax/crew_forge_hammer.png'),
-  molten_caster: require('../../assets/heroes/madmax/crew_molten_caster.png'),
-  crome_prophet: require('../../assets/heroes/madmax/crew_crome_prophet.png'),
-  dune_stalker: require('../../assets/heroes/madmax/crew_dune_stalker.png'),
-  water_keeper: require('../../assets/heroes/madmax/crew_water_keeper.png'),
-  magnet_scavenger: require('../../assets/heroes/madmax/crew_magnet_scavenger.png'),
-  wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.png'),
+  venomfin_reaver: require('../../assets/heroes/castle/crew_venomfin_reaver.webp'),
+  kraken_corsair: require('../../assets/heroes/castle/crew_kraken_corsair.webp'),
+  scrap_raider: require('../../assets/heroes/madmax/crew_scrap_raider.webp'),
+  frost_wastelander: require('../../assets/heroes/madmax/crew_frost_wastelander.webp'),
+  crystal_breaker: require('../../assets/heroes/madmax/crew_crystal_breaker.webp'),
+  lava_forged: require('../../assets/heroes/madmax/crew_lava_forged.webp'),
+  wasteland_chief: require('../../assets/heroes/madmax/crew_wasteland_chief.webp'),
+  ice_pickaxer: require('../../assets/heroes/madmax/crew_ice_pickaxer.webp'),
+  arctic_harpooner: require('../../assets/heroes/madmax/crew_arctic_harpooner.webp'),
+  frost_brawler: require('../../assets/heroes/madmax/crew_frost_brawler.webp'),
+  steam_juggernaut: require('../../assets/heroes/madmax/crew_steam_juggernaut.webp'),
+  drill_miner: require('../../assets/heroes/madmax/crew_drill_miner.webp'),
+  crystal_miner: require('../../assets/heroes/madmax/crew_crystal_miner.webp'),
+  sonic_striker: require('../../assets/heroes/madmax/crew_sonic_striker.webp'),
+  iron_bastion: require('../../assets/heroes/madmax/crew_iron_bastion.webp'),
+  plasma_gunner: require('../../assets/heroes/madmax/crew_plasma_gunner.webp'),
+  amethyst_mage: require('../../assets/heroes/madmax/crew_amethyst_mage.webp'),
+  scrap_cleaver: require('../../assets/heroes/madmax/crew_scrap_cleaver.webp'),
+  chain_hooker: require('../../assets/heroes/madmax/crew_chain_hooker.webp'),
+  magma_blaster: require('../../assets/heroes/madmax/crew_magma_blaster.webp'),
+  forge_hammer: require('../../assets/heroes/madmax/crew_forge_hammer.webp'),
+  molten_caster: require('../../assets/heroes/madmax/crew_molten_caster.webp'),
+  crome_prophet: require('../../assets/heroes/madmax/crew_crome_prophet.webp'),
+  dune_stalker: require('../../assets/heroes/madmax/crew_dune_stalker.webp'),
+  water_keeper: require('../../assets/heroes/madmax/crew_water_keeper.webp'),
+  magnet_scavenger: require('../../assets/heroes/madmax/crew_magnet_scavenger.webp'),
+  wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.webp'),
 };
 
 
@@ -160,7 +163,7 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
             { width: cardW, height: cardH, borderRadius: Math.max(5, cardW * 0.2), borderWidth: cardW < 28 ? 1.5 : 2.5 },
           ]}
         >
-          <Image source={CREW_PORTRAITS[c.ammo]} style={{ width: cardW - 4, height: cardW - 4 }} resizeMode="contain" />
+          <Image source={HERO_ICONS[c.ammo]} style={{ width: cardW - 4, height: cardW - 4 }} resizeMode="contain" />
           {cardW >= 28 && <Text style={styles.crewLvl}>LVL {c.level ?? 1}</Text>}
         </View>
       ))}
@@ -218,7 +221,7 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
       <Animated.View style={[styles.plateLeft, { transform: [{ translateY: plateY }] }]}>
         <View style={[styles.plate, styles.plateBlue]}>
           <View style={[styles.avatar, styles.avatarBlue]}>
-            <Image source={CREW_PORTRAITS[playerCrew[0]?.ammo ?? 'iron_ball']} style={styles.avatarImg} resizeMode="contain" />
+            <Image source={HERO_ICONS[playerCrew[0]?.ammo ?? 'iron_ball']} style={styles.avatarImg} resizeMode="contain" />
           </View>
           <View style={styles.plateText}>
             <Text style={styles.nameText} numberOfLines={1}>Commander</Text>
@@ -230,7 +233,7 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
       <Animated.View style={[styles.plateRight, { transform: [{ translateY: plateY }] }]}>
         <View style={[styles.plate, styles.plateRed, styles.rowReverse]}>
           <View style={[styles.avatar, styles.avatarRed]}>
-            <Image source={CREW_PORTRAITS[enemyCrew[0]?.ammo ?? 'goblin_bomber']} style={styles.avatarImg} resizeMode="contain" />
+            <Image source={HERO_ICONS[enemyCrew[0]?.ammo ?? 'goblin_bomber']} style={styles.avatarImg} resizeMode="contain" />
           </View>
           <View style={[styles.plateText, styles.alignEnd]}>
             <Text style={styles.nameText} numberOfLines={1}>{enemyName}</Text>

@@ -57,7 +57,7 @@ import { HammerIcon as ForgeHammerIcon, IconLabel, ResIcon } from './MenuIcons';
 const STEEL = ['#3A7F99', '#265F76'] as const;
 
 const BUILDER_PORTRAIT = require('../../assets/heroes/castle/crew_goblin_bomber.webp');
-const BUILDER_PORTRAIT_MADMAX = require('../../assets/heroes/madmax/crew_forge_hammer.png');
+const BUILDER_PORTRAIT_MADMAX = require('../../assets/heroes/madmax/crew_forge_hammer.webp');
 
 const HULL_SPRITES: Record<BlockMaterial, any> = {
   wood: require('../../assets/castle/layers/hull_front.webp'),

@@ -221,6 +221,9 @@
       "road": "#6ee7b7",
       "icon": "🪷",
       "unlockHint": "Unlocks Arena 7 Rewards & Slot",
+      "heroUnlocks": [
+        "venomfin_reaver"
+      ],
       "rewards": [
         {
           "id": "a7_r1",
@@ -326,6 +329,9 @@
       "road": "#fcd34d",
       "icon": "🌵",
       "unlockHint": "Arena 10 Mastery",
+      "heroUnlocks": [
+        "kraken_corsair"
+      ],
       "rewards": [
         {
           "id": "a10_r1",

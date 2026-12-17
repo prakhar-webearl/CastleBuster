@@ -1,7 +1,7 @@
 {
   "maxSlots": 6,
   "maxLevel": 5,
-  "slotUnlockArenas": [0, 0, 1, 2, 3, 4],
+  "slotUnlockArenas": [0, 0, 1, 2, 3, 4, 5, 8, 11],
   "units": {
     "iron_ball": {
       "id": "iron_ball",
@@ -74,6 +74,30 @@
       "dmgPerLevel": 13,
       "unlockArena": 4,
       "unlockCoins": 650
+    },
+    "venomfin_reaver": {
+      "id": "venomfin_reaver",
+      "name": "Venomfin Reaver",
+      "role": "melee",
+      "rarity": "epic",
+      "baseHp": 130,
+      "baseDamage": 58,
+      "hpPerLevel": 22,
+      "dmgPerLevel": 10,
+      "unlockArena": 6,
+      "unlockCoins": 900
+    },
+    "kraken_corsair": {
+      "id": "kraken_corsair",
+      "name": "Kraken Corsair",
+      "role": "mage",
+      "rarity": "epic",
+      "baseHp": 115,
+      "baseDamage": 66,
+      "hpPerLevel": 20,
+      "dmgPerLevel": 11,
+      "unlockArena": 9,
+      "unlockCoins": 1200
     },
     "scrap_raider": {
       "id": "scrap_raider",

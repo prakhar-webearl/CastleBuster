@@ -1,4 +1,4 @@
-export type AmmoType = 'iron_ball' | 'goblin_bomber' | 'archer' | 'wizard' | 'frost_golem' | 'pyro_drake' | 'scrap_raider' | 'frost_wastelander' | 'crystal_breaker' | 'lava_forged' | 'wasteland_chief' | 'ice_pickaxer' | 'arctic_harpooner' | 'frost_brawler' | 'steam_juggernaut' | 'drill_miner' | 'crystal_miner' | 'sonic_striker' | 'iron_bastion' | 'plasma_gunner' | 'amethyst_mage' | 'scrap_cleaver' | 'chain_hooker' | 'magma_blaster' | 'forge_hammer' | 'molten_caster' | 'crome_prophet' | 'dune_stalker' | 'water_keeper' | 'magnet_scavenger' | 'wardrum_bruiser';
+export type AmmoType = 'iron_ball' | 'goblin_bomber' | 'archer' | 'wizard' | 'frost_golem' | 'pyro_drake' | 'venomfin_reaver' | 'kraken_corsair' | 'scrap_raider' | 'frost_wastelander' | 'crystal_breaker' | 'lava_forged' | 'wasteland_chief' | 'ice_pickaxer' | 'arctic_harpooner' | 'frost_brawler' | 'steam_juggernaut' | 'drill_miner' | 'crystal_miner' | 'sonic_striker' | 'iron_bastion' | 'plasma_gunner' | 'amethyst_mage' | 'scrap_cleaver' | 'chain_hooker' | 'magma_blaster' | 'forge_hammer' | 'molten_caster' | 'crome_prophet' | 'dune_stalker' | 'water_keeper' | 'magnet_scavenger' | 'wardrum_bruiser';
 
 export type GadgetType = 'shield' | 'hull_cannon';
 
@@ -94,6 +94,8 @@ export interface BattleState {
   selectedAmmo: AmmoType;
   ammoCounts: Record<AmmoType, number>;
   aliveCrewAmmos?: AmmoType[];
+  /** Your heroes frozen by a Frost Golem: they cannot throw this turn. */
+  frozenAmmos?: AmmoType[];
   /** Enemy heroes in battle and whether each is still standing (HUD roster). */
   enemyCrew?: { ammo: AmmoType; alive: boolean }[];
   /** Battle camera is showing both forts (zoom button). */
@@ -154,6 +156,7 @@ export type WebToRNMessage =
       isResolvingShot: boolean;
       selectedAmmo?: AmmoType;
       aliveCrewAmmos?: AmmoType[];
+      frozenAmmos?: AmmoType[];
       enemyCrew?: { ammo: AmmoType; alive: boolean }[];
       /** Battle camera is showing both forts (zoom button). */
       zoomedOut?: boolean;

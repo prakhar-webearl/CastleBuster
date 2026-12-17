@@ -51,31 +51,33 @@ const CREW_SPRITES: Record<AmmoType, any> = {
   wizard: require('../../assets/heroes/castle/crew_wizard.webp'),
   frost_golem: require('../../assets/heroes/castle/crew_frost_golem.webp'),
   pyro_drake: require('../../assets/heroes/castle/crew_pyro_drake.webp'),
-  scrap_raider: require('../../assets/heroes/madmax/crew_scrap_raider.png'),
-  frost_wastelander: require('../../assets/heroes/madmax/crew_frost_wastelander.png'),
-  crystal_breaker: require('../../assets/heroes/madmax/crew_crystal_breaker.png'),
-  lava_forged: require('../../assets/heroes/madmax/crew_lava_forged.png'),
-  wasteland_chief: require('../../assets/heroes/madmax/crew_wasteland_chief.png'),
-  ice_pickaxer: require('../../assets/heroes/madmax/crew_ice_pickaxer.png'),
-  arctic_harpooner: require('../../assets/heroes/madmax/crew_arctic_harpooner.png'),
-  frost_brawler: require('../../assets/heroes/madmax/crew_frost_brawler.png'),
-  steam_juggernaut: require('../../assets/heroes/madmax/crew_steam_juggernaut.png'),
-  drill_miner: require('../../assets/heroes/madmax/crew_drill_miner.png'),
-  crystal_miner: require('../../assets/heroes/madmax/crew_crystal_miner.png'),
-  sonic_striker: require('../../assets/heroes/madmax/crew_sonic_striker.png'),
-  iron_bastion: require('../../assets/heroes/madmax/crew_iron_bastion.png'),
-  plasma_gunner: require('../../assets/heroes/madmax/crew_plasma_gunner.png'),
-  amethyst_mage: require('../../assets/heroes/madmax/crew_amethyst_mage.png'),
-  scrap_cleaver: require('../../assets/heroes/madmax/crew_scrap_cleaver.png'),
-  chain_hooker: require('../../assets/heroes/madmax/crew_chain_hooker.png'),
-  magma_blaster: require('../../assets/heroes/madmax/crew_magma_blaster.png'),
-  forge_hammer: require('../../assets/heroes/madmax/crew_forge_hammer.png'),
-  molten_caster: require('../../assets/heroes/madmax/crew_molten_caster.png'),
-  crome_prophet: require('../../assets/heroes/madmax/crew_crome_prophet.png'),
-  dune_stalker: require('../../assets/heroes/madmax/crew_dune_stalker.png'),
-  water_keeper: require('../../assets/heroes/madmax/crew_water_keeper.png'),
-  magnet_scavenger: require('../../assets/heroes/madmax/crew_magnet_scavenger.png'),
-  wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.png'),
+  venomfin_reaver: require('../../assets/heroes/castle/crew_venomfin_reaver.webp'),
+  kraken_corsair: require('../../assets/heroes/castle/crew_kraken_corsair.webp'),
+  scrap_raider: require('../../assets/heroes/madmax/crew_scrap_raider.webp'),
+  frost_wastelander: require('../../assets/heroes/madmax/crew_frost_wastelander.webp'),
+  crystal_breaker: require('../../assets/heroes/madmax/crew_crystal_breaker.webp'),
+  lava_forged: require('../../assets/heroes/madmax/crew_lava_forged.webp'),
+  wasteland_chief: require('../../assets/heroes/madmax/crew_wasteland_chief.webp'),
+  ice_pickaxer: require('../../assets/heroes/madmax/crew_ice_pickaxer.webp'),
+  arctic_harpooner: require('../../assets/heroes/madmax/crew_arctic_harpooner.webp'),
+  frost_brawler: require('../../assets/heroes/madmax/crew_frost_brawler.webp'),
+  steam_juggernaut: require('../../assets/heroes/madmax/crew_steam_juggernaut.webp'),
+  drill_miner: require('../../assets/heroes/madmax/crew_drill_miner.webp'),
+  crystal_miner: require('../../assets/heroes/madmax/crew_crystal_miner.webp'),
+  sonic_striker: require('../../assets/heroes/madmax/crew_sonic_striker.webp'),
+  iron_bastion: require('../../assets/heroes/madmax/crew_iron_bastion.webp'),
+  plasma_gunner: require('../../assets/heroes/madmax/crew_plasma_gunner.webp'),
+  amethyst_mage: require('../../assets/heroes/madmax/crew_amethyst_mage.webp'),
+  scrap_cleaver: require('../../assets/heroes/madmax/crew_scrap_cleaver.webp'),
+  chain_hooker: require('../../assets/heroes/madmax/crew_chain_hooker.webp'),
+  magma_blaster: require('../../assets/heroes/madmax/crew_magma_blaster.webp'),
+  forge_hammer: require('../../assets/heroes/madmax/crew_forge_hammer.webp'),
+  molten_caster: require('../../assets/heroes/madmax/crew_molten_caster.webp'),
+  crome_prophet: require('../../assets/heroes/madmax/crew_crome_prophet.webp'),
+  dune_stalker: require('../../assets/heroes/madmax/crew_dune_stalker.webp'),
+  water_keeper: require('../../assets/heroes/madmax/crew_water_keeper.webp'),
+  magnet_scavenger: require('../../assets/heroes/madmax/crew_magnet_scavenger.webp'),
+  wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.webp'),
 };
 
 const CREW_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard', 'frost_golem', 'pyro_drake'];
@@ -286,6 +288,83 @@ const CASTLE_STACKS = {
   two: { scale: 0.72, near: 10 },
   three: { scale: 0.65, near: 18 },
 };
+/**
+ * The two sea heroes swim back and forth in the water in front of the castle (arena themes):
+ * head and shoulders above the surface, bobbing, with a ripple and a little wake.
+ * `ms` is one crossing; `start` is where on its loop each begins, so they are rarely together.
+ */
+const SWIMMERS: { id: AmmoType; h: number; ms: number; start: number; line: number; ar: number }[] = [
+  { id: 'venomfin_reaver', h: 74, ms: 23000, start: 0.15, line: 30, ar: 264 / 346 },
+  { id: 'kraken_corsair', h: 70, ms: 29000, start: 0.62, line: 40, ar: 334 / 412 },
+];
+const SWIM_SHOW = 0.5; // how much of the hero shows above the water
+
+function SwimmingHeroes({ s, width }: { s: (n: number) => number; width: number }) {
+  const [clocks] = useState(() => SWIMMERS.map((w) => new Animated.Value(w.start * 2)));
+  const [bob] = useState(() => SWIMMERS.map(() => new Animated.Value(0)));
+  useEffect(() => {
+    const anims = SWIMMERS.flatMap((w, i) => {
+      // a full loop is there and back: 0 -> 2 (the clock restarts from where it began)
+      const rest = 2 - w.start * 2;
+      const lap = Animated.loop(
+        Animated.sequence([
+          Animated.timing(clocks[i], { toValue: 2, duration: w.ms * rest, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER }),
+          Animated.timing(clocks[i], { toValue: 0, duration: 0, useNativeDriver: NATIVE_DRIVER }),
+          Animated.timing(clocks[i], { toValue: w.start * 2, duration: w.ms * w.start * 2, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER }),
+        ])
+      );
+      const paddle = Animated.loop(
+        Animated.sequence([
+          Animated.timing(bob[i], { toValue: 1, duration: 520 + i * 90, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+          Animated.timing(bob[i], { toValue: 0, duration: 520 + i * 90, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+        ])
+      );
+      return [lap, paddle];
+    });
+    anims.forEach((a) => a.start());
+    return () => anims.forEach((a) => a.stop());
+  }, [bob, clocks]);
+
+  return (
+    <View pointerEvents="none" style={StyleSheetAbs}>
+      {SWIMMERS.map((w, i) => {
+        const H = s(w.h);
+        const W = H * w.ar;
+        const showH = H * SWIM_SHOW;
+        const x = clocks[i].interpolate({ inputRange: [0, 1, 2], outputRange: [-W, width, -W] });
+        // faces where it swims (the art faces right)
+        const flip = clocks[i].interpolate({ inputRange: [0, 0.995, 1.005, 1.995, 2], outputRange: [1, 1, -1, -1, 1] });
+        const rise = bob[i].interpolate({ inputRange: [0, 1], outputRange: [s(3), -s(2)] });
+        const tilt = bob[i].interpolate({ inputRange: [0, 1], outputRange: ['-5deg', '5deg'] });
+        const ring = bob[i].interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.15] });
+        const ringFade = bob[i].interpolate({ inputRange: [0, 1], outputRange: [0.75, 0.4] });
+        return (
+          <Animated.View
+            key={w.id}
+            style={{ position: 'absolute', left: 0, bottom: s(w.line) - s(8), width: W, height: showH + s(16), transform: [{ translateX: x }, { scaleX: flip }] }}
+          >
+            {/* the wake behind it and the ripple round it */}
+            <Animated.View style={{ position: 'absolute', left: -W * 0.35, bottom: s(4), width: W * 0.55, height: s(7), borderRadius: s(4), backgroundColor: 'rgba(255,255,255,0.35)', opacity: ringFade }} />
+            <Animated.View style={{ position: 'absolute', left: W * 0.08, bottom: s(3), width: W * 0.84, height: s(11), borderRadius: s(6), borderWidth: s(2), borderColor: 'rgba(255,255,255,0.85)', backgroundColor: 'rgba(255,255,255,0.18)', opacity: ringFade, transform: [{ scaleX: ring }] }} />
+            {/* only the part above the water shows */}
+            <View style={{ position: 'absolute', left: 0, bottom: s(8), width: W, height: showH, overflow: 'hidden' }}>
+              <Animated.Image
+                source={CREW_SPRITES[w.id]}
+                style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, transformOrigin: 'bottom', transform: [{ translateY: rise }, { rotate: tilt }] }}
+                resizeMode="contain"
+              />
+            </View>
+            {/* splashes from the stroke */}
+            <Animated.View style={{ position: 'absolute', left: W * 0.72, bottom: s(10), width: s(6), height: s(6), borderRadius: s(3), backgroundColor: 'rgba(255,255,255,0.9)', opacity: bob[i], transform: [{ translateY: rise }] }} />
+            <Animated.View style={{ position: 'absolute', left: W * 0.2, bottom: s(12), width: s(5), height: s(5), borderRadius: s(3), backgroundColor: 'rgba(255,255,255,0.8)', opacity: ringFade }} />
+          </Animated.View>
+        );
+      })}
+    </View>
+  );
+}
+const StyleSheetAbs = { position: 'absolute' as const, left: 0, right: 0, top: 0, bottom: 0, zIndex: 6 };
+
 const PHASE_STEPS = 481;
 const PHASE_RANGE = Array.from({ length: PHASE_STEPS }, (_, i) => i / (PHASE_STEPS - 1));
 
@@ -1027,6 +1106,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               <Animated.View style={[styles.homeWaterFront, { bottom: s(HOME_WATER_FRONT_BOTTOM - castleStack.near), transform: waterDrift }]}>
                 <Image source={HOME_WATER_ART.front[homeTheme]} style={styles.homeWaterFill} resizeMode="stretch" />
               </Animated.View>
+              <SwimmingHeroes s={s} width={width} />
               <Image
                 source={HULL_FOAM}
                 style={[styles.homeHullFoam, { bottom: s(HOME_FOAM_BOTTOM - castleStack.near), width: s(220 * castleStackScale + 34), tintColor: FOAM_TINT[homeTheme] }]}

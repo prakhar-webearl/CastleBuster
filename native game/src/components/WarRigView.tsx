@@ -1,4 +1,5 @@
 import React from 'react';
+import RimImage from './RimImage';
 import { Image, ImageSourcePropType, StyleProp, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { RIG_GEOM, RIG_PART_SPRITES } from '../features/castle/warRigParts';
 import { getRigLayout, getRigSlot, isRigTowerTopCell, RigBoxes, WAR_RIG_PLAYER_FLIP } from '../features/castle/warRigsConfig';
@@ -33,6 +34,11 @@ interface Props {
   emptySeats?: boolean;
   /** Crew screen: the castle art darkened (design kept); every seat gets a wooden ledge with its hero standing on it. */
   ledgeSeats?: boolean;
+  /** Crew screen drag: hold a seat to pick its hero up (the screen tracks the finger). */
+  onLongPressBox?: (index: number) => void;
+  onPressOutBox?: () => void;
+  /** Crew screen drag: each seat's view, to find the one a hero is dropped on. */
+  registerSeat?: (index: number, view: React.ComponentRef<typeof View> | null) => void;
 }
 
 /** Small window in a box (bottom boxH part) with the hero seen through it; same window as in battle. */
@@ -103,7 +109,7 @@ function Ledge({ cx, top, w, selected }: { cx: number; top: number; w: number; s
 }
 
 /** The player's war rig: the tank hull with its deck boxes, assembled from part sprites. */
-export default function WarRigView({ boxes, width, onPressBox, selectedIndex, ghostCells, onPressGhost, lockedGhosts, style, occupants, showSeats, emptySeats, ledgeSeats, building }: Props) {
+export default function WarRigView({ boxes, width, onPressBox, selectedIndex, ghostCells, onPressGhost, lockedGhosts, style, occupants, showSeats, emptySeats, ledgeSeats, building, onLongPressBox, onPressOutBox, registerSeat }: Props) {
   const layout = getRigLayout(boxes, onPressGhost ? ghostCells ?? [] : []);
   const extraTop = 0;
   const k = width / layout.width;
@@ -326,11 +332,11 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
               <>
                 <Ledge cx={(seat.w * k) / 2} top={seat.h * k * 0.8} w={seat.w * k * 0.62} selected={selectedIndex === seat.cell} />
                 {hero && (
-                  <Image
+                  // (a little taller than the box: the head may rise into the open room above)
+                  <RimImage
                     source={hero}
-                    pointerEvents="none"
-                    style={{ position: 'absolute', left: seat.w * k * 0.5 - seat.h * k * 0.44, top: seat.h * k * 0.07, width: seat.h * k * 0.88, height: seat.h * k * 0.74 }}
-                    resizeMode="contain"
+                    size={seat.h * k * 0.87}
+                    style={{ position: 'absolute', left: seat.w * k * 0.5 - seat.h * k * 0.5, top: -seat.h * k * 0.06, width: seat.h * k, height: seat.h * k * 0.87 }}
                   />
                 )}
               </>
@@ -352,7 +358,16 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
           return hero || b || emptySeats || ledgeSeats ? <View key={`seat_${seat.cell}`} style={abs(seat)} pointerEvents="none">{inner}</View> : null;
         }
         return (
-          <TouchableOpacity key={`seat_${seat.cell}`} activeOpacity={0.8} style={abs(seat)} onPress={() => onPressBox(seat.cell)}>
+          <TouchableOpacity
+            key={`seat_${seat.cell}`}
+            ref={registerSeat ? (v) => registerSeat(seat.cell, v as unknown as React.ComponentRef<typeof View> | null) : undefined}
+            activeOpacity={0.8}
+            style={abs(seat)}
+            onPress={() => onPressBox(seat.cell)}
+            onLongPress={onLongPressBox ? () => onLongPressBox(seat.cell) : undefined}
+            delayLongPress={260}
+            onPressOut={onPressOutBox}
+          >
             {inner}
           </TouchableOpacity>
         );
@@ -374,7 +389,16 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
           </>
         );
         return onPressBox && cap.topBuilt && hasTop ? (
-          <TouchableOpacity key={`tw_${cap.index}`} activeOpacity={0.8} style={abs(q)} onPress={() => onPressBox(cap.topCell)}>
+          <TouchableOpacity
+            key={`tw_${cap.index}`}
+            ref={registerSeat ? (v) => registerSeat(cap.topCell, v as unknown as React.ComponentRef<typeof View> | null) : undefined}
+            activeOpacity={0.8}
+            style={abs(q)}
+            onPress={() => onPressBox(cap.topCell)}
+            onLongPress={onLongPressBox ? () => onLongPressBox(cap.topCell) : undefined}
+            delayLongPress={260}
+            onPressOut={onPressOutBox}
+          >
             {inner}
           </TouchableOpacity>
         ) : (

@@ -88,6 +88,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         forge_hammer: ['heavy', 'hammer'], molten_caster: ['fire', 'molten'], crome_prophet: ['mirror', 'crystal'],
         dune_stalker: ['sand', 'sand'], water_keeper: ['water', 'water'], magnet_scavenger: ['magnet', 'magnet'],
         wardrum_bruiser: ['drum', 'drum'],
+        venomfin_reaver: ['water', 'molten'], kraken_corsair: ['fuse', 'water'],
       };
       const heroSound = (id) => (HERO_SOUND[id] ? id : 'iron_ball');
       const aimSound = (id) => 'aim_' + HERO_SOUND[heroSound(id)][0];
@@ -185,6 +186,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         wizard: { fly: 56, ax: 0.68, hand: 0.55 },
         frost_golem: { fly: 48, ax: 0.6, hand: 0.5 },
         pyro_drake: { fly: 58, ax: 0.7, hand: 0.55 },
+        // a ball of acid spat out of the shark's jaws; the kraken's barnacle mine flies fuse first
+        venomfin_reaver: { fly: 48, ax: 0.5, hand: 0.42, spin: true },
+        kraken_corsair: { fly: 56, ax: 0.62, hand: 0.46 },
         // Mad Max heroes. spin: tumbles end over end (tools, bombs, rocks); otherwise it flies
         // nose first (arrows, harpoons, rockets, comets). rot: the art's own tilt, undone.
         scrap_raider: { fly: 52, ax: 0.5, hand: 0.46, spin: true },
@@ -513,10 +517,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const putSprite = (g, sp, x, y, k = 1) => g.drawImage(sp.c, x - sp.ox * k, y - sp.oy * k, sp.w * k, sp.h * k);
       // A hero picture shrunk to about its battle size, in halving steps so it stays clean.
       const heroCache = {};
+      const HERO_RIM = 0.03; // rim of light round every hero, as a share of its height
       function heroSprite(crewKey, flip) {
         // Made at least as big as the hero can ever be on this screen (closest zoom, full
         // sharpness), so it is only ever shrunk when drawn, never stretched (stretching blurred it).
-        const H = Math.max(200, Math.min(560, Math.ceil((80 * viewScale * 2.6 * Math.min(window.devicePixelRatio || 1, 1.5)) / 20) * 20));
+        const H = Math.max(200, Math.min(720, Math.ceil((80 * viewScale * 2.6 * Math.min(window.devicePixelRatio || 1, renderRes)) / 20) * 20));
         const key = crewKey + (flip ? '|m' : '') + '@' + H;
         if (heroCache[key]) return heroCache[key];
         const f = atlasReady && ATLAS_FRAMES[crewKey];
@@ -537,10 +542,27 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const out = document.createElement('canvas');
         out.width = Math.max(1, Math.round(H * aspect));
         out.height = H;
+        // The hero, set in a little so a rim of light fits round it: a thin warm-white edge that
+        // lifts it off the dark rooms and bricks, so it reads at a glance.
+        const pad = Math.max(2, Math.round(H * HERO_RIM));
+        const body = document.createElement('canvas');
+        body.width = out.width;
+        body.height = H;
+        const bg = body.getContext('2d');
+        bg.imageSmoothingQuality = 'high';
+        if (flip) { bg.translate(out.width, 0); bg.scale(-1, 1); }
+        bg.drawImage(src, sx, sy, sw, sh, pad, pad, out.width - pad * 2, H - pad * 2);
         const g = out.getContext('2d');
-        g.imageSmoothingQuality = 'high';
-        if (flip) { g.translate(out.width, 0); g.scale(-1, 1); }
-        g.drawImage(src, sx, sy, sw, sh, 0, 0, out.width, H);
+        const rim = Math.max(1.5, pad * 0.62);
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          g.drawImage(body, Math.cos(a) * rim, Math.sin(a) * rim);
+        }
+        g.globalCompositeOperation = 'source-in';
+        g.fillStyle = 'rgba(255,246,222,0.9)';
+        g.fillRect(0, 0, out.width, H);
+        g.globalCompositeOperation = 'source-over';
+        g.drawImage(body, 0, 0);
         heroCache[key] = { c: out, aspect };
         return heroCache[key];
       }
@@ -982,7 +1004,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const ENEMY_CX = 955;
       const CREW_ROOM_XS = [-99, 0, 99]; // centre of the left tower, the middle and the right tower
       // Every hero on a war rig is drawn at one size, whether sitting in a box or on an open frame.
-      const RIG_HERO_SCALE = 0.74;
+      const RIG_HERO_SCALE = 0.84; // (the picture has a rim of light round it, see HERO_RIM)
       // Backdrop is stretched this far past each world edge, so a reversed tank never shows a void.
       const BG_EDGE = 360;
       // How far the player may reverse from where the match started (world px).
@@ -1174,7 +1196,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       // Sharpness of the battle picture. A phone that cannot keep up gets a slightly softer one
       // instead of a jerky one (see animate).
-      let renderRes = 1.5;
+      // Starts at the phone's own sharpness (up to 2.25x); a phone that cannot keep up steps down
+      // 2.25 -> 1.75 -> 1.5 -> 1.25, one step per 4 slow seconds.
+      let renderRes = 2.25;
+      const RES_STEPS = [2.25, 1.75, 1.5, 1.25];
       let slowSecs = 0;
       function resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, renderRes);
@@ -1491,6 +1516,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let zaps = [];
       // Wardrum Bruiser: the drum thuds into the wall, drops off it and goes off where it lands
       let droppingDrums = [];
+      let tidalSurges = [];
+      let krakenHits = [];
+      let shoves = [];
       const STICKY_FUSE = 0.9, STICKY_STEP = 0.22;
       const PIN_FLY = 0.5, PIN_DIST = 190; // how long / how far the harpoon carries its hero
       const LAVA_FUSE = 1.15;
@@ -1697,6 +1725,55 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         return [Math.min(row, n) * floorH, n * floorH + topH];
       }
 
+      // How far down its frame a tower art's first solid pixel is (0..1), read once per art.
+      const capTopCache = {};
+      function capArtTop(key) {
+        if (capTopCache[key] !== undefined) return capTopCache[key];
+        const img = rigPartImgs[key];
+        if (!img || !img.complete || !img.naturalWidth) return 0;
+        let v = 0;
+        try {
+          const c = document.createElement('canvas');
+          c.width = 64; c.height = 128;
+          const g = c.getContext('2d');
+          g.drawImage(img, 0, 0, 64, 128);
+          const d = g.getImageData(0, 0, 64, 128).data;
+          let y = 0;
+          for (; y < 128; y++) {
+            let solid = false;
+            for (let x = 0; x < 64; x++) if (d[(y * 64 + x) * 4 + 3] > 60) { solid = true; break; }
+            if (solid) break;
+          }
+          v = Math.min(0.9, y / 128);
+        } catch (e) { v = 0; }
+        capTopCache[key] = v;
+        return v;
+      }
+      // Is a world point on a rig piece's art? A tower or wing is far bigger than one box, and a
+      // top box carries its taller top and battlement: a shot at any of that must hit the piece.
+      function insideRigArt(b, wx, wy, pad) {
+        const ox = b.owner === 'player' ? playerX : enemyX;
+        const pose = getRestPose(ox, b.owner);
+        const cos = Math.cos(pose.slope), sin = Math.sin(pose.slope);
+        const dx = wx - ox, dy = wy - pose.y;
+        const lx = dx * cos + dy * sin, ly = -dx * sin + dy * cos;
+        // (the belfry is a box whose place the tower art takes: its whole belfry counts)
+        const sunk = isHiddenRigBox(b);
+        const R = getBlockCompRect(sunk ? { ...b, rigPart: 'tower' } : b);
+        const W = playerComp.width, H = playerComp.height;
+        let y0 = R.y0;
+        if (sunk || b.rigPart === 'tower') {
+          // a tower art's frame is the same for every kind: start at the top of what is drawn in it
+          const t = getRigDims(b.owner).towers.find((q) => q.col === b.col);
+          if (t) y0 += (R.y1 - R.y0) * capArtTop('cap_' + t.mat + '_' + t.kind);
+        }
+        if (!sunk && (b.rigPart === 'box' || !b.rigPart)) {
+          const dims = getRigDims(b.owner);
+          const covered = blocks.some((o) => o !== b && o.alive && o.owner === b.owner && o.col === b.col && o.row > b.row);
+          if (!covered && dims.parapets && dims.parapets[b.col + ',' + b.row]) y0 -= 45 * dims.k;
+        }
+        return lx >= R.x0 - W / 2 - pad && lx <= R.x1 - W / 2 + pad && ly >= y0 - (H - 6) - pad && ly <= R.y1 - (H - 6) + pad;
+      }
       // Area of one wall / box in its team's comp canvas.
       function getBlockCompRect(b) {
         const W = playerComp.width, H = playerComp.height;
@@ -2437,7 +2514,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (!hero) return false;
           const c = document.createElement('canvas');
           const w = size * hero.aspect;
-          const res = Math.max(2.5, Math.min(5, viewScale * 2.6 * Math.min(window.devicePixelRatio || 1, 1.5)));
+          const res = Math.max(2.5, Math.min(6, viewScale * 2.6 * Math.min(window.devicePixelRatio || 1, renderRes)));
           c.width = Math.max(1, Math.ceil(w * res));
           c.height = Math.max(1, Math.ceil(size * res));
           const g = c.getContext('2d');
@@ -2690,6 +2767,53 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         ctx.lineTo(x1, y1);
         ctx.stroke();
       }
+      function thawSide(side) {
+        for (const u of crewUnits) {
+          if (u.owner !== side || !u.frozen) continue;
+          u.frozen = false;
+          if (!u.alive) continue;
+          // the ice cracks off
+          for (let i = 0; i < 10; i++) sparks.push({ x: u.x + (Math.random() - 0.5) * 30, y: u.y - 10 + (Math.random() - 0.5) * 40, vx: (Math.random() - 0.5) * 200, vy: -60 - Math.random() * 140, life: 0.5, maxLife: 0.5, color: i % 2 ? '#f0f9ff' : '#7dd3fc' });
+        }
+      }
+      // A frozen hero sits in a block of ice.
+      function drawFrozen() {
+        ctx.save();
+        for (const u of crewUnits) {
+          if (!u.alive || !u.frozen) continue;
+          const grow = Math.min(1, (nowSec - (u.frozenAt || 0)) / 0.25);
+          const w = 46 * grow, h = 72 * grow, x = u.x - w / 2, y = u.y - 8 - h / 2 - 6;
+          const g = ctx.createLinearGradient(x, y, x + w, y + h);
+          g.addColorStop(0, 'rgba(224,242,254,0.62)');
+          g.addColorStop(0.5, 'rgba(125,211,252,0.42)');
+          g.addColorStop(1, 'rgba(56,189,248,0.55)');
+          ctx.fillStyle = g;
+          ctx.strokeStyle = 'rgba(240,249,255,0.95)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x + 6, y);
+          ctx.lineTo(x + w - 4, y + 3);
+          ctx.lineTo(x + w, y + h - 6);
+          ctx.lineTo(x + w - 7, y + h);
+          ctx.lineTo(x + 3, y + h - 3);
+          ctx.lineTo(x, y + 8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // shine streaks
+          ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(x + 9, y + 10);
+          ctx.lineTo(x + 15, y + h * 0.45);
+          ctx.moveTo(x + w - 12, y + h * 0.55);
+          ctx.lineTo(x + w - 9, y + h * 0.75);
+          ctx.stroke();
+          // a soft cold sparkle now and then
+          if (Math.random() < 0.04 && sparks.length < 120) sparks.push({ x: x + Math.random() * w, y: y + Math.random() * h, vx: 0, vy: -20, life: 0.4, maxLife: 0.4, color: '#f0f9ff' });
+        }
+        ctx.restore();
+      }
       function drawZaps(dt) {
         for (const z of zaps) z.t += dt;
         zaps = zaps.filter((z) => z.t < z.life);
@@ -2729,6 +2853,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         ctx.restore();
       }
+      function icePuff(x, y) {
+        trails.push({ x, y, r: 10, maxR: 48, color: 'rgba(186,230,253,0.9)', life: 0.4, maxLife: 0.4, isRing: true });
+        for (let i = 0; i < 8; i++) {
+          if (sparks.length > 120) sparks.shift();
+          const a = Math.random() * Math.PI * 2;
+          sparks.push({ x, y, vx: Math.cos(a) * 200, vy: Math.sin(a) * 200 - 60, life: 0.4, maxLife: 0.4, color: i % 2 ? '#f0f9ff' : '#7dd3fc' });
+        }
+        trails.push({ x, y, vx: 0, vy: -20, r: 12, maxR: 40, life: 0.9, maxLife: 0.9, isDust: true, color: 'rgba(224,242,254,0.7)' });
+      }
       function destroyBlockVisual(b, dirX, dirY, hitX, hitY, delay = 0) {
         if (!b) return;
         if (b.meltAt === nowSec && !(isTeamWarRig(b.owner) && (isHiddenRigBox(b) || (b.rigPart && b.rigPart !== 'box')))) {
@@ -2747,7 +2880,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             carves = carves.filter((c) => c.own !== b);
             holeVersion++;
           }
-          if (b.meltAt !== nowSec && explosions.length < 5) explosions.push({ x: b.x, y: b.y, life: 1, age: 0, maxR: 32, scale: 0.55, rotation: Math.random() * 6.28 });
+          if (b.iceAt === nowSec) icePuff(b.x, b.y);
+          else if (b.meltAt !== nowSec && explosions.length < 5) explosions.push({ x: b.x, y: b.y, life: 1, age: 0, maxR: 32, scale: 0.55, rotation: Math.random() * 6.28 });
           screenShake = Math.max(screenShake, b.meltAt === nowSec ? 3 : 8);
           markBoxDirty(b);
           return;
@@ -2758,7 +2892,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const hx = hitX === undefined ? b.x : hitX, hy = hitY === undefined ? b.y : hitY;
           const crowd = blocks.filter((o) => o.owner === b.owner && o.carving).length > 2;
           rigMatBurst(hx + (b.x - hx) * 0.5, hy + (b.y - hy) * 0.5, b.rigMat, dirX, crowd ? 0.45 : 0.9);
-          if (!crowd && explosions.length < 5) explosions.push({ x: b.x, y: b.y, life: 1, age: 0, maxR: 30, scale: 0.5, rotation: Math.random() * 6.28 });
+          if (b.iceAt === nowSec) icePuff(b.x, b.y);
+          else if (!crowd && explosions.length < 5) explosions.push({ x: b.x, y: b.y, life: 1, age: 0, maxR: 30, scale: 0.5, rotation: Math.random() * 6.28 });
           dismantleBlock(b, hx, hy, delay);
           screenShake = Math.max(screenShake, 9);
           return;
@@ -2780,6 +2915,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         });
         const bx = b.x;
         const by = b.y;
+        if (b.iceAt === nowSec) { icePuff(bx, by); return; }
         setTimeout(() => {
           if (blocks.length > 0 && !winner) {
             explosions.push({ x: bx + (Math.random() - 0.5) * 24, y: by + (Math.random() - 0.5) * 20, life: 0.7, age: 0, maxR: 28, scale: 0.55 });
@@ -2856,8 +2992,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let playerAmmoCounts = { iron_ball: 99, goblin_bomber: 4, archer: 4, wizard: 3 };
       let enemyAmmoCounts = { iron_ball: 99, goblin_bomber: 4, archer: 4, wizard: 3 };
 
-      function hasPlayerAmmo(_ammoId) {
-        return true;
+      // Frost Golem's freeze: a frozen hero cannot throw on its side's next turn.
+      function canThrowAmmo(owner, ammoId) {
+        return crewUnits.some((c) => c.alive && c.owner === owner && c.ammo === ammoId && !c.frozen);
+      }
+      function hasPlayerAmmo(ammoId) {
+        return canThrowAmmo('player', ammoId);
       }
 
       function pickFallbackPlayerAmmo() {
@@ -3200,7 +3340,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // is right above, taller when the castle has one floor and the whole room is theirs.
       function heroDrawSize(team) {
         if (isTeamWarRig(team)) return Math.round(RIG_GEOM.boxH * getRigDims(team).k * RIG_HERO_SCALE) * (1 + 0.25 * overviewK);
-        return getCastleFloors(team).length >= 2 ? 46 * (1 + 0.2 * overviewK) : 62;
+        // castle: a hero stands on its floor's ledge and must stay under the floor above
+        if (getCastleFloors(team).length < 2) return 62;
+        return Math.round(getCastleDrawSize(team).floorH * 0.8) * (1 + 0.2 * overviewK);
       }
 
       function cellToWorld(originX, col, row, team = 'player') {
@@ -3302,6 +3444,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         stickyBombs = [];
         zaps = [];
         droppingDrums = [];
+        tidalSurges = [];
+        krakenHits = [];
+        shoves = [];
+        sway.player = { t: 9, amp: 0 };
+        sway.enemy = { t: 9, amp: 0 };
         floatingTexts = [];
         playerDecals = [];
         enemyDecals = [];
@@ -3547,7 +3694,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
 
       function getShooterPos(owner, ammoId) {
-        const u = crewUnits.find((c) => c.alive && c.owner === owner && c.ammo === ammoId)
+        const u = crewUnits.find((c) => c.alive && c.owner === owner && c.ammo === ammoId && !c.frozen)
+          || crewUnits.find((c) => c.alive && c.owner === owner && c.ammo === ammoId)
           || crewUnits.find((c) => c.alive && c.owner === owner);
         // the player's selected hero throws from its hand (where the object was held)
         const hw = handWorld[owner + ':' + ammoId];
@@ -3555,6 +3703,156 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (u) return { x: u.x, y: u.y };
         const cx = owner === 'player' ? playerX : enemyX;
         return { x: cx + (owner === 'player' ? 45 : -45), y: getGroundY(cx) - 160 };
+      }
+
+      // Bomb power: fired from the hull's own cannons, not thrown by a hero.
+      // Muzzle tips in the hull art: the castle boat's green port cannon (fraction of the hull
+      // image), and the tank hull's two deck turrets (hull px, left-anchored, same on every length),
+      // each with its barrel's tilt (radians up from level) in that art.
+      const CASTLE_MUZZLE = [0.764, 0.361, 0];
+      const RIG_TURRET_MUZZLES = [[207, 79, 0.17], [378, 77, 0.22]];
+      // World muzzle tips; a = the barrel's direction in shot terms (up from level, toward the foe).
+      function hullMuzzles(team) {
+        const cx = team === 'player' ? playerX + playerRecoilX : enemyX + enemyRecoilX;
+        const pose = getRestPose(cx, team);
+        const swell = getFloat(team);
+        const rot = pose.slope + swell.rot + (team === 'player' ? playerRock : enemyRock);
+        const dirX = team === 'player' ? 1 : -1;
+        let pts;
+        if (isTeamWarRig(team)) {
+          const d = getRigDims(team);
+          const rig = team === 'player' ? playerRig : enemyRig;
+          const flip = (team === 'player' && RIG_PLAYER_FLIP[rig]) || (team === 'enemy' && !RIG_PLAYER_FLIP[rig]);
+          pts = RIG_TURRET_MUZZLES.map(([hx, hy, b]) => {
+            const x = -d.rigW / 2 + hx * d.k;
+            return { x: flip ? -x : x, y: -d.hullH * d.k + hy * d.k + 6, b };
+          });
+        } else {
+          const { drawW, hullH } = getCastleDrawSize(team);
+          const x = (CASTLE_MUZZLE[0] - 0.5) * drawW;
+          pts = [{ x: team === 'enemy' ? -x : x, y: 6 - hullH + CASTLE_MUZZLE[1] * hullH, b: CASTLE_MUZZLE[2] }];
+        }
+        const c = Math.cos(rot), sn = Math.sin(rot);
+        return pts.map((q) => ({ x: cx + q.x * c - q.y * sn, y: pose.y + swell.dy + q.x * sn + q.y * c, a: q.b - rot * dirX }));
+      }
+      // Launch onto (x1, y1) as close to the barrel's own line (bar) as it can: the fastest, flattest
+      // shot that still lands; past 0.28 rad off the barrel it keeps the barrel's line.
+      function cannonSolve(x0, y0, x1, y1, bar) {
+        const dx = Math.max(40, Math.abs(x1 - x0)), up = y0 - y1;
+        let best = null;
+        for (let v = 1300; v <= 2500; v += 60) {
+          const disc = v ** 4 - GRAVITY * (GRAVITY * dx * dx + 2 * up * v * v);
+          if (disc < 0) continue;
+          const a = Math.atan((v * v - Math.sqrt(disc)) / (GRAVITY * dx));
+          if (!best || Math.abs(a - bar) < Math.abs(best.a - bar)) best = { a, v };
+        }
+        if (!best) return { a: bar + 0.28, v: 2500 };
+        if (Math.abs(best.a - bar) > 0.28) best.a = bar + Math.sign(best.a - bar) * 0.28;
+        return best;
+      }
+      // Directional muzzle blast: flame cone along the barrel, white core, shock ring,
+      // a smoke ring punched forward, hot sparks, and side puffs.
+      function cannonBlast(x, y, dirX, a) {
+        const ux = Math.cos(a) * dirX, uy = -Math.sin(a);
+        trails.push({ x, y, ang: Math.atan2(uy, ux), len: 92, wid: 30, life: 0.16, maxLife: 0.16, isCone: true });
+        trails.push({ x: x + ux * 10, y: y + uy * 10, r: 34, color: '#fff7d6', life: 0.12, maxLife: 0.12, isFlash: true });
+        trails.push({ x: x + ux * 26, y: y + uy * 26, r: 46, color: '#fb923c', life: 0.2, maxLife: 0.2, isFlash: true });
+        trails.push({ x: x + ux * 14, y: y + uy * 14, r: 10, maxR: 70, color: 'rgba(254,243,199,0.95)', life: 0.32, maxLife: 0.32, isRing: true });
+        for (let i = 0; i < 9; i++) {
+          // ring of smoke shot out along the barrel, slowing and spreading
+          const side = (i / 8 - 0.5) * 2;
+          const sp = 260 + Math.random() * 160;
+          trails.push({
+            x: x + ux * 8 - uy * side * 6, y: y + uy * 8 + ux * side * 6,
+            vx: ux * sp - uy * side * 70, vy: uy * sp + ux * side * 70 - 20,
+            r: 7, maxR: 22 + Math.random() * 10, color: i % 3 ? 'rgba(120,113,108,0.75)' : 'rgba(214,211,209,0.8)',
+            life: 0.7 + Math.random() * 0.3, maxLife: 1, isDust: true,
+          });
+        }
+        for (let i = 0; i < 14; i++) {
+          if (sparks.length > 120) sparks.shift();
+          const sa = Math.atan2(uy, ux) + (Math.random() - 0.5) * 0.7;
+          const spd = 320 + Math.random() * 420;
+          sparks.push({ x, y, vx: Math.cos(sa) * spd, vy: Math.sin(sa) * spd, life: 0.2 + Math.random() * 0.25, maxLife: 0.45, color: Math.random() < 0.5 ? '#fef08a' : '#fb923c' });
+        }
+        for (let i = 0; i < 5; i++) {
+          trails.push({ x: x - ux * 6, y: y - uy * 6 + (Math.random() - 0.5) * 8, vx: -ux * (20 + Math.random() * 40), vy: -25 - Math.random() * 35, r: 9, maxR: 30 + Math.random() * 12, life: 1.1, maxLife: 1.1, isSmoke: true });
+        }
+      }
+      // The power shell: stronger than any hero (castle: one big shell; tank: one per turret).
+      // Each cannon glows and rumbles for a moment, then fires along its barrel with a kick.
+      const CANNON_CHARGE = 0.34;
+      function fireHullCannon(owner) {
+        if (!ammoConfigs || !ammoConfigs.goblin_bomber) return;
+        const foe = owner === 'player' ? 'enemy' : 'player';
+        const targets = blocks.filter((b) => b.owner === foe && b.alive);
+        if (!targets.length) return;
+        // aim low on the foe (the bottom floors): a cannon shot comes in flat
+        const lowY = Math.max(...targets.map((b) => b.y));
+        const low = targets.filter((b) => b.y > lowY - 70);
+        const mx = low.reduce((t, b) => t + b.x, 0) / low.length;
+        low.sort((a, b) => Math.abs(a.x - mx) - Math.abs(b.x - mx));
+        const topHero = Math.max(
+          ...Object.values(ammoConfigs).map((c) => (c && typeof c.damage === 'number' ? c.damage : 0)),
+          ...crewUnits.filter((u) => u.alive && typeof u.damage === 'number').map((u) => u.damage),
+        );
+        const muzzles = hullMuzzles(owner);
+        const twin = muzzles.length > 1;
+        const base = ammoConfigs.goblin_bomber;
+        const dirX = owner === 'player' ? 1 : -1;
+        isResolvingShot = true;
+        resolveTimer = 0;
+        sfx('gadget');
+        muzzles.forEach((m0, i) => {
+          const tgt = low[Math.min(i, low.length - 1)];
+          const dmg = Math.round(topHero * (twin ? 1.15 : 1.7));
+          const cfg = {
+            ...base, cannon: true, lvl: 1, throwType: 'arc', fullDamage: dmg, damage: dmg,
+            blastRadius: base.blastRadius * (twin ? 1.15 : 1.4), speedMultiplier: 1,
+          };
+          const delay = i * 220;
+          const at = () => hullMuzzles(owner)[i] || m0;
+          // charge: the muzzle glows hotter, sparks crackle, the hull shudders
+          [0, 110, 220].forEach((ms, k) => setTimeout(() => {
+            if (winner) return;
+            const m = at();
+            trails.push({ x: m.x, y: m.y, r: 12 + k * 7, color: '#fb923c', life: 0.3, maxLife: 0.3, isFlash: true });
+            for (let j = 0; j < 4; j++) {
+              if (sparks.length > 120) sparks.shift();
+              const sa = Math.random() * Math.PI * 2;
+              sparks.push({ x: m.x + Math.cos(sa) * 16, y: m.y + Math.sin(sa) * 16, vx: -Math.cos(sa) * 90, vy: -Math.sin(sa) * 90, life: 0.18, maxLife: 0.18, color: '#fde68a' });
+            }
+            screenShake = Math.max(screenShake, 1.5 + k);
+            shakeTime = 0;
+          }, delay + ms));
+          setTimeout(() => {
+            if (winner) return;
+            const m = at();
+            const { a, v } = cannonSolve(m.x, m.y, tgt.x, tgt.y, m.a);
+            // the shell leaves from just inside the barrel, along its line
+            const bx = m.x - Math.cos(a) * dirX * 8, by = m.y + Math.sin(a) * 8;
+            projectiles.push({
+              owner, targetOwner: foe, cfg, x: bx, y: by,
+              vx: Math.cos(a) * v * dirX, vy: -Math.sin(a) * v, gk: 1, age: 0, trailTimer: 0,
+            });
+            cannonBlast(m.x, m.y, dirX, a);
+            if (owner === 'player') { playerRecoilX = Math.min(playerRecoilX, -22); playerRock = -0.06; }
+            else { enemyRecoilX = Math.max(enemyRecoilX, 22); enemyRock = 0.06; }
+            screenShake = Math.max(screenShake, 11);
+            shakeTime = 0;
+            camPunch = Math.max(camPunch, -0.03);
+            sfx(shotSound('iron_ball'));
+            // smoke keeps curling out of the barrel for a moment
+            [120, 260, 420].forEach((ms) => setTimeout(() => {
+              const q = at();
+              trails.push({ x: q.x, y: q.y, vx: Math.cos(q.a) * dirX * 30, vy: -40, r: 6, maxR: 20, life: 0.9, maxLife: 0.9, isSmoke: true });
+            }, ms));
+          }, delay + CANNON_CHARGE * 1000);
+        });
+        sfxPrepare([hitSound('goblin_bomber'), 'collapse']);
+        powerText(owner, '💣 HULL CANNON!', '#fb923c');
+        postToRN({ type: 'SHOT_FIRED', owner, ammo: 'goblin_bomber' });
+        syncStateToRN();
       }
 
       function getShotSpeed(owner, power, cfg) {
@@ -3630,7 +3928,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ammoId === 'goblin_bomber' ? '#f97316' :
           ammoId === 'archer' ? '#fde047' :
           ammoId === 'frost_golem' ? '#38bdf8' :
-          ammoId === 'pyro_drake' ? '#f97316' : '#fb923c';
+          ammoId === 'pyro_drake' ? '#f97316' :
+          ammoId === 'venomfin_reaver' ? '#84cc16' :
+          ammoId === 'kraken_corsair' ? '#2dd4bf' : '#fb923c';
         const fx = x + dirX * Math.cos(angleRad) * 18;
         const fy = y - Math.sin(angleRad) * 18;
         trails.push({ x: fx, y: fy, r: 36, color: col, life: 0.17, maxLife: 0.17, isFlash: true });
@@ -3858,7 +4158,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const hullTopY = comp.height - hullH + 8;
           const cutLimitY = isRig ? comp.height - 42 : hullTopY;
           // War rig: a hit tears a smaller hole in the box; the dark inner wall shows through it.
-          let cut = compY < cutLimitY && ammoId !== 'magma_blaster' ? 0.55 : false;
+          let cut = compY < cutLimitY && ammoId !== 'magma_blaster' && ammoId !== 'venomfin_reaver' ? 0.55 : false;
           if (cut && !isRig) {
             // Castle: only a wall that still stands gets a hole, sized to the damage it has taken,
             // and never so many that a standing wall looks destroyed. Roofs are only scorched.
@@ -3891,7 +4191,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             if (!own || (own.holes || 0) >= 3) cut = false;
             else {
               own.holes = (own.holes || 0) + 1;
-              if (ammoId !== 'magma_blaster') spawnBoxChips(own, x, y, dirX, 4);
+              if (ammoId !== 'magma_blaster' && ammoId !== 'venomfin_reaver') spawnBoxChips(own, x, y, dirX, 4);
             }
           }
           stampCraterIntoLayers(targetOwner, compX, compY, craterR, dirX, dirY, 16, cut, own);
@@ -3909,6 +4209,68 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
         }
 
+        // Venomfin Reaver: no fire, a splat of acid: green flash, splashing gobs and fumes.
+        if (ammoId === 'venomfin_reaver') {
+          trails.push({ x, y, r: 24 * dmgScale, color: '#bef264', life: 0.16, maxLife: 0.16, isFlash: true });
+          trails.push({ x, y, r: 10, maxR: 90 * dmgScale, color: 'rgba(163,230,53,0.9)', life: 0.45, maxLife: 0.45, isRing: true });
+          for (let i = 0; i < 22; i++) {
+            if (sparks.length > 120) sparks.shift();
+            const a = -Math.PI * Math.random();
+            const sp = (140 + Math.random() * 260) * dmgScale;
+            sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.5 + Math.random() * 0.3, maxLife: 0.8, color: ['#d9f99d', '#a3e635', '#65a30d', '#3f6212'][i % 4] });
+          }
+          for (let d = 0; d < 7; d++) {
+            trails.push({ x: x + (Math.random() - 0.5) * 50, y: y + (Math.random() - 0.5) * 24, vx: (Math.random() - 0.5) * 50, vy: -20 - Math.random() * 30, r: 10, maxR: 34 + Math.random() * 12, life: 1.2, maxLife: 1.2, isDust: true, color: 'rgba(190,242,100,0.55)' });
+          }
+          if (castleHit) {
+            camPunch = Math.max(camPunch, 0.025 + dmgScale * 0.025);
+            if (targetOwner === 'enemy') { enemyRecoilX = Math.max(enemyRecoilX, 10 * dmgScale); enemyRock = 0.08 * dmgScale; }
+            else { playerRecoilX = Math.min(playerRecoilX, -10 * dmgScale); playerRock = -0.08 * dmgScale; }
+          }
+          screenShake = Math.min(16, Math.max(screenShake, 4 + dmgScale * 5));
+          shakeTime = 0;
+          return;
+        }
+        // Kraken Corsair: its mine bursts in a spray of sea water (and its rolling wave is water only).
+        if (ammoId === 'kraken_corsair' || ammoId === 'kraken_surge') {
+          const n = ammoId === 'kraken_surge' ? 14 : 18;
+          for (let i = 0; i < n; i++) {
+            if (sparks.length > 120) sparks.shift();
+            const a = -Math.PI * (0.1 + 0.8 * Math.random());
+            const sp = (180 + Math.random() * 280) * dmgScale;
+            sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.55, maxLife: 0.7, color: ['#f0fdfa', '#99f6e4', '#2dd4bf', '#0f766e'][i % 4] });
+          }
+          trails.push({ x, y, r: 10, maxR: 80 * dmgScale, color: 'rgba(153,246,228,0.9)', life: 0.45, maxLife: 0.45, isRing: true });
+          trails.push({ x, y: y - 6, vx: 0, vy: -18, r: 14, maxR: 46, life: 0.8, maxLife: 0.8, isDust: true, color: 'rgba(240,253,250,0.7)' });
+          screenShake = Math.min(16, Math.max(screenShake, (ammoId === 'kraken_surge' ? 4 : 6) + dmgScale * 4));
+          shakeTime = 0;
+          return;
+        }
+        // Frost Golem: no fire, a burst of ice: white-blue flash, a frost ring, ice shards and cold mist.
+        if (ammoId === 'frost_golem') {
+          trails.push({ x, y, r: 26 * dmgScale, color: '#e0f2fe', life: 0.18, maxLife: 0.18, isFlash: true });
+          trails.push({ x, y, r: 12, maxR: 110 * dmgScale, color: 'rgba(186,230,253,0.95)', life: 0.5, maxLife: 0.5, isRing: true });
+          trails.push({ x, y, r: 8, maxR: 70 * dmgScale, color: 'rgba(255,255,255,0.9)', life: 0.32, maxLife: 0.32, isRing: true });
+          for (let i = 0; i < 22; i++) {
+            if (sparks.length > 120) sparks.shift();
+            const a = Math.random() * Math.PI * 2;
+            const sp = (180 + Math.random() * 320) * dmgScale;
+            sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80, life: 0.35 + Math.random() * 0.3, maxLife: 0.65, color: ['#f0f9ff', '#bae6fd', '#7dd3fc', '#38bdf8'][i % 4] });
+          }
+          spawnDebris(x, y, '#bae6fd', Math.round(4 + dmgScale * 3), -dirX, -dirY);
+          spawnDebris(x, y, '#e0f2fe', 3, -dirX, -1);
+          for (let d = 0; d < 8; d++) {
+            trails.push({ x: x + (Math.random() - 0.5) * 50, y: y + (Math.random() - 0.5) * 30, vx: (Math.random() - 0.5) * 70, vy: -15 - Math.random() * 30, r: 10, maxR: 36 + Math.random() * 14, life: 1.1, maxLife: 1.1, isDust: true, color: 'rgba(224,242,254,0.7)' });
+          }
+          if (castleHit) {
+            camPunch = Math.max(camPunch, 0.03 + dmgScale * 0.03);
+            if (targetOwner === 'enemy') { enemyRecoilX = Math.max(enemyRecoilX, 14 * dmgScale); enemyRock = 0.1 * dmgScale; }
+            else { playerRecoilX = Math.min(playerRecoilX, -14 * dmgScale); playerRock = -0.1 * dmgScale; }
+          }
+          screenShake = Math.min(18, Math.max(screenShake, 5 + dmgScale * 6));
+          shakeTime = 0;
+          return;
+        }
         // Magma Blaster does not blow up: its molten load splats on and melts in.
         if (ammoId === 'magma_blaster') {
           trails.push({ x, y, r: 18, color: '#f97316', life: 0.22, maxLife: 0.22, isFlash: true });
@@ -4034,7 +4396,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       // Per-hero body centre (fraction of sprite width) where the upper body pivots at the
       // waist; measured from each sprite's legs. Waist sits at 55% of sprite height.
-      const HERO_RIG_PX = { crew_frost_golem: 0.545, crew_pyro_drake: 0.477, crew_scrap_raider: 0.507, crew_frost_wastelander: 0.411, crew_crystal_breaker: 0.401, crew_lava_forged: 0.306, crew_wasteland_chief: 0.367, crew_ice_pickaxer: 0.368, crew_arctic_harpooner: 0.352, crew_frost_brawler: 0.47, crew_steam_juggernaut: 0.438, crew_drill_miner: 0.394, crew_crystal_miner: 0.441, crew_sonic_striker: 0.392, crew_iron_bastion: 0.521, crew_plasma_gunner: 0.367, crew_amethyst_mage: 0.452, crew_scrap_cleaver: 0.375, crew_chain_hooker: 0.414, crew_magma_blaster: 0.441, crew_forge_hammer: 0.435, crew_molten_caster: 0.481, crew_crome_prophet: 0.459, crew_dune_stalker: 0.442, crew_water_keeper: 0.391, crew_magnet_scavenger: 0.471, crew_wardrum_bruiser: 0.516 };
+      const HERO_RIG_PX = { crew_venomfin_reaver: 0.429, crew_kraken_corsair: 0.442, crew_frost_golem: 0.545, crew_pyro_drake: 0.477, crew_scrap_raider: 0.507, crew_frost_wastelander: 0.411, crew_crystal_breaker: 0.401, crew_lava_forged: 0.306, crew_wasteland_chief: 0.367, crew_ice_pickaxer: 0.368, crew_arctic_harpooner: 0.352, crew_frost_brawler: 0.47, crew_steam_juggernaut: 0.438, crew_drill_miner: 0.394, crew_crystal_miner: 0.441, crew_sonic_striker: 0.392, crew_iron_bastion: 0.521, crew_plasma_gunner: 0.367, crew_amethyst_mage: 0.452, crew_scrap_cleaver: 0.375, crew_chain_hooker: 0.414, crew_magma_blaster: 0.441, crew_forge_hammer: 0.435, crew_molten_caster: 0.481, crew_crome_prophet: 0.459, crew_dune_stalker: 0.442, crew_water_keeper: 0.391, crew_magnet_scavenger: 0.471, crew_wardrum_bruiser: 0.516 };
       const HERO_WAIST = 0.55;
       // Draws a hero sprite split at the waist: legs stay put, the upper body (head, arms,
       // weapon) rotates by upperAng around the hip. Returns the pivot (hero-local space).
@@ -4096,6 +4458,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       //  forward: held at the shoulder, pointed along the aim and thrust (piercing, multi shots)
       //  up:      raised straight up to the sky (sky drop)
       function throwPose(ammoId) {
+        if (ammoId === 'venomfin_reaver') return 'forward';
         const k = throwOf(ammoId);
         return k === 'pierce' || k === 'multi' ? 'forward' : k === 'sky' ? 'up' : 'over';
       }
@@ -4146,6 +4509,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (raised && pose === 'over') { hx = spriteSize * (0.06 - 0.1 * pull); hy = -spriteSize * (0.98 + 0.04 * pull); }
         else if (raised && pose === 'forward') { hx = spriteSize * (0.18 - 0.22 * pull); hy = -spriteSize * 0.7; }
         else if (raised && pose === 'up') { hx = spriteSize * 0.04; hy = -spriteSize * (1.08 + 0.05 * pull); }
+        // the shark brings it up in front of its jaws and spits it out
+        if (raised && ammoId === 'venomfin_reaver') { hx = spriteSize * (0.24 - 0.06 * pull); hy = -spriteSize * 0.66; }
         const th = throwK != null ? throwK * 2.2 : 0;
         const size = spriteSize * fit.hand;
         ctx.save();
@@ -4154,6 +4519,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (worldMatrix && typeof ctx.getTransform === 'function') {
           const m = worldMatrix.inverse().multiply(ctx.getTransform());
           handWorld[team + ':' + ammoId] = { x: m.e, y: m.f, t: nowSec, s: size * Math.hypot(m.a, m.b) };
+          // acid drools off the jaws while it is held up to spit
+          if (raised && ammoId === 'venomfin_reaver' && Math.random() < 0.18 && sparks.length < 110) {
+            sparks.push({ x: m.e + (Math.random() - 0.5) * 8, y: m.f + 6, vx: (Math.random() - 0.5) * 12, vy: 40 + Math.random() * 40, life: 0.5, maxLife: 0.5, color: Math.random() < 0.5 ? '#a3e635' : '#65a30d' });
+          }
         }
         // held object turns with the arm (spins forward through the whip)
         // a pointed object points where it will fly (straight up for a sky drop); a tumbling one
@@ -4281,6 +4650,19 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         blocks.filter(lit).sort((a, b) => near(a) - near(b)).slice(0, 2).forEach((b) => burn(b, THROW_X.burn));
         crewUnits.filter(lit).sort((a, b) => near(a) - near(b)).slice(0, 1).forEach((u) => burn(u, THROW_X.burnCrew));
       }
+      // Venomfin Reaver: the acid splashes over the hit area and eats into every box and hero
+      // in it for a few seconds (each takes its own share; heroes in it too, wall or not).
+      const ACID_SECS = 2.4;
+      // Nothing breaks on the splat: the acid first runs over everything the hit reached, then
+      // eats in the hit's own damage plus its corrosion (30% for a box, 25% for a hero), so a box
+      // gives way only once the acid has done its work.
+      function acidSplash(due, dmg) {
+        for (const [o, hit] of due) {
+          if (!o.alive) continue;
+          const total = Math.max(1, Math.round(hit + dmg * (o.ammo ? 0.25 : 0.3)));
+          o.burn = { total, t: 0, delay: 0.25, acc: 0, shown: 0, textAt: 0, acid: true, dur: ACID_SECS };
+        }
+      }
       function anyBurning() {
         return blocks.some((o) => o.alive && o.burn) || crewUnits.some((o) => o.alive && o.burn);
       }
@@ -4301,7 +4683,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             B.acc = due;
             B.shown += step;
             if (o.ammo) {
-              if (hurtCrew(o, step, '#fb923c')) { sfxLater('crew_down', 0.1); o.burn = null; continue; }
+              if (hurtCrew(o, step, B.acid ? '#a3e635' : '#fb923c')) { sfxLater('crew_down', 0.1); o.burn = null; continue; }
             } else {
               o.hp -= step;
               o.hurtAt = nowSec;
@@ -4313,6 +4695,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 blocksDestroyed++;
                 broke = o;
                 destroyBlockVisual(o, 0, 1, o.x, o.y, 0.22);
+                // (a rig piece eaten away takes down what rested on it, like one blown away)
+                if (isTeamWarRig(o.owner)) blocksDestroyed += rigCollapse(o, o.owner).blocks;
                 continue;
               }
             }
@@ -4320,7 +4704,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           // a "-N" every so often, not one per frame
           if (B.shown > 0 && (B.t - B.textAt > 0.6 || done)) {
             B.textAt = B.t;
-            floatingTexts.push({ x: o.x, y: o.y - 20, text: '🔥 -' + B.shown, color: '#fb923c', life: 1.1, maxLife: 1.1, scale: 0.75 });
+            floatingTexts.push({ x: o.x, y: o.y - 20, text: (B.acid ? '🧪 -' : '🔥 -') + B.shown, color: B.acid ? '#a3e635' : '#fb923c', life: 1.1, maxLife: 1.1, scale: 0.75 });
             B.shown = 0;
           }
           if (done) o.burn = null;
@@ -4410,7 +4794,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         ctx.globalCompositeOperation = 'lighter';
         const melting = [];
         for (const b of blocks) {
-          if (!b.alive || !b.burn) continue;
+          if (!b.alive || !b.burn || b.burn.acid) continue;
           const k = level(b.burn);
           if (b.burn.melt) {
             // red-hot: the box glows from inside, pulsing
@@ -4431,7 +4815,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             drawFireTongue(fx, fy, (26 + ((i * 53) % 4) * 6) * (0.75 + 0.25 * Math.sin(nowSec * 5 + i)), b.x * 0.1 + i * 2.3, k);
           }
         }
-        for (const u of crewUnits) if (u.alive && u.burn && !u.burn.melt) drawFireTongue(u.x - 10, u.y + 13, 26, u.x * 0.1, level(u.burn));
+        for (const u of crewUnits) if (u.alive && u.burn && !u.burn.melt && !u.burn.acid) drawFireTongue(u.x - 10, u.y + 13, 26, u.x * 0.1, level(u.burn));
         ctx.globalCompositeOperation = 'source-over';
         // molten metal running down the melting boxes, a blob at each tip
         for (const b of melting) {
@@ -4507,11 +4891,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           trails.push({ x: f.x + (Math.random() - 0.5) * 50, y: f.y - 20, vx: (Math.random() - 0.5) * 18, vy: -45 - Math.random() * 30, r: 8, maxR: 24, life: 0.9, maxLife: 0.9, isSmoke: true });
           if (sparks.length < 110) sparks.push({ x: f.x + (Math.random() - 0.5) * 40, y: f.y, vx: (Math.random() - 0.5) * 60, vy: -120 - Math.random() * 80, life: 0.6, maxLife: 0.8, color: Math.random() < 0.5 ? '#fde047' : '#fb923c' });
         }
+        drawAcid(level);
         // dark smoke and embers rising off everything that burns
         for (const o of [...blocks, ...crewUnits]) {
           if (!o.alive || !o.burn || Math.random() > 0.35) continue;
           const w = o.w || 30;
           if (trails.length > 260) continue;
+          if (o.burn.acid) {
+            // sickly green fumes, and drops eating their way down
+            trails.push({ x: o.x + (Math.random() - 0.5) * w * 0.7, y: o.y - (o.h || 30) * 0.3, vx: (Math.random() - 0.5) * 12, vy: -30 - Math.random() * 20, r: 6, maxR: 20, life: 0.9, maxLife: 0.9, isDust: true, color: 'rgba(190,242,100,0.45)' });
+            if (Math.random() < 0.6 && sparks.length < 110) sparks.push({ x: o.x + (Math.random() - 0.5) * w * 0.7, y: o.y + (o.h || 30) * 0.35, vx: (Math.random() - 0.5) * 8, vy: 40 + Math.random() * 40, life: 0.5, maxLife: 0.6, color: Math.random() < 0.5 ? '#a3e635' : '#4d7c0f' });
+            continue;
+          }
           if (o.burn.melt) {
             trails.push({ x: o.x + (Math.random() - 0.5) * w * 0.7, y: o.y - (o.h || 30) * 0.45, vx: (Math.random() - 0.5) * 14, vy: -40 - Math.random() * 25, r: 6, maxR: 22, life: 0.9, maxLife: 0.9, isDust: true, color: 'rgba(241,245,249,0.6)' });
             if (Math.random() < 0.55 && sparks.length < 110) {
@@ -4528,6 +4919,79 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             sparks.push({ x: o.x + (Math.random() - 0.5) * w * 0.6, y: o.y, vx: (Math.random() - 0.5) * 50, vy: -110 - Math.random() * 80, life: 0.5 + Math.random() * 0.3, maxLife: 0.8, color: Math.random() < 0.5 ? '#fde047' : '#fb923c' });
           }
         }
+      }
+      // Acid eating into boxes and heroes: a green stain that spreads, runs down and bubbles.
+      function drawAcid(level) {
+        ctx.save();
+        for (const b of blocks) {
+          if (!b.alive || !b.burn || !b.burn.acid) continue;
+          const B = b.burn;
+          const k = level(B);
+          const u = B.delay > 0 ? 0 : Math.min(1, B.t / (B.dur || ACID_SECS));
+          const top = b.y - b.h * 0.42;
+          // the stain: green, darker where it has eaten in
+          ctx.fillStyle = 'rgba(101,163,13,' + (0.18 + 0.22 * k) + ')';
+          ctx.fillRect(b.x - b.w * 0.46, top, b.w * 0.92, b.h * (0.3 + 0.55 * Math.min(1, u * 1.6)));
+          // acid running down the face, a drop at each tip
+          const n = b.w > 70 ? 5 : 4;
+          for (let i = 0; i < n; i++) {
+            const seed = (i * 53 + Math.round(b.x)) % 7;
+            const dx = b.x + (i / (n - 1) - 0.5) * b.w * 0.74 + Math.sin(nowSec * 1.6 + i) * 1.2;
+            const len = b.h * (0.3 + seed * 0.07) * Math.min(1, u * (1.4 + seed * 0.12) + 0.1);
+            const w = 3.5 + (seed % 3) * 1.4;
+            const lg = ctx.createLinearGradient(0, top, 0, top + len);
+            lg.addColorStop(0, '#d9f99d');
+            lg.addColorStop(0.4, '#84cc16');
+            lg.addColorStop(1, '#3f6212');
+            ctx.fillStyle = lg;
+            ctx.beginPath();
+            ctx.moveTo(dx - w * 0.5, top);
+            ctx.lineTo(dx + w * 0.5, top);
+            ctx.lineTo(dx + w * 0.3, top + len);
+            ctx.lineTo(dx - w * 0.3, top + len);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#65a30d';
+            ctx.beginPath();
+            ctx.arc(dx, top + len, w * 0.7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // bubbles popping on the stain
+          for (let i = 0; i < 4; i++) {
+            const ph = (nowSec * 1.7 + i * 0.37 + b.x * 0.01) % 1;
+            const bx = b.x + Math.sin(i * 2.4 + b.x) * b.w * 0.34;
+            const by = top + 4 + ((i * 17) % 11) + b.h * 0.2 * (i / 4);
+            ctx.strokeStyle = 'rgba(217,249,157,' + (0.9 * (1 - ph) * k) + ')';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(bx, by, 2 + 4 * ph, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          // the puddle along the top edge
+          ctx.fillStyle = 'rgba(132,204,22,' + (0.5 + 0.35 * k) + ')';
+          ctx.beginPath();
+          ctx.ellipse(b.x, top, b.w * 0.42, 4.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // a hero caught in it: a green sheen and fizzing bubbles
+        for (const u of crewUnits) {
+          if (!u.alive || !u.burn || !u.burn.acid) continue;
+          const k = level(u.burn);
+          const g = ctx.createRadialGradient(u.x, u.y, 0, u.x, u.y, 32);
+          g.addColorStop(0, 'rgba(163,230,53,' + 0.45 * k + ')');
+          g.addColorStop(1, 'rgba(101,163,13,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(u.x - 32, u.y - 32, 64, 64);
+          for (let i = 0; i < 3; i++) {
+            const ph = (nowSec * 2 + i * 0.33) % 1;
+            ctx.strokeStyle = 'rgba(217,249,157,' + 0.9 * (1 - ph) + ')';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(u.x + (i - 1) * 9, u.y - 8 - ph * 22, 2 + 3 * ph, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
       }
       // ---- Aim guides: every throw type has its own look ----
       const GUIDE = {
@@ -4774,7 +5238,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (x < nearL || x > nearR || y < nearT) continue;
           const deckY = isTeamWarRig(foe) ? getRigDeckWorldY(foe, x) : Infinity;
           for (const b of walls) {
-            if (y <= deckY && Math.abs(x - b.x) < b.w * 0.52 + 12 && Math.abs(y - b.y) < b.h * 0.52 + 12) return { x, y, hit: true };
+            if (y <= deckY && ((Math.abs(x - b.x) < b.w * 0.52 + 12 && Math.abs(y - b.y) < b.h * 0.52 + 12) || (isTeamWarRig(foe) && insideRigArt(b, x, y, 10)))) return { x, y, hit: true };
           }
           for (const u of heroes) {
             if (Math.abs(x - u.x) < 28 && Math.abs(y - u.y) < 32) return { x, y, hit: true };
@@ -4851,7 +5315,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
       const blindHeroes = (team) => crewUnits.filter((u) => u.alive && u.owner === team && u.blind > 0);
       // The hero that will throw the player's next shot (same pick as fireProjectile).
-      const playerShooter = () => crewUnits.find((c) => c.alive && c.owner === 'player' && c.ammo === selectedAmmo)
+      const playerShooter = () => crewUnits.find((c) => c.alive && c.owner === 'player' && c.ammo === selectedAmmo && !c.frozen)
+        || crewUnits.find((c) => c.alive && c.owner === 'player' && c.ammo === selectedAmmo)
         || crewUnits.find((c) => c.alive && c.owner === 'player');
       // Powers that go off where the shot lands. Returns extra crew kills.
       function onHeroImpact(cfg, hitX, hitY, targetOwner, castleHit, baseDmg) {
@@ -4896,6 +5361,37 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
           heroFx[shooter].boosted = cfg.lvl || 1;
           powerText(shooter, '🥁 THUNDER BEAT!', '#fb923c');
+        } else if (cfg.id === 'frost_golem') {
+          // Deep freeze: the heroes in the blast are frozen solid for their side's next turn.
+          // A side always keeps one hero free to throw, so it never loses a whole turn and can
+          // never be frozen turn after turn.
+          // Only heroes out in the open freeze: one still inside its box / room is sheltered by
+          // the wall (once this or an earlier shot has broken that wall, it is out and freezes).
+          const R = getBlastPx(cfg) * 1.15;
+          const inOpen = (u) => {
+            if (isTeamWarRig(u.owner)) return !getRigSeatLocal(u.owner, u.col, u.row).inBox;
+            const wall = blockAt(u.owner, u.col, u.row);
+            return !wall || !wall.alive;
+          };
+          const mine = crewUnits.filter((u) => u.alive && u.owner === targetOwner);
+          const free = mine.filter((u) => !u.frozen);
+          const near = free.filter((u) => Math.hypot(u.x - hitX, u.y - hitY) <= R);
+          const sheltered = near.filter((u) => !inOpen(u));
+          const inArea = near
+            .filter((u) => inOpen(u))
+            .sort((a, b) => Math.hypot(a.x - hitX, a.y - hitY) - Math.hypot(b.x - hitX, b.y - hitY));
+          const canFreeze = Math.max(0, free.length - 1);
+          const hit = inArea.slice(0, canFreeze);
+          for (const u of hit) {
+            u.frozen = true;
+            u.frozenAt = nowSec;
+            floatingTexts.push({ x: u.x, y: u.y - 62, text: '❄ FROZEN', color: '#7dd3fc', life: 1.2, maxLife: 1.2, scale: 0.75 });
+            for (let i = 0; i < 6; i++) sparks.push({ x: u.x, y: u.y - 10, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 160, life: 0.45, maxLife: 0.45, color: i % 2 ? '#e0f2fe' : '#7dd3fc' });
+          }
+          trails.push({ x: hitX, y: hitY, r: 12, maxR: R, color: 'rgba(186,230,253,0.9)', life: 0.5, maxLife: 0.5, isRing: true });
+          if (hit.length > 0) powerText(targetOwner, '❄ DEEP FREEZE x' + hit.length, '#7dd3fc');
+          else if (inArea.length > 0) powerText(targetOwner, '❄ LAST HERO RESISTS', '#bae6fd');
+          else if (sheltered.length > 0) powerText(targetOwner, '🧱 SHELTERED FROM THE FREEZE', '#bae6fd');
         } else if (cfg.id === 'magnet_scavenger' && castleHit) {
           // the magnet charges the whole castle: a current runs through it and shocks every hero inside
           powerText(targetOwner, '⚡ SHOCK CURRENT!', '#93c5fd');
@@ -5201,6 +5697,131 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         return Math.hypot(b.x - hitX, (v - (b.row + 0.45)) * cellH);
       }
 
+      // Kraken Corsair's Tidal Surge: after its mine bursts, a wave runs out along the floor both
+      // ways and crashes into the next box on each side (45% of the hit).
+      const SURGE_SECS = 0.3;
+      function startTidalSurge(team, hitX, hitY, cfg) {
+        const step = (blocks.find((b) => b.owner === team) || { w: 70 }).w * 1.05;
+        const surgeCfg = { ...cfg, id: 'kraken_surge', damage: Math.max(1, Math.round((cfg.damage || 0) * 0.45)), fullDamage: undefined, blastPx: Math.max(48, getBlastPx(cfg) * 0.5), throwType: 'lob' };
+        for (const dir of [-1, 1]) {
+          tidalSurges.push({ x0: hitX, x1: hitX + dir * step, y: hitY, dir, t: KRAKEN_DELAY - SURGE_SECS - 0.02, owner: team, cfg: surgeCfg, base: team === 'enemy' ? enemyX : playerX });
+        }
+        powerText(team, '🌊 TIDAL SURGE!', '#2dd4bf');
+      }
+      // Kraken Corsair: the mine bursts into water first (spray, waves, the whole castle / tank
+      // rocking like a boat in a swell); only then does it break what it hit.
+      const KRAKEN_DELAY = 0.34;
+      function krakenHit(x, y, team, cfg, vx, vy, onCastle) {
+        const dmgScale = Math.max(0.65, Math.min(1.65, (cfg.damage || 60) / 60));
+        trails.push({ x, y, r: 26 * dmgScale, color: '#ccfbf1', life: 0.16, maxLife: 0.16, isFlash: true });
+        trails.push({ x, y, r: 14, maxR: 120 * dmgScale, color: 'rgba(240,253,250,0.95)', life: 0.5, maxLife: 0.5, isRing: true });
+        for (let i = 0; i < 26; i++) {
+          if (sparks.length > 120) sparks.shift();
+          const a = -Math.PI * (0.05 + 0.9 * Math.random());
+          const sp = (200 + Math.random() * 320) * dmgScale;
+          sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.6, maxLife: 0.75, color: ['#f0fdfa', '#99f6e4', '#2dd4bf', '#0f766e'][i % 4] });
+        }
+        for (let d = 0; d < 8; d++) trails.push({ x: x + (Math.random() - 0.5) * 60, y: y + (Math.random() - 0.5) * 30, vx: (Math.random() - 0.5) * 80, vy: -30 - Math.random() * 40, r: 12, maxR: 40 + Math.random() * 14, life: 1, maxLife: 1, isDust: true, color: 'rgba(204,251,241,0.7)' });
+        sfx('hit_water');
+        screenShake = Math.min(16, Math.max(screenShake, 6 + dmgScale * 4));
+        shakeTime = 0;
+        const base = team === 'enemy' ? enemyX : playerX;
+        if (onCastle) {
+          swayTeam(team, 0.11 * Math.min(1.3, dmgScale));
+          startTidalSurge(team, x, y, cfg);
+          // ...and the swell pushes the whole castle / tank back a little
+          shoveTeam(team, 36);
+        }
+        krakenHits.push({ x, y, owner: team, cfg, vx, vy, t: 0, base });
+      }
+      function updateKrakenHits(dt) {
+        for (let i = krakenHits.length - 1; i >= 0; i--) {
+          const q = krakenHits[i];
+          q.t += dt;
+          if (q.t < KRAKEN_DELAY) continue;
+          krakenHits.splice(i, 1);
+          // (it lands on the box it hit, wherever the push has carried the castle)
+          applyExplosion(q.x + (q.owner === 'enemy' ? enemyX : playerX) - q.base, q.y, q.owner, q.cfg, q.vx, q.vy);
+        }
+      }
+      // A push: the castle / tank slides back (away from the shooter) and settles, with dust.
+      const SHOVE_SECS = 0.55;
+      function shoveTeam(team, dist) {
+        const dir = team === 'enemy' ? 1 : -1;
+        const from = team === 'enemy' ? enemyX : playerX;
+        const to = team === 'enemy'
+          ? Math.min(isTeamWarRig('enemy') ? WORLD_W - getRigDims('enemy').rigW / 2 - 4 : ENEMY_CX + 110, from + dist)
+          : Math.max(playerHomeX - (isTankBattle() ? PLAYER_BACK_LIMIT : CASTLE_BACK_LIMIT), from - dist);
+        if (Math.abs(to - from) < 2) return;
+        shoves.push({ team, from, to, dir, t: 0 });
+      }
+      function updateShoves(dt) {
+        for (let i = shoves.length - 1; i >= 0; i--) {
+          const q = shoves[i];
+          q.t += dt;
+          const k = Math.min(1, q.t / SHOVE_SECS);
+          const x = q.from + (q.to - q.from) * (1 - Math.pow(1 - k, 3));
+          if (q.team === 'enemy') { enemyX = x; enemyTargetX = x; enemyWheelSpin += q.dir * dt * 6; }
+          else { playerX = x; wheelSpin += q.dir * dt * 6; }
+          syncCastlePositions();
+          if (k < 0.8 && Math.random() < 0.6) spawnDustBurst(x, -q.dir, 2, 0.9);
+          if (k >= 1) shoves.splice(i, 1);
+        }
+      }
+      // The whole castle / tank sways back and forth and settles, like a boat hit by a wave.
+      const sway = { player: { t: 9, amp: 0 }, enemy: { t: 9, amp: 0 } };
+      function swayTeam(team, amp) { sway[team] = { t: 0, amp: Math.max(amp, sway[team].t < 1.5 ? sway[team].amp : 0) }; }
+      const swayK = (team) => { const w = sway[team]; return w.t > 2.2 ? 0 : w.amp * Math.sin(w.t * 9) * Math.exp(-w.t * 1.9); };
+      const surgeShift = (w) => (w.owner === 'enemy' ? enemyX : playerX) - w.base;
+      function updateSurges(dt) {
+        for (let i = tidalSurges.length - 1; i >= 0; i--) {
+          const w = tidalSurges[i];
+          w.t += dt;
+          const sh = surgeShift(w);
+          if (w.t < 0) continue;
+          const k = Math.min(1, w.t / SURGE_SECS);
+          const x = w.x0 + (w.x1 - w.x0) * k + sh;
+          if (Math.random() < 0.7 && sparks.length < 120) sparks.push({ x, y: w.y + 8, vx: w.dir * (60 + Math.random() * 60), vy: -80 - Math.random() * 90, life: 0.4, maxLife: 0.4, color: Math.random() < 0.5 ? '#99f6e4' : '#f0fdfa' });
+          if (k >= 1) {
+            tidalSurges.splice(i, 1);
+            applyExplosion(w.x1 + sh, w.y, w.owner, w.cfg, w.dir * 320, 0);
+          }
+        }
+      }
+      // a curling crest of sea water rolling out from the burst
+      function drawSurges() {
+        ctx.save();
+        for (const w of tidalSurges) {
+          if (w.t < 0) continue;
+          const k = Math.min(1, w.t / SURGE_SECS);
+          const x = w.x0 + (w.x1 - w.x0) * k + surgeShift(w);
+          const h = 34 * (0.6 + 0.4 * Math.sin(k * Math.PI));
+          ctx.save();
+          ctx.translate(x, w.y + 18);
+          ctx.scale(w.dir, 1);
+          const g = ctx.createLinearGradient(0, -h, 0, 0);
+          g.addColorStop(0, 'rgba(240,253,250,0.95)');
+          g.addColorStop(0.4, 'rgba(45,212,191,0.9)');
+          g.addColorStop(1, 'rgba(15,118,110,0.85)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(-34, 0);
+          ctx.quadraticCurveTo(-18, -h * 0.5, 0, -h);
+          ctx.quadraticCurveTo(14, -h * 1.05, 18, -h * 0.7);
+          ctx.quadraticCurveTo(8, -h * 0.72, 6, -h * 0.45);
+          ctx.quadraticCurveTo(10, -h * 0.15, 22, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-6, -h * 0.85);
+          ctx.quadraticCurveTo(8, -h * 1.02, 16, -h * 0.72);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
       function applyExplosion(hitX, hitY, targetOwner, cfg, velX = 0, velY = 0) {
         const vLen = Math.hypot(velX, velY) || 1;
         const dirX = velX / vLen;
@@ -5241,6 +5862,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const hitRigBase = isTeamWarRig(targetOwner) && hitY > getRigDeckWorldY(targetOwner, hitX) + 4;
 
         const kind = cfg.throwType || 'lob';
+        const acidDue = []; // Venomfin: [box or hero, damage] the acid eats in after it lands
         // The wall the shot actually touched always takes damage.
         let struck = null;
         let struckD = Infinity;
@@ -5273,9 +5895,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             // level perks: some heroes hit wood harder, some steel / stone
             const matPerk = soft ? perkMult(cfg, 'wood') : perkMult(cfg, 'armor');
             const dmg = Math.round(baseDmg * dmgMult * magnet * matPerk * ((dist <= blastPx ? 1 - 0.4 * (dist / blastPx) : 0) + shock));
+            // Venomfin's acid does not smash: the hit's damage is eaten in by the acid afterwards.
+            if (cfg.id === 'venomfin_reaver') { acidDue.push([b, dmg]); b.hurtAt = nowSec; continue; }
             b.hp -= dmg;
             b.hurtAt = nowSec;
             if (cfg.id === 'magma_blaster') b.meltAt = nowSec;
+            if (cfg.id === 'frost_golem') b.iceAt = nowSec;
             b.hurtDir = dirX >= 0 ? 1 : -1;
             totalDmg += dmg;
             if (b.hp <= 0) {
@@ -5373,6 +5998,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             const reachNow = shelteredInBox ? shelterR : openR;
             const splash = Math.max(0.06, 0.2 * (1 - dist / Math.max(1, reachNow)));
             const crewDmg = Math.max(1, Math.round(u === primaryCrew ? fullDmg : fullDmg * splash));
+            if (cfg.id === 'venomfin_reaver') { acidDue.push([u, crewDmg]); continue; }
             u.hp -= crewDmg;
             totalDmg += crewDmg;
             crewHurtNow = true;
@@ -5419,6 +6045,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             if (u.alive && u.owner === targetOwner && u.col === b.col && u.row === b.row && hurtCrew(u, Math.max(1, Math.round(baseDmg * dmgMult * THROW_X.quakeCrew)), '#fb923c')) crewKilledNow++;
           }
         }
+        if (cfg.id === 'venomfin_reaver' && castleHit) acidSplash(acidDue, baseDmg * dmgMult);
         if (kind === 'fire' && castleHit && cfg.id !== 'lava_forged') ignite(targetOwner, hitX, hitY, (cfg.fullDamage || baseDmg) * dmgMult, cfg.id === 'magma_blaster');
 
         crewKilledNow += onHeroImpact(cfg, hitX, hitY, targetOwner, castleHit, baseDmg);
@@ -5650,7 +6277,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const aliveEnemyAmmos = Array.from(
           new Set(
             crewUnits
-              .filter((u) => u.alive && u.owner === 'enemy')
+              .filter((u) => u.alive && u.owner === 'enemy' && !u.frozen)
               .map((u) => u.ammo)
           )
         );
@@ -5792,9 +6419,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (aliveCrewAmmos.length > 0 && !aliveCrewAmmos.includes(selectedAmmo)) {
           selectedAmmo = aliveCrewAmmos[0];
         }
+        if (aliveCrewAmmos.length > 0 && !hasPlayerAmmo(selectedAmmo)) selectedAmmo = pickFallbackPlayerAmmo();
+        const frozenAmmos = aliveCrewAmmos.filter((a) => !hasPlayerAmmo(a));
 
         postToRN({
           type: 'STATE_SYNC',
+          frozenAmmos,
           playerHpPercent,
           enemyHpPercent,
           playerShieldActive,
@@ -5855,6 +6485,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (turn === 'player' && !isResolvingShot && !winner && introTimer <= 0) heroFocus = true;
       }
       function pickHero(u) {
+        if (u.alive && u.frozen) {
+          floatingTexts.push({ x: u.x, y: u.y - 60, text: '❄ FROZEN', color: '#7dd3fc', life: 0.9, maxLife: 0.9, scale: 0.7 });
+          sfx('back');
+          return;
+        }
         if (!u.alive || !hasPlayerAmmo(u.ammo)) return;
         focusPickedHero();
         selectedAmmo = u.ammo;
@@ -6067,7 +6702,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             } else if (msg.gadget === 'hull_cannon') {
               sfx('gadget');
               postToRN({ type: 'GADGET_USED', owner: 'player', gadget: 'hull_cannon' });
-              fireProjectile('player', 'goblin_bomber', 0.35, 0.85);
+              fireHullCannon('player');
             }
           } else if (msg.type === 'MOVE_BOAT') {
             if (turn !== 'player' || isResolvingShot || winner) {
@@ -6360,7 +6995,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           // (only one small step, and only after 4 slow seconds: going lower made heroes blurry)
           if (slowSecs >= 4 && renderRes > 1.25) {
             slowSecs = 0;
-            renderRes = 1.25;
+            // (the next step down that actually lowers this phone's picture)
+            const dprNow = window.devicePixelRatio || 1;
+            renderRes = RES_STEPS.find((r) => r < renderRes && r < dprNow) ?? 1.25;
             resize();
           }
           frameCount = 0;
@@ -6385,6 +7022,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             postImpactTimer = 0;
           }
         }
+        updateSurges(dt);
+        updateShoves(dt);
+        updateKrakenHits(dt);
+        sway.player.t += dt;
+        sway.enemy.t += dt;
         for (let i = droppingDrums.length - 1; i >= 0; i--) {
           const q = droppingDrums[i];
           q.t += dt;
@@ -6518,6 +7160,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             aimHadDragged = false;
             aimCancelActive = false;
             postToRN({ type: 'AIM_UPDATE', angleDeg: Math.round((aimAngleRad * 180) / Math.PI), powerPct: Math.round(aimPower * 100), isAiming: false });
+            thawSide('player');
             turn = 'enemy';
             sfx('back');
             syncStateToRN();
@@ -6731,8 +7374,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           p.trailTimer += dt;
           if (p.trailTimer > 0.016 && !p.splashed) {
             p.trailTimer = 0;
-            trails.push({ x: p.x, y: p.y, r: p.cfg.id === 'goblin_bomber' ? 12 : 9, color: p.cfg.trailColor, life: 0.5 });
-            if (p.cfg.id === 'goblin_bomber') {
+            if (p.cfg.cannon) {
+              // cannon shell: a grey smoke wake that puffs up and fades
+              trails.push({ x: p.x - p.vx * 0.01, y: p.y - p.vy * 0.01, vx: -p.vx * 0.03, vy: -18, r: 6, maxR: 16 + Math.random() * 6, life: 0.55, maxLife: 0.55, isSmoke: true });
+            } else trails.push({ x: p.x, y: p.y, r: p.cfg.id === 'goblin_bomber' ? 12 : 9, color: p.cfg.trailColor, life: 0.5 });
+            if (p.cfg.id === 'goblin_bomber' && !p.cfg.cannon) {
               trails.push({ x: p.x - p.vx * 0.015, y: p.y - p.vy * 0.015, r: 10, color: '#334155', life: 0.55 });
             }
             // light ember sparks falling off the shot
@@ -6777,6 +7423,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 struckBox = b;
                 break;
               }
+            }
+            // A tower's roof, a wing's far end or a top box's battlement reach past the box-sized
+            // hit area: a shot on that art hits the nearest piece it belongs to.
+            if (!hit && p.skyX === undefined && clearOfWall && isTeamWarRig(p.targetOwner) && p.y <= rigDeckY) {
+              let best = null, bd = Infinity;
+              for (const b of blocks) {
+                if (!b.alive || b.owner !== p.targetOwner || (p.cfg.skip && p.cfg.skip.has(b))) continue;
+                if (!insideRigArt(b, p.x, p.y, 10)) continue;
+                const d = Math.hypot(p.x - b.x, p.y - b.y);
+                if (d < bd) { bd = d; best = b; }
+              }
+              if (best) { hit = true; struckBox = best; }
             }
             if (!hit) {
               for (const u of crewUnits) {
@@ -6842,6 +7500,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               stickyBombs.push({ x: sx, y: sy, owner: p.targetOwner, cfg: p.cfg, vx: p.vx, vy: p.vy, t: 0, fuse: STICKY_FUSE + stickyBombs.length * STICKY_STEP, ang: Math.atan2(p.vy, p.vx), on: struckBox });
               spawnDebris(sx, sy, '#a5f3fc', 3, 0, -1);
               sfx('hit_ground');
+            } else if (hit && p.cfg.id === 'kraken_corsair' && !shielded) {
+              krakenHit(p.x, Math.min(groundAtP - 12, p.y), p.targetOwner, p.cfg, p.vx, p.vy, p.y < groundAtP - 10);
             } else if (hit && p.cfg.id === 'lava_forged' && !shielded) {
               const fx = p.x, fy = Math.min(groundAtP - 12, p.y);
               const lit = blocks
@@ -6875,7 +7535,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (projectiles.length === 0 && !pendingShot) {
             postImpactTimer += dt;
           }
-          if (projectiles.length === 0 && !pendingShot && explosions.length === 0 && carves.length === 0 && !anyBurning() && lavaFuses.length === 0 && stickyBombs.length === 0 && droppingDrums.length === 0 && !pinnedShots.some((q) => !q.landed || q.t - q.landT < 1.1) && carveClock - lastCarveAt > 0.7 && postImpactTimer >= resolveHold && resolveTimer > 1.0) {
+          if (projectiles.length === 0 && !pendingShot && explosions.length === 0 && carves.length === 0 && !anyBurning() && lavaFuses.length === 0 && stickyBombs.length === 0 && droppingDrums.length === 0 && tidalSurges.length === 0 && krakenHits.length === 0 && shoves.length === 0 && sway.player.t > 1.4 && sway.enemy.t > 1.4 && !pinnedShots.some((q) => !q.landed || q.t - q.landT < 1.1) && carveClock - lastCarveAt > 0.7 && postImpactTimer >= resolveHold && resolveTimer > 1.0) {
             resolveHold = 0.9;
             isResolvingShot = false;
             burnTick();
@@ -6888,7 +7548,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               }
             } else if (!winner) {
               heroFocus = false;
+              thawSide(turn);
               turn = turn === 'player' ? 'enemy' : 'player';
+              // (safety: a side with every living hero frozen is let off, it never loses its turn)
+              if (!crewUnits.some((u) => u.alive && u.owner === turn && !u.frozen)) thawSide(turn);
+              if (turn === 'player' && !hasPlayerAmmo(selectedAmmo)) selectedAmmo = pickFallbackPlayerAmmo();
               if (turn === 'player') {
                 if (round >= maxRounds) {
                   // Final round completed: decide winner by remaining HP%
@@ -8116,7 +8780,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
             // Draw wooden room platforms + crew characters (or RIP tombstones) INSIDE cutaway rooms!
             let arrowAt = null;
-            const pickedHero = team === 'player' ? crewUnits.find((u) => u.alive && u.owner === 'player' && u.ammo === selectedAmmo) : null;
+            const pickedHero = team === 'player' ? crewUnits.find((u) => u.alive && u.owner === 'player' && u.ammo === selectedAmmo && !u.frozen) : null;
             const heroTags = [];
             let peekOn = false; // a hole-shaped clip is active for the hero being drawn
             for (const u of crewUnits) {
@@ -8318,7 +8982,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               }
 
               // Draw stylized chibi crew character sprite from atlas standing on the shelf (with throw lunge!)
-              const bob = Math.sin(nowSec * 4 + u.col * 2) * 2;
+              // feet stay planted on the ledge; only the upper body breathes and sways (upperAng)
+              const bob = 0;
               // Just hit: knocked back away from the blast, leaning, shaking and blinking.
               const hurtK = u.alive && u.hurtAt !== undefined ? Math.max(0, 1 - (nowSec - u.hurtAt) / 0.55) : 0;
               const knock = hurtK > 0 ? (u.hurtDir || 1) * (9 * hurtK + Math.sin(nowSec * 70) * 2.5 * hurtK) : 0;
@@ -8356,7 +9021,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               else if (isShootingNow) squash = throwP < relP ? 0.09 * heavyS * (1 - throwP / relP) : -0.06 * heavyS * Math.sin(Math.min(1, (throwP - relP) / 0.25) * Math.PI);
               // Throw pose (upper body twists at the waist, legs stay planted):
               // aiming = wind back (more pull, more lean); firing = whip forward, then settle.
-              let upperAng = u.alive ? Math.sin(nowSec * 2.1 + u.col) * 0.02 : 0;
+              // Idle life (feet planted): a slow breath that lifts the chest, an easy two-speed sway,
+              // and now and then a short lean, forward to eye the enemy or back to stretch.
+              const ph = u.col * 1.7 + u.row * 2.3 + (team === 'enemy' ? 0.9 : 0);
+              let upperAng = 0;
+              if (u.alive) {
+                upperAng = Math.sin(nowSec * 1.3 + ph) * 0.032 + Math.sin(nowSec * 3.1 + ph * 1.3) * 0.012;
+                const cyc = (nowSec * 0.16 + ph * 0.137) % 1;
+                if (cyc < 0.14) upperAng += Math.pow(Math.sin((cyc / 0.14) * Math.PI), 2) * ((u.col + u.row) % 2 ? 0.11 : -0.08);
+                if (squash === 0 && hurtK === 0) squash = -Math.max(0, Math.sin(nowSec * 2.2 + ph)) * 0.018;
+              }
               if (isShootingNow) {
                 // 1) cock back further, 2) whip forward through the release, 3) settle
                 const p = throwP;
@@ -8381,13 +9055,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 // body back and up, aiming flat or low brings it forward over the throw
                 upperAng = aimLean(u.ammo, aimPower, aimAngleRad);
               } else if (isSelected && turn === 'player' && !isResolvingShot && !winner) {
-                upperAng = -0.06 + Math.sin(nowSec * 3) * 0.025; // ready stance
+                upperAng = -0.06 + Math.sin(nowSec * 3) * 0.03 + Math.sin(nowSec * 7.3) * 0.008; // ready stance, a little restless
               }
               if (hurtK > 0) upperAng = 0;
               const crewKey = 'crew_' + u.ammo;
               const spriteSize = heroDrawSize(team);
-              // Everyone who is just standing there is one copy of a small picture.
-              const still = isWarRig && !isSelected && !isShootingNow && hurtK === 0 && !cheering ? heroSprite(crewKey, team === 'enemy') : null;
+              // Standing heroes breathe and sway like the castle's; only far zoomed out (where that
+              // motion can't be seen) is a still hero one copy of a small picture.
+              const still = isWarRig && overviewK > 0.6 && !isSelected && !isShootingNow && hurtK === 0 && !cheering ? heroSprite(crewKey, team === 'enemy') : null;
               if (still) {
                 const w = spriteSize * still.aspect;
                 if (roomOpen) putSprite(ctx, heroGlow(false), ux, uy + 15 + bob - spriteSize * 0.5, (spriteSize * 0.72) / 32);
@@ -8677,10 +9352,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           drawFilteredLayer(
             'brightness(' + (1 - 0.8 * defeatBurn).toFixed(3) + ') saturate(' + (1 - 0.7 * defeatBurn).toFixed(3) + ')',
             pcx - 360, getGroundY(pcx) - 820, 720, 880,
-            () => drawCastleSprite(pcx, playerRock + bodyTilt, 'player', playerShieldActive),
+            () => drawCastleSprite(pcx - swayK('player') * 60, playerRock + bodyTilt + swayK('player'), 'player', playerShieldActive),
           );
         } else {
-          drawCastleSprite(playerX - introOffset + playerRecoilX, playerRock + bodyTilt, 'player', playerShieldActive);
+          drawCastleSprite(playerX - introOffset + playerRecoilX - swayK('player') * 60, playerRock + bodyTilt + swayK('player'), 'player', playerShieldActive);
         }
         if (winner === 'player' && defeatBurn > 0) {
           // Beaten enemy castle goes dark, like the reference wreck shot.
@@ -8688,10 +9363,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           drawFilteredLayer(
             'brightness(' + (1 - 0.72 * defeatBurn).toFixed(3) + ') saturate(' + (1 - 0.6 * defeatBurn).toFixed(3) + ')',
             ecx - 360, getGroundY(ecx) - 820, 720, 880,
-            () => drawCastleSprite(ecx, enemyRock + enemyVel * 0.02, 'enemy', enemyShieldActive),
+            () => drawCastleSprite(ecx + swayK('enemy') * 60, enemyRock + enemyVel * 0.02 + swayK('enemy'), 'enemy', enemyShieldActive),
           );
         } else {
-          drawCastleSprite(enemyX + introOffset + enemyRecoilX, enemyRock + enemyVel * 0.02, 'enemy', enemyShieldActive);
+          drawCastleSprite(enemyX + introOffset + enemyRecoilX + swayK('enemy') * 60, enemyRock + enemyVel * 0.02 + swayK('enemy'), 'enemy', enemyShieldActive);
         }
 
         // Water in front of both hulls, then the foam round them.
@@ -8957,6 +9632,23 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             ctx.beginPath();
             ctx.arc(tr.x, tr.y, rad, 0, Math.PI * 2);
             ctx.stroke();
+          } else if (tr.isCone) {
+            // cannon flame: a stretched flash pointing out of the barrel
+            const prog = 1 - tr.life / tr.maxLife;
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = Math.max(0, 1 - prog);
+            ctx.translate(tr.x, tr.y);
+            ctx.rotate(tr.ang);
+            const L = tr.len * (0.6 + prog * 0.6), W = tr.wid * (1 - prog * 0.4);
+            for (const [f, col] of [[1, 'rgba(249,115,22,0.85)'], [0.7, 'rgba(253,224,71,0.9)'], [0.38, 'rgba(255,255,255,0.95)']]) {
+              const g = ctx.createRadialGradient(L * 0.25 * f, 0, 0, L * 0.25 * f, 0, L * 0.6 * f);
+              g.addColorStop(0, col);
+              g.addColorStop(1, 'rgba(249,115,22,0)');
+              ctx.fillStyle = g;
+              ctx.beginPath();
+              ctx.ellipse(L * 0.45 * f, 0, L * 0.55 * f, W * 0.5 * f, 0, 0, Math.PI * 2);
+              ctx.fill();
+            }
           } else if (tr.isSmoke) {
             tr.x += tr.vx * dt;
             tr.y += tr.vy * dt;
@@ -8994,6 +9686,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         drawBurning();
         drawMelts();
         drawZaps(dt);
+        drawSurges();
+        drawFrozen();
 
         // Plasma Gunner's stuck bombs: blinking faster and faster, then boom
         const drumImg = madmaxShootImgs.wardrum_bruiser;
@@ -9144,8 +9838,30 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.globalAlpha = 1;
           ctx.globalCompositeOperation = 'source-over';
 
-          const shootImg = madmaxShootImgs[p.cfg.id];
-          if (shootImg && shootImg.complete && shootImg.naturalWidth > 0) {
+          const shootImg = p.cfg.cannon ? null : madmaxShootImgs[p.cfg.id];
+          if (p.cfg.cannon) {
+            // hull cannon shell: comes out of the barrel small and grows, glowing hot, with a streak
+            const grow = Math.min(1, 0.45 + p.age / 0.08 * 0.55);
+            ctx.scale(grow, grow);
+            const a = Math.atan2(p.vy, p.vx);
+            ctx.lineCap = 'round';
+            for (const [w, l, col] of [[22, 70, 'rgba(251,146,60,0.28)'], [10, 52, 'rgba(254,240,138,0.7)']]) {
+              ctx.strokeStyle = col;
+              ctx.lineWidth = w;
+              ctx.beginPath();
+              ctx.moveTo(0, 0);
+              ctx.lineTo(-Math.cos(a) * l, -Math.sin(a) * l);
+              ctx.stroke();
+            }
+            ctx.fillStyle = '#1f2937';
+            ctx.strokeStyle = '#0b0f17';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = 'rgba(251,146,60,0.85)';
+            ctx.beginPath(); ctx.arc(-Math.cos(a) * 4, -Math.sin(a) * 4, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            ctx.beginPath(); ctx.arc(-4, -5, 3.5, 0, Math.PI * 2); ctx.fill();
+          } else if (shootImg && shootImg.complete && shootImg.naturalWidth > 0) {
             ctx.save();
             const fit = SHOOT_FIT[p.cfg.id];
             if (fit && fit.spin) ctx.rotate(p.age * 7 * (p.vx < 0 ? -1 : 1));

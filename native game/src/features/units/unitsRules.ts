@@ -78,6 +78,8 @@ export const ALL_HERO_IDS: AmmoType[] = [
   'wizard',
   'frost_golem',
   'pyro_drake',
+  'venomfin_reaver',
+  'kraken_corsair',
   'scrap_raider',
   'frost_wastelander',
   'crystal_breaker',
@@ -188,10 +190,11 @@ export const SLOT_COORDS: { col: number; row: number }[] = [
   { col: 2, row: 2 },
   { col: 1, row: 0 },
   { col: 1, row: 1 },
+  { col: 1, row: 2 },
 ];
 
-/** Towers only: two per floor. */
-export const CASTLE_HERO_SLOTS = 6;
+/** Every room: three per floor (both towers and the middle), three floors. */
+export const CASTLE_HERO_SLOTS = 9;
 
 export function buildCrewFromEquipped(
   owned: OwnedUnit[],
@@ -228,6 +231,9 @@ export function buildCrewFromEquipped(
 
 /** Special powers (battle engine: heroFx / onHeroImpact). Shown in the hero details. */
 export const HERO_POWERS: Partial<Record<AmmoType, { name: string; text: string }>> = {
+  venomfin_reaver: { name: 'Acid Spit', text: 'Spits a ball of acid: it splashes over the hit area and eats into every box and hero in it for a few seconds.' },
+  kraken_corsair: { name: 'Tidal Surge', text: 'Its barnacle mine bounces once and bursts in a wave: the whole enemy castle rocks like a boat and is pushed back a little, and the wave crashes into the next box on each side (45% damage).' },
+  frost_golem: { name: 'Deep Freeze', text: 'Freezes enemy heroes in its blast whose wall is broken: they cannot throw on their next turn. One hero always stays free.' },
   crome_prophet: { name: 'Mirror Flash', text: 'Blinds every enemy hero inside the blast: their next shot wobbles off target.' },
   dune_stalker: { name: 'Sandstorm Cloak', text: 'Each shot wraps your crew in sand: the next enemy shot may miss.' },
   water_keeper: { name: 'Healing Spray', text: 'Each splash heals every hero in your crew by 22% HP.' },

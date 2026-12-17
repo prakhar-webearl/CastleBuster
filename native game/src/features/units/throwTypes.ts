@@ -11,6 +11,7 @@ export const HERO_THROW: Record<string, ThrowType> = {
   dune_stalker: 'lob',
   water_keeper: 'lob',
   magnet_scavenger: 'lob',
+  frost_golem: 'lob',
 
   goblin_bomber: 'bounce',
   steam_juggernaut: 'bounce',
@@ -29,7 +30,6 @@ export const HERO_THROW: Record<string, ThrowType> = {
 
   wizard: 'sky',
   amethyst_mage: 'sky',
-  frost_golem: 'sky',
 
   crystal_miner: 'split',
   frost_wastelander: 'split',
@@ -40,6 +40,8 @@ export const HERO_THROW: Record<string, ThrowType> = {
   wardrum_bruiser: 'smash',
 
   pyro_drake: 'fire',
+  venomfin_reaver: 'lob',
+  kraken_corsair: 'bounce',
   lava_forged: 'fire',
   magma_blaster: 'fire',
   molten_caster: 'fire',

@@ -1,6 +1,6 @@
 import { GEMS_PER_CARD } from '../features/economy/gemShop';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, Modal, ScrollView, View } from 'react-native';
+import { Animated, Easing, Image, Modal, PanResponder, ScrollView, View } from 'react-native';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { heroPerkText } from '../features/units/heroPerks';
 import { getThrowInfo } from '../features/units/throwTypes';
@@ -9,6 +9,7 @@ import { TouchableOpacity } from './SoundTouchable';
 import { HeroCardsModal } from './HeroCardsModal';
 import { HeroCard } from './HeroCard';
 import HeroTryModal from './HeroTryModal';
+import RimImage from './RimImage';
 import { GamePopup, PopupButton } from './GamePopup';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
@@ -37,6 +38,7 @@ import { DEFAULT_RIG_BOXES, RIG_CREW_SLOTS, normalizeRigCrewBoxes, RigBoxes, rig
 import WarRigView, { getWarRigContainWidth, getWarRigFitWidth } from './WarRigView';
 import { AppText as Text, GameText } from './GameText';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
+import { HERO_ICONS } from '../features/units/heroIcons';
 import { IconLabel, ResIcon } from './MenuIcons';
 
 const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
@@ -58,31 +60,33 @@ const CREW_PORTRAITS: Record<AmmoType, any> = {
   wizard: require('../../assets/heroes/castle/crew_wizard.webp'),
   frost_golem: require('../../assets/heroes/castle/crew_frost_golem.webp'),
   pyro_drake: require('../../assets/heroes/castle/crew_pyro_drake.webp'),
-  scrap_raider: require('../../assets/heroes/madmax/crew_scrap_raider.png'),
-  frost_wastelander: require('../../assets/heroes/madmax/crew_frost_wastelander.png'),
-  crystal_breaker: require('../../assets/heroes/madmax/crew_crystal_breaker.png'),
-  lava_forged: require('../../assets/heroes/madmax/crew_lava_forged.png'),
-  wasteland_chief: require('../../assets/heroes/madmax/crew_wasteland_chief.png'),
-  ice_pickaxer: require('../../assets/heroes/madmax/crew_ice_pickaxer.png'),
-  arctic_harpooner: require('../../assets/heroes/madmax/crew_arctic_harpooner.png'),
-  frost_brawler: require('../../assets/heroes/madmax/crew_frost_brawler.png'),
-  steam_juggernaut: require('../../assets/heroes/madmax/crew_steam_juggernaut.png'),
-  drill_miner: require('../../assets/heroes/madmax/crew_drill_miner.png'),
-  crystal_miner: require('../../assets/heroes/madmax/crew_crystal_miner.png'),
-  sonic_striker: require('../../assets/heroes/madmax/crew_sonic_striker.png'),
-  iron_bastion: require('../../assets/heroes/madmax/crew_iron_bastion.png'),
-  plasma_gunner: require('../../assets/heroes/madmax/crew_plasma_gunner.png'),
-  amethyst_mage: require('../../assets/heroes/madmax/crew_amethyst_mage.png'),
-  scrap_cleaver: require('../../assets/heroes/madmax/crew_scrap_cleaver.png'),
-  chain_hooker: require('../../assets/heroes/madmax/crew_chain_hooker.png'),
-  magma_blaster: require('../../assets/heroes/madmax/crew_magma_blaster.png'),
-  forge_hammer: require('../../assets/heroes/madmax/crew_forge_hammer.png'),
-  molten_caster: require('../../assets/heroes/madmax/crew_molten_caster.png'),
-  crome_prophet: require('../../assets/heroes/madmax/crew_crome_prophet.png'),
-  dune_stalker: require('../../assets/heroes/madmax/crew_dune_stalker.png'),
-  water_keeper: require('../../assets/heroes/madmax/crew_water_keeper.png'),
-  magnet_scavenger: require('../../assets/heroes/madmax/crew_magnet_scavenger.png'),
-  wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.png'),
+  venomfin_reaver: require('../../assets/heroes/castle/crew_venomfin_reaver.webp'),
+  kraken_corsair: require('../../assets/heroes/castle/crew_kraken_corsair.webp'),
+  scrap_raider: require('../../assets/heroes/madmax/crew_scrap_raider.webp'),
+  frost_wastelander: require('../../assets/heroes/madmax/crew_frost_wastelander.webp'),
+  crystal_breaker: require('../../assets/heroes/madmax/crew_crystal_breaker.webp'),
+  lava_forged: require('../../assets/heroes/madmax/crew_lava_forged.webp'),
+  wasteland_chief: require('../../assets/heroes/madmax/crew_wasteland_chief.webp'),
+  ice_pickaxer: require('../../assets/heroes/madmax/crew_ice_pickaxer.webp'),
+  arctic_harpooner: require('../../assets/heroes/madmax/crew_arctic_harpooner.webp'),
+  frost_brawler: require('../../assets/heroes/madmax/crew_frost_brawler.webp'),
+  steam_juggernaut: require('../../assets/heroes/madmax/crew_steam_juggernaut.webp'),
+  drill_miner: require('../../assets/heroes/madmax/crew_drill_miner.webp'),
+  crystal_miner: require('../../assets/heroes/madmax/crew_crystal_miner.webp'),
+  sonic_striker: require('../../assets/heroes/madmax/crew_sonic_striker.webp'),
+  iron_bastion: require('../../assets/heroes/madmax/crew_iron_bastion.webp'),
+  plasma_gunner: require('../../assets/heroes/madmax/crew_plasma_gunner.webp'),
+  amethyst_mage: require('../../assets/heroes/madmax/crew_amethyst_mage.webp'),
+  scrap_cleaver: require('../../assets/heroes/madmax/crew_scrap_cleaver.webp'),
+  chain_hooker: require('../../assets/heroes/madmax/crew_chain_hooker.webp'),
+  magma_blaster: require('../../assets/heroes/madmax/crew_magma_blaster.webp'),
+  forge_hammer: require('../../assets/heroes/madmax/crew_forge_hammer.webp'),
+  molten_caster: require('../../assets/heroes/madmax/crew_molten_caster.webp'),
+  crome_prophet: require('../../assets/heroes/madmax/crew_crome_prophet.webp'),
+  dune_stalker: require('../../assets/heroes/madmax/crew_dune_stalker.webp'),
+  water_keeper: require('../../assets/heroes/madmax/crew_water_keeper.webp'),
+  magnet_scavenger: require('../../assets/heroes/madmax/crew_magnet_scavenger.webp'),
+  wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.webp'),
 };
 
 const BG_JUNGLE = require('../../assets/backgrounds/bg_jungle.webp');
@@ -94,15 +98,14 @@ const HULL_SPRITES: Record<BlockMaterial, any> = {
 };
 
 /** Cutaway of the castle: room widths (design units) and the wall width under each roof piece (art px). */
+const BRICK_TILE = require('../../assets/cars/rig_brick_tile.png');
 const TOWER_ROOM_W = 62;
 const MID_ROOM_W = 76;
+// Units-page castle at size 1 (it is drawn as big as the panel allows, see cutK)
+const ROOM_H = 64;
+const HULL_W = 224;
+const HULL_H = 122;
 const ROOF_WALL_W = [88, 121, 88];
-const ROOM_BORDER: Record<BlockMaterial, string> = {
-  wood: '#B8742C',
-  stone: '#A9B2BC',
-  reinforced: '#5C7690',
-  roof: '#B8742C',
-};
 
 const RARITY_STYLE: Record<string, { label: string; color: string }> = {
   common: { label: 'COMMON', color: '#F0A43A' },
@@ -266,8 +269,126 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 
   // Crew slot picked to move (first tap); a second tap on another box or castle spot moves it there.
   const [moveSlot, setMoveSlot] = useState<number | null>(null);
+
+  // ---- Hold and drag a hero to another seat (castle rooms and War Rig boxes alike) ----
+  // Hold a seat (~0.26 s): its hero lifts off and follows the finger; let go over another seat to
+  // move it there (or swap with the hero in it). Let go without moving: it stays picked, as a tap.
+  type SeatView = React.ComponentRef<typeof View>;
+  type Drag = { from: number; id: AmmoType; rig: boolean; moved: boolean; captured: boolean };
+  const dragRef = useRef<Drag | null>(null);
+  const seatViews = useRef(new Map<string, SeatView>());
+  const seatRects = useRef(new Map<number, { x: number; y: number; w: number; h: number }>());
+  const dragArea = useRef<SeatView | null>(null);
+  const dragOrigin = useRef({ x: 0, y: 0 });
+  // The hero under the finger moves by an Animated value (no re-render per move); the screen only
+  // re-renders when the seat under it changes.
+  const [dragGhost, setDragGhost] = useState<{ id: AmmoType; over: number | null } | null>(null);
+  const ghostPos = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const overRef = useRef<number | null>(null);
+  const placeGhost = (pageX: number, pageY: number) =>
+    ghostPos.setValue({ x: pageX - dragOrigin.current.x - s(34), y: pageY - dragOrigin.current.y - s(58) });
+  const seatKey = (rig: boolean, i: number) => (rig ? 'r' : 'c') + i;
+  const registerSeat = (rig: boolean, i: number, v: SeatView | null) => {
+    if (v) seatViews.current.set(seatKey(rig, i), v);
+    else seatViews.current.delete(seatKey(rig, i));
+  };
+  const seatAt = (x: number, y: number) => {
+    let best: number | null = null;
+    let bestD = Infinity;
+    seatRects.current.forEach((r, i) => {
+      if (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) return;
+      const d = Math.hypot(x - (r.x + r.w / 2), y - (r.y + r.h / 2));
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    return best;
+  };
+  const startDrag = (rig: boolean, seat: number) => {
+    const from = rig ? heroSlotAtBox(seat) : seat;
+    const id = from >= 0 ? equippedIds[from] : null;
+    if (!id) return false;
+    dragRef.current = { from, id, rig, moved: false, captured: false };
+    setMoveSlot(from);
+    seatRects.current = new Map();
+    dragArea.current?.measureInWindow((x, y) => { dragOrigin.current = { x, y }; });
+    seatViews.current.forEach((v, key) => {
+      if (key[0] !== (rig ? 'r' : 'c')) return;
+      const i = Number(key.slice(1));
+      v.measureInWindow((x, y, w, h) => { seatRects.current.set(i, { x, y, w, h }); });
+    });
+    return true;
+  };
+  const endDrag = (x: number | null, y: number | null) => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    setDragGhost(null);
+    if (!d) return;
+    const target = x === null || y === null ? null : seatAt(x, y);
+    if (target === null) {
+      setMoveSlot(null);
+      return;
+    }
+    const heroName = (id: AmmoType | null) => unitDef(id)?.name ?? 'Hero';
+    setMoveSlot(null);
+    if (d.rig) {
+      if (rigSeats[d.from] === target) return;
+      const atBox = heroSlotAtBox(target);
+      onSeatRigCrew?.(d.from, target);
+      showNotice(atBox !== -1 ? `${heroName(d.id)} ⇄ ${heroName(equippedIds[atBox])} swapped` : `${heroName(d.id)} moved`);
+      return;
+    }
+    if (target === d.from) return;
+    const here = equippedIds[target] ?? null;
+    const unlock = getSlotUnlockState(target, castle, arenaIndex);
+    if (!here && unlock.status !== 'open') {
+      showNotice(`🔒 ${unlock.reason} to use this spot`);
+      return;
+    }
+    onSwapSlots?.(d.from, target);
+    showNotice(here ? `${heroName(d.id)} ⇄ ${heroName(here)} swapped` : `${heroName(d.id)} moved to Floor ${SLOT_COORDS[target].row + 1}`);
+  };
+  // the seat let go of without dragging: keep the hero picked, as if tapped
+  const releaseHold = () => {
+    const d = dragRef.current;
+    if (!d || d.captured) return;
+    dragRef.current = null;
+    setDragGhost(null);
+    const name = unitDef(d.id)?.name ?? 'Hero';
+    showNotice(`Drag ${name} to a spot, or tap a spot to move it`);
+  };
+  // (the responder is made once: it calls the latest drop code through this)
+  const dragFns = useRef({ endDrag, seatAt, placeGhost });
+  dragFns.current = { endDrag, seatAt, placeGhost };
+  const dragPan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: () => !!dragRef.current,
+      onPanResponderGrant: (e) => {
+        const d = dragRef.current;
+        if (!d) return;
+        d.captured = true;
+        dragFns.current.placeGhost(e.nativeEvent.pageX, e.nativeEvent.pageY);
+        overRef.current = null;
+        setDragGhost({ id: d.id, over: null });
+      },
+      onPanResponderMove: (e) => {
+        const d = dragRef.current;
+        if (!d) return;
+        d.moved = true;
+        const { pageX, pageY } = e.nativeEvent;
+        dragFns.current.placeGhost(pageX, pageY);
+        const over = dragFns.current.seatAt(pageX, pageY);
+        if (over !== overRef.current) {
+          overRef.current = over;
+          setDragGhost({ id: d.id, over });
+        }
+      },
+      onPanResponderRelease: (e) => dragFns.current.endDrag(e.nativeEvent.pageX, e.nativeEvent.pageY),
+      onPanResponderTerminate: () => dragFns.current.endDrag(null, null),
+      onPanResponderTerminationRequest: () => false,
+    })
+  ).current;
   // Room the castle has on the left (measured): it is scaled to fit whole, towers and wings too.
   const [rigArea, setRigArea] = useState({ w: 0, h: 0 });
+  const [castleArea, setCastleArea] = useState({ w: 0, h: 0 });
   const handleRigBoxPress = (boxIdx: number) => {
     const heroName = (id: AmmoType | null) => unitDef(id)?.name ?? 'Hero';
     const atBox = heroSlotAtBox(boxIdx);
@@ -304,6 +425,13 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 
   // Castle: a crew slot IS a tower block (SLOT_COORDS), shown at the same place as in battle.
   const castleHeights = getColumnHeights(castle);
+  // The castle on the left fills its panel: as big as fits (up to 1.35x), so heroes read clearly.
+  const cutK = (() => {
+    if (!castleArea.w || !castleArea.h) return 1;
+    const floors = Math.max(1, ...castleHeights);
+    const needH = floors * s(ROOM_H - 4) + s(46) + s(HULL_H - 6);
+    return Math.max(0.8, Math.min(1.35, (castleArea.w * 0.94) / s(HULL_W), (castleArea.h * 0.96) / needH));
+  })();
   const handleCastleSpotPress = (slotIdx: number) => {
     const heroName = (id: AmmoType | null) => unitDef(id)?.name ?? 'Hero';
     const here = equippedIds[slotIdx] ?? null;
@@ -429,7 +557,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
           onPress={() => selectUnit(heroId)}
           activeOpacity={0.85}
         >
-          <Image source={CREW_PORTRAITS[heroId]} style={[styles.collImg, { opacity: wrongWorld ? 0.8 : arenaMet ? 0.6 : 0.32 }]} resizeMode="contain" />
+          <Image source={HERO_ICONS[heroId]} style={[styles.collImg, { opacity: wrongWorld ? 0.8 : arenaMet ? 0.6 : 0.32 }]} resizeMode="contain" />
           <View style={[styles.collFoot, ready && styles.collFootEquipped]}>
             {ready ? (
               <GameText style={styles.collFootText} numberOfLines={1}>CLAIM</GameText>
@@ -463,7 +591,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         activeOpacity={0.85}
       >
         <LinearGradient colors={wrongWorld ? LOCKED_GRAD : RARITY_GRAD[rarityKey(heroId)]} style={styles.tileFill} pointerEvents="none" />
-        <Image source={CREW_PORTRAITS[heroId]} style={styles.collImg} resizeMode="contain" />
+        <Image source={HERO_ICONS[heroId]} style={styles.collImg} resizeMode="contain" />
         <View style={styles.collLvl}>
           <GameText style={styles.collLvlText}>{u.level}</GameText>
         </View>
@@ -782,7 +910,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
             <View style={styles.descBubble}>
               <View style={styles.descNotch} />
               <View style={styles.descIconWrap}>
-                <Image source={CREW_PORTRAITS[selectedUnitId]} style={styles.descIcon} resizeMode="contain" />
+                <Image source={HERO_ICONS[selectedUnitId]} style={styles.descIcon} resizeMode="contain" />
               </View>
               <View style={styles.descDivider} />
               <View style={{ flex: 1 }}>
@@ -860,6 +988,9 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
           </View>
           {selectedRig === 'war_rig' ? (
             <View
+              ref={dragArea}
+              collapsable={false}
+              {...dragPan.panHandlers}
               style={styles.realBoatWrap}
               onLayout={(e) => {
                 const { width: w, height: h } = e.nativeEvent.layout;
@@ -872,15 +1003,39 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                 occupants={rigOccupants}
                 ledgeSeats
                 onPressBox={handleRigBoxPress}
-                selectedIndex={moveSlot !== null ? rigSeats[moveSlot] : null}
+                selectedIndex={dragGhost?.over ?? (moveSlot !== null ? rigSeats[moveSlot] : null)}
+                onLongPressBox={(cell) => { startDrag(true, cell); }}
+                onPressOutBox={releaseHold}
+                registerSeat={(cell, v) => registerSeat(true, cell, v)}
               />
+              {dragGhost && (
+                <Animated.Image
+                  pointerEvents="none"
+                  source={CREW_PORTRAITS[dragGhost.id]}
+                  style={{
+                    position: 'absolute', zIndex: 50, left: 0, top: 0,
+                    width: s(68), height: s(68), opacity: 0.95,
+                    transform: [{ translateX: ghostPos.x }, { translateY: ghostPos.y }, { scale: 1.08 }],
+                  }}
+                  resizeMode="contain"
+                />
+              )}
             </View>
           ) : (
-            <View style={styles.realBoatWrap}>
+            <View
+              ref={dragArea}
+              collapsable={false}
+              {...dragPan.panHandlers}
+              style={styles.realBoatWrap}
+              onLayout={(e) => {
+                const { width: w, height: h } = e.nativeEvent.layout;
+                if (Math.abs(w - castleArea.w) > 1 || Math.abs(h - castleArea.h) > 1) setCastleArea({ w, h });
+              }}
+            >
               {/* One column per tower plus the middle: the same shape as the castle in battle. */}
               <View style={styles.cutawayRow}>
                 {castleHeights.map((h, col) => {
-                  const roomW = s(col === 1 ? MID_ROOM_W : TOWER_ROOM_W);
+                  const roomW = s(col === 1 ? MID_ROOM_W : TOWER_ROOM_W) * cutK;
                   const roofK = roomW / ROOF_WALL_W[col];
                   return (
                     <View key={col} style={[styles.cutawayCol, col !== 1 && { zIndex: 1 }]}>
@@ -890,28 +1045,42 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                         resizeMode="stretch"
                       />
                       {Array.from({ length: h }, (_, i) => h - 1 - i).map((row) => {
-                        const border = ROOM_BORDER[getCastleCell(castle, col, row)?.material ?? 'wood'];
-                        const room = [styles.room, { width: roomW, borderColor: border }];
+                        // (the hull's deck rises in the middle: the middle ground-floor ledge sits above it)
+                        const lift = col === 1 && row === 0 ? s(12) * cutK : 0;
+                        const room = [styles.room, { width: roomW, height: s(ROOM_H) * cutK, paddingBottom: lift }];
+                        // the hero fills the room above its ledge, with a little headroom (never cut off)
+                        const heroSz = Math.min(roomW - s(4), s(ROOM_H) * cutK - lift - s(8) - s(4) * cutK);
+                        // the castle opened up: one dark brick wall behind every room, no frames
+                        const bricks = (
+                          <>
+                            <Image source={BRICK_TILE} style={styles.roomBricks} resizeMode="repeat" />
+                            <View pointerEvents="none" style={styles.roomShade} />
+                          </>
+                        );
                         const slotIdx = SLOT_COORDS.slice(0, CASTLE_HERO_SLOTS).findIndex((c) => c.col === col && c.row === row);
                         if (slotIdx === -1) {
-                          return <LinearGradient key={row} colors={['#2A2118', '#211913']} style={room} />;
+                          return <View key={row} style={room}>{bricks}</View>;
                         }
                         const unitId = equippedIds[slotIdx];
-                        const picked = moveSlot === slotIdx && !!unitId;
+                        const picked = (moveSlot === slotIdx && !!unitId) || dragGhost?.over === slotIdx;
                         return (
+                          <View key={row} ref={(v) => registerSeat(false, slotIdx, v)} collapsable={false}>
                           <TouchableOpacity
-                            key={row}
                             activeOpacity={0.8}
                             onPress={() => handleCastleSpotPress(slotIdx)}
+                            onLongPress={() => { startDrag(false, slotIdx); }}
+                            delayLongPress={260}
+                            onPressOut={releaseHold}
                             accessibilityRole="button"
-                            accessibilityLabel={`Floor ${row + 1} ${col ? 'right' : 'left'}: ${unitId ? unitDef(unitId)?.name ?? 'Hero' : 'empty'}`}
+                            accessibilityLabel={`Floor ${row + 1} ${col === 0 ? 'left' : col === 1 ? 'middle' : 'right'}: ${unitId ? unitDef(unitId)?.name ?? 'Hero' : 'empty'}`}
                           >
-                            <LinearGradient colors={['#2A2118', '#211913']} style={room}>
+                            <View style={room}>
+                              {bricks}
                               {unitId && (
-                                <Image source={CREW_PORTRAITS[unitId]} style={styles.cutawayUnitImg} resizeMode="contain" />
+                                <RimImage source={CREW_PORTRAITS[unitId]} size={heroSz} style={[styles.cutawayUnitImg, { width: heroSz, height: heroSz }]} />
                               )}
                               {/* Same small wall ledge as in battle */}
-                              <View style={[styles.wallLedge, picked && styles.wallLedgePicked]}>
+                              <View style={[styles.wallLedge, { width: roomW - s(10) }, picked && styles.wallLedgePicked]}>
                                 <View style={styles.wallLedgeShine} />
                               </View>
                               <View style={styles.ledgeBrackets}>
@@ -919,15 +1088,28 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                                 <View style={styles.ledgeBracket} />
                               </View>
                               {picked && <View pointerEvents="none" style={styles.spotPicked} />}
-                            </LinearGradient>
+                            </View>
                           </TouchableOpacity>
+                          </View>
                         );
                       })}
                     </View>
                   );
                 })}
               </View>
-            <Image source={HULL_SPRITES[getCastleCell(castle, 1, 0)?.material ?? 'wood']} style={styles.realHullTracks} resizeMode="contain" />
+            <Image source={HULL_SPRITES[getCastleCell(castle, 1, 0)?.material ?? 'wood']} style={[styles.realHullTracks, { width: s(HULL_W) * cutK, height: s(HULL_H) * cutK, marginTop: -s(6) * cutK }]} resizeMode="contain" />
+              {dragGhost && (
+                <Animated.Image
+                  pointerEvents="none"
+                  source={CREW_PORTRAITS[dragGhost.id]}
+                  style={{
+                    position: 'absolute', zIndex: 50, left: 0, top: 0,
+                    width: s(68), height: s(68), opacity: 0.95,
+                    transform: [{ translateX: ghostPos.x }, { translateY: ghostPos.y }, { scale: 1.08 }],
+                  }}
+                  resizeMode="contain"
+                />
+              )}
           </View>
           )}
           {noticeMsg && (
@@ -948,7 +1130,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         style={[styles.rightPanel, isUnitSelected && styles.rightPanelCompact]}
       >
         <View style={styles.rightHeader}>
-          <GameText style={[styles.rightTitle, { color: '#FACC15', letterSpacing: 0.8 }]}>{`⚔️ EQUIPPED CREW  ${battleCrew.filter(Boolean).length}/${isRig ? rigBoxTotal : 6}`}</GameText>
+          <GameText style={[styles.rightTitle, { color: '#FACC15', letterSpacing: 0.8 }]}>{`⚔️ EQUIPPED CREW  ${battleCrew.filter(Boolean).length}/${isRig ? rigBoxTotal : CASTLE_HERO_SLOTS}`}</GameText>
           <TouchableOpacity
             style={styles.homeBtn}
             sound="back"
@@ -965,7 +1147,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
           <View style={styles.cardGrid}>
             {Array.from({
               // Rig: one tile per box plus one locked "Add Rig Box" tile (castle: 6 rooms)
-              length: isRig ? Math.min(RIG_CREW_SLOTS, Math.max(6, rigBoxTotal + 1)) : 6,
+              length: isRig ? Math.min(RIG_CREW_SLOTS, Math.max(6, rigBoxTotal + 1)) : CASTLE_HERO_SLOTS,
             }).map((_, idx) => {
               const unlock = getSlotUnlockState(idx, castle, arenaIndex, rigBoxCount);
               const unitId = equippedIds[idx];
@@ -1022,7 +1204,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                   <View style={styles.cardFace}>
                     <LinearGradient colors={RARITY_GRAD[rarityKey(owned.defId)]} style={styles.tileFill} pointerEvents="none" />
                     <View style={styles.cardHalo} pointerEvents="none" />
-                    <Image source={CREW_PORTRAITS[owned.defId]} style={styles.cardPortrait} resizeMode="contain" />
+                    <Image source={HERO_ICONS[owned.defId]} style={styles.cardPortrait} resizeMode="contain" />
                     <View style={styles.lvlBadge}>
                       <GameText style={styles.lvlBadgeLabel}>LVL</GameText>
                       <GameText style={styles.lvlBadgeNum}>{owned.level}</GameText>
@@ -1053,7 +1235,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                   activeOpacity={0.82}
                 >
                   <LinearGradient colors={LOCKED_GRAD} style={styles.tileFill} pointerEvents="none" />
-                  <Image source={CREW_PORTRAITS[heroId]} style={styles.teaserImg} resizeMode="contain" />
+                  <Image source={HERO_ICONS[heroId]} style={styles.teaserImg} resizeMode="contain" />
                   <View style={styles.lockChip}>
                     <WhiteLockIcon size={s(18)} />
                   </View>
@@ -1227,7 +1409,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                     activeOpacity={0.85}
                   >
                     <LinearGradient colors={RARITY_GRAD[rarityKey(u.defId)]} style={styles.tileFill} pointerEvents="none" />
-                    <Image source={CREW_PORTRAITS[u.defId]} style={styles.pickImg} resizeMode="contain" />
+                    <Image source={HERO_ICONS[u.defId]} style={styles.pickImg} resizeMode="contain" />
                     <View style={styles.pickLvl}>
                       <GameText style={styles.pickLvlText}>{u.level}</GameText>
                     </View>
@@ -1447,11 +1629,13 @@ const RAW_STYLES = {
   realBoatWrap: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
   cutawayRow: { flexDirection: 'row', alignItems: 'flex-end', zIndex: 2 },
   // neighbours share one wall line
-  cutawayCol: { alignItems: 'center', marginHorizontal: -2 },
+  cutawayCol: { alignItems: 'center' },
   room: {
-    height: 52, borderWidth: 4, marginBottom: -4, borderRadius: 4,
+    height: 52, backgroundColor: '#1A1410',
     alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden',
   },
+  roomBricks: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' },
+  roomShade: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'rgba(12,8,6,0.35)' },
   realHullTracks: { width: 224, height: 122, marginTop: -6, zIndex: 4 },
   cutawayUnitImg: { width: 42, height: 42, marginBottom: -3 },
   wallLedge: { width: 50, height: 4, backgroundColor: '#8A5229', borderRadius: 1 },
