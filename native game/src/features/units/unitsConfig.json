@@ -99,6 +99,18 @@
       "unlockArena": 9,
       "unlockCoins": 1200
     },
+    "lurefin_siren": {
+      "id": "lurefin_siren",
+      "name": "Lurefin Siren",
+      "role": "mage",
+      "rarity": "epic",
+      "baseHp": 110,
+      "baseDamage": 64,
+      "hpPerLevel": 19,
+      "dmgPerLevel": 11,
+      "unlockArena": 12,
+      "unlockCoins": 1600
+    },
     "scrap_raider": {
       "id": "scrap_raider",
       "name": "Scrap Raider",

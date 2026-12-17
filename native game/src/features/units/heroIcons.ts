@@ -10,6 +10,7 @@ export const HERO_ICONS: Record<AmmoType, any> = {
   pyro_drake: require('../../../assets/heroes/icons/icon_pyro_drake.webp'),
   venomfin_reaver: require('../../../assets/heroes/icons/icon_venomfin_reaver.webp'),
   kraken_corsair: require('../../../assets/heroes/icons/icon_kraken_corsair.webp'),
+  lurefin_siren: require('../../../assets/heroes/icons/icon_lurefin_siren.webp'),
   scrap_raider: require('../../../assets/heroes/icons/icon_scrap_raider.webp'),
   frost_wastelander: require('../../../assets/heroes/icons/icon_frost_wastelander.webp'),
   crystal_breaker: require('../../../assets/heroes/icons/icon_crystal_breaker.webp'),

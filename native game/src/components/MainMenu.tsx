@@ -53,6 +53,7 @@ const CREW_SPRITES: Record<AmmoType, any> = {
   pyro_drake: require('../../assets/heroes/castle/crew_pyro_drake.webp'),
   venomfin_reaver: require('../../assets/heroes/castle/crew_venomfin_reaver.webp'),
   kraken_corsair: require('../../assets/heroes/castle/crew_kraken_corsair.webp'),
+  lurefin_siren: require('../../assets/heroes/castle/crew_lurefin_siren.webp'),
   scrap_raider: require('../../assets/heroes/madmax/crew_scrap_raider.webp'),
   frost_wastelander: require('../../assets/heroes/madmax/crew_frost_wastelander.webp'),
   crystal_breaker: require('../../assets/heroes/madmax/crew_crystal_breaker.webp'),
@@ -289,13 +290,14 @@ const CASTLE_STACKS = {
   three: { scale: 0.65, near: 18 },
 };
 /**
- * The two sea heroes swim back and forth in the water in front of the castle (arena themes):
+ * The sea heroes swim back and forth in the water in front of the castle (arena themes):
  * head and shoulders above the surface, bobbing, with a ripple and a little wake.
  * `ms` is one crossing; `start` is where on its loop each begins, so they are rarely together.
  */
 const SWIMMERS: { id: AmmoType; h: number; ms: number; start: number; line: number; ar: number }[] = [
   { id: 'venomfin_reaver', h: 74, ms: 23000, start: 0.15, line: 30, ar: 264 / 346 },
-  { id: 'kraken_corsair', h: 70, ms: 29000, start: 0.62, line: 40, ar: 334 / 412 },
+  { id: 'kraken_corsair', h: 70, ms: 29000, start: 0.62, line: 40, ar: 485 / 524 },
+  { id: 'lurefin_siren', h: 72, ms: 26000, start: 0.88, line: 22, ar: 347 / 430 },
 ];
 const SWIM_SHOW = 0.5; // how much of the hero shows above the water
 

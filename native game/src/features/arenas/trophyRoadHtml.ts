@@ -26,6 +26,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
       const HERO_UNLOCK_LABELS = {
         venomfin_reaver: 'VENOMFIN REAVER',
         kraken_corsair: 'KRAKEN CORSAIR',
+        lurefin_siren: 'LUREFIN SIREN',
         scrap_raider: 'SCRAP RAIDER',
         frost_wastelander: 'FROST WASTELANDER',
         crystal_breaker: 'CRYSTAL BREAKER',

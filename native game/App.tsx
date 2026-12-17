@@ -169,6 +169,7 @@ const INITIAL_BATTLE_STATE: BattleState = {
     pyro_drake: AMMO_CONFIGS.pyro_drake.count,
     venomfin_reaver: AMMO_CONFIGS.venomfin_reaver.count,
     kraken_corsair: AMMO_CONFIGS.kraken_corsair.count,
+    lurefin_siren: AMMO_CONFIGS.lurefin_siren.count,
     scrap_raider: AMMO_CONFIGS.scrap_raider.count,
     frost_wastelander: AMMO_CONFIGS.frost_wastelander.count,
     crystal_breaker: AMMO_CONFIGS.crystal_breaker.count,
@@ -775,6 +776,7 @@ function GameApp() {
           pyro_drake: AMMO_CONFIGS.pyro_drake.count,
           venomfin_reaver: AMMO_CONFIGS.venomfin_reaver.count,
           kraken_corsair: AMMO_CONFIGS.kraken_corsair.count,
+          lurefin_siren: AMMO_CONFIGS.lurefin_siren.count,
           scrap_raider: AMMO_CONFIGS.scrap_raider.count,
           frost_wastelander: AMMO_CONFIGS.frost_wastelander.count,
           crystal_breaker: AMMO_CONFIGS.crystal_breaker.count,
@@ -918,6 +920,7 @@ function GameApp() {
               pyro_drake: 99,
               venomfin_reaver: 99,
               kraken_corsair: 99,
+              lurefin_siren: 99,
               scrap_raider: 99,
               frost_wastelander: 99,
               crystal_breaker: 99,
@@ -960,6 +963,16 @@ function GameApp() {
             ? { ...inv, shield: Math.max(0, inv.shield - 1) }
             : { ...inv, bomb: Math.max(0, inv.bomb - 1) }));
         }
+      } else if (msg.type === 'HAPTIC') {
+        if (Platform.OS !== 'web') {
+          if (msg.kind === 'tick') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+          else if (msg.kind === 'fight') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          else if (msg.kind === 'kill') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid).catch(() => {});
+          else if (msg.kind === 'ko') {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+            setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {}), 140);
+          }
+        }
       } else if (msg.type === 'IMPACT') {
         if (Platform.OS !== 'web' && (msg.intensity > 0.35 || msg.destroyedCount > 0)) {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
@@ -989,6 +1002,11 @@ function GameApp() {
 
         if (msg.winner && !rewardAppliedRef.current) {
           rewardAppliedRef.current = true;
+          if (Platform.OS !== 'web') {
+            Haptics.notificationAsync(msg.winner === 'player'
+              ? Haptics.NotificationFeedbackType.Success
+              : Haptics.NotificationFeedbackType.Error).catch(() => {});
+          }
           const mult = matchedOpponent?.bucket.rewardMultiplier ?? 1.0;
           const lossMult = matchedOpponent?.bucket.trophyLossMultiplier ?? 1.0;
           setRecentResults((prev) => [...prev.slice(-9), msg.winner === 'player' ? 'win' : 'loss']);

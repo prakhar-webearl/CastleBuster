@@ -13,6 +13,7 @@ export const HERO_PERK_KIND: Record<string, HeroPerkKind> = {
   pyro_drake: 'wood',
   venomfin_reaver: 'crew',
   kraken_corsair: 'blast',
+  lurefin_siren: 'crew',
   scrap_raider: 'blast',
   frost_wastelander: 'armor',
   crystal_breaker: 'armor',

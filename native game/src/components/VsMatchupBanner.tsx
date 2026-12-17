@@ -17,6 +17,7 @@ export const CREW_PORTRAITS: Record<AmmoType, any> = {
   pyro_drake: require('../../assets/heroes/castle/crew_pyro_drake.webp'),
   venomfin_reaver: require('../../assets/heroes/castle/crew_venomfin_reaver.webp'),
   kraken_corsair: require('../../assets/heroes/castle/crew_kraken_corsair.webp'),
+  lurefin_siren: require('../../assets/heroes/castle/crew_lurefin_siren.webp'),
   scrap_raider: require('../../assets/heroes/madmax/crew_scrap_raider.webp'),
   frost_wastelander: require('../../assets/heroes/madmax/crew_frost_wastelander.webp'),
   crystal_breaker: require('../../assets/heroes/madmax/crew_crystal_breaker.webp'),

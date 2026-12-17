@@ -88,7 +88,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         forge_hammer: ['heavy', 'hammer'], molten_caster: ['fire', 'molten'], crome_prophet: ['mirror', 'crystal'],
         dune_stalker: ['sand', 'sand'], water_keeper: ['water', 'water'], magnet_scavenger: ['magnet', 'magnet'],
         wardrum_bruiser: ['drum', 'drum'],
-        venomfin_reaver: ['water', 'molten'], kraken_corsair: ['fuse', 'water'],
+        venomfin_reaver: ['water', 'molten'], kraken_corsair: ['fuse', 'water'], lurefin_siren: ['water', 'water'],
       };
       const heroSound = (id) => (HERO_SOUND[id] ? id : 'iron_ball');
       const aimSound = (id) => 'aim_' + HERO_SOUND[heroSound(id)][0];
@@ -189,6 +189,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // a ball of acid spat out of the shark's jaws; the kraken's barnacle mine flies fuse first
         venomfin_reaver: { fly: 48, ax: 0.5, hand: 0.42, spin: true },
         kraken_corsair: { fly: 56, ax: 0.62, hand: 0.46 },
+        // the siren's water bubble (a fish caught inside): floats upright, wobbling, and bursts on the castle
+        lurefin_siren: { fly: 58, ax: 0.5, hand: 0.5, float: true },
         // Mad Max heroes. spin: tumbles end over end (tools, bombs, rocks); otherwise it flies
         // nose first (arrows, harpoons, rockets, comets). rot: the art's own tilt, undone.
         scrap_raider: { fly: 52, ax: 0.5, hand: 0.46, spin: true },
@@ -3017,6 +3019,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // side under the VS screen (INTRO_VS) before the first turn starts.
       const INTRO_DRIVE = 2.4;
       const INTRO_VS = 2.0;
+      // "3, 2, 1, FIGHT!" plays after the VS screen, before the first turn (the intro is that much longer)
+      const COUNT_T = 2.1;
+      const INTRO_HOLD = INTRO_VS + COUNT_T;
       const INTRO_DIST = 560;
       let introTimer = 1.0;
       // Practice (the Units page's TRY): one throw, no turn clock and no winner; once the throw
@@ -3026,8 +3031,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let introVsSent = false;
       // How far each tank still is from its spot: eases out so they brake as they arrive.
       function getIntroOffset() {
-        if (introTimer <= INTRO_VS) return 0;
-        const p = Math.min(1, (introTimer - INTRO_VS) / INTRO_DRIVE);
+        if (introTimer <= INTRO_HOLD) return 0;
+        const p = Math.min(1, (introTimer - INTRO_HOLD) / INTRO_DRIVE);
         return INTRO_DIST * p * p;
       }
       let forceOverview = false;
@@ -3534,8 +3539,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         moveFuel = 1.0;
         lastFuelSent = 100;
         lastSentSec = 28;
-        introTimer = INTRO_DRIVE + INTRO_VS;
+        introTimer = INTRO_DRIVE + INTRO_HOLD;
         introVsSent = false;
+        resetVibe();
+        fishDrops = [];
+        fishLeaps = [];
         forceOverview = false;
         overviewK = 0;
         camX = WORLD_W * 0.5;
@@ -4158,7 +4166,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const hullTopY = comp.height - hullH + 8;
           const cutLimitY = isRig ? comp.height - 42 : hullTopY;
           // War rig: a hit tears a smaller hole in the box; the dark inner wall shows through it.
-          let cut = compY < cutLimitY && ammoId !== 'magma_blaster' && ammoId !== 'venomfin_reaver' ? 0.55 : false;
+          let cut = compY < cutLimitY && ammoId !== 'magma_blaster' && ammoId !== 'venomfin_reaver' && ammoId !== 'lurefin_siren' ? 0.55 : false;
           if (cut && !isRig) {
             // Castle: only a wall that still stands gets a hole, sized to the damage it has taken,
             // and never so many that a standing wall looks destroyed. Roofs are only scorched.
@@ -4191,7 +4199,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             if (!own || (own.holes || 0) >= 3) cut = false;
             else {
               own.holes = (own.holes || 0) + 1;
-              if (ammoId !== 'magma_blaster' && ammoId !== 'venomfin_reaver') spawnBoxChips(own, x, y, dirX, 4);
+              if (ammoId !== 'magma_blaster' && ammoId !== 'venomfin_reaver' && ammoId !== 'lurefin_siren') spawnBoxChips(own, x, y, dirX, 4);
             }
           }
           stampCraterIntoLayers(targetOwner, compX, compY, craterR, dirX, dirY, 16, cut, own);
@@ -4228,6 +4236,27 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             else { playerRecoilX = Math.min(playerRecoilX, -10 * dmgScale); playerRock = -0.08 * dmgScale; }
           }
           screenShake = Math.min(16, Math.max(screenShake, 4 + dmgScale * 5));
+          shakeTime = 0;
+          return;
+        }
+        // Lurefin Siren: the fish lands jaws first: a wet slap, a green flash of its lure, droplets.
+        if (ammoId === 'lurefin_siren') {
+          trails.push({ x, y, r: 26, color: '#d9f99d', life: 0.14, maxLife: 0.14, isFlash: true });
+          trails.push({ x, y, r: 8, maxR: 80, color: 'rgba(196,181,253,0.9)', life: 0.4, maxLife: 0.4, isRing: true });
+          trails.push({ x, y, r: 6, maxR: 50, color: 'rgba(153,246,228,0.9)', life: 0.3, maxLife: 0.3, isRing: true });
+          for (let d = 0; d < 4; d++) trails.push({ x: x + (Math.random() - 0.5) * 30, y, vx: (Math.random() - 0.5) * 40, vy: -30, r: 10, maxR: 32, life: 0.8, maxLife: 0.8, isDust: true, color: 'rgba(240,253,250,0.6)' });
+          // the bubble pops: its skin flies off as little bubbles
+          for (let d = 0; d < 9; d++) {
+            const a = Math.random() * Math.PI * 2;
+            trails.push({ x: x + Math.cos(a) * 22, y: y + Math.sin(a) * 22, r: 3, maxR: 5 + Math.random() * 6, color: 'rgba(204,251,241,0.9)', life: 0.35 + Math.random() * 0.2, maxLife: 0.55, isRing: true });
+          }
+          for (let i = 0; i < 22; i++) {
+            if (sparks.length > 120) sparks.shift();
+            const a = -Math.PI * Math.random();
+            const sp = 120 + Math.random() * 200;
+            sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.45, maxLife: 0.6, color: ['#f0fdfa', '#99f6e4', '#c4b5fd', '#a3e635'][i % 4] });
+          }
+          screenShake = Math.min(12, Math.max(screenShake, 5));
           shakeTime = 0;
           return;
         }
@@ -4396,7 +4425,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       // Per-hero body centre (fraction of sprite width) where the upper body pivots at the
       // waist; measured from each sprite's legs. Waist sits at 55% of sprite height.
-      const HERO_RIG_PX = { crew_venomfin_reaver: 0.429, crew_kraken_corsair: 0.442, crew_frost_golem: 0.545, crew_pyro_drake: 0.477, crew_scrap_raider: 0.507, crew_frost_wastelander: 0.411, crew_crystal_breaker: 0.401, crew_lava_forged: 0.306, crew_wasteland_chief: 0.367, crew_ice_pickaxer: 0.368, crew_arctic_harpooner: 0.352, crew_frost_brawler: 0.47, crew_steam_juggernaut: 0.438, crew_drill_miner: 0.394, crew_crystal_miner: 0.441, crew_sonic_striker: 0.392, crew_iron_bastion: 0.521, crew_plasma_gunner: 0.367, crew_amethyst_mage: 0.452, crew_scrap_cleaver: 0.375, crew_chain_hooker: 0.414, crew_magma_blaster: 0.441, crew_forge_hammer: 0.435, crew_molten_caster: 0.481, crew_crome_prophet: 0.459, crew_dune_stalker: 0.442, crew_water_keeper: 0.391, crew_magnet_scavenger: 0.471, crew_wardrum_bruiser: 0.516 };
+      const HERO_RIG_PX = { crew_lurefin_siren: 0.55, crew_venomfin_reaver: 0.429, crew_kraken_corsair: 0.55, crew_frost_golem: 0.545, crew_pyro_drake: 0.477, crew_scrap_raider: 0.507, crew_frost_wastelander: 0.411, crew_crystal_breaker: 0.401, crew_lava_forged: 0.306, crew_wasteland_chief: 0.367, crew_ice_pickaxer: 0.368, crew_arctic_harpooner: 0.352, crew_frost_brawler: 0.47, crew_steam_juggernaut: 0.438, crew_drill_miner: 0.394, crew_crystal_miner: 0.441, crew_sonic_striker: 0.392, crew_iron_bastion: 0.521, crew_plasma_gunner: 0.367, crew_amethyst_mage: 0.452, crew_scrap_cleaver: 0.375, crew_chain_hooker: 0.414, crew_magma_blaster: 0.441, crew_forge_hammer: 0.435, crew_molten_caster: 0.481, crew_crome_prophet: 0.459, crew_dune_stalker: 0.442, crew_water_keeper: 0.391, crew_magnet_scavenger: 0.471, crew_wardrum_bruiser: 0.516 };
       const HERO_WAIST = 0.55;
       // Draws a hero sprite split at the waist: legs stay put, the upper body (head, arms,
       // weapon) rotates by upperAng around the hip. Returns the pivot (hero-local space).
@@ -4540,6 +4569,187 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         ctx.restore();
       }
 
+      // ---- Game feel: announcer calls, shot combo, hit-stop, final-shot slow motion, countdown ----
+      let slowMoTimer = 0;
+      let killCam = null; // world point the camera closes in on for the killing blow
+      let calls = []; // big screen calls: { text, sub, color, edge, t, life, size }
+      let firstBlood = false;
+      let shotLive = false;
+      let comboBoxes = 0;
+      let comboShow = 0; // seconds the combo counter stays after the shot
+      let shotKills = 0;
+      let shotKiller = null;
+      let countShown = -1;
+      function resetVibe() {
+        slowMoTimer = 0; killCam = null; calls = []; firstBlood = false; shotLive = false;
+        comboBoxes = 0; comboShow = 0; shotKills = 0; shotKiller = null; countShown = -1;
+      }
+      function hitStop(s) { if (slowMoTimer <= 0) hitStopTimer = Math.max(hitStopTimer, s); }
+      function buzz(kind) { postToRN({ type: 'HAPTIC', kind }); }
+      // mine = good news for the player (gold), else the enemy's (red)
+      function call(text, mine, opts) {
+        const o = opts || {};
+        calls = calls.filter((c) => c.slot !== (o.slot || 'main'));
+        calls.push({ text, sub: o.sub || '', slot: o.slot || 'main', t: 0, life: o.life || 1.45, size: o.size || 1,
+          color: o.color || (mine ? '#fde047' : '#fca5a5'), edge: o.edge || (mine ? '#b45309' : '#991b1b') });
+      }
+      // 3, 2, 1 in the last COUNT_T seconds of the intro, FIGHT! as the first turn starts
+      function countdownTick(was, now) {
+        const step = COUNT_T / 3;
+        const idx = now <= 0 ? 3 : now > COUNT_T ? -1 : Math.min(2, Math.floor((COUNT_T - now) / step));
+        if (idx < 0 || idx === countShown) return;
+        countShown = idx;
+        if (idx < 3) {
+          call(String(3 - idx), true, { slot: 'count', life: step, size: 1.5, color: '#ffffff', edge: '#0369a1' });
+          sfx('tap');
+          buzz('tick');
+        } else {
+          call('FIGHT!', true, { slot: 'count', life: 0.9, size: 1.45, color: '#fde047', edge: '#c2410c' });
+          screenShake = Math.max(screenShake, 6);
+          buzz('fight');
+        }
+      }
+      // Every frame: who fell and what broke since the last frame (whatever did it),
+      // counted per shot for the combo and the kill calls.
+      function watchVibe() {
+        if (practiceMode) {
+          for (const u of crewUnits) if (!u.alive) u.downSeen = true;
+          for (const b of blocks) if (!b.alive) b.downSeen = true;
+          return;
+        }
+        const live = !winner && (projectiles.length > 0 || isResolvingShot || !!pendingShot);
+        if (live && !shotLive) { comboBoxes = 0; shotKills = 0; shotKiller = turn; }
+        if (!live && shotLive) {
+          if (comboBoxes >= 6 && shotKills === 0) call('DEMOLITION!', shotKiller === 'player', { sub: comboBoxes + ' blocks down' });
+          comboShow = comboBoxes >= 3 ? 1.1 : 0;
+        }
+        shotLive = live;
+        if (!live && comboShow > 0) comboShow = Math.max(0, comboShow - 1 / 60);
+        for (const b of blocks) {
+          if (b.alive || b.downSeen) continue;
+          b.downSeen = true;
+          if (live && b.owner !== shotKiller) comboBoxes++;
+        }
+        const fallen = [];
+        for (const u of crewUnits) {
+          if (u.alive || u.downSeen) continue;
+          u.downSeen = true;
+          fallen.push(u);
+        }
+        if (!fallen.length || winner) return;
+        for (const u of fallen) {
+          const mine = u.owner === 'enemy'; // an enemy hero down is good news
+          if (live && u.owner !== shotKiller) shotKills++;
+          const head = u.directAt != null && nowSec - u.directAt < 0.6;
+          const n = live ? shotKills : 1;
+          if (n >= 4) call('MEGA KILL!', mine, { size: 1.25 });
+          else if (n === 3) call('TRIPLE KILL!', mine, { size: 1.15 });
+          else if (n === 2) call('DOUBLE KILL!', mine);
+          else if (!firstBlood) call('FIRST BLOOD!', mine, { sub: mine ? '' : 'the enemy struck first' });
+          else if (head) call('HEADSHOT!', mine, { size: 0.9 });
+          else call('HERO DOWN!', mine, { size: 0.8, life: 1.1 });
+          firstBlood = true;
+        }
+        buzz('kill');
+        // The last hero of a side: the blow plays in slow motion with a close-up.
+        for (const team of ['player', 'enemy']) {
+          const left = crewUnits.some((u) => u.owner === team && u.alive);
+          const had = fallen.find((u) => u.owner === team);
+          if (!left && had && !killCam) {
+            slowMoTimer = 1.7;
+            hitStopTimer = 0;
+            killCam = { x: had.x, y: had.y };
+            call('K.O.!', team === 'enemy', { size: 1.5, life: 1.9 });
+            screenShake = Math.max(screenShake, 9);
+            buzz('ko');
+          }
+        }
+        if (!killCam) hitStop(0.1);
+      }
+      function drawVibe(rdt) {
+        const live = shotLive && comboBoxes >= 3;
+        if (!calls.length && !live && comboShow <= 0) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, renderRes);
+        const W = canvas.width / dpr;
+        const H = canvas.height / dpr;
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        for (let i = calls.length - 1; i >= 0; i--) {
+          const c = calls[i];
+          c.t += rdt;
+          if (c.t >= c.life) { calls.splice(i, 1); continue; }
+          const inK = Math.min(1, c.t / 0.16);
+          const pop = c.t < 0.16 ? 1.6 - 0.6 * inK * inK : c.t < 0.26 ? 1 + 0.06 * Math.sin(((c.t - 0.16) / 0.1) * Math.PI) : 1;
+          const fade = Math.min(1, (c.life - c.t) / 0.3);
+          const fs = Math.round(Math.min(W, H * 1.6) * 0.085 * c.size);
+          const y = c.slot === 'count' ? H * 0.42 : H * 0.27;
+          ctx.save();
+          ctx.globalAlpha = fade * Math.min(1, c.t / 0.06);
+          ctx.translate(W / 2, y);
+          ctx.scale(pop, pop);
+          ctx.rotate(c.slot === 'count' ? 0 : -0.03);
+          // a soft coloured glow behind the call
+          ctx.shadowColor = c.color;
+          ctx.shadowBlur = 18;
+          ctx.font = '900 ' + fs + 'px system-ui, -apple-system, sans-serif';
+          ctx.lineWidth = Math.max(5, fs * 0.16);
+          ctx.strokeStyle = c.edge;
+          ctx.strokeText(c.text, 0, 0);
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = c.color;
+          ctx.fillText(c.text, 0, 0);
+          // light sweeping across the letters
+          const tw = ctx.measureText(c.text).width;
+          const sx = -tw / 2 + (tw + 60) * Math.min(1, c.t / 0.5) - 30;
+          const g = ctx.createLinearGradient(sx - 26, 0, sx + 26, 0);
+          g.addColorStop(0, 'rgba(255,255,255,0)');
+          g.addColorStop(0.5, 'rgba(255,255,255,0.75)');
+          g.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.globalCompositeOperation = 'source-atop';
+          ctx.fillStyle = g;
+          ctx.fillText(c.text, 0, 0);
+          ctx.globalCompositeOperation = 'source-over';
+          if (c.sub) {
+            ctx.font = '800 ' + Math.round(fs * 0.3) + 'px system-ui, -apple-system, sans-serif';
+            ctx.lineWidth = 4;
+            ctx.strokeText(c.sub.toUpperCase(), 0, fs * 0.62);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(c.sub.toUpperCase(), 0, fs * 0.62);
+          }
+          ctx.restore();
+        }
+        // the combo counter: blocks this shot has broken, ticking up as they fall
+        if (live || comboShow > 0) {
+          const n = comboBoxes;
+          const fs = Math.round(Math.min(W, H * 1.6) * 0.05);
+          const x = W * 0.5;
+          const y = H * 0.14;
+          const mine = shotKiller === 'player';
+          ctx.save();
+          ctx.globalAlpha = live ? 1 : Math.min(1, comboShow / 0.3);
+          ctx.translate(x, y);
+          const beat = 1 + 0.08 * Math.max(0, Math.sin(nowSec * 12));
+          ctx.scale(beat, beat);
+          const label = 'x' + n + ' COMBO';
+          ctx.font = '900 ' + fs + 'px system-ui, -apple-system, sans-serif';
+          const w = ctx.measureText(label).width + fs * 1.2;
+          const h = fs * 1.45;
+          ctx.fillStyle = mine ? 'rgba(234, 88, 12, 0.9)' : 'rgba(185, 28, 28, 0.9)';
+          ctx.strokeStyle = mine ? '#fde047' : '#fecaca';
+          ctx.lineWidth = 3;
+          roundRectPath(ctx, -w / 2, -h / 2, w, h, h / 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(label, 0, 1);
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
       // ---- Hero powers ----
       function teamTopPos(team) {
         const x = team === 'player' ? playerX : enemyX;
@@ -4663,6 +4873,181 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           o.burn = { total, t: 0, delay: 0.25, acc: 0, shown: 0, textAt: 0, acid: true, dur: ACID_SECS };
         }
       }
+      // ---- Lurefin Siren: an anglerfish that latches on and chews ----
+      const FISH_BITES = 6;
+      const FISH_SECS = 2.7;
+      const FISH_SCHOOL = 4; // fish that come out of one throw
+      const FISH_TOTAL = 1.7; // all their bites together, x the hero's damage
+      const FISH_HERO_K = 1.3; // a fish on a hero bites harder
+      let fishDrops = []; // fish that let go, falling and fading
+      let fishLeaps = []; // fish on their way from the burst lure to their spot
+      function leapSpot(f) {
+        const o = f.o;
+        if (o.ammo) return { x: o.x, y: o.y + 15 - heroDrawSize(o.owner) * 0.55 };
+        return { x: o.x + f.ox, y: o.y + f.oy };
+      }
+      function updateFishLeaps(dt) {
+        for (let i = fishLeaps.length - 1; i >= 0; i--) {
+          const f = fishLeaps[i];
+          f.t += dt;
+          if (f.t < f.dur) continue;
+          fishLeaps.splice(i, 1);
+          // its spot is gone (box broke, hero fell): it goes for the nearest thing still standing
+          let o = f.o;
+          if (!o.alive) {
+            const p = leapSpot(f);
+            let bd = Infinity;
+            o = null;
+            for (const b of blocks) {
+              if (!b.alive || b.owner !== f.o.owner) continue;
+              const d = Math.hypot(b.x - p.x, b.y - p.y);
+              if (d < bd) { bd = d; o = b; }
+            }
+            if (!o) continue;
+            f.ox = 0; f.oy = 0;
+          }
+          const p = leapSpot({ ...f, o });
+          latchFish(o, f.dmg, p.x >= f.x0 ? 1 : -1, f.ox, f.oy);
+          trails.push({ x: p.x, y: p.y, r: 6, maxR: 30, color: 'rgba(196,181,253,0.9)', life: 0.25, maxLife: 0.25, isRing: true });
+          sfx('crew_hurt');
+        }
+      }
+      function latchFish(o, total, dir, ox, oy) {
+        const half = o.ammo ? 0 : 1;
+        const B = o.burn && o.burn.bite ? o.burn : null;
+        if (B) { B.total += total; B.extra = (B.extra || 0) + 1; return; } // another fish on the same spot: more to chew
+        o.burn = {
+          total: Math.max(FISH_BITES, total), t: 0, delay: 0.22, acc: 0, shown: 0, textAt: 0,
+          bite: true, n: FISH_BITES, dur: FISH_SECS, dir: dir >= 0 ? 1 : -1, lastBite: nowSec,
+          ox: half ? Math.max(-o.w * 0.32, Math.min(o.w * 0.32, ox)) : 0,
+          oy: half ? Math.max(-o.h * 0.3, Math.min(o.h * 0.3, oy)) : 0,
+        };
+        o.hurtAt = nowSec;
+      }
+      function fishSpot(o, B) {
+        if (o.ammo) return { x: o.x - B.dir * 8, y: o.y + 15 - heroDrawSize(o.owner) * 0.55 };
+        return { x: o.x + B.ox, y: o.y + B.oy };
+      }
+      function fishChomp(o, B) {
+        B.lastBite = nowSec;
+        const p = fishSpot(o, B);
+        for (let i = 0; i < 7; i++) {
+          if (sparks.length > 120) sparks.shift();
+          const a = -Math.PI * Math.random();
+          const sp = 70 + Math.random() * 130;
+          sparks.push({ x: p.x + B.dir * 14, y: p.y, vx: Math.cos(a) * sp - B.dir * 40, vy: Math.sin(a) * sp, life: 0.4, maxLife: 0.5,
+            color: o.ammo ? ['#fca5a5', '#ef4444', '#c4b5fd'][i % 3] : ['#d6d3d1', '#a8a29e', '#c4b5fd'][i % 3] });
+        }
+        if (!o.ammo) spawnDebris(p.x + B.dir * 12, p.y, '#a8a29e', 3, -B.dir, -0.5);
+        sfx(o.ammo ? 'crew_hurt' : (WALL_SOUND[o.material] || 'wall_stone'));
+        if (o.owner === 'enemy') enemyRecoilX = Math.max(enemyRecoilX, 3); else playerRecoilX = Math.min(playerRecoilX, -3);
+        screenShake = Math.max(screenShake, 3);
+      }
+      function fishLetGo(o, B) {
+        const p = fishSpot(o, B);
+        fishDrops.push({ x: p.x, y: p.y, vx: -B.dir * (60 + Math.random() * 40), vy: -160, rot: 0, vr: -B.dir * 5, dir: B.dir, t: 0 });
+      }
+      // The box it was chewing breaks: the fish goes for the hero inside, with what is left of its bites.
+      function fishJump(o, B) {
+        const left = B.total - B.acc;
+        const hero = crewUnits.find((u) => u.alive && u.owner === o.owner && u.col === o.col && u.row === o.row);
+        if (hero && left > 0 && B.n - Math.round((B.acc / B.total) * B.n) > 0) {
+          const bitesLeft = Math.max(2, B.n - Math.round((B.acc / B.total) * B.n));
+          hero.burn = { total: Math.max(bitesLeft, Math.round(left * 1.15)), t: 0, delay: 0.18, acc: 0, shown: 0, textAt: 0,
+            bite: true, n: bitesLeft, dur: (FISH_SECS / FISH_BITES) * bitesLeft, dir: B.dir, lastBite: nowSec, ox: 0, oy: 0 };
+          floatingTexts.push({ x: hero.x, y: hero.y - 96, text: '🐟 GOT YOU!', color: '#c4b5fd', edge: '#4c1d95', life: 1.1, maxLife: 1.1, scale: 0.7 });
+        } else fishLetGo(o, B);
+      }
+      // jaw: 0 = mouth wide open (as drawn), 1 = snapped shut. The lower jaw (a mouth-shaped
+      // piece of the art: hinge at the back of the mouth, along the gap under the top teeth,
+      // round the front and back under the chin) is drawn again over the fish, swung up.
+      const FISH_JAW = [[0.47, 0.64], [0.56, 0.6], [0.7, 0.57], [0.86, 0.56], [0.92, 0.6], [0.93, 1.0], [0.5, 1.0], [0.44, 0.82]];
+      const FISH_HINGE = [0.48, 0.66];
+      const FISH_SHUT = 0.3;
+      function drawFish(img, x, y, dir, w, rot, alpha, jaw = 0) {
+        const h = w * (img.naturalHeight / img.naturalWidth);
+        const x0 = -w * 0.55;
+        const y0 = -h / 2;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(x, y);
+        ctx.scale(dir, 1);
+        ctx.rotate(rot);
+        ctx.drawImage(img, x0, y0, w, h);
+        if (jaw > 0.02) {
+          const hx = x0 + w * FISH_HINGE[0], hy = y0 + h * FISH_HINGE[1];
+          ctx.translate(hx, hy);
+          ctx.rotate(-FISH_SHUT * jaw);
+          ctx.translate(-hx, -hy);
+          ctx.beginPath();
+          FISH_JAW.forEach(([fx, fy], k) => (k ? ctx.lineTo(x0 + w * fx, y0 + h * fy) : ctx.moveTo(x0 + w * fx, y0 + h * fy)));
+          ctx.closePath();
+          ctx.clip();
+          ctx.drawImage(img, x0, y0, w, h);
+        }
+        ctx.restore();
+      }
+      function drawFishLatches(dt) {
+        const img = madmaxShootImgs.lurefin_fish;
+        if (!img || !img.complete || !img.naturalWidth) return;
+        for (const o of [...blocks, ...crewUnits]) {
+          const B = o.burn;
+          if (!B || !B.bite || !o.alive) continue;
+          const p = fishSpot(o, B);
+          const since = nowSec - B.lastBite;
+          // a bite: it pulls back, then lunges in with its jaws, squashing on the hit
+          const lunge = since < 0.16 ? Math.sin((since / 0.16) * Math.PI) : 0;
+          const wiggle = Math.sin(nowSec * 15 + o.x) * 0.07;
+          const w = o.ammo ? 44 : 48;
+          // the jaw: snaps shut in 0.07s on each bite, holds, then slowly opens wide again
+          const snap = since < 0.07 ? since / 0.07 : since < 0.13 ? 1 : since < 0.32 ? 1 - (since - 0.13) / 0.19 : 0;
+          const chew = Math.max(snap, 0.18 + 0.14 * Math.sin(nowSec * 9 + o.x));
+          drawFish(img, p.x + B.dir * (lunge * 7 - 4), p.y, B.dir, w * (1 + lunge * 0.1), wiggle - lunge * 0.12, 1, chew);
+          if (B.extra && !o.ammo) drawFish(img, p.x - B.dir * 10, p.y + 12, -B.dir, w * 0.85, -wiggle + lunge * 0.1, 1, Math.max(0, 0.5 + 0.5 * Math.sin(nowSec * 11 + 1.7)));
+          // the moment the jaws meet: a white crunch flash between the teeth
+          if (since < 0.12) {
+            const mx = p.x + B.dir * (w * 0.28 + lunge * 7 - 4);
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.fillStyle = 'rgba(255, 255, 255, ' + (0.7 * (1 - since / 0.12)).toFixed(2) + ')';
+            ctx.beginPath();
+            ctx.arc(mx, p.y + w * 0.08, 7 + since * 60, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+          // the lure on its head glows and pulses
+          const g = 0.5 + 0.5 * Math.sin(nowSec * 6);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = 'rgba(190, 242, 100, ' + (0.25 + 0.3 * g).toFixed(2) + ')';
+          ctx.beginPath();
+          ctx.arc(p.x + B.dir * (w * 0.4 + lunge * 7 - 4), p.y - w * 0.13, 5 + g * 4, 0, Math.PI * 2); // the bulb on its lure
+          ctx.fill();
+          ctx.restore();
+        }
+        updateFishLeaps(dt);
+        for (const f of fishLeaps) {
+          if (f.t < 0) continue;
+          const k = Math.min(1, f.t / f.dur);
+          const p = leapSpot(f);
+          const x = f.x0 + (p.x - f.x0) * k;
+          const y = f.y0 + (p.y - f.y0) * k - Math.sin(k * Math.PI) * 70;
+          const ang = Math.atan2((p.y - f.y0) - Math.cos(k * Math.PI) * 70 * Math.PI, p.x - f.x0);
+          const dir = p.x >= f.x0 ? 1 : -1;
+          drawFish(img, x, y, dir, 38, dir > 0 ? ang : Math.PI - ang, 1, Math.max(0, Math.sin(f.t * 22)));
+          if (Math.random() < 0.35 && sparks.length < 110) sparks.push({ x, y, vx: (Math.random() - 0.5) * 40, vy: 20, life: 0.3, maxLife: 0.3, color: '#99f6e4' });
+        }
+        for (let i = fishDrops.length - 1; i >= 0; i--) {
+          const f = fishDrops[i];
+          f.t += dt;
+          f.vy += GRAVITY * 0.7 * dt;
+          f.x += f.vx * dt;
+          f.y += f.vy * dt;
+          f.rot += f.vr * dt;
+          if (f.t > 1.1) { fishDrops.splice(i, 1); continue; }
+          drawFish(img, f.x, f.y, f.dir, 42, f.rot, Math.min(1, (1.1 - f.t) / 0.35));
+        }
+      }
       function anyBurning() {
         return blocks.some((o) => o.alive && o.burn) || crewUnits.some((o) => o.alive && o.burn);
       }
@@ -4676,14 +5061,21 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (B.delay > 0) { B.delay -= dt; continue; }
           B.t += dt;
           const dur = B.dur || BURN_SECS;
-          const due = Math.min(B.total, Math.round((B.total * Math.min(1, B.t / dur))));
+          const share = B.bite ? Math.floor(Math.min(1, B.t / dur) * B.n + 1e-6) / B.n : Math.min(1, B.t / dur);
+          const due = Math.min(B.total, Math.round(B.total * share));
           const step = due - B.acc;
           const done = B.t >= dur;
           if (step > 0) {
             B.acc = due;
             B.shown += step;
+            if (B.bite) fishChomp(o, B);
             if (o.ammo) {
-              if (hurtCrew(o, step, B.acid ? '#a3e635' : '#fb923c')) { sfxLater('crew_down', 0.1); o.burn = null; continue; }
+              if (hurtCrew(o, step, B.bite ? '#c4b5fd' : B.acid ? '#a3e635' : '#fb923c')) {
+                sfxLater('crew_down', 0.1);
+                if (B.bite) fishLetGo(o, B);
+                o.burn = null;
+                continue;
+              }
             } else {
               o.hp -= step;
               o.hurtAt = nowSec;
@@ -4692,6 +5084,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 o.alive = false;
                 if (B.melt) o.meltAt = nowSec;
                 o.burn = null;
+                if (B.bite) fishJump(o, B);
                 blocksDestroyed++;
                 broke = o;
                 destroyBlockVisual(o, 0, 1, o.x, o.y, 0.22);
@@ -4702,12 +5095,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             }
           }
           // a "-N" every so often, not one per frame
-          if (B.shown > 0 && (B.t - B.textAt > 0.6 || done)) {
+          if (B.shown > 0 && (B.t - B.textAt > 0.6 || done || B.bite)) {
             B.textAt = B.t;
-            floatingTexts.push({ x: o.x, y: o.y - 20, text: (B.acid ? '🧪 -' : '🔥 -') + B.shown, color: B.acid ? '#a3e635' : '#fb923c', life: 1.1, maxLife: 1.1, scale: 0.75 });
+            floatingTexts.push({ x: o.x + (B.bite ? (Math.random() - 0.5) * 16 : 0), y: o.y - 20 - (B.bite && o.ammo ? 40 : 0), text: (B.bite ? '-' : B.acid ? '🧪 -' : '🔥 -') + B.shown, color: B.bite ? '#c4b5fd' : B.acid ? '#a3e635' : '#fb923c', life: 1.1, maxLife: 1.1, scale: 0.75 });
             B.shown = 0;
           }
-          if (done) o.burn = null;
+          if (done) {
+            if (B.bite) fishLetGo(o, B);
+            o.burn = null;
+          }
         }
         if (broke) {
           sfx(crackSound(broke.material || 'wood'));
@@ -4794,7 +5190,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         ctx.globalCompositeOperation = 'lighter';
         const melting = [];
         for (const b of blocks) {
-          if (!b.alive || !b.burn || b.burn.acid) continue;
+          if (!b.alive || !b.burn || b.burn.acid || b.burn.bite) continue;
           const k = level(b.burn);
           if (b.burn.melt) {
             // red-hot: the box glows from inside, pulsing
@@ -4815,7 +5211,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             drawFireTongue(fx, fy, (26 + ((i * 53) % 4) * 6) * (0.75 + 0.25 * Math.sin(nowSec * 5 + i)), b.x * 0.1 + i * 2.3, k);
           }
         }
-        for (const u of crewUnits) if (u.alive && u.burn && !u.burn.melt && !u.burn.acid) drawFireTongue(u.x - 10, u.y + 13, 26, u.x * 0.1, level(u.burn));
+        for (const u of crewUnits) if (u.alive && u.burn && !u.burn.melt && !u.burn.acid && !u.burn.bite) drawFireTongue(u.x - 10, u.y + 13, 26, u.x * 0.1, level(u.burn));
         ctx.globalCompositeOperation = 'source-over';
         // molten metal running down the melting boxes, a blob at each tip
         for (const b of melting) {
@@ -5872,6 +6268,43 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const d = blockHitDist(b, hitX, hitY);
           if (d < struckD) { struckD = d; struck = b; }
         }
+        // Lurefin Siren: no blast. The thrown lure bursts open and a school of anglerfish leaps
+        // out: each one flies to its own spot anywhere on the castle (boxes, or heroes out in the
+        // open) and latches on there to chew. A hero hit head-on gets the first fish straight away.
+        const fishOnly = cfg.id === 'lurefin_siren';
+        if (fishOnly) {
+          const openHero = (u) => {
+            if (!u.alive || u.owner !== targetOwner) return false;
+            const cw = blocks.find((b) => b.owner === targetOwner && b.col === u.col && b.row === u.row);
+            return !cw || !cw.alive || cw.hiddenByHole || u.exposedByHole;
+          };
+          const total = baseDmg * dmgMult * FISH_TOTAL;
+          const each = total / FISH_SCHOOL;
+          const heroEach = Math.round(each * FISH_HERO_K * perkMult(cfg, 'crew'));
+          const boxEach = Math.round(each);
+          const direct = crewUnits.find((u) => u.alive && u.owner === targetOwner && u.directAt != null && nowSec - u.directAt < 0.3) || null;
+          // every spot it could land on (each box, each hero out in the open), shuffled; a hero in
+          // the open is put in twice so it is picked a little more often. Each fish takes a
+          // different spot while there are enough of them.
+          // (a throw that misses the castle lets its fish loose on the ground: they get nowhere)
+          const reached = !!direct || !!struck || blocks.some((b) => b.alive && b.owner === targetOwner && blockHitDist(b, hitX, hitY) < blastPx + 40);
+          const pool = [];
+          if (reached) for (const b of blocks) if (b.alive && b.owner === targetOwner) pool.push(b);
+          if (reached) for (const u of crewUnits) if (u !== direct && openHero(u)) pool.push(u, u);
+          for (let k = pool.length - 1; k > 0; k--) { const r = Math.floor(Math.random() * (k + 1)); [pool[k], pool[r]] = [pool[r], pool[k]]; }
+          const spots = [...new Set(pool)];
+          let n = 0;
+          if (direct) { latchFish(direct, heroEach, dirX, 0, 0); n++; }
+          for (let k = 0; spots.length && n < FISH_SCHOOL; k++) {
+            const o = spots[k % spots.length];
+            const ox = o.ammo ? 0 : (Math.random() - 0.5) * o.w * 0.6;
+            const oy = o.ammo ? 0 : (Math.random() - 0.5) * o.h * 0.55;
+            fishLeaps.push({ x0: hitX, y0: hitY, o, ox, oy, t: -n * 0.07, dur: 0.42 + Math.random() * 0.22,
+              dmg: o.ammo ? heroEach : boxEach, dir: Math.random() < 0.5 ? 1 : -1, spin: (Math.random() - 0.5) * 9 });
+            n++;
+          }
+          if (n > 0) castleHit = true;
+        }
         // Heavy smash: the shock runs down the floors under the hit, or sideways on the lowest one.
         const quake = new Map();
         if (kind === 'smash' && struck && !hitRigBase) {
@@ -5883,7 +6316,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (quake.size) screenShake = Math.max(screenShake, 13);
         }
         for (const b of blocks) {
-          if (hitRigBase) break;
+          if (hitRigBase || fishOnly) break;
           if (!b.alive || b.owner !== targetOwner || (cfg.skip && cfg.skip.has(b))) continue;
           const dist = b === struck ? Math.min(struckD, blastPx * 0.8) : blockHitDist(b, hitX, hitY);
           const shock = quake.get(b) || 0;
@@ -5977,7 +6410,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (dd <= reach && dd < primaryDist) { primaryDist = dd; primaryCrew = u; }
         }
         for (const u of crewUnits) {
-          if (hitRigBase) break;
+          if (hitRigBase || fishOnly) break;
           if (!u.alive || u.owner !== targetOwner) continue;
           // Crew is protected only while its covering wall block is still alive and visually covering the hero!
           const coverWall = blocks.find((b) => b.owner === targetOwner && b.col === u.col && b.row === u.row);
@@ -6071,16 +6504,20 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
         if (totalDmg > 0) {
           const isCrit = totalDmg >= 85;
+          const isMega = totalDmg >= 150;
           floatingTexts.push({
             x: hitX + (Math.random() - 0.5) * 18,
             y: hitY - 26,
             text: (isCrit ? '💥 ' : '') + '-' + Math.min(totalDmg, 195),
-            color: isCrit ? '#facc15' : '#fef08a',
-            life: 1.15,
-            maxLife: 1.15,
-            scale: isCrit ? 1.2 : 1,
+            color: isMega ? '#fb923c' : isCrit ? '#facc15' : '#fef08a',
+            edge: isMega ? '#7c2d12' : isCrit ? '#854d0e' : '#713f12',
+            life: isCrit ? 1.35 : 1.15,
+            maxLife: isCrit ? 1.35 : 1.15,
+            scale: isMega ? 1.6 : isCrit ? 1.35 : 1,
           });
+          if (isCrit) floatingTexts.push({ x: hitX, y: hitY - 70, text: isMega ? 'MEGA HIT!' : 'CRITICAL!', color: isMega ? '#fdba74' : '#fde047', edge: '#7c2d12', life: 0.9, maxLife: 0.9, scale: 0.62 });
         }
+        if (destroyedNow >= 2 || totalDmg >= 85) hitStop(totalDmg >= 150 || destroyedNow >= 4 ? 0.11 : 0.07);
         postToRN({ type: 'IMPACT', intensity: Math.min(1, cfg.blastRadius / 4), destroyedCount: destroyedNow });
         syncStateToRN();
       }
@@ -6693,7 +7130,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             }
           }
           else if (msg.type === 'ACTIVATE_GADGET') {
-            if (turn !== 'player' || isResolvingShot || winner) return;
+            if (turn !== 'player' || isResolvingShot || winner || introTimer > 0) return;
             if (msg.gadget === 'shield' && !playerShieldActive) {
               playerShieldActive = true;
               sfx('shield');
@@ -6975,7 +7412,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // Screens tick a little unevenly; moving by the averaged frame time keeps flight smooth.
         const rawDt = Math.min(0.033, (now - lastTime) / 1000);
         frameDt += (rawDt - frameDt) * 0.2;
-        const dt = Math.abs(rawDt - frameDt) > 0.009 ? rawDt : frameDt;
+        const realDt = Math.abs(rawDt - frameDt) > 0.009 ? rawDt : frameDt;
+        if (hitStopTimer > 0) hitStopTimer = Math.max(0, hitStopTimer - realDt);
+        if (slowMoTimer > 0) slowMoTimer = Math.max(0, slowMoTimer - realDt);
+        if (slowMoTimer === 0) killCam = null;
+        // (slow motion eases back to full speed over its last 0.45s)
+        const timeK = hitStopTimer > 0 ? 0.06
+          : slowMoTimer > 0 ? (slowMoTimer > 0.45 ? 0.28 : 0.28 + 0.72 * (1 - slowMoTimer / 0.45)) : 1;
+        const dt = realDt * timeK;
         nowSec = now / 1000;
         if (laterSfx.length) runLaterSfx();
         lastTime = now;
@@ -7004,10 +7448,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           lastFpsTime = now;
         }
 
-        if (hitStopTimer > 0) {
-          hitStopTimer = Math.max(0, hitStopTimer - dt);
-        }
-        const simDt = hitStopTimer > 0 ? dt * 0.08 : dt;
+        const simDt = dt;
+        watchVibe();
         if (warmList.length) { warmOne(); warmOne(); }
         updateIslands();
         updateCarves(dt);
@@ -7116,8 +7558,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
 
         if (introTimer > 0) {
+          const introWas = introTimer;
           introTimer = Math.max(0, introTimer - simDt);
-          if (!introVsSent && introTimer <= INTRO_VS && blocks.length > 0) {
+          if (!practiceMode && blocks.length > 0) countdownTick(introWas, introTimer);
+          if (!introVsSent && introTimer <= INTRO_HOLD && blocks.length > 0) {
             introVsSent = true;
             screenShake = Math.max(screenShake, 5);
             postToRN({ type: 'INTRO_VS' });
@@ -7442,6 +7886,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 if (Math.abs(p.x - u.x) < 28 && Math.abs(p.y - u.y) < 32) {
                   hit = true;
                   struckHero = u;
+                  u.directAt = nowSec;
                   break;
                 }
               }
@@ -7535,7 +7980,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (projectiles.length === 0 && !pendingShot) {
             postImpactTimer += dt;
           }
-          if (projectiles.length === 0 && !pendingShot && explosions.length === 0 && carves.length === 0 && !anyBurning() && lavaFuses.length === 0 && stickyBombs.length === 0 && droppingDrums.length === 0 && tidalSurges.length === 0 && krakenHits.length === 0 && shoves.length === 0 && sway.player.t > 1.4 && sway.enemy.t > 1.4 && !pinnedShots.some((q) => !q.landed || q.t - q.landT < 1.1) && carveClock - lastCarveAt > 0.7 && postImpactTimer >= resolveHold && resolveTimer > 1.0) {
+          if (projectiles.length === 0 && !pendingShot && explosions.length === 0 && carves.length === 0 && !anyBurning() && fishLeaps.length === 0 && lavaFuses.length === 0 && stickyBombs.length === 0 && droppingDrums.length === 0 && tidalSurges.length === 0 && krakenHits.length === 0 && shoves.length === 0 && sway.player.t > 1.4 && sway.enemy.t > 1.4 && !pinnedShots.some((q) => !q.landed || q.t - q.landT < 1.1) && carveClock - lastCarveAt > 0.7 && postImpactTimer >= resolveHold && resolveTimer > 1.0) {
             resolveHold = 0.9;
             isResolvingShot = false;
             burnTick();
@@ -7730,6 +8175,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             }
           }
         }
+        if (killCam && !winner) {
+          targetCamX = killCam.x;
+          targetCamZoom = Math.max(targetCamZoom, 1.55);
+        }
         targetCamZoom += camPunch;
         // Every change of view starts gently instead of with a jerk.
         const camMode = introFrame ? 'in' : overview ? 'all' : pendingShot ? 'throw' : projectiles.length > 0 ? 'shot' : isResolvingShot ? 'hit' : moveDir !== 0 ? 'move' : isAiming ? 'aim' : heroCam ? 'hero' : turn;
@@ -7745,7 +8194,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           camZoom = resultTween.z0 + (targetCamZoom - resultTween.z0) * resultTween.k;
         } else {
           resultTween = null;
-          camZoom += (targetCamZoom - camZoom) * Math.min(1, dt * 5.5 * camRate);
+          camZoom += (targetCamZoom - camZoom) * Math.min(1, (killCam ? realDt * 1.6 : dt) * 5.5 * camRate);
         }
         const halfVisW = (WORLD_W * 0.5) / camZoom;
         // On victory the right half is covered by the result panel, so let the camera
@@ -7761,7 +8210,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // needs a wider view is still centred on your tank instead of the middle of the field)
         const camMinX = halfVisW - Math.max(rigFocusCam ? BG_EDGE - 20 : 0, rearOver, wide);
         const clampedTargetX = Math.max(camMinX, Math.min(camMaxX, targetCamX));
-        camX += (clampedTargetX - camX) * Math.min(1, dt * 6.0 * camRate);
+        camX += (clampedTargetX - camX) * Math.min(1, (killCam ? realDt * 1.6 : dt) * 6.0 * camRate);
         camX = Math.max(rigFocusCam || rearOver > 0 || wide > 1 ? camMinX : Math.min(camX, halfVisW), Math.min(camMaxX, camX));
         if (resultTween) camX = resultTween.x0 + (clampedTargetX - resultTween.x0) * resultTween.k;
         // War rigs are low: when zoomed in, slide the view down just enough that the ground
@@ -9865,7 +10314,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             ctx.save();
             const fit = SHOOT_FIT[p.cfg.id];
             if (fit && fit.spin) ctx.rotate(p.age * 7 * (p.vx < 0 ? -1 : 1));
-            else {
+            else if (fit && fit.float) {
+              ctx.rotate(Math.sin(p.age * 6) * 0.12);
+              const wob = 1 + Math.sin(p.age * 11) * 0.05;
+              ctx.scale(wob, 2 - wob);
+            } else {
               ctx.rotate(Math.atan2(p.vy, p.vx));
               if (p.vx < 0 && fit) ctx.scale(1, -1); // keep the light on top when flying left
               if (fit && fit.rot) ctx.rotate(fit.rot);
@@ -10225,6 +10678,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
 
         drawHeroFxBadges();
+        drawFishLatches(dt);
 
         // 10. Floating Damage Numbers (now with a pop-in scale animation)
         for (let i = floatingTexts.length - 1; i >= 0; i--) {
@@ -10242,6 +10696,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.scale(sc, sc);
           ctx.font = '900 32px system-ui, -apple-system, sans-serif';
           ctx.textAlign = 'center';
+          if (ft.edge) {
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = ft.edge;
+            ctx.strokeText(ft.text, 0, 0);
+          }
           ctx.fillStyle = ft.color;
           ctx.fillText(ft.text, 0, 0);
           ctx.restore();
@@ -10319,6 +10779,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
           ctx.restore();
         }
+        drawVibe(realDt);
       }
 
       postToRN({ type: 'ENGINE_READY' });

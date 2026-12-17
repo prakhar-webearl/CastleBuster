@@ -1,4 +1,4 @@
-export type AmmoType = 'iron_ball' | 'goblin_bomber' | 'archer' | 'wizard' | 'frost_golem' | 'pyro_drake' | 'venomfin_reaver' | 'kraken_corsair' | 'scrap_raider' | 'frost_wastelander' | 'crystal_breaker' | 'lava_forged' | 'wasteland_chief' | 'ice_pickaxer' | 'arctic_harpooner' | 'frost_brawler' | 'steam_juggernaut' | 'drill_miner' | 'crystal_miner' | 'sonic_striker' | 'iron_bastion' | 'plasma_gunner' | 'amethyst_mage' | 'scrap_cleaver' | 'chain_hooker' | 'magma_blaster' | 'forge_hammer' | 'molten_caster' | 'crome_prophet' | 'dune_stalker' | 'water_keeper' | 'magnet_scavenger' | 'wardrum_bruiser';
+export type AmmoType = 'iron_ball' | 'goblin_bomber' | 'archer' | 'wizard' | 'frost_golem' | 'pyro_drake' | 'venomfin_reaver' | 'kraken_corsair' | 'lurefin_siren' | 'scrap_raider' | 'frost_wastelander' | 'crystal_breaker' | 'lava_forged' | 'wasteland_chief' | 'ice_pickaxer' | 'arctic_harpooner' | 'frost_brawler' | 'steam_juggernaut' | 'drill_miner' | 'crystal_miner' | 'sonic_striker' | 'iron_bastion' | 'plasma_gunner' | 'amethyst_mage' | 'scrap_cleaver' | 'chain_hooker' | 'magma_blaster' | 'forge_hammer' | 'molten_caster' | 'crome_prophet' | 'dune_stalker' | 'water_keeper' | 'magnet_scavenger' | 'wardrum_bruiser';
 
 export type GadgetType = 'shield' | 'hull_cannon';
 
@@ -141,6 +141,7 @@ export type WebToRNMessage =
   | { type: 'SHOT_FIRED'; owner: TurnOwner; ammo: AmmoType }
   | { type: 'GADGET_USED'; owner: TurnOwner; gadget: GadgetType }
   | { type: 'IMPACT'; intensity: number; destroyedCount: number }
+  | { type: 'HAPTIC'; kind: 'tick' | 'fight' | 'kill' | 'ko' }
   | {
       type: 'STATE_SYNC';
       playerHpPercent: number;

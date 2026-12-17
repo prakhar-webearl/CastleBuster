@@ -437,6 +437,9 @@
       "road": "#bef264",
       "icon": "🏛️",
       "unlockHint": "Arena 13 Mastery",
+      "heroUnlocks": [
+        "lurefin_siren"
+      ],
       "rewards": [
         {
           "id": "a13_r1",

@@ -80,6 +80,7 @@ export const ALL_HERO_IDS: AmmoType[] = [
   'pyro_drake',
   'venomfin_reaver',
   'kraken_corsair',
+  'lurefin_siren',
   'scrap_raider',
   'frost_wastelander',
   'crystal_breaker',
@@ -233,6 +234,7 @@ export function buildCrewFromEquipped(
 export const HERO_POWERS: Partial<Record<AmmoType, { name: string; text: string }>> = {
   venomfin_reaver: { name: 'Acid Spit', text: 'Spits a ball of acid: it splashes over the hit area and eats into every box and hero in it for a few seconds.' },
   kraken_corsair: { name: 'Tidal Surge', text: 'Its barnacle mine bounces once and bursts in a wave: the whole enemy castle rocks like a boat and is pushed back a little, and the wave crashes into the next box on each side (45% damage).' },
+  lurefin_siren: { name: 'Feeding Frenzy', text: 'Throws a lure that bursts into 4 anglerfish: they leap all over the enemy castle, latch onto boxes and heroes out in the open, and bite again and again for a few seconds.' },
   frost_golem: { name: 'Deep Freeze', text: 'Freezes enemy heroes in its blast whose wall is broken: they cannot throw on their next turn. One hero always stays free.' },
   crome_prophet: { name: 'Mirror Flash', text: 'Blinds every enemy hero inside the blast: their next shot wobbles off target.' },
   dune_stalker: { name: 'Sandstorm Cloak', text: 'Each shot wraps your crew in sand: the next enemy shot may miss.' },

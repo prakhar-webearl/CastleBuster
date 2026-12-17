@@ -57,6 +57,7 @@ export type SfxName =
   | 'shot_pyro_drake'
   | 'shot_venomfin_reaver'
   | 'shot_kraken_corsair'
+  | 'shot_lurefin_siren'
   | 'shot_scrap_cleaver'
   | 'shot_scrap_raider'
   | 'shot_sonic_striker'
@@ -169,6 +170,7 @@ const SOURCES: Record<SfxName, number> = {
   shot_pyro_drake: require('../../assets/audio/shot_pyro_drake.wav'),
   shot_venomfin_reaver: require('../../assets/audio/shot_water_keeper.wav'),
   shot_kraken_corsair: require('../../assets/audio/shot_goblin_bomber.wav'),
+  shot_lurefin_siren: require('../../assets/audio/shot_water_keeper.wav'),
   shot_scrap_cleaver: require('../../assets/audio/shot_scrap_cleaver.wav'),
   shot_scrap_raider: require('../../assets/audio/shot_scrap_raider.wav'),
   shot_sonic_striker: require('../../assets/audio/shot_sonic_striker.wav'),

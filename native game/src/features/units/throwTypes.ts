@@ -42,6 +42,7 @@ export const HERO_THROW: Record<string, ThrowType> = {
   pyro_drake: 'fire',
   venomfin_reaver: 'lob',
   kraken_corsair: 'bounce',
+  lurefin_siren: 'lob',
   lava_forged: 'fire',
   magma_blaster: 'fire',
   molten_caster: 'fire',
