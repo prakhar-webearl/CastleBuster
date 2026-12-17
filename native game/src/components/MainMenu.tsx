@@ -295,9 +295,8 @@ const CASTLE_STACKS = {
  * `ms` is one crossing; `start` is where on its loop each begins, so they are rarely together.
  */
 const SWIMMERS: { id: AmmoType; h: number; ms: number; start: number; line: number; ar: number }[] = [
-  { id: 'venomfin_reaver', h: 74, ms: 23000, start: 0.15, line: 30, ar: 264 / 346 },
-  { id: 'kraken_corsair', h: 70, ms: 29000, start: 0.62, line: 40, ar: 485 / 524 },
-  { id: 'lurefin_siren', h: 72, ms: 26000, start: 0.88, line: 22, ar: 347 / 430 },
+  { id: 'venomfin_reaver', h: 64, ms: 23000, start: 0.15, line: 58, ar: 264 / 346 },
+  { id: 'kraken_corsair', h: 60, ms: 29000, start: 0.62, line: 66, ar: 485 / 524 },
 ];
 const SWIM_SHOW = 0.5; // how much of the hero shows above the water
 
@@ -345,9 +344,6 @@ function SwimmingHeroes({ s, width }: { s: (n: number) => number; width: number 
             key={w.id}
             style={{ position: 'absolute', left: 0, bottom: s(w.line) - s(8), width: W, height: showH + s(16), transform: [{ translateX: x }, { scaleX: flip }] }}
           >
-            {/* the wake behind it and the ripple round it */}
-            <Animated.View style={{ position: 'absolute', left: -W * 0.35, bottom: s(4), width: W * 0.55, height: s(7), borderRadius: s(4), backgroundColor: 'rgba(255,255,255,0.35)', opacity: ringFade }} />
-            <Animated.View style={{ position: 'absolute', left: W * 0.08, bottom: s(3), width: W * 0.84, height: s(11), borderRadius: s(6), borderWidth: s(2), borderColor: 'rgba(255,255,255,0.85)', backgroundColor: 'rgba(255,255,255,0.18)', opacity: ringFade, transform: [{ scaleX: ring }] }} />
             {/* only the part above the water shows */}
             <View style={{ position: 'absolute', left: 0, bottom: s(8), width: W, height: showH, overflow: 'hidden' }}>
               <Animated.Image
@@ -365,7 +361,206 @@ function SwimmingHeroes({ s, width }: { s: (n: number) => number; width: number 
     </View>
   );
 }
-const StyleSheetAbs = { position: 'absolute' as const, left: 0, right: 0, top: 0, bottom: 0, zIndex: 6 };
+// (zIndex 0 and drawn before the castle: the swimmers are in the water behind the boat)
+const StyleSheetAbs = { position: 'absolute' as const, left: 0, right: 0, top: 0, bottom: 0, zIndex: 0 };
+
+/**
+ * Lurefin Siren: swims in through the water, then leaps out with a flip and lands on a perch:
+ * one visit on the dock where the crew walk, the next on the castle boat's rail. She sits there
+ * a while, then dives back in head first and swims off. The clock runs 0 -> 2 (two visits).
+ */
+const SIREN_VISIT_MS = 34000;
+const SIREN_AR = 347 / 430;
+const SIREN_LINE = 54; // her water line while swimming (behind the boat)
+// one visit's timeline (share of the visit)
+const SP = { inEnd: 0.36, dip: 0.014, upEnd: 0.405, land: 0.425, sitEnd: 0.72, crouch: 0.012, downEnd: 0.765 };
+type SirenSpot = { x: number; y: number; face: 1 | -1 };
+type Pt = [number, number | string];
+/** Joins one visit's keyframes for both visits into one interpolation on the 0..2 clock. */
+const visits = (spots: SirenSpot[], frames: (spot: SirenSpot) => Pt[]) => {
+  const inputRange: number[] = [];
+  const outputRange: (number | string)[] = [];
+  spots.forEach((spot, i) => {
+    for (const [t, v] of frames(spot)) {
+      const at = i + Math.max(0.0005, Math.min(0.9995, t));
+      if (inputRange.length && at <= inputRange[inputRange.length - 1]) continue;
+      inputRange.push(at);
+      outputRange.push(v);
+    }
+  });
+  return { inputRange, outputRange, extrapolate: 'clamp' as const } as any;
+};
+
+// one shared clock, so the swimming and the perch layers stay exactly in step
+const sirenClock = new Animated.Value(0);
+const sirenBob = new Animated.Value(0);
+function SirenVisitor({ s, width, layer, deck }: { s: (n: number) => number; width: number; layer: 'sea' | 'dock'; deck: { x: number; y: number } }) {
+  const clock = sirenClock;
+  const bob = sirenBob;
+  useEffect(() => {
+    if (layer !== 'sea') return; // the sea layer drives the shared clock
+    clock.setValue(0);
+    const lap = Animated.loop(Animated.timing(clock, { toValue: 2, duration: SIREN_VISIT_MS * 2, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER }));
+    const paddle = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: 1, duration: 640, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+        Animated.timing(bob, { toValue: 0, duration: 640, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+      ])
+    );
+    lap.start();
+    paddle.start();
+    return () => { lap.stop(); paddle.stop(); };
+  }, [bob, clock, layer]);
+
+  const H = s(66);
+  const W = H * SIREN_AR;
+  const seaY = s(SIREN_LINE); // water line (bottom offset)
+  // visit 1: the dock left of the castle, facing it; visit 2: the boat's rail, facing the middle
+  const spots: SirenSpot[] = [
+    { x: width * 0.28 - W / 2, y: -s(3), face: 1 },
+    { x: deck.x - W / 2, y: deck.y, face: -1 },
+  ];
+
+  if (layer === 'sea') {
+    // swimming: in from the right to the jump spot, then from there off to the left
+    const x = clock.interpolate(visits(spots, (p) => [[0, width + W * 0.2], [SP.inEnd, p.x], [SP.downEnd, p.x], [1, -W * 1.2]]));
+    const show = clock.interpolate(visits(spots, () => [[0, 1], [SP.inEnd, 1], [SP.inEnd + 0.001, 0], [SP.downEnd, 0], [SP.downEnd + 0.001, 1], [1, 1]]));
+    // she sinks a little, gathering herself, just before she bursts out
+    const dip = clock.interpolate(visits(spots, () => [[0, 0], [SP.inEnd - SP.dip, 0], [SP.inEnd, s(12)], [SP.inEnd + 0.001, 0], [1, 0]]));
+    const rise = bob.interpolate({ inputRange: [0, 1], outputRange: [s(3), -s(2)] });
+    const tilt = bob.interpolate({ inputRange: [0, 1], outputRange: ['-5deg', '5deg'] });
+    const ringFade = bob.interpolate({ inputRange: [0, 1], outputRange: [0.75, 0.4] });
+    const ring = bob.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.15] });
+    // the splash where she bursts out and where she dives back in
+    const at = clock.interpolate(visits(spots, (p) => [[0, p.x], [1, p.x]]));
+    const burst = (t0: number) => ({
+      ring: clock.interpolate(visits(spots, () => [[t0 - 0.001, 0], [t0, 1], [t0 + 0.04, 0]])),
+      grow: clock.interpolate(visits(spots, () => [[t0, 0.3], [t0 + 0.04, 1.9]])),
+    });
+    const out = burst(SP.inEnd), back = burst(SP.downEnd);
+    // a spout of water thrown up as she leaves, and as she goes back in
+    const spout = (t0: number) => ({
+      op: clock.interpolate(visits(spots, () => [[t0 - 0.001, 0], [t0, 1], [t0 + 0.012, 0.9], [t0 + 0.03, 0]])),
+      h: clock.interpolate(visits(spots, () => [[t0, 0.1], [t0 + 0.012, 1], [t0 + 0.03, 0.2]])),
+    });
+    const sp1 = spout(SP.inEnd), sp2 = spout(SP.downEnd);
+    // droplets flung up and falling back
+    const DROPS = [-0.5, -0.3, -0.1, 0.12, 0.32, 0.52];
+    const drop = (t0: number, k: number, d: number) => ({
+      op: clock.interpolate(visits(spots, () => [[t0 - 0.001, 0], [t0, 1], [t0 + 0.035, 0.8], [t0 + 0.04, 0]])),
+      y: clock.interpolate(visits(spots, () => [[t0, 0], [t0 + 0.016, -s(46 + (k % 3) * 16)], [t0 + 0.04, s(6)]])),
+      x: clock.interpolate(visits(spots, () => [[t0, 0], [t0 + 0.04, d * W * 1.6]])),
+    });
+    const showH = H * SWIM_SHOW;
+    const splashAt = (b: { ring: any; grow: any }, sp: { op: any; h: any }, t0: number) => (
+      <>
+        <Animated.View style={{ position: 'absolute', left: -W * 0.3, bottom: seaY - s(6), width: W * 1.6, height: s(16), borderRadius: s(8), borderWidth: s(3), borderColor: 'rgba(255,255,255,0.9)', backgroundColor: 'rgba(255,255,255,0.3)', opacity: b.ring, transform: [{ translateX: at }, { scaleX: b.grow }] }} />
+        <Animated.View style={{ position: 'absolute', left: W * 0.2, bottom: seaY - s(2), width: W * 0.6, height: s(60), borderTopLeftRadius: s(30), borderTopRightRadius: s(30), backgroundColor: 'rgba(236,254,255,0.85)', opacity: sp.op, transformOrigin: 'bottom', transform: [{ translateX: at }, { scaleY: sp.h }] }} />
+        {DROPS.map((d, k) => {
+          const q = drop(t0, k, d);
+          return <Animated.View key={`${t0}_${k}`} style={{ position: 'absolute', left: W * 0.5 - s(4), bottom: seaY + s(4), width: s(7 + (k % 2) * 3), height: s(9 + (k % 2) * 3), borderRadius: s(6), backgroundColor: k % 2 ? 'rgba(204,251,241,0.95)' : 'rgba(255,255,255,0.95)', opacity: q.op, transform: [{ translateX: at }, { translateX: q.x }, { translateY: q.y }] }} />;
+        })}
+      </>
+    );
+    return (
+      <View pointerEvents="none" style={StyleSheetAbs}>
+        {splashAt(out, sp1, SP.inEnd)}
+        {splashAt(back, sp2, SP.downEnd)}
+        <Animated.View style={{ position: 'absolute', left: 0, bottom: seaY - s(8), width: W, height: showH + s(16), opacity: show, transform: [{ translateX: x }, { scaleX: -1 }] }}>
+          <View style={{ position: 'absolute', left: 0, bottom: s(8), width: W, height: showH, overflow: 'hidden' }}>
+            <Animated.Image
+              source={CREW_SPRITES.lurefin_siren}
+              style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, transformOrigin: 'bottom', transform: [{ translateY: rise }, { translateY: dip }, { rotate: tilt }] }}
+              resizeMode="contain"
+            />
+          </View>
+        </Animated.View>
+      </View>
+    );
+  }
+
+  // ---- the leap up, sitting on the perch, the dive back in ----
+  const show = clock.interpolate(visits(spots, () => [[0, 0], [SP.inEnd, 0], [SP.inEnd + 0.001, 1], [SP.downEnd, 1], [SP.downEnd + 0.001, 0], [1, 0]]));
+  const x = clock.interpolate(visits(spots, (p) => [[0, p.x], [1, p.x]]));
+  // height of her feet above the stage's bottom, along two arcs (sampled so they read as curves)
+  const arc = (t0: number, t1: number, y0: number, y1: number, top: number): Pt[] =>
+    [0, 0.2, 0.4, 0.55, 0.7, 0.85, 1].map((u) => [t0 + (t1 - t0) * u, -(y0 + (y1 - y0) * u + 4 * (top - Math.max(y0, y1)) * u * (1 - u))]);
+  const lift = clock.interpolate(visits(spots, (p) => {
+    const top = Math.max(p.y, seaY) + s(80);
+    return [
+      ...arc(SP.inEnd, SP.upEnd, seaY - s(18), p.y, top),
+      [SP.land, -p.y],
+      [SP.sitEnd, -p.y],
+      ...arc(SP.sitEnd + SP.crouch, SP.downEnd, p.y, seaY - s(24), top - s(10)),
+    ];
+  }));
+  // a front flip on the way up; head first on the way down
+  const spin = clock.interpolate(visits(spots, () => [
+    [SP.inEnd, '20deg'], [(SP.inEnd + SP.upEnd) / 2, '-160deg'], [SP.upEnd - 0.006, '-345deg'], [SP.upEnd, '-360deg'],
+    [SP.sitEnd + SP.crouch, '-360deg'], [(SP.sitEnd + SP.downEnd) / 2, '-320deg'], [SP.downEnd, '-200deg'],
+  ]));
+  // stretch as she flies, squash as she lands (and a little bounce), crouch before the dive
+  const sy = clock.interpolate(visits(spots, () => [
+    [SP.inEnd, 1.15], [SP.upEnd - 0.004, 1.12], [SP.upEnd, 0.78], [SP.upEnd + 0.007, 1.08], [SP.land, 1],
+    [SP.sitEnd, 1], [SP.sitEnd + SP.crouch, 0.82], [SP.sitEnd + SP.crouch + 0.004, 1.15], [SP.downEnd, 1.1],
+  ]));
+  const sx = clock.interpolate(visits(spots, () => [
+    [SP.inEnd, 0.9], [SP.upEnd - 0.004, 0.92], [SP.upEnd, 1.16], [SP.upEnd + 0.007, 0.96], [SP.land, 1],
+    [SP.sitEnd, 1], [SP.sitEnd + SP.crouch, 1.12], [SP.sitEnd + SP.crouch + 0.004, 0.9], [SP.downEnd, 0.9],
+  ]));
+  const face = clock.interpolate(visits(spots, (p) => [[0, p.face], [1, p.face]]));
+  // while sitting: a slow sway and a little bounce on the beat of her tail
+  const sway = bob.interpolate({ inputRange: [0, 1], outputRange: ['-3deg', '3deg'] });
+  const breathe = bob.interpolate({ inputRange: [0, 1], outputRange: [1, 0.97] });
+  // the landing: a wet splat on the boards, drops thrown sideways, and her dripping a while
+  const splat = clock.interpolate(visits(spots, () => [[SP.upEnd - 0.001, 0], [SP.upEnd, 0.9], [SP.upEnd + 0.05, 0]]));
+  const splatW = clock.interpolate(visits(spots, () => [[SP.upEnd, 0.4], [SP.upEnd + 0.05, 1.7]]));
+  const sitShadow = clock.interpolate(visits(spots, () => [[SP.upEnd - 0.001, 0], [SP.upEnd, 1], [SP.sitEnd + SP.crouch, 1], [SP.sitEnd + SP.crouch + 0.006, 0]]));
+  const SIDE = [-1, -0.55, 0.55, 1];
+  return (
+    <View pointerEvents="none" style={[StyleSheetAbs, { zIndex: 11 }]}>
+      {/* wet splat and sideways drops where she lands */}
+      <Animated.View style={{ position: 'absolute', left: 0, bottom: 0, width: W, height: H, opacity: show, transform: [{ translateX: x }, { translateY: clock.interpolate(visits(spots, (p) => [[0, -p.y], [1, -p.y]])) }] }}>
+        <Animated.View style={{ position: 'absolute', left: W * 0.1, bottom: -s(5), width: W * 0.8, height: s(10), borderRadius: s(6), backgroundColor: 'rgba(204,251,241,0.75)', opacity: splat, transform: [{ scaleX: splatW }] }} />
+        <Animated.View style={{ position: 'absolute', left: W * 0.12, bottom: -s(4), width: W * 0.76, height: s(9), borderRadius: s(9), backgroundColor: 'rgba(30,18,6,0.36)', opacity: sitShadow }} />
+        {SIDE.map((d, k) => (
+          <Animated.View
+            key={`side_${k}`}
+            style={{
+              position: 'absolute', left: W * 0.5 - s(3), bottom: 0, width: s(6), height: s(7), borderRadius: s(4),
+              backgroundColor: 'rgba(236,254,255,0.95)',
+              opacity: clock.interpolate(visits(spots, () => [[SP.upEnd - 0.001, 0], [SP.upEnd, 1], [SP.upEnd + 0.03, 0]])),
+              transform: [
+                { translateX: clock.interpolate(visits(spots, () => [[SP.upEnd, 0], [SP.upEnd + 0.03, d * W * 0.9]])) },
+                { translateY: clock.interpolate(visits(spots, () => [[SP.upEnd, 0], [SP.upEnd + 0.012, -s(16 + k * 4)], [SP.upEnd + 0.03, s(2)]])) },
+              ],
+            }}
+          />
+        ))}
+      </Animated.View>
+      {/* her */}
+      <Animated.View style={{ position: 'absolute', left: 0, bottom: 0, width: W, height: H, opacity: show, transform: [{ translateX: x }, { translateY: lift }] }}>
+        <Animated.Image
+          source={CREW_SPRITES.lurefin_siren}
+          style={{ width: W, height: H, transformOrigin: '50% 60%', transform: [{ scaleX: face }, { rotate: spin }, { rotate: sway }, { scaleY: sy }, { scaleX: sx }, { scaleY: breathe }] }}
+          resizeMode="contain"
+        />
+        {/* water dripping off her after she lands */}
+        {[0.3, 0.55, 0.72].map((fx, k) => (
+          <Animated.View
+            key={`drip_${k}`}
+            style={{
+              position: 'absolute', left: W * fx, top: H * (0.35 + k * 0.12), width: s(5), height: s(7), borderRadius: s(3),
+              backgroundColor: 'rgba(204,251,241,0.95)',
+              opacity: clock.interpolate(visits(spots, () => [[SP.upEnd + 0.004 + k * 0.02, 0], [SP.upEnd + 0.006 + k * 0.02, 1], [SP.upEnd + 0.02 + k * 0.02, 0]])),
+              transform: [{ translateY: clock.interpolate(visits(spots, () => [[SP.upEnd + 0.006 + k * 0.02, 0], [SP.upEnd + 0.02 + k * 0.02, H * 0.4]])) }],
+            }}
+          />
+        ))}
+      </Animated.View>
+    </View>
+  );
+}
 
 const PHASE_STEPS = 481;
 const PHASE_RANGE = Array.from({ length: PHASE_STEPS }, (_, i) => i / (PHASE_STEPS - 1));
@@ -834,6 +1029,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const isRigMode = selectedRig !== 'castle';
   const homeTheme = arenaTheme ?? currentArena.theme;
   const onWater = !isRigMode && !!HOME_WATER_ART.front[homeTheme];
+  // Where the siren perches on the castle boat: the rail at its right end (stage coordinates).
+  // (the waterline is HOME_WATER.surface - stageBottom - near up the stage; the hull art is
+  // 121 design units tall at scale 1, 56 of them under water)
+  const sirenDeck = {
+    x: width / 2 + s(110 * castleStackScale) - s(26),
+    y: s(HOME_WATER.surface - HOME_WATER.stageBottom - castleStack.near + (121 - HOME_WATER.hullDraft) * castleStackScale) - s(6),
+  };
   // The castle rides the swell while the water in front of it moves a little the other way.
   const castleFloat = [
     { translateY: glowPulse.interpolate({ inputRange: [0, 1], outputRange: [-s(2), s(2)] }) },
@@ -1086,6 +1288,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             ]}
           />
 
+          {/* the sea heroes swim behind the boat, so they never cover it or the crew */}
+          {onWater && (
+            <>
+              <SwimmingHeroes s={s} width={width} />
+              <SirenVisitor s={s} width={width} layer="sea" deck={sirenDeck} />
+            </>
+          )}
+
           <Animated.View
             style={[
               styles.castleStack,
@@ -1108,13 +1318,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               <Animated.View style={[styles.homeWaterFront, { bottom: s(HOME_WATER_FRONT_BOTTOM - castleStack.near), transform: waterDrift }]}>
                 <Image source={HOME_WATER_ART.front[homeTheme]} style={styles.homeWaterFill} resizeMode="stretch" />
               </Animated.View>
-              <SwimmingHeroes s={s} width={width} />
               <Image
                 source={HULL_FOAM}
                 style={[styles.homeHullFoam, { bottom: s(HOME_FOAM_BOTTOM - castleStack.near), width: s(220 * castleStackScale + 34), tintColor: FOAM_TINT[homeTheme] }]}
                 resizeMode="stretch"
               />
               <Image source={HOME_WATER_ART.dock[homeTheme]} style={styles.homeDock} resizeMode="stretch" />
+              <SirenVisitor s={s} width={width} layer="dock" deck={sirenDeck} />
             </>
           )}
 
@@ -1168,45 +1378,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       transform: [{ translateX: motion.patrolX }, { translateY: motion.patrolY }],
                     }}
                   >
-                    {/* Contact shadow on the road, so the hero stands on it instead of floating. */}
-                    <Animated.View
-                      pointerEvents="none"
-                      style={{
-                        position: 'absolute',
-                        bottom: -s(4),
-                        width: dW * 0.78,
-                        height: s(9),
-                        borderRadius: s(9),
-                        backgroundColor: 'rgba(30,18,6,0.42)',
-                        transform: [{ scale: motion.bodyScale }, { scaleX: motion.shadowScale }],
-                      }}
-                    />
-                    <Animated.View
-                      pointerEvents="none"
-                      style={{
-                        position: 'absolute',
-                        bottom: -s(2.5),
-                        width: dW * 0.5,
-                        height: s(5),
-                        borderRadius: s(5),
-                        backgroundColor: 'rgba(20,10,2,0.35)',
-                        transform: [{ scale: motion.bodyScale }],
-                      }}
-                    />
-                    {/* Dust kicked up at each footfall, behind the hero. */}
-                    <Animated.View
-                      pointerEvents="none"
-                      style={{
-                        position: 'absolute',
-                        bottom: -s(2),
-                        width: s(22),
-                        height: s(10),
-                        borderRadius: s(10),
-                        backgroundColor: 'rgba(214,180,128,0.55)',
-                        opacity: motion.dust,
-                        transform: [{ scaleX: motion.facing }, { translateX: -dW * 0.32 }, { scale: motion.dustScale }],
-                      }}
-                    />
                     <Animated.View
                       style={{
                         width: dW,

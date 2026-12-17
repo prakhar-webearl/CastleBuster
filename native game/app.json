@@ -1,7 +1,8 @@
 {
   "expo": {
-    "name": "IRONFORT",
-    "slug": "ironfort",
+    "name": "Webearl game",
+    "slug": "webearl-game",
+    "owner": "webearltechnologies",
     "version": "1.0.0",
     "orientation": "landscape",
     "icon": "./assets/icon.png",
