@@ -8,25 +8,48 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Polygon, Rect, Stop } from 'react-native-svg';
 import { OwnedUnit } from '../features/units/unitsRules';
 import { AmmoType } from '../types/game';
-import { AppText as Text, GAME_FONT, GameText } from './GameText';
+import { AppText as Text, GAME_FONT, GameText, HudStrokeText as OutlineText } from './GameText';
+import { ResIcon } from './MenuIcons';
 
 const PencilSvg = () => (
   <Svg width={13} height={13} viewBox="0 0 24 24" fill="none">
-    <Path d="M4 20h4l10-10-4-4L4 16v4z" fill="#FACC15" stroke="#2A677E" strokeWidth={1.6} />
+    <Path d="M4 20h4l10-10-4-4L4 16v4z" fill="#1E293B" stroke="#080B14" strokeWidth={1.6} />
   </Svg>
 );
-const HomeSvg = () => (
-  <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-    <Path d="M3 10.5L12 3l9 7.5V20h-6v-5H9v5H3v-9.5z" fill="#F8FAFC" stroke="#2A677E" strokeWidth={1.4} />
+const IdCardSvg = ({ size = 24 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x={3} y={4} width={18} height={16} rx={3} fill="#DC2626" stroke="#080B14" strokeWidth={1.6} />
+    <Circle cx={9} cy={11} r={2.2} fill="#FCA5A5" />
+    <Path d="M6.5 16c0-1.4 1.1-2.2 2.5-2.2s2.5.8 2.5 2.2" stroke="#FCA5A5" strokeWidth={1.6} strokeLinecap="round" />
+    <Path d="M14 10h4M14 13.5h4" stroke="#FECACA" strokeWidth={1.6} strokeLinecap="round" />
+  </Svg>
+);
+const CalendarSvg = ({ size = 26 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x={3} y={5} width={18} height={16} rx={3} fill="#F8FAFC" stroke="#080B14" strokeWidth={1.6} />
+    <Path d="M3 9h18V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v2z" fill="#EF4444" stroke="#080B14" strokeWidth={1.4} />
+    <Path d="M8 3v3M16 3v3" stroke="#CBD5E1" strokeWidth={2} strokeLinecap="round" />
+    <Rect x={7} y={12} width={3} height={3} rx={0.5} fill="#93C5FD" />
+    <Rect x={12} y={12} width={3} height={3} rx={0.5} fill="#CBD5E1" />
+    <Rect x={7} y={16} width={3} height={2.5} rx={0.5} fill="#CBD5E1" />
+  </Svg>
+);
+const SkullEmblemSvg = ({ size = 28 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Circle cx={12} cy={12} r={9} fill="#4ADE80" stroke="#14532D" strokeWidth={1.5} />
+    <Circle cx={12} cy={11} r={5} fill="#FEF3C7" stroke="#080B14" strokeWidth={1.2} />
+    <Circle cx={10.3} cy={10.5} r={1.1} fill="#080B14" />
+    <Circle cx={13.7} cy={10.5} r={1.1} fill="#080B14" />
+    <Path d="M10 15h4" stroke="#080B14" strokeWidth={1.4} strokeLinecap="round" />
   </Svg>
 );
 const CopySvg = () => (
-  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-    <Rect x={8} y={8} width={12} height={12} rx={2} fill="#38BDF8" stroke="#2A677E" strokeWidth={1.5} />
-    <Path d="M4 16V4h12" stroke="#94A3B8" strokeWidth={2} strokeLinecap="round" />
+  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+    <Rect x={8} y={8} width={12} height={12} rx={2} fill="#FFFFFF" stroke="#080B14" strokeWidth={1.5} />
+    <Path d="M4 16V4h12" stroke="#CBD5E1" strokeWidth={2} strokeLinecap="round" />
   </Svg>
 );
 const TrophySvg = ({ size = 14 }: { size?: number }) => (
@@ -35,19 +58,29 @@ const TrophySvg = ({ size = 14 }: { size?: number }) => (
     <Path d="M12 15v4M8 19h8" stroke="#FACC15" strokeWidth={2} strokeLinecap="round" />
   </Svg>
 );
-const SwordSvg = () => (
-  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-    <Path d="M4 20l5-5m0 0L19 5l-2-2-10 10m2 2l2 2" stroke="#38BDF8" strokeWidth={2} strokeLinecap="round" />
+const SwordSvg = ({ size = 24 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M4 20l5-5m0 0L19 5l-2-2-10 10m2 2l2 2" stroke="#93C5FD" strokeWidth={2.4} strokeLinecap="round" />
+    <Path d="M20 20l-5-5m0 0L5 5l2-2 10 10m-2 2l-2 2" stroke="#FACC15" strokeWidth={2.2} strokeLinecap="round" />
   </Svg>
 );
-const CrownSvg = () => (
-  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-    <Path d="M3 18h18l-2-10-4.5 4L12 6l-2.5 6L5 8l-2 10z" fill="#FACC15" stroke="#78350F" strokeWidth={1.4} />
+const CrownSvg = ({ size = 24 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M3 18h18l-2-10-4.5 4L12 6l-2.5 6L5 8l-2 10z" fill="#FACC15" stroke="#78350F" strokeWidth={1.6} />
   </Svg>
 );
-const ShieldSvg = () => (
-  <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
-    <Path d="M12 3l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-3z" fill="#A855F7" stroke="#2A677E" strokeWidth={1.5} />
+const LossSvg = ({ size = 26 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Rect x={4} y={6} width={16} height={14} rx={2} fill="#6B7280" stroke="#080B14" strokeWidth={1.6} />
+    <Path d="M4 8h3V5h3v3h4V5h3v3h3" fill="#9CA3AF" stroke="#080B14" strokeWidth={1.2} />
+    <Circle cx={12} cy={13} r={4} fill="#F1F5F9" stroke="#080B14" strokeWidth={1.2} />
+    <Circle cx={10.5} cy={12.5} r={1} fill="#080B14" />
+    <Circle cx={13.5} cy={12.5} r={1} fill="#080B14" />
+  </Svg>
+);
+const ShieldSvg = ({ size = 24 }: { size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path d="M12 3l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-3z" fill="#A855F7" stroke="#080B14" strokeWidth={1.6} />
   </Svg>
 );
 
@@ -64,7 +97,7 @@ const AVATAR_CHOICES: { id: AmmoType; name: string; src: any }[] = [
 ];
 
 const BANNER_COLORS = [
-  { id: 'blue', colors: ['#155E75', '#0E7490'] as const, border: '#38BDF8' },
+  { id: 'blue', colors: ['#175073', '#0D314B'] as const, border: '#3B82AA' },
   { id: 'green', colors: ['#15803D', '#166534'] as const, border: '#4ADE80' },
   { id: 'purple', colors: ['#7E22CE', '#581C87'] as const, border: '#C084FC' },
   { id: 'gold', colors: ['#CA8A04', '#A16207'] as const, border: '#FACC15' },
@@ -110,9 +143,18 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     <LinearGradient
       colors={bannerDef.colors}
       start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={[styles.bannerCard, { borderColor: bannerDef.border }]}
+      end={{ x: 0, y: 1 }}
+      style={styles.bannerCard}
     >
+      <View style={[styles.bannerInnerBevel, { borderColor: bannerDef.border }]} pointerEvents="none" />
+      <View style={styles.bannerWatermark} pointerEvents="none">
+        <Svg width={18} height={18} viewBox="0 0 24 24" style={{ opacity: 0.55 }}>
+          <Polygon points="12,2 15.5,9 15.5,16 18,19 14,18 12,21 10,18 6,19 8.5,16 8.5,9" fill="#092136" transform="rotate(38 12 12)" />
+        </Svg>
+        <Svg width={18} height={18} viewBox="0 0 24 24" style={{ opacity: 0.55 }}>
+          <Polygon points="12,2 15.5,9 15.5,16 18,19 14,18 12,21 10,18 6,19 8.5,16 8.5,9" fill="#092136" transform="rotate(38 12 12)" />
+        </Svg>
+      </View>
       {showEdit && (
         <TouchableOpacity style={styles.editCornerBtn} onPress={() => setSubView('customize')}>
           <PencilSvg />
@@ -121,13 +163,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       <View style={styles.bannerAvatarBox}>
         <Image source={avatarDef.src} style={styles.bannerAvatarImg} resizeMode="contain" />
       </View>
-      <View style={{ flex: 1 }}>
-        <GameText style={styles.bannerName}>{name}</GameText>
+      <View style={{ flex: 1, transform: [{ skewX: '6deg' }] }}>
+        <OutlineText style={styles.bannerName} strokeWidth={1.5}>{name}</OutlineText>
         <View style={styles.bannerMetaRow}>
-          <Text style={styles.bannerRank}>Vanguard</Text>
+          <View style={styles.bannerGemRow}>
+            <View style={styles.bannerGem} />
+            <OutlineText style={styles.bannerRank} strokeWidth={1}>{`Vanguard`}</OutlineText>
+          </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <TrophySvg size={13} />
-            <Text style={styles.bannerTrophy}>{trophies}</Text>
+            <OutlineText style={styles.bannerTrophy} strokeWidth={1.1}>{trophies}</OutlineText>
           </View>
         </View>
       </View>
@@ -262,8 +307,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   return (
     <View style={styles.root}>
-      <LinearGradient colors={['#131A42', '#0D1333']} style={styles.leftCol}>
-        <GameText style={styles.secLabel}>PROFILE</GameText>
+      {/* Diagonal split background: deep royal-navy left, vibrant royal-blue right */}
+      <LinearGradient colors={['#242D59', '#161C3B']} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      <Svg style={StyleSheet.absoluteFill} viewBox="0 0 1000 1000" preserveAspectRatio="none" pointerEvents="none">
+        <Defs>
+          <SvgGrad id="profR" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#0066EA" />
+            <Stop offset="1" stopColor="#0044B8" />
+          </SvgGrad>
+        </Defs>
+        <Polygon points="480,0 1000,0 1000,1000 430,1000" fill="url(#profR)" />
+        <Polygon points="477,0 482,0 432,1000 427,1000" fill="#060812" />
+      </Svg>
+
+      <View style={styles.leftCol}>
+        <OutlineText style={styles.secLabel} strokeWidth={1.6}>PROFILE</OutlineText>
         {renderBannerCard(true)}
 
         <View style={styles.emotesCard}>
@@ -281,8 +339,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         <View style={styles.accountWrap}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <GameText style={styles.secLabel}>ACCOUNT</GameText>
-            <GameText style={styles.linkedTxt}>LINKED!</GameText>
+            <OutlineText style={styles.secLabel} strokeWidth={1.5}>ACCOUNT</OutlineText>
+            <OutlineText style={styles.linkedTxt} strokeWidth={1.2}>LINKED!</OutlineText>
           </View>
           <TouchableOpacity
             style={styles.idBox}
@@ -291,23 +349,30 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               setTimeout(() => setCopied(false), 1500);
             }}
           >
-            <Text style={styles.idLabel}>ID</Text>
-            <Text style={styles.idVal} numberOfLines={1}>
-              {copied ? 'Copied!' : '01a2359d-5993-73a6-b3b4-f1c35c30d7d9'}
-            </Text>
-            <CopySvg />
+            <View style={{ marginLeft: -18, transform: [{ skewX: '4deg' }] }}>
+              <IdCardSvg size={26} />
+            </View>
+            <View style={{ flex: 1, transform: [{ skewX: '4deg' }] }}>
+              <OutlineText style={styles.idLabel} strokeWidth={1}>ID</OutlineText>
+              <Text style={styles.idVal} numberOfLines={1}>
+                {copied ? 'Copied!' : '01a2359d-5993-73a6-b3b4-f1c35c30d7d9'}
+              </Text>
+            </View>
+            <View style={{ transform: [{ skewX: '4deg' }] }}><CopySvg /></View>
           </TouchableOpacity>
         </View>
-      </LinearGradient>
+      </View>
 
-      <LinearGradient colors={['#094BD3', '#0637A4']} style={styles.rightCol}>
-        <TouchableOpacity style={styles.homeBtn} onPress={onBack}>
-          <HomeSvg />
+      <View style={styles.rightCol}>
+        <TouchableOpacity style={styles.homeBtn} onPress={onBack} activeOpacity={0.85}>
+          <LinearGradient colors={['#384152', '#1C212C']} style={styles.homeBtnGrad}>
+            <ResIcon name="home" size={24} style={{ transform: [{ skewX: '10deg' }] }} />
+          </LinearGradient>
         </TouchableOpacity>
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.rightScroll}>
           <View style={styles.sectionBox}>
-            <GameText style={styles.rightSecTitle}>EQUIPPED UNITS</GameText>
+            <OutlineText style={styles.recordTitle} strokeWidth={1.6}>EQUIPPED UNITS</OutlineText>
             <View style={styles.eqUnitsRow}>
               {equippedIds
                 .filter((id): id is AmmoType => !!id)
@@ -316,127 +381,227 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   const av = AVATAR_CHOICES.find((a) => a.id === id);
                   return (
                     <View key={`${id}_${idx}`} style={styles.eqUnitCard}>
-                      <GameText style={styles.eqUnitLvl}>LVL {u?.level ?? 1}</GameText>
-                      {av ? (
-                        <Image source={av.src} style={styles.eqUnitImg} resizeMode="contain" />
-                      ) : (
-                        <Text style={{ fontSize: 24 }}>🛡️</Text>
-                      )}
+                      <LinearGradient colors={['#78E23C', '#349C22']} style={styles.eqUnitFace}>
+                        {av ? (
+                          <Image source={av.src} style={styles.eqUnitImg} resizeMode="contain" />
+                        ) : (
+                          <Text style={{ fontSize: 24 }}>🛡️</Text>
+                        )}
+                        <View style={styles.eqUnitLvlWrap}>
+                          <OutlineText style={styles.eqUnitLvlTag} strokeWidth={1.1}>LVL</OutlineText>
+                          <OutlineText style={styles.eqUnitLvl} strokeWidth={1.4}>{u?.level ?? 1}</OutlineText>
+                        </View>
+                      </LinearGradient>
                     </View>
                   );
                 })}
             </View>
           </View>
 
-          <View style={styles.sectionBox}>
-            <GameText style={styles.rightSecTitle}>BATTLE RECORD</GameText>
+          <View style={styles.recordSection}>
+            <OutlineText style={styles.recordTitle} strokeWidth={1.6}>BATTLE RECORD</OutlineText>
             <View style={styles.recordRow}>
-              <View style={styles.recIconLabel}><SwordSvg /><Text style={styles.recLabel}>TOTAL BATTLES</Text></View>
-              <GameText style={styles.recVal}>{totalBattles}</GameText>
+              <View style={styles.recIconWrap}><ResIcon name="swords" size={28} /></View>
+              <View style={styles.recBody}>
+                <OutlineText style={styles.recLabel} strokeWidth={1.2}>TOTAL BATTLES</OutlineText>
+                <OutlineText style={styles.recVal} strokeWidth={1.4}>{totalBattles}</OutlineText>
+              </View>
             </View>
             <View style={styles.recordSplit}>
               <View style={[styles.recordRow, { flex: 1 }]}>
-                <View style={styles.recIconLabel}><CrownSvg /><Text style={styles.recLabel}>WINS</Text></View>
-                <GameText style={styles.recVal}>{wins}</GameText>
+                <View style={styles.recIconWrap}><CrownSvg size={28} /></View>
+                <View style={styles.recBody}>
+                  <OutlineText style={styles.recLabel} strokeWidth={1.2}>WINS</OutlineText>
+                  <OutlineText style={styles.recVal} strokeWidth={1.4}>{wins}</OutlineText>
+                </View>
               </View>
               <View style={[styles.recordRow, { flex: 1 }]}>
-                <View style={styles.recIconLabel}><ShieldSvg /><Text style={styles.recLabel}>LOSSES</Text></View>
-                <GameText style={styles.recVal}>{losses}</GameText>
+                <View style={styles.recIconWrap}><LossSvg size={28} /></View>
+                <View style={styles.recBody}>
+                  <OutlineText style={styles.recLabel} strokeWidth={1.2}>LOSSES</OutlineText>
+                  <OutlineText style={styles.recVal} strokeWidth={1.4}>{losses}</OutlineText>
+                </View>
               </View>
             </View>
             <View style={styles.recordRow}>
-              <View style={styles.recIconLabel}><ShieldSvg /><Text style={styles.recLabel}>WIN RATE</Text></View>
-              <GameText style={styles.recVal}>{winRate}%</GameText>
+              <View style={styles.recIconWrap}><ShieldSvg size={28} /></View>
+              <View style={styles.recBody}>
+                <OutlineText style={styles.recLabel} strokeWidth={1.2}>WIN RATE</OutlineText>
+                <OutlineText style={styles.recVal} strokeWidth={1.4}>{winRate}%</OutlineText>
+              </View>
             </View>
             <View style={styles.recordRow}>
-              <View style={styles.recIconLabel}><TrophySvg /><Text style={styles.recLabel}>HIGHEST TROPHIES</Text></View>
-              <GameText style={styles.recVal}>{trophies}</GameText>
+              <View style={styles.recIconWrap}><TrophySvg size={28} /></View>
+              <View style={styles.recBody}>
+                <OutlineText style={styles.recLabel} strokeWidth={1.2}>HIGHEST TROPHIES</OutlineText>
+                <OutlineText style={styles.recVal} strokeWidth={1.4}>{trophies}</OutlineText>
+              </View>
             </View>
           </View>
 
-          <View style={styles.sectionBox}>
-            <GameText style={styles.rightSecTitle}>TOURNAMENT</GameText>
+          <View style={styles.recordSection}>
+            <OutlineText style={styles.recordTitle} strokeWidth={1.6}>BEST UNITS</OutlineText>
+            {(() => {
+              const topUnits = [...ownedUnits]
+                .sort((a, b) => b.level - a.level || b.cards - a.cards)
+                .slice(0, 2);
+              const list = topUnits.length > 0
+                ? topUnits.map((u, idx) => {
+                    const av = AVATAR_CHOICES.find((a) => a.id === u.defId) ?? AVATAR_CHOICES[idx];
+                    return { id: u.defId, name: av?.name ?? u.defId, src: av?.src, mvp: Math.max(1, wins > 0 ? Math.max(1, wins - idx * 2) : u.level * 2) };
+                  })
+                : AVATAR_CHOICES.slice(0, 2).map((av, idx) => ({ id: av.id, name: av.name, src: av.src, mvp: idx === 0 ? 6 : 2 }));
+              return list.map((item) => (
+                <View key={item.id} style={styles.recordRow}>
+                  <View style={styles.recIconWrap}>
+                    {item.src ? <Image source={item.src} style={styles.bestUnitImg} resizeMode="contain" /> : null}
+                  </View>
+                  <OutlineText style={styles.bestUnitName} strokeWidth={1.3}>{item.name}</OutlineText>
+                  <OutlineText style={styles.bestUnitMvp} strokeWidth={1.1}>{`(MVP ${item.mvp} times)`}</OutlineText>
+                </View>
+              ));
+            })()}
+          </View>
+
+          <View style={styles.recordSection}>
+            <OutlineText style={styles.recordTitle} strokeWidth={1.6}>TOURNAMENT</OutlineText>
+            <View style={styles.tourneyRow}>
+              <View style={styles.tourneyRankPill}>
+                <OutlineText style={styles.recVal} strokeWidth={1.3}>-</OutlineText>
+              </View>
+              <View style={styles.recBody}>
+                <OutlineText style={[styles.recLabel, { color: '#FFD03B' }]} strokeWidth={1.2}>TREASURE HUNT</OutlineText>
+                <OutlineText style={styles.tourneyDate} strokeWidth={1.2}>25.12.2026</OutlineText>
+              </View>
+              <SkullEmblemSvg size={30} />
+            </View>
             <View style={styles.recordRow}>
-              <Text style={styles.recLabel}>#65 • INVENTOR&apos;S CHALLENGE</Text>
-              <GameText style={styles.recVal}>Last 10</GameText>
+              <View style={styles.recIconWrap}><CalendarSvg size={28} /></View>
+              <View style={styles.recBody}>
+                <OutlineText style={styles.recLabel} strokeWidth={1.2}>HISTORY</OutlineText>
+                <OutlineText style={styles.recVal} strokeWidth={1.4}>Last 10</OutlineText>
+              </View>
+              <Text style={styles.dropArrow}>▼</Text>
             </View>
           </View>
         </ScrollView>
-      </LinearGradient>
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   root: { flex: 1, flexDirection: 'row' },
-  leftCol: { flex: 0.44, padding: 16, justifyContent: 'space-between' },
-  rightCol: { flex: 0.56, padding: 16 },
-  secLabel: { color: '#FFFFFF', fontSize: 13, letterSpacing: 0.6, marginBottom: 6 },
+  leftCol: { flex: 0.45, padding: 16, justifyContent: 'space-between' },
+  rightCol: { flex: 0.55, paddingHorizontal: 18, paddingVertical: 10 },
+  secLabel: { color: '#FFFFFF', fontSize: 16, letterSpacing: 0.6, marginBottom: 4 },
   bannerCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10,
-    borderRadius: 12, borderWidth: 2, transform: [{ skewX: '-4deg' }],
+    flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, paddingRight: 14,
+    borderRadius: 11, borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#0A1522',
+    transform: [{ skewX: '-6deg' }],
   },
+  bannerInnerBevel: {
+    position: 'absolute', top: 2, left: 2, right: 2, bottom: 2,
+    borderRadius: 8, borderWidth: 1.5,
+  },
+  bannerWatermark: { position: 'absolute', right: 8, top: 6, flexDirection: 'row', gap: 6 },
   editCornerBtn: {
     position: 'absolute', top: -8, left: -8, zIndex: 10,
-    backgroundColor: '#1E293B', borderRadius: 8, padding: 4, borderWidth: 1, borderColor: '#475569',
+    backgroundColor: '#FFFFFF', borderRadius: 6, padding: 4,
+    borderWidth: 2, borderColor: '#080B14',
   },
   editCornerTxt: { fontSize: 12 },
   bannerAvatarBox: {
-    width: 52, height: 52, borderRadius: 10, backgroundColor: '#0F172A',
+    width: 50, height: 50, borderRadius: 8, backgroundColor: '#0A1A2B',
+    borderWidth: 2, borderColor: '#060E18',
     justifyContent: 'center', alignItems: 'center', overflow: 'hidden',
+    transform: [{ skewX: '6deg' }],
   },
-  bannerAvatarImg: { width: 46, height: 46 },
-  bannerName: { color: '#FFFFFF', fontSize: 16 },
-  bannerMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
-  bannerRank: { color: '#E2E8F0', fontSize: 11, fontWeight: '700' },
-  bannerTrophy: { color: '#FACC15', fontSize: 12, fontWeight: '800' },
+  bannerAvatarImg: { width: 52, height: 52, marginTop: 4 },
+  bannerName: { color: '#FFFFFF', fontSize: 17 },
+  bannerMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
+  bannerGemRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  bannerGem: {
+    width: 10, height: 10, borderRadius: 2.5, transform: [{ rotate: '45deg' }],
+    backgroundColor: '#54C8FF', borderWidth: 1.5, borderColor: '#1B6CA8',
+  },
+  bannerRank: { color: '#E2E8F0', fontSize: 11.5 },
+  bannerTrophy: { color: '#FFD23F', fontSize: 13 },
   emotesCard: {
-    backgroundColor: 'rgba(15, 23, 42, 0.7)', borderRadius: 12, padding: 12,
-    borderWidth: 1.5, borderColor: 'rgba(148, 163, 184, 0.25)',
+    backgroundColor: 'rgba(13, 17, 32, 0.85)', borderRadius: 10, padding: 12,
+    borderWidth: 2, borderColor: '#080B14', transform: [{ skewX: '-3deg' }],
   },
-  emotesRow: { flexDirection: 'row', justifyContent: 'space-around', flexWrap: 'wrap', gap: 8 },
+  emotesRow: { flexDirection: 'row', justifyContent: 'space-around', flexWrap: 'wrap', gap: 8, transform: [{ skewX: '3deg' }] },
   emoteMini: {
-    width: 42, height: 38, borderRadius: 8, backgroundColor: '#F8FAFC',
+    width: 44, height: 40, borderRadius: 8, backgroundColor: '#F8FAFC',
+    borderWidth: 1.5, borderColor: '#080B14',
     justifyContent: 'center', alignItems: 'center',
   },
   accountWrap: { gap: 4 },
-  linkedTxt: { color: '#4ADE80', fontSize: 11 },
+  linkedTxt: { color: '#4ADE80', fontSize: 12 },
   idBox: {
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: '#0B1120', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8,
+    flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginLeft: 8,
+    backgroundColor: '#0A0E1B', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8,
+    borderWidth: 1.5, borderColor: '#060810', transform: [{ skewX: '-4deg' }],
   },
-  idLabel: { color: '#94A3B8', fontSize: 11, fontWeight: '800' },
-  idVal: { flex: 1, color: '#E2E8F0', fontSize: 11, fontWeight: '700' },
+  idLabel: { color: '#94A3B8', fontSize: 11 },
+  idVal: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' },
   copyIcon: { fontSize: 14 },
   homeBtn: {
-    position: 'absolute', top: 12, right: 14, zIndex: 20,
-    width: 44, height: 36, borderRadius: 8, backgroundColor: '#1E293B',
-    borderWidth: 1.5, borderColor: '#475569', justifyContent: 'center', alignItems: 'center',
-    transform: [{ skewX: '-6deg' }],
+    position: 'absolute', top: 6, right: -12, zIndex: 20,
+    width: 86, height: 40, borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
+    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 3,
+    borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderBottomColor: '#090C12',
+    overflow: 'hidden', transform: [{ skewX: '-10deg' }],
   },
+  homeBtnGrad: { flex: 1, paddingRight: 14, alignItems: 'center', justifyContent: 'center' },
   homeIcon: { fontSize: 18 },
-  rightScroll: { paddingTop: 28, gap: 14, paddingBottom: 20 },
+  rightScroll: { paddingTop: 22, gap: 18, paddingBottom: 20, paddingLeft: 14 },
   sectionBox: {
-    backgroundColor: 'rgba(15, 23, 42, 0.35)', borderRadius: 12, padding: 12, gap: 8,
+    backgroundColor: 'rgba(6, 22, 62, 0.42)', borderRadius: 10, paddingHorizontal: 12, paddingTop: 4, paddingBottom: 12, gap: 10,
   },
-  rightSecTitle: { color: '#FFFFFF', fontSize: 14, textAlign: 'center', letterSpacing: 0.6 },
+  recordSection: {
+    backgroundColor: 'rgba(6, 22, 62, 0.42)', borderRadius: 10,
+    paddingHorizontal: 18, paddingTop: 4, paddingBottom: 14, gap: 14, marginTop: 4,
+  },
+  recordTitle: { color: '#FFFFFF', fontSize: 18, textAlign: 'center', letterSpacing: 0.6, marginTop: -13, marginBottom: 2 },
+  rightSecTitle: { color: '#FFFFFF', fontSize: 18, textAlign: 'center', letterSpacing: 0.6 },
   eqUnitsRow: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 10 },
   eqUnitCard: {
-    width: 58, height: 70, borderRadius: 8, backgroundColor: '#1E293B',
-    borderWidth: 2, borderColor: '#F8FAFC', alignItems: 'center', justifyContent: 'center',
-    transform: [{ skewX: '-6deg' }],
+    width: 66, height: 86, borderRadius: 8, backgroundColor: '#FFFFFF',
+    padding: 2.5, borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#080B14',
   },
-  eqUnitLvl: { color: '#4ADE80', fontSize: 9, position: 'absolute', top: 2, right: 4 },
-  eqUnitImg: { width: 42, height: 46, marginTop: 8 },
+  eqUnitFace: {
+    flex: 1, borderRadius: 5, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
+  },
+  eqUnitLvlWrap: {
+    position: 'absolute', top: 2, right: 4, flexDirection: 'row', alignItems: 'baseline', gap: 2,
+  },
+  eqUnitLvlTag: { color: '#FFFFFF', fontSize: 7.5 },
+  eqUnitLvl: { color: '#FFFFFF', fontSize: 12 },
+  eqUnitImg: { width: 54, height: 60, marginTop: 10 },
   recordRow: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.65)', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8,
-    transform: [{ skewX: '-6deg' }],
+    flexDirection: 'row', alignItems: 'center', gap: 8, height: 38,
+    backgroundColor: 'rgba(4, 16, 48, 0.78)', borderRadius: 6, paddingHorizontal: 10,
   },
-  recIconLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  recordSplit: { flexDirection: 'row', gap: 8 },
-  recLabel: { color: '#CBD5E1', fontSize: 11, fontWeight: '800' },
-  recVal: { color: '#FFFFFF', fontSize: 14 },
+  recIconWrap: { marginLeft: -18 },
+  recBody: { flex: 1, justifyContent: 'center' },
+  recordSplit: { flexDirection: 'row', gap: 18 },
+  recLabel: { color: '#CBD5E1', fontSize: 12, letterSpacing: 0.4, marginTop: -14, marginBottom: 2 },
+  recVal: { color: '#FFFFFF', fontSize: 19, lineHeight: 21 },
+  bestUnitImg: { width: 32, height: 32 },
+  bestUnitName: { flex: 1, color: '#FFFFFF', fontSize: 16 },
+  bestUnitMvp: { color: '#FFD03B', fontSize: 13 },
+  tourneyRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, height: 40,
+    backgroundColor: 'rgba(4, 16, 48, 0.78)', borderRadius: 6, paddingRight: 10,
+  },
+  tourneyRankPill: {
+    width: 68, height: '100%', backgroundColor: '#1E88E5', borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
+    alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-12deg' }], marginLeft: -2,
+  },
+  tourneyDate: { color: '#CBD5E1', fontSize: 17, lineHeight: 20 },
+  dropArrow: { color: '#FFFFFF', fontSize: 12 },
   subHeader: {
     position: 'absolute', top: 12, left: 16, right: 16, zIndex: 10,
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',

@@ -29,7 +29,7 @@ export interface ArenaNode {
 
 /**
  * Each new hero's card waits on the road at the start of its arena (the arena where
- * the hero opens, unitsConfig unlockArena + 1), before that arena's first reward.
+ * the hero opens, unitsConfig unlockArena + 1), before that arena's other rewards.
  * Its id is the hero's card id, so a claim on the road or on the home page is the same claim.
  */
 function withHeroCards(arena: ArenaNode): ArenaNode {
@@ -37,17 +37,21 @@ function withHeroCards(arena: ArenaNode): ArenaNode {
     .filter(([, u]) => (u.unlockArena ?? 0) > 0 && (u.unlockArena ?? 0) + 1 === arena.id)
     .map(([id, u]) => ({ id: id as AmmoType, name: u.name ?? id }));
   if (!heroes.length) return { ...arena, heroUnlocks: undefined };
-  const firstAt = arena.rewards.length ? arena.rewards[0].trophies : arena.trophyEnd;
-  const gap = Math.max(2, firstAt - arena.trophyStart);
-  const cards: ArenaReward[] = heroes.map((h, i) => ({
+  const cards: ArenaReward[] = heroes.map((h) => ({
     id: `hero_${h.id}`,
-    trophies: arena.trophyStart + Math.round((gap * (i + 1)) / (heroes.length + 1)),
+    trophies: 0,
     type: 'hero',
     amount: 1,
     label: h.name,
     heroId: h.id,
   }));
-  return { ...arena, heroUnlocks: heroes.map((h) => h.id), rewards: [...cards, ...arena.rewards] };
+  // Hero cards first, then the arena's own rewards, spread evenly over the arena so none
+  // bunch up (the last one stays on the arena's end). Only trophy numbers move; ids stay,
+  // so claimed rewards stay claimed.
+  const all = [...cards, ...arena.rewards];
+  const span = arena.trophyEnd - arena.trophyStart;
+  const rewards = all.map((r, k) => ({ ...r, trophies: arena.trophyStart + Math.round((span * (k + 1)) / all.length) }));
+  return { ...arena, heroUnlocks: heroes.map((h) => h.id), rewards };
 }
 
 export const ALL_ARENAS: ArenaNode[] = (arenasConfig.arenas as ArenaNode[]).map(withHeroCards);

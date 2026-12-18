@@ -180,7 +180,7 @@
       "baseDamage": 66,
       "hpPerLevel": 22,
       "dmgPerLevel": 10,
-      "unlockArena": 38,
+      "unlockArena": 39,
       "unlockCoins": 1100
     },
     "arctic_harpooner": {
@@ -240,7 +240,7 @@
       "baseDamage": 76,
       "hpPerLevel": 24,
       "dmgPerLevel": 12,
-      "unlockArena": 48,
+      "unlockArena": 49,
       "unlockCoins": 1800
     },
     "sonic_striker": {
@@ -300,7 +300,7 @@
       "baseDamage": 88,
       "hpPerLevel": 28,
       "dmgPerLevel": 14,
-      "unlockArena": 58,
+      "unlockArena": 59,
       "unlockCoins": 2600
     },
     "chain_hooker": {
@@ -408,7 +408,7 @@
       "baseDamage": 74,
       "hpPerLevel": 25,
       "dmgPerLevel": 11,
-      "unlockArena": 38,
+      "unlockArena": 41,
       "unlockCoins": 1250
     }
   }

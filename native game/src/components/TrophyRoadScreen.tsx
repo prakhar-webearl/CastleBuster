@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Image, Modal, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
@@ -24,6 +24,16 @@ import { ROAD_HERO_ICON_URIS } from '../features/arenas/roadHeroIcons';
 import { ARENA_BACKGROUND_URIS } from '../game/arenaBackgrounds';
 import { PAINTED_BG_URIS } from '../features/arenas/roadJungleBg';
 import { MADMAX_PAINTED_BG_URIS } from '../features/arenas/roadMadmaxBg';
+import { MADMAX_MAP } from '../features/arenas/roadMadmaxMap';
+import { ARENA_MAP } from '../features/arenas/roadArenaMap';
+
+// Mad Max map pictures, keyed for the road page ('mm_' + theme)
+// Arena (castle) map pictures, keyed for the road page ('cp_' + theme)
+const ARENA_MAP_URIS = Object.fromEntries(Object.entries(ARENA_MAP.uris).map(([k, v]) => [`cp_${k}`, v]));
+const MADMAX_MAP_URIS = {
+  ...Object.fromEntries(Object.entries(MADMAX_MAP.uris).map(([k, v]) => [`mm_${k}`, v])),
+  ...Object.fromEntries(Object.entries(MADMAX_MAP.skyUris).map(([k, v]) => [`mmsky_${k}`, v])),
+};
 import { THEME } from '../theme/theme';
 import { AppText as Text, GameText } from './GameText';
 import { NATIVE_DRIVER } from '../utils/animation';
@@ -97,6 +107,11 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
 }) => {
   const { s, fs } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
+  // popups always fit the screen: tall ones scroll, everything shrinks if still too big
+  const win = useWindowDimensions();
+  const [claimSize, setClaimSize] = useState({ w: 0, h: 0 });
+  const claimFit = claimSize.h ? Math.min(1, (win.height * 0.9) / claimSize.h, (win.width * 0.94) / claimSize.w) : 1;
+  const infoMaxH = win.height - s(30) - 24;
   const webViewRef = useRef<any>(null);
   const iframeRef = useRef<any>(null);
   const [roadReady, setRoadReady] = useState(false);
@@ -127,7 +142,10 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
         harbor: { ...BUSTER_HARBOR, trophyStart: arenasForMode(mode)[arenasForMode(mode).length - 1].trophyEnd },
         glide,
         // jungle, desert, snow, lava and crystal arenas show the same lake + dock pictures as the home page
-        bgUris: { ...ARENA_BACKGROUND_URIS, ...PAINTED_BG_URIS, ...MADMAX_PAINTED_BG_URIS },
+        bgUris: { ...ARENA_BACKGROUND_URIS, ...PAINTED_BG_URIS, ...MADMAX_PAINTED_BG_URIS, ...(mode === 'madmax' ? MADMAX_MAP_URIS : ARENA_MAP_URIS) },
+        // Mad Max map: painted pictures per theme, the road follows their painted line
+        arenaMap: mode === 'madmax' ? null : { aspect: ARENA_MAP.aspect, edgeY: ARENA_MAP.edgeY, paths: ARENA_MAP.paths },
+        madmaxMap: mode === 'madmax' ? { aspect: MADMAX_MAP.aspect, path: MADMAX_MAP.path, skyPeriod: MADMAX_MAP.skyPeriod, skyHeight: MADMAX_MAP.skyHeight } : null,
         // faces for the new-hero cards on the road
         heroIcons: ROAD_HERO_ICON_URIS,
       });
@@ -270,7 +288,13 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
           onRequestClose={() => setClaimPopup(null)}
         >
           <View style={styles.modalBackdrop}>
-            <Animated.View style={[styles.claimCard, { transform: [{ scale: popAnim }] }]}>
+            <Animated.View
+              onLayout={(e) => {
+                const { width, height } = e.nativeEvent.layout;
+                if (Math.abs(width - claimSize.w) > 1 || Math.abs(height - claimSize.h) > 1) setClaimSize({ w: width, h: height });
+              }}
+              style={[styles.claimCard, { transform: [{ scale: Animated.multiply(popAnim, claimFit) }] }]}
+            >
               <LinearGradient colors={['#2B3E63', '#121C30']} style={StyleSheet.absoluteFill} />
               <View style={styles.claimRibbon}>
                 <LinearGradient colors={['#FFE27A', '#E39A12']} style={StyleSheet.absoluteFill} />
@@ -387,12 +411,16 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
             const num = isMad ? ((infoArena.id - 29) % 10) + 1 : infoArena.id;
             const reached = trophies >= infoArena.trophyStart;
             return (
-              <View style={[styles.infoCard, { borderColor: isMad ? '#F59E0B' : '#38BDF8' }]}>
-                <LinearGradient colors={['#22324F', '#0E1626']} style={StyleSheet.absoluteFill} />
+              <View style={[styles.infoCard, { borderColor: isMad ? '#F59E0B' : '#38BDF8', maxHeight: infoMaxH, marginTop: s(30) }]}>
+                <LinearGradient colors={['#22324F', '#0E1626']} style={[StyleSheet.absoluteFill, { borderRadius: s(15) }]} />
+                <TouchableOpacity style={styles.infoX} onPress={() => setInfoArena(null)} activeOpacity={0.8} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                  <GameText style={styles.infoXText}>✕</GameText>
+                </TouchableOpacity>
                 <View style={styles.infoHex}>
                   <GameText style={[styles.infoHexTop, { color: isMad ? '#FCD34D' : '#E2E8F0' }]}>{isMad ? 'MAD MAX' : 'ARENA'}</GameText>
                   <GameText style={styles.infoHexNum}>{num}</GameText>
                 </View>
+                <ScrollView style={styles.infoScroll} contentContainerStyle={styles.infoScrollBody} showsVerticalScrollIndicator={false} bounces={false}>
                 <GameText style={styles.infoTitle}>{infoArena.name.replace(/^Mad Max:\s*/i, '')}</GameText>
                 <View style={styles.infoRangePill}>
                   <IconLabel icon="trophy" size={s(15)} textStyle={styles.infoRange} TextComponent={GameText}>{`${infoArena.trophyStart} – ${infoArena.trophyEnd}`}</IconLabel>
@@ -443,6 +471,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                     ))}
                   </View>
                 )}
+                </ScrollView>
                 <TouchableOpacity style={styles.closeBtn} onPress={() => setInfoArena(null)} activeOpacity={0.85}>
                   <FlatFill colors={['#FFE27A', '#E39A12']} style={styles.closeGrad}>
                     <GameText style={styles.closeBtnText}>GOT IT</GameText>
@@ -584,7 +613,7 @@ const RAW_STYLES = {
     alignItems: 'center',
   },
   infoCard: {
-    width: 320,
+    width: 340,
     borderRadius: 18,
     paddingHorizontal: 18,
     paddingTop: 34,
@@ -607,6 +636,23 @@ const RAW_STYLES = {
     justifyContent: 'center',
   },
   infoHexTop: { fontSize: 9 },
+  infoScroll: { flexGrow: 0, flexShrink: 1, alignSelf: 'stretch' },
+  infoScrollBody: { alignItems: 'center', gap: 7, paddingBottom: 2 },
+  infoX: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#B91C1C',
+    borderWidth: 2,
+    borderColor: '#FCA5A5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 5,
+  },
+  infoXText: { color: '#FFFFFF', fontSize: 14, lineHeight: 16 },
   infoHexNum: { fontSize: 24, lineHeight: 26 },
   infoTitle: { fontSize: 19, textAlign: 'center', color: '#FFFFFF', marginTop: 2 },
   infoRangePill: {
@@ -620,7 +666,7 @@ const RAW_STYLES = {
   infoHint: { color: '#CBD5E1', fontSize: 12, textAlign: 'center', marginVertical: 2 },
   heroRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, width: '100%' },
   heroTile: {
-    width: 120,
+    width: 96,
     alignItems: 'center',
     backgroundColor: 'rgba(91,35,143,0.55)',
     borderRadius: 12,
@@ -629,7 +675,7 @@ const RAW_STYLES = {
     paddingVertical: 6,
     gap: 2,
   },
-  heroImg: { width: 70, height: 70 },
+  heroImg: { width: 56, height: 56 },
   rigLevelTile: {
     marginTop: 8,
     paddingVertical: 6,

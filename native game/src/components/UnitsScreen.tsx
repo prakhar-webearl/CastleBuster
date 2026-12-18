@@ -562,7 +562,12 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         >
           <View style={styles.collFace}>
             <LinearGradient colors={['#6C7587', '#3E4554']} style={styles.tileFill} pointerEvents="none" />
-            <Image source={HERO_ICONS[heroId]} style={[styles.collImg, { opacity: wrongWorld ? 0.88 : arenaMet ? 0.82 : 0.55 }]} resizeMode="contain" />
+            <View style={styles.collChecker} pointerEvents="none">
+              {Array.from({ length: 12 }).map((_, ci) => (
+                <View key={ci} style={[styles.collCheckCell, (Math.floor(ci / 3) + ci) % 2 === 0 && styles.collCheckOn]} />
+              ))}
+            </View>
+            <Image source={HERO_ICONS[heroId]} style={[styles.collImg, { opacity: wrongWorld ? 0.85 : arenaMet ? 0.82 : 0.55 }]} resizeMode="contain" />
             <View style={styles.collTopTag}>
               <OutlineText style={styles.collTopTagText} strokeWidth={s(1.2)}>
                 {wrongWorld ? (isRig ? 'CASTLE' : 'MAD MAX') : 'LOCKED'}
@@ -599,6 +604,11 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
       >
         <View style={styles.collFace}>
           <LinearGradient colors={wrongWorld ? ['#6C7587', '#3E4554'] : RARITY_GRAD[rarityKey(heroId)]} style={styles.tileFill} pointerEvents="none" />
+          <View style={styles.collChecker} pointerEvents="none">
+            {Array.from({ length: 12 }).map((_, ci) => (
+              <View key={ci} style={[styles.collCheckCell, (Math.floor(ci / 3) + ci) % 2 === 0 && styles.collCheckOn]} />
+            ))}
+          </View>
           <Image source={HERO_ICONS[heroId]} style={styles.collImg} resizeMode="contain" />
           <View style={styles.collTopTag}>
             <OutlineText style={styles.collTopTagText} strokeWidth={s(1.2)}>
@@ -1419,7 +1429,7 @@ const RAW_STYLES = {
   tileFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
 
   // ================= LEFT PANE =================
-  leftPane: { flex: 0.46, overflow: 'hidden', paddingHorizontal: 10, paddingTop: 8, paddingBottom: 6 },
+  leftPane: { flex: 0.46, overflow: 'hidden', paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6 },
   showcasePane: {
     flex: 0.30, overflow: 'hidden', paddingHorizontal: 10, paddingTop: 8, paddingBottom: 8,
     backgroundColor: '#0B1D24', borderRightWidth: 1.5, borderRightColor: 'rgba(148,206,227,0.18)',
@@ -1447,18 +1457,18 @@ const RAW_STYLES = {
   },
   backIcon: { color: '#FFFFFF', fontSize: 16, lineHeight: 18 },
   leftTitlePill: {
-    paddingHorizontal: 9, paddingVertical: 3, borderRadius: 7,
-    backgroundColor: 'rgba(12,28,34,0.85)', borderWidth: 2, borderColor: SOFT_EDGE,
+    paddingHorizontal: 12, paddingVertical: 5, borderRadius: 10,
+    backgroundColor: '#113A52', borderWidth: 1.5, borderColor: '#3A7FA3',
   },
-  leftTitleText: { color: '#D1E6ED', fontSize: 9, letterSpacing: 1.2 },
-  pillRow: { flexDirection: 'row', gap: 5, marginLeft: 'auto' },
+  leftTitleText: { color: '#FFFFFF', fontSize: 12, letterSpacing: 1.1 },
+  pillRow: { flexDirection: 'row', gap: 8, marginLeft: 'auto' },
   pill: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingHorizontal: 7, paddingVertical: 2, borderRadius: 9,
-    backgroundColor: 'rgba(10,25,30,0.82)', borderWidth: 2, borderColor: SOFT_EDGE,
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 13,
+    backgroundColor: '#113A52', borderWidth: 1.5, borderColor: '#3A7FA3',
   },
-  pillIcon: { fontSize: 11 },
-  pillText: { color: '#FFFFFF', fontSize: 10.5 },
+  pillIcon: { fontSize: 13 },
+  pillText: { color: '#FFFFFF', fontSize: 13 },
 
   detailScroll: { flex: 1, zIndex: 3 },
   detailContent: { gap: 5, paddingTop: 5, paddingBottom: 3 },
@@ -1714,12 +1724,12 @@ const RAW_STYLES = {
   descText: { flex: 1, color: '#FFFFFF', fontSize: 10.5, lineHeight: 13.5 },
 
   // ================= RIGHT PANE =================
-  rightPanel: { flex: 0.54, paddingHorizontal: 12, paddingVertical: 8, borderLeftWidth: 2, borderLeftColor: '#060812' },
-  rightPanelCompact: { flex: 0.40, paddingHorizontal: 10, paddingVertical: 8, borderLeftWidth: 2, borderLeftColor: '#060812' },
-  rightHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  rightPanel: { flex: 0.54, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8, borderLeftWidth: 2, borderLeftColor: '#060812' },
+  rightPanelCompact: { flex: 0.40, paddingHorizontal: 10, paddingTop: 12, paddingBottom: 8, borderLeftWidth: 2, borderLeftColor: '#060812' },
+  rightHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   rightTitle: { color: '#FFFFFF', fontSize: 20, letterSpacing: 0.3 },
   homeBtn: {
-    width: 86, height: 38, marginTop: -8, marginRight: -18, borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
+    width: 86, height: 40, marginTop: -2, marginRight: -18, borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
     borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 3,
     borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderBottomColor: '#090C12',
     overflow: 'hidden', transform: [{ skewX: '-10deg' }],
@@ -1727,7 +1737,7 @@ const RAW_STYLES = {
   homeBtnGrad: {
     flex: 1, paddingRight: 14, alignItems: 'center', justifyContent: 'center',
   },
-  rightScroll: { paddingBottom: 8 },
+  rightScroll: { paddingTop: 4, paddingBottom: 8 },
 
   cardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingLeft: 4 },
   unitCard: {
@@ -1802,15 +1812,21 @@ const RAW_STYLES = {
 
   collRow: { gap: 8, paddingVertical: 8, paddingRight: 6, paddingLeft: 4 },
   collTile: {
-    width: 78, height: 102, borderRadius: 8, backgroundColor: '#FFFFFF',
-    padding: 3, borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#080B14',
+    width: 84, height: 108, borderRadius: 9, backgroundColor: '#FFFFFF',
+    padding: 3, borderWidth: 2, borderBottomWidth: 4, borderColor: '#080B14',
   },
   collFace: {
-    flex: 1, borderRadius: 5, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
+    width: '100%', height: '100%', borderRadius: 5, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
     borderWidth: 1, borderColor: 'rgba(8,11,20,0.25)',
   },
+  collChecker: {
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+    flexDirection: 'row', flexWrap: 'wrap',
+  },
+  collCheckCell: { width: '33.33%', height: '25%' },
+  collCheckOn: { backgroundColor: 'rgba(255,255,255,0.10)' },
   collTopTag: { position: 'absolute', top: 2, left: 0, right: 0, alignItems: 'center' },
-  collTopTagText: { color: '#FFFFFF', fontSize: 10, letterSpacing: 0.3 },
+  collTopTagText: { color: '#FFFFFF', fontSize: 10.5, letterSpacing: 0.3 },
   collTileEquipped: { borderColor: '#4ADE80' },
   collTileOff: { borderColor: '#080B14' },
   collFootEquipped: { backgroundColor: '#26A83A' },
@@ -1826,7 +1842,7 @@ const RAW_STYLES = {
   collTileLocked: { borderColor: '#080B14' },
   collTileBuyable: { borderColor: '#FFD03B' },
   collTileSelected: { borderColor: '#35C8FF' },
-  collImg: { width: 64, height: 68, marginTop: 8, marginBottom: 14 },
+  collImg: { width: 68, height: 74, marginTop: 10, marginBottom: 12 },
   collLvl: {
     position: 'absolute', top: 1, right: 1, minWidth: 13, height: 13, borderRadius: 4,
     backgroundColor: '#F4F7FF', borderWidth: 1.5, borderColor: SOFT_EDGE,

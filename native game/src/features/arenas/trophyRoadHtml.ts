@@ -56,6 +56,201 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
 
       const SECTION_W = 680;
       let TOTAL_W = ARENAS.length * SECTION_W + 680;
+
+      // ---------- Mad Max map: one painted picture per theme ----------
+      // Each picture repeats along the road as-is: its painted road line joins itself end to end.
+      // On top, its scenery (sky, trees, trucks) repeats on a shorter loop whose seam is cross-faded,
+      // so no join shows. Where the theme changes, the two pictures fade into each other. Every
+      // picture has the same painted road line near the bottom (MM.path), and the road follows it.
+      let MM = null; // { aspect, path } once the app sends it
+      let mmSpans = []; // [{ key, x0, x1 }] one per theme, in world x
+      const MM_FADE = 140;
+      function mmOn() { return !!MM && ARENAS.length > 0 && ARENAS[0].id >= 29; }
+
+      // ---------- Arena (castle) map: one painted picture per arena ----------
+      // Picture i spans its arena plus CP_FADE/2 on each side; it fades in over the previous one
+      // across that overlap. Every picture's road ends flat at CP.edgeY, so the joins line up.
+      let CP = null; // { aspect, edgeY, paths } once the app sends it
+      const CP_FADE = 140;
+      const cpFaded = {}; // theme -> canvas with its left edge faded out (built once)
+      function cpOn() { return !!CP && ARENAS.length > 0 && ARENAS[0].id < 29; }
+      function picOn() { return mmOn() || cpOn(); }
+      function cpKey(i) {
+        if (i <= 0 && CP.paths.jungle_start) return 'jungle_start'; // where the road begins
+        const a = i < ARENAS.length ? ARENAS[Math.max(0, i)] : ARENAS[ARENAS.length - 1];
+        const k = themeOf(a).bgKey;
+        return CP.paths[k] ? k : 'jungle';
+      }
+      // world x of picture i's left edge: the first one starts right at the map's start,
+      // so its castle and the road's beginning are on screen
+      function cpLeft(i) {
+        return i <= 0 ? 0 : i * SECTION_W - CP_FADE / 2;
+      }
+      function cpGeom(H) {
+        const PW = SECTION_W + CP_FADE;
+        const Hi = PW / CP.aspect;
+        const low = CP.low || (CP.low = Math.max.apply(null, Object.values(CP.paths).map((p) => Math.max.apply(null, p))));
+        const oy = H - 62 - 16 - low * Hi;
+        return { PW: PW, Hi: Hi, oy: oy };
+      }
+      function cpRoadY(wx, H) {
+        const g = cpGeom(H);
+        const i = Math.max(0, Math.min(ARENAS.length, Math.floor(wx / SECTION_W)));
+        const path = CP.paths[cpKey(i)];
+        const u = (wx - cpLeft(i)) / g.PW;
+        const n = path.length;
+        const f = Math.max(0, Math.min(1, u)) * (n - 1);
+        const i0 = Math.floor(f);
+        const t = f - i0;
+        return g.oy + (path[i0] * (1 - t) + path[Math.min(n - 1, i0 + 1)] * t) * g.Hi;
+      }
+      function cpFadedImg(key, img) {
+        if (cpFaded[key]) return cpFaded[key];
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        const x = c.getContext('2d');
+        x.drawImage(img, 0, 0);
+        // one gradient over the whole picture: see-through at the left edge, solid from CP_FADE on
+        // (a single pass, so there is no seam where the fade ends)
+        const f = CP_FADE / (SECTION_W + CP_FADE);
+        const gr = x.createLinearGradient(0, 0, c.width, 0);
+        gr.addColorStop(0, 'rgba(0,0,0,0)');
+        gr.addColorStop(f * 0.5, 'rgba(0,0,0,0.5)');
+        gr.addColorStop(f, 'rgba(0,0,0,1)');
+        gr.addColorStop(1, 'rgba(0,0,0,1)');
+        x.globalCompositeOperation = 'destination-in';
+        x.fillStyle = gr;
+        x.fillRect(0, 0, c.width, c.height);
+        x.globalCompositeOperation = 'source-over';
+        cpFaded[key] = c;
+        return c;
+      }
+      function drawArenaPictures(W, H, firstIdx, lastIdx) {
+        const g = cpGeom(H);
+        for (let i = firstIdx; i <= Math.min(lastIdx, ARENAS.length); i++) {
+          const key = cpKey(i);
+          const img = bgImgs['cp_' + key];
+          if (!img || !img.complete || !img.naturalWidth) continue;
+          const src = i === firstIdx ? img : cpFadedImg(key, img);
+          const sx = Math.floor(cpLeft(i) - scrollX);
+          const w = Math.ceil(g.PW);
+          const sw = src.width || src.naturalWidth;
+          const sh = src.height || src.naturalHeight;
+          ctx.drawImage(src, sx, g.oy, w, g.Hi);
+          // above the picture: its top rows stretched up; below it: its bottom rows stretched down
+          if (g.oy > 0) ctx.drawImage(src, 0, 0, sw, 2, sx, 0, w, g.oy + 1);
+          if (g.oy + g.Hi < H) ctx.drawImage(src, 0, sh - 2, sw, 2, sx, g.oy + g.Hi - 1, w, H - (g.oy + g.Hi) + 1);
+        }
+      }
+      function mmLayout() {
+        mmSpans = [];
+        if (!mmOn()) return;
+        let cur = null;
+        for (let i = 0; i < ARENAS.length; i++) {
+          const key = themeOf(ARENAS[i]).bgKey;
+          if (!cur || cur.key !== key) {
+            cur = { key: key, x0: i * SECTION_W, x1: (i + 1) * SECTION_W };
+            mmSpans.push(cur);
+          } else cur.x1 = (i + 1) * SECTION_W;
+        }
+        if (mmSpans.length) mmSpans[mmSpans.length - 1].x1 = TOTAL_W + 4000;
+      }
+      // picture size on screen: full height, lifted so its road sits above the bottom progress bar
+      function mmGeom(H) {
+        const Hi = H;
+        const Wi = Hi * MM.aspect;
+        // the road's lowest dip stays clear of the progress bar (62px) at the bottom
+        const low = MM.low || (MM.low = Math.max.apply(null, MM.path));
+        const oy = Math.min(0, H - 62 - 16 - low * Hi);
+        return { Hi: Hi, Wi: Wi, oy: oy };
+      }
+      function mmRoadY(wx, H) {
+        const g = mmGeom(H);
+        const k = Math.floor(wx / g.Wi);
+        const u = (wx - k * g.Wi) / g.Wi;
+        const n = MM.path.length;
+        const f = Math.max(0, Math.min(1, u)) * (n - 1);
+        const i0 = Math.floor(f);
+        const t = f - i0;
+        const v = MM.path[i0] * (1 - t) + MM.path[Math.min(n - 1, i0 + 1)] * t;
+        return g.oy + v * g.Hi;
+      }
+      // one theme's picture between world x a..b, at this opacity: the full picture, then its scenery loop
+      function mmDrawRange(key, a, b, alpha, H, c) {
+        c = c || ctx;
+        const img = bgImgs['mm_' + key];
+        if (!img || !img.complete || !img.naturalWidth || b <= a) return;
+        const sky = bgImgs['mmsky_' + key];
+        const g = mmGeom(H);
+        c.save();
+        c.globalAlpha = alpha;
+        c.beginPath();
+        c.rect(Math.floor(a - scrollX), 0, Math.ceil(b - a) + 1, H);
+        c.clip();
+        for (let k = Math.floor(a / g.Wi); k * g.Wi < b; k++) {
+          const sx = Math.floor(k * g.Wi - scrollX);
+          const w = Math.ceil(g.Wi) + 2;
+          // source inset 1px: smoothing never mixes in the see-through edge, so no line at the joins
+          c.drawImage(img, 1, 0, img.naturalWidth - 2, img.naturalHeight, sx - 1, g.oy, w, g.Hi);
+          // below the picture (under the progress bar): its bottom row stretched down
+          if (g.oy + g.Hi < H) {
+            c.drawImage(img, 1, img.naturalHeight - 2, img.naturalWidth - 2, 2, sx - 1, g.oy + g.Hi - 1, w, H - (g.oy + g.Hi) + 1);
+          }
+        }
+        if (sky && sky.complete && sky.naturalWidth) {
+          const pw = g.Wi * MM.skyPeriod;
+          const sh = g.Hi * MM.skyHeight;
+          for (let k = Math.floor(a / pw); k * pw < b; k++) {
+            c.drawImage(sky, 1, 0, sky.naturalWidth - 2, sky.naturalHeight, Math.floor(k * pw - scrollX) - 1, g.oy, Math.ceil(pw) + 2, sh);
+          }
+        }
+        c.restore();
+      }
+      // the next theme is painted on its own layer, then faded in with one smooth gradient
+      let mmLayer = null;
+      function drawMadMaxBackdrop(W, H) {
+        ctx.fillStyle = '#2A2018';
+        ctx.fillRect(0, 0, W, H);
+        const v0 = scrollX - 2;
+        const v1 = scrollX + W + 2;
+        const half = MM_FADE / 2;
+        for (let j = 0; j < mmSpans.length; j++) {
+          const sp = mmSpans[j];
+          const a = j === 0 ? -4000 : sp.x0 + half;
+          const nx = mmSpans[j + 1];
+          // each theme runs through its fade zone; the next one is laid over it there
+          const b = nx ? sp.x1 + half : sp.x1;
+          mmDrawRange(sp.key, Math.max(a, v0), Math.min(b, v1), 1, H);
+          if (!nx) continue;
+          const f0 = sp.x1 - half;
+          const f1 = sp.x1 + half;
+          if (f1 < v0 || f0 > v1) continue;
+          const dpr = window.devicePixelRatio || 1;
+          if (!mmLayer) mmLayer = document.createElement('canvas');
+          const pw = Math.round(W * dpr);
+          const ph = Math.round(H * dpr);
+          if (mmLayer.width !== pw || mmLayer.height !== ph) {
+            mmLayer.width = pw;
+            mmLayer.height = ph;
+          }
+          const lc = mmLayer.getContext('2d');
+          lc.setTransform(1, 0, 0, 1, 0, 0);
+          lc.clearRect(0, 0, pw, ph);
+          lc.setTransform(dpr, 0, 0, dpr, 0, 0);
+          lc.globalCompositeOperation = 'source-over';
+          mmDrawRange(nx.key, Math.max(f0, v0), Math.min(f1, v1), 1, H, lc);
+          const g = lc.createLinearGradient(f0 - scrollX, 0, f1 - scrollX, 0);
+          g.addColorStop(0, 'rgba(0,0,0,0)');
+          g.addColorStop(0.5, 'rgba(0,0,0,0.5)');
+          g.addColorStop(1, 'rgba(0,0,0,1)');
+          lc.globalCompositeOperation = 'destination-in';
+          lc.fillStyle = g;
+          lc.fillRect(0, 0, W, H);
+          lc.globalCompositeOperation = 'source-over';
+          ctx.drawImage(mmLayer, 0, 0, W, H);
+        }
+      }
       const THEME_CYCLE = ['jungle', 'desert', 'snow', 'lava', 'jungle', 'crystal', 'desert', 'lava'];
       const MADMAX_KEYS = ['madmax_jungle', 'madmax_snow', 'madmax_crystal', 'madmax_lava'];
       // Mad Max roads: a wasteland track per theme (base, edge, centre line).
@@ -86,6 +281,10 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
       let claimedIds = [];
       let scrollX = 0;
       let targetScrollX = null;
+      // road flow: light streaks race along the road while the map scrolls
+      let lastScrollX = 0;
+      let flowSpeed = 0; // smoothed px per frame (signed)
+      let flowPhase = 0;
       let velX = 0;
       let isDragging = false;
       let dragStartX = 0;
@@ -115,9 +314,23 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         for (let i = 0; i < ARENAS.length; i++) {
           const a = ARENAS[i];
           if (tr <= a.trophyEnd || i === ARENAS.length - 1) {
-            const span = Math.max(1, a.trophyEnd - a.trophyStart);
-            const pct = Math.max(0, Math.min(1, (tr - a.trophyStart) / span));
-            return i * SECTION_W + pct * SECTION_W;
+            // Rewards sit evenly along the arena (not by trophy count, which bunches some up);
+            // trophies between two rewards fill the gap between them proportionally.
+            const marks = [a.trophyStart];
+            a.rewards
+              .map((r) => r.trophies)
+              .sort((x, y) => x - y)
+              .forEach((t) => {
+                if (t > marks[marks.length - 1] && t < a.trophyEnd) marks.push(t);
+              });
+            if (a.trophyEnd > marks[marks.length - 1]) marks.push(a.trophyEnd);
+            const t = Math.max(a.trophyStart, Math.min(a.trophyEnd, tr));
+            const n = marks.length - 1;
+            if (n < 1) return i * SECTION_W;
+            let j = 0;
+            while (j < n - 1 && t > marks[j + 1]) j++;
+            const f = (t - marks[j]) / Math.max(1, marks[j + 1] - marks[j]);
+            return i * SECTION_W + ((j + Math.max(0, Math.min(1, f))) / n) * SECTION_W;
           }
         }
         return ARENAS.length * SECTION_W;
@@ -146,6 +359,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         crystal: { light: '#8096FF', body: '#3C42BE', deep: '#18145C', foam: '#E0D6FF', shore: '#B9A6E8' },
       };
       function waterOf(a) {
+        if (cpOn()) return null; // the pictures have their own water and road
         const info = themeOf(a);
         return info.madRoad ? null : WATER[info.bgKey] || WATER.jungle;
       }
@@ -175,6 +389,8 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
       }
 
       function roadYAt(wx, H) {
+        if (mmOn()) return mmRoadY(wx, H);
+        if (cpOn()) return cpRoadY(wx, H);
         return H * 0.615 + Math.sin(wx * 0.0085) * H * 0.045 + Math.sin(wx * 0.0034 + 1.4) * H * 0.022;
       }
       function ridgeYAt(wx, H) {
@@ -1631,6 +1847,10 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         }
         const maxScroll = Math.max(0, TOTAL_W - W);
         scrollX = Math.max(0, Math.min(maxScroll, scrollX));
+        const dScroll = scrollX - lastScrollX;
+        lastScrollX = scrollX;
+        flowSpeed += (Math.max(-40, Math.min(40, dScroll)) - flowSpeed) * 0.25;
+        flowPhase += flowSpeed * 2.2;
 
         ctx.clearRect(0, 0, W, H);
         hitBoxes = [];
@@ -1646,13 +1866,19 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         );
 
         // 1. backdrop paintings
-        for (let i = firstIdx; i <= lastIdx; i++) {
+        if (mmOn()) drawMadMaxBackdrop(W, H);
+        if (cpOn()) {
+          ctx.fillStyle = '#1B3A4B';
+          ctx.fillRect(0, 0, W, H);
+          drawArenaPictures(W, H, firstIdx, lastIdx);
+        }
+        for (let i = firstIdx; i <= (picOn() ? -1 : lastIdx); i++) {
           const a = arenaAt(i);
           drawBackdrop(i * SECTION_W - scrollX, a, H, themeOf(a));
         }
 
-        // 2. terrain
-        for (let i = firstIdx; i <= lastIdx; i++) {
+        // 2. terrain (the Mad Max pictures have their own ground and road)
+        for (let i = firstIdx; i <= (picOn() ? -1 : lastIdx); i++) {
           const a = arenaAt(i);
           const info = themeOf(a);
           const river = waterOf(a);
@@ -1666,12 +1892,12 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           const endX = startX + SECTION_W;
           const a = arenaAt(i);
           const river = waterOf(a);
-          if (!river) drawRoad(startX - scrollX, startX, endX, a, H);
+          if (!river && !picOn()) drawRoad(startX - scrollX, startX, endX, a, H);
 
-          // props sit on the grass, clear of the reward lanes
-          const plan = propPlan(a.id);
+          // props sit on the grass, clear of the reward lanes (not on the painted Mad Max pictures)
+          const plan = picOn() ? [] : propPlan(a.id);
           const spots = [0.06, 0.2, 0.37, 0.52, 0.68, 0.83, 0.95];
-          for (let p = 0; p < spots.length; p++) {
+          for (let p = 0; p < (plan.length ? spots.length : 0); p++) {
             const kind = plan[p % plan.length];
             const wx = startX + spots[p] * SECTION_W + Math.sin(startX * 0.01 + p * 2.3) * 16;
             const propY = Math.min(
@@ -1738,6 +1964,50 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           ctx.moveTo(mx - 6, pyy + 9); ctx.lineTo(mx + 6, pyy + 9); ctx.lineTo(mx, pyy + 16); ctx.closePath();
           ctx.fillStyle = '#1D4ED8'; ctx.fill(); ctx.stroke();
           drawOutlinedText('YOU', mx, pyy - 1, 12, '#FFFFFF', '#0B1220', 3.5);
+          ctx.restore();
+        }
+
+        // 4b. road flow streaks (only while scrolling; fade out when the map stops)
+        const flowA = Math.min(1, Math.abs(flowSpeed) / 6);
+        if (flowA > 0.03) {
+          const PERIOD = 150;
+          const LEN = 46;
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.shadowColor = 'rgba(255,240,170,0.9)';
+          ctx.shadowBlur = 10;
+          for (let x0 = -PERIOD; x0 < W + PERIOD; x0 += PERIOD) {
+            // streak head position in world x, moving with the scroll
+            const base = Math.floor((scrollX - flowPhase) / PERIOD) * PERIOD + flowPhase;
+            const hx = base + x0;
+            const sx0 = hx - scrollX;
+            if (sx0 < -LEN || sx0 > W + LEN) continue;
+            const dir = flowSpeed > 0 ? -1 : 1; // tail trails behind the motion
+            const steps = 8;
+            for (let q = 0; q < steps; q++) {
+              const ax = hx + (dir * LEN * q) / steps;
+              const bx = hx + (dir * LEN * (q + 1)) / steps;
+              const fade = 1 - q / steps;
+              ctx.strokeStyle = 'rgba(255,246,200,' + (0.85 * flowA * fade).toFixed(3) + ')';
+              ctx.lineWidth = 4.5 * (0.5 + 0.5 * fade);
+              ctx.beginPath();
+              ctx.moveTo(ax - scrollX, roadYAt(ax, H));
+              ctx.lineTo(bx - scrollX, roadYAt(bx, H));
+              ctx.stroke();
+            }
+          }
+          // dust kicked up along the road
+          ctx.shadowBlur = 0;
+          for (let i = 0; i < 14; i++) {
+            const seed = i * 97.13;
+            const wx = scrollX + ((seed * 7.7 + flowPhase * 0.6 * (1 + (i % 3) * 0.3)) % (W + 80) + W + 80) % (W + 80) - 40;
+            const life = ((waveT * 1.6 + i * 0.37) % 1);
+            const y = roadYAt(wx, H) - 4 - life * 18;
+            ctx.fillStyle = 'rgba(235,215,170,' + (0.5 * flowA * (1 - life)).toFixed(3) + ')';
+            ctx.beginPath();
+            ctx.arc(wx - scrollX, y, 2 + life * 4, 0, Math.PI * 2);
+            ctx.fill();
+          }
           ctx.restore();
         }
 
@@ -1951,6 +2221,9 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
             if (Array.isArray(msg.arenas) && msg.arenas.length) {
               ARENAS = msg.arenas;
               TOTAL_W = ARENAS.length * SECTION_W + 680;
+              MM = msg.madmaxMap || null;
+              CP = msg.arenaMap || null;
+              mmLayout();
               if (msg.harbor) HARBOR = msg.harbor;
             }
             if (msg.heroIcons) {
