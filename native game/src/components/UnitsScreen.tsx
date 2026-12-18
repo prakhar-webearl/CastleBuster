@@ -39,7 +39,7 @@ import { getCastleCell, getColumnHeights } from '../features/castle/castleRules'
 import { CASTLE_ART, ROOF_SPRITES } from './CastleView';
 import { DEFAULT_RIG_BOXES, RIG_CREW_SLOTS, normalizeRigCrewBoxes, RigBoxes, rigSeatCount, getRigCellLabel } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigContainWidth, getWarRigFitWidth } from './WarRigView';
-import { AppText as Text, GameText } from './GameText';
+import { AppText as Text, GameText, HudStrokeText as OutlineText } from './GameText';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { HERO_ICONS } from '../features/units/heroIcons';
 import { IconLabel, ResIcon } from './MenuIcons';
@@ -113,7 +113,7 @@ const RARITY_GRAD: Record<string, readonly [string, string]> = {
   epic: ['#B880FF', '#6630C4'],
   legendary: ['#FFD64D', '#E0820F'],
 };
-const LOCKED_GRAD = ['#26586A', '#173945'] as const;
+const LOCKED_GRAD = ['#14192E', '#0B0F1E'] as const;
 const SOFT_EDGE = 'rgba(255,255,255,0.45)';
 
 const ROLE_LABEL: Record<string, string> = {
@@ -554,31 +554,33 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
           key={heroId}
           style={[
             styles.collTile,
-            styles.collTileLocked,
-            { borderColor: `${RARITY_STYLE[rarityKey(heroId)].color}66` },
             arenaMet && styles.collTileBuyable,
             isSelected && styles.collTileSelected,
-            wrongWorld && styles.collTileOff,
           ]}
           onPress={() => selectUnit(heroId)}
           activeOpacity={0.85}
         >
-          <Image source={HERO_ICONS[heroId]} style={[styles.collImg, { opacity: wrongWorld ? 0.8 : arenaMet ? 0.6 : 0.32 }]} resizeMode="contain" />
-          <View style={[styles.collFoot, ready && styles.collFootEquipped]}>
-            {ready ? (
-              <GameText style={styles.collFootText} numberOfLines={1}>CLAIM</GameText>
-            ) : arenaMet ? (
-              <IconLabel icon="coin" size={s(11)} textStyle={styles.collFootText} TextComponent={GameText} numberOfLines={1}>
-                {unlockCoins}
-              </IconLabel>
-            ) : (
-              <GameText style={styles.collFootText} numberOfLines={1}>
-                {unlockArena >= 28 ? `Mad Max ${unlockArena - 27}` : `Arena ${unlockArena + 1}`}
-              </GameText>
-            )}
-          </View>
-          <View style={styles.collLockBadge}>
-            <WhiteLockIcon size={s(11)} />
+          <View style={styles.collFace}>
+            <LinearGradient colors={['#6C7587', '#3E4554']} style={styles.tileFill} pointerEvents="none" />
+            <Image source={HERO_ICONS[heroId]} style={[styles.collImg, { opacity: wrongWorld ? 0.88 : arenaMet ? 0.82 : 0.55 }]} resizeMode="contain" />
+            <View style={styles.collTopTag}>
+              <OutlineText style={styles.collTopTagText} strokeWidth={s(1.2)}>
+                {wrongWorld ? (isRig ? 'CASTLE' : 'MAD MAX') : 'LOCKED'}
+              </OutlineText>
+            </View>
+            <View style={[styles.collFoot, ready && styles.collFootEquipped]}>
+              {ready ? (
+                <OutlineText style={styles.collFootText} strokeWidth={s(1.1)} numberOfLines={1}>CLAIM</OutlineText>
+              ) : arenaMet ? (
+                <IconLabel icon="coin" size={s(11)} textStyle={styles.collFootText} TextComponent={GameText} numberOfLines={1}>
+                  {unlockCoins}
+                </IconLabel>
+              ) : (
+                <OutlineText style={styles.collFootText} strokeWidth={s(1.1)} numberOfLines={1}>
+                  {unlockArena >= 28 ? `Mad Max ${unlockArena - 27}` : `Arena ${unlockArena + 1}`}
+                </OutlineText>
+              )}
+            </View>
           </View>
         </TouchableOpacity>
       );
@@ -591,25 +593,28 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
           styles.collTile,
           isEq && styles.collTileEquipped,
           isSelected && styles.collTileSelected,
-          wrongWorld && styles.collTileOff,
         ]}
         onPress={() => selectUnit(heroId)}
         activeOpacity={0.85}
       >
-        <LinearGradient colors={wrongWorld ? LOCKED_GRAD : RARITY_GRAD[rarityKey(heroId)]} style={styles.tileFill} pointerEvents="none" />
-        <Image source={HERO_ICONS[heroId]} style={styles.collImg} resizeMode="contain" />
-        <View style={styles.collLvl}>
-          <GameText style={styles.collLvlText}>{u.level}</GameText>
-        </View>
-        {heroTraining && heroTraining.id === heroId ? (
-          <View style={styles.collTrain} pointerEvents="none">
-            <GameText style={styles.collTrainText} numberOfLines={1}>{`⏱ ${formatTrainTime((heroTraining.end - tickNow) / 1000)}`}</GameText>
+        <View style={styles.collFace}>
+          <LinearGradient colors={wrongWorld ? ['#6C7587', '#3E4554'] : RARITY_GRAD[rarityKey(heroId)]} style={styles.tileFill} pointerEvents="none" />
+          <Image source={HERO_ICONS[heroId]} style={styles.collImg} resizeMode="contain" />
+          <View style={styles.collTopTag}>
+            <OutlineText style={styles.collTopTagText} strokeWidth={s(1.2)}>
+              {wrongWorld ? (isRig ? 'CASTLE' : 'MAD MAX') : `LVL ${u.level}`}
+            </OutlineText>
           </View>
-        ) : null}
-        <View style={[styles.collFoot, isEq && styles.collFootEquipped]}>
-          <GameText style={styles.collFootText} numberOfLines={1}>
-            {isEq ? '✓ EQUIPPED' : `${u.cards}/${cost.cards}`}
-          </GameText>
+          {heroTraining && heroTraining.id === heroId ? (
+            <View style={styles.collTrain} pointerEvents="none">
+              <GameText style={styles.collTrainText} numberOfLines={1}>{`⏱ ${formatTrainTime((heroTraining.end - tickNow) / 1000)}`}</GameText>
+            </View>
+          ) : null}
+          <View style={[styles.collFoot, isEq && styles.collFootEquipped]}>
+            <OutlineText style={styles.collFootText} strokeWidth={s(1.1)} numberOfLines={1}>
+              {isEq ? '✓ EQUIPPED' : `${u.cards}/${cost.cards}`}
+            </OutlineText>
+          </View>
         </View>
       </TouchableOpacity>
     );
@@ -1135,13 +1140,13 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 
       {/* ================= RIGHT: EQUIPPED + COLLECTION ================= */}
       <LinearGradient
-        colors={['#163C4A', '#0E2933', '#091B22']}
+        colors={['#232B54', '#161B38']}
         start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
+        end={{ x: 0, y: 1 }}
         style={[styles.rightPanel, isUnitSelected && styles.rightPanelCompact]}
       >
         <View style={styles.rightHeader}>
-          <GameText style={[styles.rightTitle, { color: '#FACC15', letterSpacing: 0.8 }]}>{`⚔️ EQUIPPED CREW  ${battleCrew.filter(Boolean).length}/${isRig ? rigBoxTotal : CASTLE_HERO_SLOTS}`}</GameText>
+          <GameText style={[styles.rightTitle, { color: '#FFFFFF', letterSpacing: 0.6 }]}>{`⚔️ EQUIPPED CREW  ${battleCrew.filter(Boolean).length}/${isRig ? rigBoxTotal : CASTLE_HERO_SLOTS}`}</GameText>
           <TouchableOpacity
             style={styles.homeBtn}
             sound="back"
@@ -1150,7 +1155,9 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Return to home"
           >
-            <ResIcon name="home" size={s(24)} />
+            <LinearGradient colors={['#384152', '#1C212C']} style={styles.homeBtnGrad}>
+              <ResIcon name="home" size={s(24)} style={{ transform: [{ skewX: '10deg' }] }} />
+            </LinearGradient>
           </TouchableOpacity>
         </View>
 
@@ -1175,12 +1182,10 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                     }}
                   >
                     <LinearGradient colors={LOCKED_GRAD} style={styles.tileFill} pointerEvents="none" />
-                    <View style={styles.lockChip}>
-                      <WhiteLockIcon size={s(18)} />
-                    </View>
-                    <GameText style={styles.lockReason}>{unlock.reason}</GameText>
+                    <WhiteLockIcon size={s(26)} />
+                    <OutlineText style={styles.lockReason} strokeWidth={s(1.2)}>{unlock.reason}</OutlineText>
                     {unlock.status === 'lockedByCastle' && (
-                      <GameText style={styles.lockHint}>TAP TO BUILD</GameText>
+                      <OutlineText style={styles.lockHint} strokeWidth={s(1)}>TAP TO BUILD</OutlineText>
                     )}
                   </TouchableOpacity>
                 );
@@ -1217,21 +1222,27 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                     <View style={styles.cardHalo} pointerEvents="none" />
                     <Image source={HERO_ICONS[owned.defId]} style={styles.cardPortrait} resizeMode="contain" />
                     <View style={styles.lvlBadge}>
-                      <GameText style={styles.lvlBadgeLabel}>LVL</GameText>
-                      <GameText style={styles.lvlBadgeNum}>{owned.level}</GameText>
+                      <OutlineText style={styles.lvlBadgeLabel} strokeWidth={s(1.2)}>LVL</OutlineText>
+                      <OutlineText style={styles.lvlBadgeNum} strokeWidth={s(1.5)}>{owned.level}</OutlineText>
                     </View>
                     <View style={styles.cardBarTrack}>
                       <View style={[styles.cardBarFillGreen, { width: `${pct}%` }]} />
-                      <GameText style={styles.cardBarCount}>
+                      <OutlineText style={styles.cardBarCount} strokeWidth={s(1.3)}>
                         {owned.cards}/{cost.cards}
-                      </GameText>
+                      </OutlineText>
                     </View>
-                    {upgradable && (
-                      <View style={styles.cardUpArrow}>
-                        <GameText style={styles.cardUpText}>▲</GameText>
-                      </View>
-                    )}
                   </View>
+                  {upgradable && (
+                    <Svg width={s(20)} height={s(22)} viewBox="0 0 20 22" style={styles.cardUpArrow} pointerEvents="none">
+                      <Path
+                        d="M 10,1 L 19,10 L 14,10 L 14,20 L 6,20 L 6,10 L 1,10 Z"
+                        fill="#76EE22"
+                        stroke="#080B14"
+                        strokeWidth={2}
+                        strokeLinejoin="round"
+                      />
+                    </Svg>
+                  )}
                 </TouchableOpacity>
               );
             })}
@@ -1703,78 +1714,74 @@ const RAW_STYLES = {
   descText: { flex: 1, color: '#FFFFFF', fontSize: 10.5, lineHeight: 13.5 },
 
   // ================= RIGHT PANE =================
-  rightPanel: { flex: 0.54, paddingHorizontal: 12, paddingVertical: 8 },
-  rightPanelCompact: { flex: 0.40, paddingHorizontal: 10, paddingVertical: 8 },
+  rightPanel: { flex: 0.54, paddingHorizontal: 12, paddingVertical: 8, borderLeftWidth: 2, borderLeftColor: '#060812' },
+  rightPanelCompact: { flex: 0.40, paddingHorizontal: 10, paddingVertical: 8, borderLeftWidth: 2, borderLeftColor: '#060812' },
   rightHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   rightTitle: { color: '#FFFFFF', fontSize: 20, letterSpacing: 0.3 },
   homeBtn: {
-    width: 44, height: 34, borderRadius: 8, backgroundColor: '#C2621F',
-    transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderColor: SOFT_EDGE,
-    justifyContent: 'center', alignItems: 'center',
+    width: 86, height: 38, marginTop: -8, marginRight: -18, borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
+    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 3,
+    borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderBottomColor: '#090C12',
+    overflow: 'hidden', transform: [{ skewX: '-10deg' }],
+  },
+  homeBtnGrad: {
+    flex: 1, paddingRight: 14, alignItems: 'center', justifyContent: 'center',
   },
   rightScroll: { paddingBottom: 8 },
 
-  cardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingLeft: 8 },
+  cardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingLeft: 4 },
   unitCard: {
-    width: 96, height: 96, borderRadius: 10, backgroundColor: '#1E4D5E',
-    transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderColor: SOFT_EDGE, overflow: 'hidden',
+    width: 84, height: 112, borderRadius: 9, backgroundColor: '#FFFFFF',
+    padding: 3, borderWidth: 2, borderBottomWidth: 4, borderColor: '#080B14',
   },
-  unitCardSelected: { borderColor: '#74BFDA' },
+  unitCardSelected: { borderColor: '#35C8FF' },
   cardFace: {
     flex: 1, alignItems: 'center', justifyContent: 'center',
-    borderRadius: 8, overflow: 'hidden',
+    borderRadius: 5.5, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(8,11,20,0.25)',
   },
   cardHalo: {
-    position: 'absolute', top: 8, width: 70, height: 70, borderRadius: 35,
+    position: 'absolute', top: 14, width: 66, height: 66, borderRadius: 33,
     backgroundColor: 'rgba(255,255,255,0.22)',
   },
-  cardPortrait: { width: 66, height: 66, marginBottom: 12 },
+  cardPortrait: { width: 70, height: 74, marginBottom: 12 },
   lvlBadge: {
-    position: 'absolute', top: 2, right: 2, flexDirection: 'row', alignItems: 'center', gap: 2,
-    backgroundColor: '#F4F7FF', borderRadius: 5, paddingHorizontal: 3, paddingVertical: 0,
-    borderWidth: 1.5, borderColor: SOFT_EDGE,
+    position: 'absolute', top: 2, right: 4, flexDirection: 'row', alignItems: 'baseline', gap: 2,
   },
-  lvlBadgeLabel: { color: '#243F49', fontSize: 6.5 },
-  lvlBadgeNum: { color: '#0B1518', fontSize: 9.5 },
+  lvlBadgeLabel: { color: '#FFFFFF', fontSize: 8 },
+  lvlBadgeNum: { color: '#FFFFFF', fontSize: 13 },
   cardBarTrack: {
-    position: 'absolute', bottom: 3, left: 3, right: 3, height: 16, borderRadius: 4,
-    backgroundColor: 'rgba(7,22,28,0.6)', borderWidth: 1, borderColor: SOFT_EDGE,
+    position: 'absolute', bottom: 3, left: 3, right: 3, height: 18, borderRadius: 4,
+    backgroundColor: '#1A1E2E', borderWidth: 1.5, borderColor: '#080B14',
     overflow: 'hidden', justifyContent: 'center', alignItems: 'center',
   },
-  cardBarFillGreen: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#4CD137' },
-  cardBarCount: { color: '#FFFFFF', fontSize: 9.5 },
+  cardBarFillGreen: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#6CD91A' },
+  cardBarCount: { color: '#FFFFFF', fontSize: 10.5 },
   cardUpArrow: {
-    position: 'absolute', bottom: 1, left: 1, width: 18, height: 18, borderRadius: 4,
-    backgroundColor: '#57C43B', borderWidth: 1.5, borderColor: SOFT_EDGE,
-    justifyContent: 'center', alignItems: 'center',
+    position: 'absolute', bottom: 2, left: -3, zIndex: 5,
   },
   cardUpText: { color: '#FFFFFF', fontSize: 9 },
 
   lockTile: {
-    width: 96, height: 96, borderRadius: 10, backgroundColor: '#1B4250', overflow: 'hidden',
-    transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderColor: SOFT_EDGE,
-    justifyContent: 'center', alignItems: 'center', gap: 3, paddingHorizontal: 4,
+    width: 84, height: 112, borderRadius: 8, backgroundColor: '#0F1426', overflow: 'hidden',
+    borderWidth: 2, borderColor: '#060812',
+    justifyContent: 'center', alignItems: 'center', gap: 5, paddingHorizontal: 4,
   },
-  lockReason: { color: '#E6F1F5', fontSize: 8.5, textAlign: 'center', lineHeight: 10.5 },
-  lockHint: { color: '#FFD24A', fontSize: 6.5, letterSpacing: 0.5, marginTop: 1 },
+  lockReason: { color: '#FFFFFF', fontSize: 10, textAlign: 'center', lineHeight: 12 },
+  lockHint: { color: '#FFD24A', fontSize: 7.5, letterSpacing: 0.4 },
   lockChip: {
     width: 32, height: 32, borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)',
     justifyContent: 'center', alignItems: 'center',
   },
-  teaserImg: { position: 'absolute', width: 80, height: 80, opacity: 0.22 },
+  teaserImg: { position: 'absolute', width: 74, height: 74, opacity: 0.22 },
   emptyTile: {
-    width: 96, height: 96, borderRadius: 10, backgroundColor: 'rgba(60,163,200,0.22)',
-    transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderColor: '#9AD0E4', borderStyle: 'dashed',
+    width: 84, height: 112, borderRadius: 8, backgroundColor: 'rgba(15, 20, 38, 0.72)',
+    borderWidth: 2, borderColor: '#4A6294', borderStyle: 'dashed',
     justifyContent: 'center', alignItems: 'center',
   },
   emptyPlusDisc: {
     width: 36, height: 36, borderRadius: 18, marginBottom: 3,
-    backgroundColor: '#FFC21A', borderWidth: 1.5, borderColor: SOFT_EDGE,
+    backgroundColor: '#FFC21A', borderWidth: 1.5, borderColor: '#060812',
     justifyContent: 'center', alignItems: 'center',
   },
   emptyPlus: { color: '#FFFFFF', fontSize: 22, lineHeight: 24 },
@@ -1782,40 +1789,44 @@ const RAW_STYLES = {
 
   band: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    borderRadius: 4, paddingHorizontal: 8, paddingVertical: 3, marginTop: 8,
-    borderWidth: 2, borderColor: SOFT_EDGE,
+    borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, marginTop: 8,
+    backgroundColor: '#0B0F1E', borderWidth: 1.5, borderColor: '#1E2642',
   },
   bandTitle: { color: '#FFD24A', fontSize: 13 },
   bandTrack: {
     flex: 1, height: 6, marginHorizontal: 10, borderRadius: 3,
-    backgroundColor: 'rgba(6,18,23,0.7)', overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden',
   },
   bandFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 3, backgroundColor: '#FFC21A' },
   bandCount: { color: '#D6E8EF', fontSize: 9 },
 
-  collRow: { gap: 6, paddingVertical: 6, paddingRight: 6, paddingLeft: 8 },
+  collRow: { gap: 8, paddingVertical: 8, paddingRight: 6, paddingLeft: 4 },
   collTile: {
-    width: 58, height: 62, borderRadius: 8, backgroundColor: '#1E4D5E',
-    transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderColor: SOFT_EDGE,
-    alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+    width: 78, height: 102, borderRadius: 8, backgroundColor: '#FFFFFF',
+    padding: 3, borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#080B14',
   },
+  collFace: {
+    flex: 1, borderRadius: 5, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: 'rgba(8,11,20,0.25)',
+  },
+  collTopTag: { position: 'absolute', top: 2, left: 0, right: 0, alignItems: 'center' },
+  collTopTagText: { color: '#FFFFFF', fontSize: 10, letterSpacing: 0.3 },
   collTileEquipped: { borderColor: '#4ADE80' },
-  collTileOff: { opacity: 0.42, borderColor: '#5B7079', backgroundColor: '#2A3A41' },
-  collFootEquipped: { backgroundColor: '#1E9E3A' },
+  collTileOff: { borderColor: '#080B14' },
+  collFootEquipped: { backgroundColor: '#26A83A' },
   otherBand: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4,
-    borderRadius: 4, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: '#2A3A41',
+    flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6,
+    borderRadius: 4, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: '#060810',
   },
-  otherBandText: { color: '#B8C7CE', fontSize: 10 },
+  otherBandText: { color: '#FFD03B', fontSize: 13, letterSpacing: 0.4 },
   equipOff: {
     paddingVertical: 6, borderRadius: 8, backgroundColor: '#4A5A62',
     borderWidth: 2, borderColor: '#6B7C85', alignItems: 'center',
   },
-  collTileLocked: { backgroundColor: '#184150' },
-  collTileBuyable: { backgroundColor: '#245A6E' },
-  collTileSelected: { borderColor: '#74BFDA' },
-  collImg: { width: 42, height: 42, marginBottom: 8 },
+  collTileLocked: { borderColor: '#080B14' },
+  collTileBuyable: { borderColor: '#FFD03B' },
+  collTileSelected: { borderColor: '#35C8FF' },
+  collImg: { width: 64, height: 68, marginTop: 8, marginBottom: 14 },
   collLvl: {
     position: 'absolute', top: 1, right: 1, minWidth: 13, height: 13, borderRadius: 4,
     backgroundColor: '#F4F7FF', borderWidth: 1.5, borderColor: SOFT_EDGE,
@@ -1823,17 +1834,17 @@ const RAW_STYLES = {
   },
   collLvlText: { color: '#0B1518', fontSize: 7.5 },
   collTrain: {
-    position: 'absolute', top: 16, left: 2, right: 2, height: 13, borderRadius: 4,
+    position: 'absolute', top: 18, left: 2, right: 2, height: 13, borderRadius: 4,
     backgroundColor: 'rgba(242,169,0,0.92)', borderWidth: 1, borderColor: '#FFE38A',
     alignItems: 'center', justifyContent: 'center',
   },
   collTrainText: { color: '#FFFFFF', fontSize: 7.5 },
   collFoot: {
-    position: 'absolute', bottom: 1, left: 1, right: 1, height: 13,
-    borderRadius: 3, backgroundColor: 'rgba(11,21,24,0.72)',
+    position: 'absolute', bottom: 2, left: 2, right: 2, height: 17,
+    borderRadius: 4, backgroundColor: '#1A1E2E', borderWidth: 1.5, borderColor: '#080B14',
     justifyContent: 'center', alignItems: 'center',
   },
-  collFootText: { color: '#FFFFFF', fontSize: 7.5 },
+  collFootText: { color: '#FFFFFF', fontSize: 9.5 },
   collLockBadge: {
     position: 'absolute', top: 2, left: 2, width: 15, height: 15, borderRadius: 4,
     backgroundColor: 'rgba(11,21,24,0.72)', justifyContent: 'center', alignItems: 'center',

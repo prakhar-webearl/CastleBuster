@@ -13,7 +13,7 @@ import { buildFinishGems, buildSeconds, BUILD_WEIGHT, formatBuildTime } from '..
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
-import { AppText as Text, GameText } from './GameText';
+import { AppText as Text, GameText, HudStrokeText as OutlineText } from './GameText';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import castleConfig from '../features/castle/castleConfig.json';
 import {
@@ -270,7 +270,6 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [buildTarget, setBuildTarget] = useState<{ col: number; row: number } | null>(null);
   const [inspectTarget, setInspectTarget] = useState<CastleCell | null>(null);
-  const [showDebug, setShowDebug] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
   const [popScale] = useState(() => new Animated.Value(1));
   const [rigBoxSel, setRigBoxSel] = useState<number | null>(null);
@@ -611,15 +610,6 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
 
           <View style={styles.topRightRow}>
             <TouchableOpacity
-              style={styles.debugToggleBtn}
-              onPress={() => setShowDebug((v) => !v)}
-              activeOpacity={0.85}
-            >
-              <FlatFill colors={[...STEEL]} style={styles.iconButtonFill}>
-                <Text style={styles.debugToggleText}>🛠️</Text>
-              </FlatFill>
-            </TouchableOpacity>
-            <TouchableOpacity
               style={styles.homeBtn}
               sound="back"
               onPress={onBack}
@@ -627,47 +617,31 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Return to home"
             >
-              <FlatFill colors={['#252934', '#12151C']} style={styles.iconButtonFill}>
-                <ResIcon name="home" size={s(24)} />
-              </FlatFill>
+              <LinearGradient colors={['#384152', '#1C212C']} style={styles.homeBtnGrad}>
+                <ResIcon name="home" size={s(24)} style={{ transform: [{ skewX: '10deg' }] }} />
+              </LinearGradient>
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* Optional Debug Bar */}
-        {showDebug && (
-          <View style={styles.debugBar}>
-            <TouchableOpacity style={styles.dbgBtn} onPress={() => onDebugAction('add_res')}>
-              <Text style={styles.dbgText}>+500 Coins +300 Wood +20 Gems</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.dbgBtn} onPress={() => onDebugAction('finish_all')}>
-              <Text style={styles.dbgText}>⚡ Finish Timers</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.dbgBtn} onPress={() => onDebugAction('max_castle')}>
-              <Text style={styles.dbgText}>🏰 Max Castle</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.dbgBtn} onPress={() => onDebugAction('reset_castle')}>
-              <Text style={styles.dbgText}>🔄 Reset Starter</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
         <View style={styles.bodyRow}>
-          {/* Castle status: slanted title banner + brown stat board (reference style) */}
+          {/* Castle status: slanted black title banner + translucent stat board (reference style) */}
           <View style={styles.leftCol}>
             <View style={styles.castleBanner}>
               <View style={styles.castleBannerBg} />
               <GameText style={styles.castleTitle}>{selectedRig === 'war_rig' ? 'WAR RIG' : 'CASTLE'}</GameText>
-              <GameText style={styles.levelText}>LVL {selectedRig === 'war_rig' ? rigLevel : stats.level}</GameText>
+              <GameText style={styles.levelText}>Level {selectedRig === 'war_rig' ? rigLevel : stats.level}</GameText>
             </View>
 
             <LinearGradient
-              colors={[...STEEL]}
+              colors={['rgba(16, 20, 32, 0.78)', 'rgba(12, 15, 24, 0.84)']}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
               style={styles.statBoard}
             >
-              <View style={styles.statBoardNotch} />
+              <Svg width={s(12)} height={s(22)} viewBox="0 0 12 22" style={styles.statBoardNotch} pointerEvents="none">
+                <Polygon points="0,0 12,11 0,22" fill="rgba(14, 17, 28, 0.80)" />
+              </Svg>
               {[
                 selectedRig === 'war_rig'
                   ? { label: 'MAX PIECES', icon: <CastleIcon size={s(24)} />, value: `${rigPieces}/${rigMaxPieces}` }
@@ -675,7 +649,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 { label: 'MAX TIER', icon: <BrickIcon size={s(24)} />, value: selectedRig === 'war_rig' ? (rigTopMat ? RIG_MATERIAL_LABEL[rigTopMat] : '-') : stats.maxTierLabel },
               ].map((row) => (
                 <View key={row.label} style={styles.statBlock}>
-                  <GameText style={styles.statLabel}>{row.label}</GameText>
+                  <OutlineText style={styles.statLabel} strokeWidth={s(1.2)}>{row.label}</OutlineText>
                   <View style={styles.statRibbon}>
                     <View style={styles.statIconWrap}>{row.icon}</View>
                     <GameText style={styles.statValue} numberOfLines={1}>{row.value}</GameText>
@@ -683,7 +657,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 </View>
               ))}
               <View style={styles.statBlock}>
-                <GameText style={styles.statLabel}>ARMOR / SPEED</GameText>
+                <OutlineText style={styles.statLabel} strokeWidth={s(1.2)}>ARMOR / SPEED</OutlineText>
                 <View style={styles.statRibbon}>
                   <View style={styles.statIconWrap}><ShieldIcon size={s(22)} /></View>
                   <View style={styles.statInlineRow}>
@@ -1137,49 +1111,15 @@ const RAW_STYLES = {
   resPlusText: { color: '#FFFFFF', fontSize: 12, lineHeight: 13, fontWeight: '900' },
   resValue: { color: '#FFFFFF', fontSize: 16, letterSpacing: 0.3 },
   topRightRow: { flexDirection: 'row', gap: 7, alignItems: 'center' },
-  // Header buttons share the home screen's tile look: dark slate + black 3D border.
-  debugToggleBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 10,
-    overflow: 'hidden',
-    backgroundColor: '#252934',
-    borderWidth: 2,
-    borderBottomWidth: 3.5,
-    borderColor: '#0A0C10',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  debugToggleText: { fontSize: 18 },
   homeBtn: {
-    width: 62, height: 42, borderRadius: 10, overflow: 'hidden',
-    transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderBottomWidth: 4, borderColor: '#0A0C10',
+    width: 92, height: 42, marginTop: -2, marginRight: -20, borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
+    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 3,
+    borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderBottomColor: '#090C12',
+    overflow: 'hidden', transform: [{ skewX: '-10deg' }],
   },
-  iconButtonFill: {
-    flex: 1,
-    width: '100%',
-    borderRadius: 8.5,
-    justifyContent: 'center',
-    alignItems: 'center',
+  homeBtnGrad: {
+    flex: 1, paddingRight: 16, alignItems: 'center', justifyContent: 'center',
   },
-
-  /* Debug */
-  debugBar: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 3,
-  },
-  dbgBtn: {
-    backgroundColor: 'rgba(42,103,126,0.95)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 7,
-    borderWidth: 1.2,
-    borderColor: '#FFC93C',
-  },
-  dbgText: { color: '#FFE8B0', fontSize: 9, fontWeight: '800' },
 
   /* Body */
   bodyRow: {
@@ -1189,41 +1129,36 @@ const RAW_STYLES = {
     justifyContent: 'space-between',
     gap: 8,
   },
-  leftCol: { width: 178, flexShrink: 0, alignItems: 'stretch' },
-  // Clean slanted plate, fully on screen (it used to hang off the left edge, tilted).
+  leftCol: { width: 176, flexShrink: 0, alignItems: 'stretch', marginLeft: 4 },
   castleBanner: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 12, paddingVertical: 5, marginBottom: -6, marginLeft: 6, zIndex: 2,
+    alignItems: 'flex-start', justifyContent: 'center',
+    paddingHorizontal: 14, paddingVertical: 5, marginBottom: -10, marginLeft: -2, marginRight: 10, zIndex: 3,
+    transform: [{ rotate: '-2deg' }],
   },
   castleBannerBg: {
-    position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 9,
-    backgroundColor: '#F59E0B', borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#0A0C10', transform: [{ skewX: '-8deg' }],
+    position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 2,
+    backgroundColor: '#060810', transform: [{ skewX: '-8deg' }],
   },
-  castleTitle: { color: '#FFFFFF', fontSize: 24, lineHeight: 30, letterSpacing: 1.2 },
+  castleTitle: { color: '#FFFFFF', fontSize: 28, lineHeight: 30, letterSpacing: 1 },
   levelText: {
-    color: '#5C2800', fontSize: 13, lineHeight: 17, letterSpacing: 0.5,
-    backgroundColor: '#FFE588', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1, overflow: 'hidden',
+    color: '#FFD03B', fontSize: 15, lineHeight: 18, letterSpacing: 0.4,
   },
   statBoard: {
-    borderRadius: 10, paddingHorizontal: 9, paddingTop: 12, paddingBottom: 9, gap: 4,
-    borderWidth: 2, borderBottomWidth: 4, borderColor: '#0A0C10',
+    borderRadius: 8, paddingHorizontal: 12, paddingTop: 18, paddingBottom: 10, gap: 6,
   },
   statBoardNotch: {
-    position: 'absolute', right: -9, top: 46, width: 18, height: 18,
-    backgroundColor: '#1C202B', borderTopWidth: 2, borderRightWidth: 2, borderColor: '#0A0C10',
-    transform: [{ rotate: '45deg' }],
+    position: 'absolute', right: -12, top: 44,
   },
   statBlock: { alignItems: 'center' },
   statRibbon: {
-    flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: 8,
-    backgroundColor: '#111520', borderRadius: 8, paddingHorizontal: 8, height: 32,
-    borderWidth: 1.5, borderColor: '#0A0C10',
-    transform: [{ skewX: '-4deg' }],
+    flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: 6,
+    backgroundColor: '#060810', borderRadius: 7, paddingRight: 10, paddingLeft: 4, height: 32,
+    transform: [{ skewX: '-6deg' }],
   },
-  statIconWrap: { width: 28, alignItems: 'center' },
-  statLabel: { color: '#FFFFFF', fontSize: 11, letterSpacing: 0.4, marginBottom: 1 },
-  statValue: { color: '#FFFFFF', fontSize: 16, flexShrink: 1 },
-  statInlineRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  statIconWrap: { width: 28, alignItems: 'center', marginLeft: -10, transform: [{ skewX: '6deg' }] },
+  statLabel: { color: '#D5DCE8', fontSize: 12, letterSpacing: 0.5, marginBottom: -5, zIndex: 3 },
+  statValue: { color: '#FFFFFF', fontSize: 18, flexShrink: 1, transform: [{ skewX: '6deg' }] },
+  statInlineRow: { flexDirection: 'row', alignItems: 'center', gap: 4, transform: [{ skewX: '6deg' }] },
   hintRibbon: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 4 },
   hintInfo: {
     width: 24, height: 24, borderRadius: 12, backgroundColor: '#FFFFFF',
@@ -1374,7 +1309,7 @@ const RAW_STYLES = {
   workerLvl: { color: '#FFFFFF', fontSize: 9.5 },
   arenaCard: {
     width: 104, height: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center', gap: 1,
-    transform: [{ skewX: '-6deg' }],
+    transform: [{ skewX: '-6deg' }], backgroundColor: '#0A0C10',
     borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#0A0C10',
   },
   arenaTick: { position: 'absolute', top: -6, right: -6 },
@@ -1387,13 +1322,13 @@ const RAW_STYLES = {
   tabsRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingHorizontal: 2 },
   tabBtn: {
     flex: 1, maxWidth: 160, height: 40, borderRadius: 10, overflow: 'visible',
-    transform: [{ skewX: '-6deg' }],
+    transform: [{ skewX: '-6deg' }], backgroundColor: '#0A0C10',
     borderWidth: 2, borderBottomWidth: 4, borderColor: '#0A0C10',
   },
   tabBtnOn: { borderColor: '#0A0C10', borderWidth: 2, borderBottomWidth: 4 },
   tabFill: {
     flex: 1,
-    borderRadius: 8.5,
+    borderRadius: 7,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
