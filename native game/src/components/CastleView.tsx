@@ -125,6 +125,9 @@ function LitWindow({ left, top, w, h, phase }: { left: number; top: number; w: n
 const DRAW_ORDER = [1, 0, 2];
 
 const A = CASTLE_ART;
+/** "+" build button size and its gap above the roof (art units). */
+const GHOST_BTN = 46;
+const GHOST_GAP = 4;
 const artHeight = (rows: number) => A.hullH - A.hullRail + A.blockH + (rows - 1) * A.step - A.roofDrop + A.roofH;
 
 interface Props {
@@ -152,7 +155,9 @@ export default function CastleView({
   castle, k, style, onPressBlock, ghosts = [], onPressGhost, renderBlock, nowMs, renderBuilding, onPressBuilding, litWindows = false,
 }: Props) {
   const heights = getColumnHeights(castle);
-  const height = artHeight(Math.max(1, ...heights));
+  // room above the roofs for the "+" build buttons, so they sit on top of each column
+  const ghostPad = ghosts.length ? A.step + GHOST_GAP + 6 : 0;
+  const height = artHeight(Math.max(1, ...heights)) + ghostPad;
   const baseY = height - A.hullH + A.hullRail; // foot of the ground floor
   const blockY = (row: number) => baseY - A.blockH - row * A.step;
   const at = (x: number, y: number, w: number, h: number): ViewStyle => ({
@@ -235,28 +240,48 @@ export default function CastleView({
         );
       })}
 
-      {ghosts.map(({ col, row, dimmed }) => (
-        <TouchableOpacity
-          key={`ghost_${col}_${row}`}
-          activeOpacity={0.8}
-          onPress={() => onPressGhost?.(col, row)}
-          accessibilityRole="button"
-          accessibilityLabel={`Build ${CASTLE_COL_NAMES[col]}, floor ${row + 1}`}
-          style={[
-            at(WALL_X[col], blockY(row) + 3, WALL_W[col], A.step - 5),
-            {
-              zIndex: 3, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center',
-              borderColor: dimmed ? '#DCE8ED' : '#C9FFC0',
-              backgroundColor: dimmed ? 'rgba(110,135,146,0.88)' : 'rgba(62,178,80,0.88)',
-            },
-          ]}
-        >
-          <View style={{ width: 26 * k, height: 26 * k, alignItems: 'center', justifyContent: 'center' }}>
-            <View style={{ position: 'absolute', width: 26 * k, height: 7 * k, backgroundColor: '#FFFFFF', borderRadius: 2 }} />
-            <View style={{ position: 'absolute', width: 7 * k, height: 26 * k, backgroundColor: '#FFFFFF', borderRadius: 2 }} />
-          </View>
-        </TouchableOpacity>
-      ))}
+      {ghosts.map(({ col, row, dimmed }) => {
+        // A see-through block on top of the column's roof (or on the empty floor), with the "+" on it.
+        const boxH = A.step - 5;
+        const top =
+          heights[col] > 0
+            ? blockY(heights[col] - 1) - A.roofH + A.roofDrop - boxH - GHOST_GAP
+            : blockY(row) + 3;
+        return (
+          <TouchableOpacity
+            key={`ghost_${col}_${row}`}
+            activeOpacity={0.8}
+            onPress={() => onPressGhost?.(col, row)}
+            accessibilityRole="button"
+            accessibilityLabel={`Build ${CASTLE_COL_NAMES[col]}, floor ${row + 1}`}
+            style={[at(WALL_X[col], top, WALL_W[col], boxH), { zIndex: 6, alignItems: 'center', justifyContent: 'center' }]}
+          >
+            <Image
+              source={BLOCK_SPRITES.wood[col]}
+              style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', opacity: dimmed ? 0.3 : 0.55 }}
+              resizeMode="stretch"
+            />
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: 4,
+                borderWidth: 2, borderStyle: 'dashed', borderColor: dimmed ? 'rgba(220,232,237,0.85)' : '#D6FFC8',
+                backgroundColor: dimmed ? 'rgba(110,135,146,0.25)' : 'rgba(62,178,80,0.22)',
+              }}
+            />
+            <View
+              style={{
+                width: GHOST_BTN * k, height: GHOST_BTN * k, borderRadius: (GHOST_BTN / 2) * k, alignItems: 'center', justifyContent: 'center',
+                backgroundColor: dimmed ? '#7C8E98' : '#3FB24A', borderWidth: 2, borderColor: '#FFFFFF',
+                borderBottomWidth: 3.5, borderBottomColor: dimmed ? '#4E5D66' : '#1F7A27',
+              }}
+            >
+              <View style={{ position: 'absolute', width: 24 * k, height: 7 * k, backgroundColor: '#FFFFFF', borderRadius: 2 }} />
+              <View style={{ position: 'absolute', width: 7 * k, height: 24 * k, backgroundColor: '#FFFFFF', borderRadius: 2 }} />
+            </View>
+          </TouchableOpacity>
+        );
+      })}
     </View>
   );
 }

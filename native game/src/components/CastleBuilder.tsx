@@ -1,6 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, PanResponder, ScrollView, View, useWindowDimensions } from 'react-native';
-import { paintedBgFor, PAINTED_ROAD_BGS } from '../features/arenas/paintedBackgrounds';
+import { paintedBgFor, PAINTED_DOCK_BGS, PAINTED_ROAD_BGS } from '../features/arenas/paintedBackgrounds';
+
+/** Rows of every painted lake + dock picture (picture pixels): its height and the waterline. */
+const DOCK_PIC = { h: 672, water: 468 };
+/** Part of the hull under water, as on the home screen (56 of its 121 units). */
+const HULL_DRAFT = 56 / 121;
+const HULL_FOAM = require('../../assets/backgrounds/hull_foam.webp');
 import { TouchableOpacity } from './SoundTouchable';
 import BlockPopup from './BlockPopup';
 import { buildFinishGems, buildSeconds, BUILD_WEIGHT, formatBuildTime } from '../features/castle/buildTimes';
@@ -18,6 +24,7 @@ import {
   CHEAPEST_BLOCK_WOOD,
   computeCastleStats,
   CASTLE_MAX_LEVEL,
+  CASTLE_LEVEL_BLOCKS,
   getCastleLevelArena,
   getCastleCell,
   getColumnHeights,
@@ -56,8 +63,8 @@ import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { HammerIcon as ForgeHammerIcon, IconLabel, ResIcon } from './MenuIcons';
 
-/** Steel-blue fill of every panel, tile and idle tab on this page (no black surfaces). */
-const STEEL = ['#3A7F99', '#265F76'] as const;
+/** Dark charcoal-slate fill matching the Home Page HUD panels. */
+const STEEL = ['#252934', '#12151C'] as const;
 
 const BUILDER_PORTRAIT = require('../../assets/heroes/castle/crew_goblin_bomber.webp');
 const BUILDER_PORTRAIT_MADMAX = require('../../assets/heroes/madmax/crew_forge_hammer.webp');
@@ -249,6 +256,17 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     const offY = (screenH - paintedRoad.h * k) / 2;
     return Math.round(screenH - (offY + paintedRoad.rig * k));
   })();
+  // Castle on the painted lake: its hull sits in the water like on the home screen, and the
+  // lake + dock (the same picture again, cut at the waterline) are drawn in front of it.
+  const rootRef = useRef<any>(null);
+  const stageRef = useRef<any>(null);
+  const [rootBox, setRootBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [stageBox, setStageBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const measure = (ref: { current: any }, set: (b: { x: number; y: number; w: number; h: number }) => void) => {
+    ref.current?.measureInWindow((x: number, y: number, w: number, h: number) => {
+      if (w > 0 && h > 0) set({ x, y, w, h });
+    });
+  };
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [buildTarget, setBuildTarget] = useState<{ col: number; row: number } | null>(null);
   const [inspectTarget, setInspectTarget] = useState<CastleCell | null>(null);
@@ -539,8 +557,23 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     [...ghostCells, ...weakCells]
   );
 
+  const lakeDock = selectedRig === 'castle' && tab !== 'rigs' ? PAINTED_DOCK_BGS[arenaTheme] : undefined;
+  const onLake = (() => {
+    if (!lakeDock || !rootBox || !stageBox) return null;
+    const k = Math.max(rootBox.w / lakeDock.w, rootBox.h / DOCK_PIC.h);
+    const offX = (rootBox.w - lakeDock.w * k) / 2;
+    const offY = (rootBox.h - DOCK_PIC.h * k) / 2;
+    const stageTop = stageBox.y - rootBox.y;
+    const stageLeft = stageBox.x - rootBox.x;
+    const waterTop = offY + DOCK_PIC.water * k - stageTop; // waterline, from the stage's top
+    const hullPx = CASTLE_ART.hullH * (s(189) / CASTLE_ART.hullW);
+    // the hull's waterline meets the lake (centerStage has 2px bottom padding)
+    const castleMargin = stageBox.h - s(2) - (waterTop + hullPx * HULL_DRAFT);
+    return { dock: lakeDock, k, waterTop, picLeft: offX - stageLeft, castleMargin };
+  })();
+
   return (
-    <View style={styles.outerRoot}>
+    <View style={styles.outerRoot} ref={rootRef} onLayout={() => measure(rootRef, setRootBox)}>
       {/* Arena background, crisp like the reference art */}
       <Image source={paintedBgFor(arenaTheme)} style={styles.bgImage} resizeMode="cover" />
       <View style={styles.container}>
@@ -594,8 +627,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Return to home"
             >
-              <FlatFill colors={['#E07A2E', '#9A3D12']} style={styles.iconButtonFill}>
-                <ResIcon name="home" size={s(26)} />
+              <FlatFill colors={['#252934', '#12151C']} style={styles.iconButtonFill}>
+                <ResIcon name="home" size={s(24)} />
               </FlatFill>
             </TouchableOpacity>
           </View>
@@ -684,6 +717,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
 
           {/* Center: castle stack, ghost build bays, or Royal Castle vs War Rig */}
           <View
+            ref={stageRef}
+            onLayout={() => measure(stageRef, setStageBox)}
             style={[
               styles.centerStage,
               tab === 'rigs' ? { justifyContent: 'center', zIndex: 20 } : showRigOnRoad ? { justifyContent: 'flex-start' } : null,
@@ -759,7 +794,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             ) : selectedRig !== 'castle' ? (
               null
             ) : (
-              <Animated.View style={[styles.verticalStack, { transform: [{ scale: popScale }] }]}>
+              <Animated.View style={[styles.verticalStack, { transform: [{ scale: popScale }], transformOrigin: 'bottom' }, onLake && { marginBottom: onLake.castleMargin }]}>
                 <CastleView
                   castle={castle}
                   k={s(189) / CASTLE_ART.hullW}
@@ -797,7 +832,26 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 />
               </Animated.View>
             )}
-            <View style={styles.groundShadow} pointerEvents="none" />
+            {onLake ? (
+              <>
+                {/* lake + dock in front of the hull, lined up with the background picture */}
+                <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: onLake.waterTop, bottom: 0, overflow: 'hidden', zIndex: 5 }}>
+                  <Image
+                    source={onLake.dock.src}
+                    style={{ position: 'absolute', left: onLake.picLeft, top: -DOCK_PIC.water * onLake.k, width: onLake.dock.w * onLake.k, height: DOCK_PIC.h * onLake.k }}
+                    resizeMode="stretch"
+                  />
+                </View>
+                <Image
+                  source={HULL_FOAM}
+                  pointerEvents="none"
+                  style={{ position: 'absolute', alignSelf: 'center', top: onLake.waterTop - s(9), width: s(189 + 30), height: s(16), zIndex: 6, opacity: 0.9 }}
+                  resizeMode="stretch"
+                />
+              </>
+            ) : (
+              <View style={styles.groundShadow} pointerEvents="none" />
+            )}
           </View>
 
           {/* Right: builder card + arena milestones (reference style) */}
@@ -819,31 +873,55 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               </View>
             </View>
 
-            {[
-              { label: 'Arena 3', at: 3 },
-              { label: 'Arena 8', at: 8 },
-              { label: 'Arena 16', at: 16 },
-            ].map((ar, i, all) => {
-              // Done: calm steel with a small tick. Next to unlock: rust. Later ones: dark.
-              const unlocked = arenaIndex >= ar.at;
-              const isNext = !unlocked && all.findIndex((a) => arenaIndex < a.at) === i;
-              return (
-                <LinearGradient
-                  key={ar.label}
-                  colors={unlocked ? [...STEEL] : isNext ? ['#E07A2E', '#9A3D12'] : ['#7C98A4', '#57727E']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 0, y: 1 }}
-                  style={[styles.arenaCard, !unlocked && !isNext && { opacity: 0.85 }]}
-                >
-                  {unlocked ? (
-                    <View style={styles.arenaTick}><CheckBadgeIcon size={s(16)} /></View>
-                  ) : (
-                    <WhiteLockIcon size={s(18)} />
-                  )}
-                  <GameText style={unlocked ? [styles.arenaLockText, styles.arenaDoneText] : styles.arenaLockText}>{ar.label}</GameText>
-                </LinearGradient>
-              );
-            })}
+            {(() => {
+              // What the next arenas give: castle = more blocks / Stone / Iron; war rig = new block levels.
+              const raw: { at: number; what: string }[] =
+                selectedRig === 'war_rig'
+                  ? (Object.entries(RIG_MATERIAL_UNLOCK_ARENA) as [RigBoxMaterial, number][])
+                      .filter(([m]) => m !== 'wood')
+                      .map(([m, at]) => ({ at, what: `LV ${getRigBoxLevel(m)} ${RIG_MATERIAL_LABEL[m]}` }))
+                  : [
+                      ...Array.from({ length: CASTLE_MAX_LEVEL - 1 }, (_, i) => ({
+                        at: getCastleLevelArena(i + 2),
+                        what: `${CASTLE_LEVEL_BLOCKS[i + 1]} blocks`,
+                      })),
+                      { at: (castleConfig.tierUnlockArenas as Record<string, number>).stone ?? 2, what: 'Stone' },
+                      { at: (castleConfig.tierUnlockArenas as Record<string, number>).reinforced ?? 4, what: 'Iron' },
+                    ];
+              // same arena twice: one card ("Arena 4 • 5 blocks + Iron")
+              const merged: { at: number; what: string }[] = [];
+              raw.sort((x, y) => x.at - y.at).forEach((m) => {
+                const same = merged.find((x) => x.at === m.at);
+                if (same) same.what += ` + ${m.what}`;
+                else merged.push({ ...m });
+              });
+              // the last one reached + the next two (or the last three when all are reached)
+              const next = merged.findIndex((m) => arenaIndex < m.at);
+              const from = next < 0 ? Math.max(0, merged.length - 3) : Math.max(0, Math.min(next - 1, merged.length - 3));
+              const shown = merged.slice(from, from + 3);
+              return shown.map((ar) => {
+                // Done: calm steel with a small tick. Next to unlock: rust. Later ones: dark.
+                const unlocked = arenaIndex >= ar.at;
+                const isNext = merged[next]?.at === ar.at;
+                const label = ar.at >= 29 ? mmLabel(ar.at) : `Arena ${ar.at}`;
+                return (
+                  <LinearGradient
+                    key={ar.at}
+                    colors={unlocked ? [...STEEL] : isNext ? ['#F59E0B', '#C2571A'] : ['#181C24', '#0D0F14']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 0, y: 1 }}
+                    style={[styles.arenaCard, !unlocked && !isNext && { opacity: 0.9 }]}
+                  >
+                    {unlocked && <View style={styles.arenaTick}><CheckBadgeIcon size={s(16)} /></View>}
+                    <View style={styles.arenaTop}>
+                      {!unlocked && <WhiteLockIcon size={s(12)} />}
+                      <GameText style={styles.arenaLockText} numberOfLines={1}>{label}</GameText>
+                    </View>
+                    <GameText style={styles.arenaGives} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{ar.what}</GameText>
+                  </LinearGradient>
+                );
+              });
+            })()}
           </View>
         </View>
 
@@ -855,7 +933,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             activeOpacity={0.85}
           >
             <FlatFill
-              colors={tab === 'building' ? ['#E07A2E', '#9A3D12'] : [...STEEL]}
+              colors={tab === 'building' ? ['#F59E0B', '#C2571A'] : [...STEEL]}
               style={styles.tabFill}
             >
               <GameText style={tab === 'building' ? styles.tabText : [styles.tabText, styles.tabTextOff]}>BUILDING</GameText>
@@ -868,7 +946,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             activeOpacity={0.85}
           >
             <FlatFill
-              colors={tab === 'upgrading' ? ['#E07A2E', '#9A3D12'] : [...STEEL]}
+              colors={tab === 'upgrading' ? ['#F59E0B', '#C2571A'] : [...STEEL]}
               style={styles.tabFill}
             >
               {hasUpgradable && tab !== 'upgrading' && <View style={styles.redDot} />}
@@ -1012,14 +1090,14 @@ const RAW_STYLES = {
   // ---- upgrade block popup ----
   outerRoot: {
     flex: 1,
-    backgroundColor: '#2A677E',
+    backgroundColor: '#0A0E1A',
   },
   rigOnRoad: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   // Bottom corners beside the Building/Upgrading tabs, so the tank has the whole stage.
   rigInfoChip: {
     position: 'absolute', left: 12, bottom: 14, alignItems: 'flex-start',
-    backgroundColor: 'rgba(42,103,126,0.95)', borderRadius: 9, borderWidth: 1.5,
-    borderColor: '#6FBAD2', paddingHorizontal: 10, paddingVertical: 4,
+    backgroundColor: 'rgba(20,24,36,0.92)', borderRadius: 9, borderWidth: 2,
+    borderColor: '#0A0C10', paddingHorizontal: 10, paddingVertical: 4,
   },
   rigActionDock: { position: 'absolute', right: 14, bottom: 12, width: 240, alignItems: 'stretch' },
   rigBtnCompact: { flex: 1, minWidth: 0, minHeight: 46, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 4, marginTop: 0 },
@@ -1046,37 +1124,37 @@ const RAW_STYLES = {
   },
   resGroup: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 6, paddingTop: 4 },
   resPill: {
-    flexDirection: 'row', alignItems: 'center', height: 30, minWidth: 84,
-    paddingRight: 10, paddingLeft: 26, marginLeft: 10, borderRadius: 9,
-    transform: [{ skewX: '-6deg' }],
-    backgroundColor: 'rgba(42,103,126,0.95)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.35)',
+    flexDirection: 'row', alignItems: 'center', height: 26, minWidth: 88,
+    paddingRight: 12, paddingLeft: 26, marginLeft: 10, borderRadius: 13,
+    backgroundColor: '#113A52', borderWidth: 1.5, borderColor: '#3A7FA3',
   },
   resIconWrap: { position: 'absolute', left: -12, top: -4 },
   resPlus: {
     position: 'absolute', left: -2, bottom: -3, width: 15, height: 15, borderRadius: 8,
-    backgroundColor: '#3CC13B', borderWidth: 1.5, borderColor: '#FFFFFF',
+    backgroundColor: '#2ED14B', borderWidth: 1.5, borderColor: '#125E22',
     justifyContent: 'center', alignItems: 'center',
   },
   resPlusText: { color: '#FFFFFF', fontSize: 12, lineHeight: 13, fontWeight: '900' },
-  resValue: { color: '#FFFFFF', fontSize: 18, letterSpacing: 0.3 },
+  resValue: { color: '#FFFFFF', fontSize: 16, letterSpacing: 0.3 },
   topRightRow: { flexDirection: 'row', gap: 7, alignItems: 'center' },
-  // Header buttons share the home screen's tile look: one flat colour, warm dark edge.
+  // Header buttons share the home screen's tile look: dark slate + black 3D border.
   debugToggleBtn: {
     width: 42,
     height: 42,
     borderRadius: 10,
     overflow: 'hidden',
-    backgroundColor: '#2A677E',
-    borderWidth: 1.5,
-    borderColor: '#1F5468',
+    backgroundColor: '#252934',
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+    borderColor: '#0A0C10',
     justifyContent: 'center',
     alignItems: 'center',
   },
   debugToggleText: { fontSize: 18 },
   homeBtn: {
-    width: 60, height: 42, borderRadius: 10, overflow: 'hidden',
+    width: 62, height: 42, borderRadius: 10, overflow: 'hidden',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderColor: '#8A3A10',
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#0A0C10',
   },
   iconButtonFill: {
     flex: 1,
@@ -1119,25 +1197,27 @@ const RAW_STYLES = {
   },
   castleBannerBg: {
     position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 9,
-    backgroundColor: '#D9621F', borderWidth: 2, borderColor: '#FFB27A', transform: [{ skewX: '-8deg' }],
+    backgroundColor: '#F59E0B', borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#0A0C10', transform: [{ skewX: '-8deg' }],
   },
   castleTitle: { color: '#FFFFFF', fontSize: 24, lineHeight: 30, letterSpacing: 1.2 },
   levelText: {
-    color: '#7A2E08', fontSize: 13, lineHeight: 17, letterSpacing: 0.5,
-    backgroundColor: '#FFE3B8', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1, overflow: 'hidden',
+    color: '#5C2800', fontSize: 13, lineHeight: 17, letterSpacing: 0.5,
+    backgroundColor: '#FFE588', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1, overflow: 'hidden',
   },
   statBoard: {
     borderRadius: 10, paddingHorizontal: 9, paddingTop: 12, paddingBottom: 9, gap: 4,
-    borderWidth: 1.5, borderColor: '#1F5468',
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#0A0C10',
   },
   statBoardNotch: {
     position: 'absolute', right: -9, top: 46, width: 18, height: 18,
-    backgroundColor: '#33738C', transform: [{ rotate: '45deg' }],
+    backgroundColor: '#1C202B', borderTopWidth: 2, borderRightWidth: 2, borderColor: '#0A0C10',
+    transform: [{ rotate: '45deg' }],
   },
   statBlock: { alignItems: 'center' },
   statRibbon: {
     flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: 8,
-    backgroundColor: '#1F5468', borderRadius: 8, paddingHorizontal: 8, height: 32,
+    backgroundColor: '#111520', borderRadius: 8, paddingHorizontal: 8, height: 32,
+    borderWidth: 1.5, borderColor: '#0A0C10',
     transform: [{ skewX: '-4deg' }],
   },
   statIconWrap: { width: 28, alignItems: 'center' },
@@ -1206,10 +1286,11 @@ const RAW_STYLES = {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(42,103,126,0.95)',
+    backgroundColor: 'rgba(24,29,42,0.94)',
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: '#6FBAD2',
+    borderBottomWidth: 4,
+    borderColor: '#0A0C10',
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
@@ -1217,10 +1298,10 @@ const RAW_STYLES = {
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 9,
-    borderWidth: 1.5,
-    borderColor: '#1F5468',
+    borderWidth: 2,
+    borderColor: '#0A0C10',
   },
-  rigCardEquipped: { borderColor: '#FFC93C', backgroundColor: 'rgba(58,127,153,0.97)' },
+  rigCardEquipped: { borderColor: '#FFC93C', backgroundColor: 'rgba(34,40,58,0.97)' },
   rigName: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   rigSub: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '800' },
   rigCtaEquipped: { backgroundColor: '#FFC93C' },
@@ -1294,20 +1375,22 @@ const RAW_STYLES = {
   arenaCard: {
     width: 104, height: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center', gap: 1,
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.35)',
+    borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#0A0C10',
   },
   arenaTick: { position: 'absolute', top: -6, right: -6 },
   arenaLockText: { color: '#FFFFFF', fontSize: 13, letterSpacing: 0.3 },
+  arenaTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  arenaGives: { color: '#FFE7A8', fontSize: 9.5, maxWidth: 96 },
   arenaDoneText: { color: '#FFFFFF' },
 
   /* Bottom tabs */
   tabsRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingHorizontal: 2 },
   tabBtn: {
-    flex: 1, maxWidth: 160, height: 38, borderRadius: 10, overflow: 'visible',
+    flex: 1, maxWidth: 160, height: 40, borderRadius: 10, overflow: 'visible',
     transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderColor: '#1F5468',
+    borderWidth: 2, borderBottomWidth: 4, borderColor: '#0A0C10',
   },
-  tabBtnOn: { borderColor: '#FFB27A', borderWidth: 2 },
+  tabBtnOn: { borderColor: '#0A0C10', borderWidth: 2, borderBottomWidth: 4 },
   tabFill: {
     flex: 1,
     borderRadius: 8.5,
@@ -1336,7 +1419,7 @@ const RAW_STYLES = {
     position: 'absolute',
     top: 44,
     alignSelf: 'center',
-    backgroundColor: 'rgba(42,103,126,0.95)',
+    backgroundColor: 'rgba(20,24,36,0.94)',
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 10,
