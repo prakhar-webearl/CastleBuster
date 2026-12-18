@@ -333,6 +333,21 @@ export const RIG_NEXT_MATERIAL: Record<RigBoxMaterial, { next: RigBoxMaterial; c
   stone: null,
 };
 
+/** Mad Max arena (1-based id) where each block level can first be upgraded to (shown on the road). */
+export const RIG_MATERIAL_UNLOCK_ARENA: Record<RigBoxMaterial, number> = {
+  wood: 29,
+  iron: 31,
+  steel: 36,
+  brickwood: 42,
+  brick: 50,
+  stone: 58,
+};
+/** Block level that opens at this arena, if any (for the Trophy Road). */
+export function rigMaterialUnlockAt(arenaId: number): { level: number; name: string } | null {
+  const mat = RIG_LEVELS.find((m) => m !== 'wood' && RIG_MATERIAL_UNLOCK_ARENA[m] === arenaId);
+  return mat ? { level: getRigBoxLevel(mat), name: RIG_MATERIAL_LABEL[mat] } : null;
+}
+
 /** One digit per cell: the block's level 1..6, '-' = empty. */
 export function encodeRigBoxes(boxes: RigBoxes): string {
   return boxes.map((m) => (m ? String(getRigBoxLevel(m)) : '-')).join('');

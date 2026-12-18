@@ -11,11 +11,11 @@ import { SoundPressable as Pressable, TouchableOpacity } from './SoundTouchable'
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
 import Svg, { Defs, LinearGradient as SvgGrad, Path, Polygon, Stop } from 'react-native-svg';
-import { GameMode, getArenaForTrophies, getNextMilestone } from '../features/arenas/arenaRules';
+import { arenasForMode, GameMode, getArenaForTrophies, getNextMilestone } from '../features/arenas/arenaRules';
 import { ALL_HERO_IDS, getHeroUnlockRequirement, getHeroWorld, getUnitStatsForLevel, getUpgradeCost, isCastleOnlyHero, OwnedUnit } from '../features/units/unitsRules';
-import { computeCastleStats, getColumnHeights, MAX_CASTLE_BLOCKS } from '../features/castle/castleRules';
+import { CASTLE_MAX_LEVEL, computeCastleStats, getCastleLevelArena, getColumnHeights, MAX_CASTLE_BLOCKS } from '../features/castle/castleRules';
 import CastleView, { CASTLE_ART } from './CastleView';
-import { DEFAULT_RIG_BOXES, RigBoxes, WarRigId } from '../features/castle/warRigsConfig';
+import { DEFAULT_RIG_BOXES, getRigBoxLevel, getRigLevel, getRigLevelArena, getRigMaxPieces, RIG_LEVELS, RIG_MAX_LEVEL, rigPieceCount, RigBoxes, WarRigId } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigFitWidth } from './WarRigView';
 import { AMMO_CONFIGS, ARENA_PRESETS, DEFAULT_PLAYER_CASTLE } from '../game/castleLayouts';
 import { AmmoType, ArenaPreset, CastleCell } from '../types/game';
@@ -29,35 +29,24 @@ import { PowerIcon } from './PowerIcons';
 import { GrantedCard } from '../features/units/heroCards';
 import { HeroCard, HeroCardBack } from './HeroCard';
 import { HeroCardsModal } from './HeroCardsModal';
-
-const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
-  jungle: require('../../assets/backgrounds/bg_jungle.webp'),
-  desert: require('../../assets/backgrounds/bg_desert.webp'),
-  snow: require('../../assets/backgrounds/bg_snow.webp'),
-  crystal: require('../../assets/backgrounds/bg_crystal.webp'),
-  lava: require('../../assets/backgrounds/bg_lava.webp'),
-  madmax_jungle: require('../../assets/backgrounds/bg_madmax_jungle.webp'),
-  madmax_snow: require('../../assets/backgrounds/bg_madmax_snow.webp'),
-  madmax_crystal: require('../../assets/backgrounds/bg_madmax_crystal.webp'),
-  madmax_lava: require('../../assets/backgrounds/bg_madmax_lava.webp'),
-};
+import { TasksIcon } from './QuestsScreen';
+import { PAINTED_DOCK_BGS, PAINTED_ROAD_BGS } from '../features/arenas/paintedBackgrounds';
 
 const PLAYER_CASTLE_SPRITE = require('../../assets/sprites/player_castle.webp');
-// Home screen only: the jungle lake picture (battle and other screens keep bg_jungle).
-const HOME_BG_JUNGLE = require('../../assets/backgrounds/home_bg_jungle.webp');
 /**
  * Jungle home on the water: one painted picture with the lake and the dock already in it.
  * Rows of that picture (art px): the castle's waterline sits in the lake just behind the dock,
  * and the crew's feet on the dock's planks.
  */
-const HOME_PAINTED_DOCKS: Record<string, { src: any; w: number }> = {
-  jungle: { src: require('../../assets/backgrounds/home_bg_jungle_dock.webp'), w: 1460 },
-  desert: { src: require('../../assets/backgrounds/home_bg_desert_dock.webp'), w: 1457 },
-  snow: { src: require('../../assets/backgrounds/home_bg_snow_dock.webp'), w: 1457 },
-  lava: { src: require('../../assets/backgrounds/home_bg_lava_dock.webp'), w: 1457 },
-};
+const HOME_PAINTED_DOCKS = PAINTED_DOCK_BGS;
 // walk: the crew's feet in the middle of the planks (490-518); they walk in one row there.
 const PAINTED = { h: 672, water: 468, walk: 509 }; // same rows in every painted dock picture
+/**
+ * Mad Max: painted pictures with the road already in them (no separate road strip).
+ * Rows of each picture: rig = the tank's wheels on the road's back half (just above the
+ * yellow dashes), walk = the crew's feet on its front half.
+ */
+const HOME_PAINTED_ROADS = PAINTED_ROAD_BGS;
 
 const CREW_SPRITES: Record<AmmoType, any> = {
   iron_ball: require('../../assets/heroes/castle/crew_iron_ball.webp'),
@@ -247,53 +236,11 @@ const SLICE_BODY_END = 0.7;
 // and phase offset, so the crew spreads out instead of marching in lockstep.
 // Everything is sampled into keyframes so the loop seam is invisible.
 const TAU = Math.PI * 2;
-/** Full-width road strips the castle / war rig and crew stand on (scripts/generate_home_roads.py). */
-const HOME_ROADS: Record<string, any> = {
-  jungle: require('../../assets/backgrounds/road_home_jungle.webp'),
-  desert: require('../../assets/backgrounds/road_home_desert.webp'),
-  snow: require('../../assets/backgrounds/road_home_snow.webp'),
-  crystal: require('../../assets/backgrounds/road_home_crystal.webp'),
-  lava: require('../../assets/backgrounds/road_home_lava.webp'),
-  madmax_jungle: require('../../assets/backgrounds/road_home_madmax_jungle.webp'),
-  madmax_snow: require('../../assets/backgrounds/road_home_madmax_snow.webp'),
-  madmax_crystal: require('../../assets/backgrounds/road_home_madmax_crystal.webp'),
-  madmax_lava: require('../../assets/backgrounds/road_home_madmax_lava.webp'),
-};
 
-/**
- * Arena themes: the castle floats and the crew walk a dock (scripts/generate_home_water.py).
- * Mad Max themes are not listed here, so they keep their road.
- */
-const HOME_WATER_ART: Record<'back' | 'front' | 'dock', Record<string, any>> = {
-  back: {
-    jungle: require('../../assets/backgrounds/water_back_jungle.webp'),
-    desert: require('../../assets/backgrounds/water_back_desert.webp'),
-    snow: require('../../assets/backgrounds/water_back_snow.webp'),
-    crystal: require('../../assets/backgrounds/water_back_crystal.webp'),
-    lava: require('../../assets/backgrounds/water_back_lava.webp'),
-  },
-  front: {
-    jungle: require('../../assets/backgrounds/water_front_jungle.webp'),
-    desert: require('../../assets/backgrounds/water_front_desert.webp'),
-    snow: require('../../assets/backgrounds/water_front_snow.webp'),
-    crystal: require('../../assets/backgrounds/water_front_crystal.webp'),
-    lava: require('../../assets/backgrounds/water_front_lava.webp'),
-  },
-  dock: {
-    jungle: require('../../assets/backgrounds/dock_jungle.webp'),
-    desert: require('../../assets/backgrounds/dock_desert.webp'),
-    snow: require('../../assets/backgrounds/dock_snow.webp'),
-    crystal: require('../../assets/backgrounds/dock_crystal.webp'),
-    lava: require('../../assets/backgrounds/dock_lava.webp'),
-  },
-};
 const HULL_FOAM = require('../../assets/backgrounds/hull_foam.webp'); // white, tinted per theme
 const FOAM_TINT: Record<string, string> = { jungle: '#E2FFF8', desert: '#F0FFFA', snow: '#FFFFFF', lava: '#FFC48C', crystal: '#E0D6FF' };
 /** Design units from the screen's bottom edge, and how much of the hull art is under water. */
 const HOME_WATER = { surface: 132, stageBottom: 80, hullDraft: 56 };
-/** Where the water in front of the hull and the foam round it hang, from the stage's bottom. */
-const HOME_WATER_FRONT_BOTTOM = -82;
-const HOME_FOAM_BOTTOM = 39;
 
 /**
  * Home castle size per floor count. `near` (design units) floats a taller castle that much closer
@@ -656,6 +603,9 @@ interface MainMenuProps {
   /** Epoch ms when the next Daily Reward can be claimed. */
   dailyReadyAt?: number;
   onClaimDaily?: () => void;
+  /** Daily + weekly quests ready to claim (red badge on QUESTS). */
+  questsReady?: number;
+  onOpenQuests?: () => void;
   /** Last battle's rewards / losses, animated into the counters once on return. */
   rewardFx?: HomeRewardDelta | null;
   onRewardFxDone?: () => void;
@@ -702,6 +652,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onSwitchLevel,
   dailyReadyAt = 0,
   onClaimDaily,
+  questsReady = 0,
+  onOpenQuests,
   rewardFx = null,
   onRewardFxDone,
 }) => {
@@ -789,6 +741,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const [crewModalOpen, setCrewModalOpen] = useState(false);
   const [cardsOpen, setCardsOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
+  const tasksReady = questsReady;
   const [shopTab, setShopTab] = useState<'coins' | 'wood' | 'powers'>('coins');
   const [infoModalOpen, setInfoModalOpen] = useState(false);
 
@@ -1030,6 +983,33 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   // Same numbers as the "0/66" label, so the bar and the text always agree.
   const progressPct = Math.max(0, Math.min(100, (trophies / Math.max(1, nextMilestone)) * 100));
   const castleStats = computeCastleStats(playerCastle, getArenaForTrophies(trophies, 'castle').id);
+  // Forge box: the castle (or, in Mad Max, the tank) being built now.
+  //  - level box + "Lvl" bar: this level and the trophies still needed for the next one
+  //  - big bar: blocks built / allowed; once full, how far the blocks are upgraded
+  const forge = (() => {
+    const mad = gameMode === 'madmax';
+    const mode: GameMode = mad ? 'madmax' : 'castle';
+    const arenaId = getArenaForTrophies(trophies, mode).id;
+    const level = mad ? getRigLevel(arenaId) : castleStats.level;
+    const maxLevel = mad ? RIG_MAX_LEVEL : CASTLE_MAX_LEVEL;
+    const built = mad ? rigPieceCount(warRigBoxes) : castleStats.builtCount;
+    const max = mad ? getRigMaxPieces(arenaId) : castleStats.maxBlocks;
+    const arenas = arenasForMode(mode);
+    const startOf = (id: number) => arenas.find((a) => a.id === id)?.trophyStart ?? 0;
+    const lvlFrom = startOf(mad ? getRigLevelArena(level) : getCastleLevelArena(level));
+    const lvlTo = level < maxLevel ? startOf(mad ? getRigLevelArena(level + 1) : getCastleLevelArena(level + 1)) : 0;
+    const levelPct = lvlTo > lvlFrom ? Math.min(1, Math.max(0, (trophies - lvlFrom) / (lvlTo - lvlFrom))) : 1;
+    // upgrade steps done / possible over the blocks that are built
+    const steps = mad
+      ? warRigBoxes.reduce((n, m) => n + (m ? getRigBoxLevel(m) - 1 : 0), 0)
+      : playerCastle.reduce((n, c) => n + (c.material === 'reinforced' ? 2 : c.material === 'stone' ? 1 : 0), 0);
+    const stepsMax = built * (mad ? RIG_LEVELS.length - 1 : 2);
+    const full = built >= max;
+    const barPct = !full ? built / Math.max(1, max) : stepsMax ? steps / stepsMax : 1;
+    const barText = !full ? `${built}/${max} BLOCKS` : steps < stepsMax ? `UPGRADES ${steps}/${stepsMax}` : 'ALL MAXED';
+    const levelText = lvlTo ? `LVL ${level + 1} AT ${lvlTo}` : 'MAX LEVEL';
+    return { level, levelPct, barPct, barText, levelText, full };
+  })();
   const castleRows = Math.max(...getColumnHeights(playerCastle));
   const castleStack = castleRows >= 3 ? CASTLE_STACKS.three : castleRows === 2 ? CASTLE_STACKS.two : CASTLE_STACKS.one;
   const castleStackScale = castleStack.scale;
@@ -1048,29 +1028,28 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const homeTheme = arenaTheme ?? currentArena.theme;
   // Right rail (Utilities / Castle / Units): sits just above the Battle dock and its buttons
   // shrink to fit the room left under the top-right icons, so nothing overlaps on short phones.
-  // container padding + Battle button + WIN pill + Boss tab (+ the win-streak pill when shown), plus a gap
-  const RAIL_BOTTOM = 140 + (winStreak > 0 && nextStreakPct > 0 ? 26 : 0);
-  const RAIL_TOP_MIN = 76; // under Ranking / Mail / Settings (16 padding + 46 tile + a gap)
-  const railRoom = rootSize.h > 0 ? rootSize.h / s(1) - RAIL_BOTTOM - RAIL_TOP_MIN : 999;
-  // Roomy screens: 58-tall tiles with the icon poking out over the top edge (reference look),
-  // 22 apart so a popped icon never touches the tile above. Short screens: the icon stays inside
-  // the tile and the tiles shrink and close up, so nothing overlaps.
-  // (sizes follow the home reference on a 390-tall screen: 44-tall tiles, 14 apart)
-  const RAIL_POP = 12;
-  const railPop = railRoom >= 3 * 44 + 2 * 14 + RAIL_POP;
-  const railGap = railPop ? 14 : 6;
-  const railBtnH = railPop ? 44 : Math.max(34, Math.min(44, (railRoom - 2 * railGap) / 3));
-  const onWater = !isRigMode && !!HOME_WATER_ART.front[homeTheme];
+  const designH = rootSize.h > 0 ? rootSize.h / uiScale : winH / uiScale;
+  const designW = rootSize.w > 0 ? rootSize.w / uiScale : width / uiScale;
+  const RAIL_BOTTOM = 144 + (winStreak > 0 && nextStreakPct > 0 ? 26 : 0);
+  const RAIL_TOP_MIN = 82; // under Ranking / Mail / Settings (16 padding + 48 tile + 18 clearance)
+  const railRoom = Math.max(110, designH - RAIL_BOTTOM - RAIL_TOP_MIN);
+  const RAIL_POP = 15;
+  const railPop = railRoom >= 3 * 46 + 2 * 14 + RAIL_POP;
+  const railGap = railPop ? 14 : Math.max(6, Math.min(12, Math.floor((railRoom - 3 * 36) / 2)));
+  const railBtnH = railPop ? 46 : Math.max(34, Math.min(44, Math.floor((railRoom - 2 * railGap - 8) / 3)));
+  const onWater = !isRigMode;
   // Jungle: the painted lake + dock picture. Work out where its rows land on this screen
   // (the picture covers the screen, so it is scaled and cropped to fit).
-  const painted = onWater ? HOME_PAINTED_DOCKS[homeTheme] : undefined;
-  const paintedDock = !!painted;
+  const paintedRoad = isRigMode ? HOME_PAINTED_ROADS[homeTheme] ?? HOME_PAINTED_ROADS.madmax_jungle : undefined;
+  const painted = onWater ? HOME_PAINTED_DOCKS[homeTheme] ?? HOME_PAINTED_DOCKS.jungle : paintedRoad!;
+  const paintedDock = onWater && !!painted;
   const paintedW = painted?.w ?? 1460;
   const scrW = rootSize.h > 0 ? rootSize.w : width;
   const scrH = rootSize.h > 0 ? rootSize.h : winH;
-  const bgK = Math.max(scrW / paintedW, scrH / PAINTED.h);
+  const paintedH = paintedRoad?.h ?? PAINTED.h;
+  const bgK = Math.max(scrW / paintedW, scrH / paintedH);
   const bgOffX = (scrW - paintedW * bgK) / 2;
-  const bgOffY = (scrH - PAINTED.h * bgK) / 2;
+  const bgOffY = (scrH - paintedH * bgK) / 2;
   /** A row of the painted picture, in design units up from the screen's bottom edge. */
   const paintedUp = (row: number) => (scrH - (bgOffY + row * bgK)) / uiScale;
   // The castle's waterline (design units from the bottom; `near` is taken off again below).
@@ -1078,7 +1057,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   // The sea heroes and the siren keep their place behind the castle, moved with the waterline.
   const swimShift = paintedDock ? s(paintedUp(PAINTED.water) - HOME_WATER.surface) : 0;
   // The crew walk on the painted dock's planks.
-  const crewBottom = paintedDock ? s(paintedUp(PAINTED.walk) - HOME_WATER.stageBottom) : null;
+  const crewBottom = paintedDock
+    ? s(paintedUp(PAINTED.walk) - HOME_WATER.stageBottom)
+    : paintedRoad ? s(paintedUp(paintedRoad.walk) - HOME_WATER.stageBottom) : null;
+  // Mad Max painted road: the tank's wheels on the road's back half.
+  const rigStandBottom = paintedRoad ? s(paintedUp(paintedRoad.rig) - HOME_WATER.stageBottom) : null;
   // The lake and dock in front of the hull: the same picture again, cut at the waterline.
   const frontCutH = scrH - (bgOffY + PAINTED.water * bgK);
   // Where the siren perches on the castle boat: the rail at its right end (stage coordinates).
@@ -1093,10 +1076,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     { translateY: glowPulse.interpolate({ inputRange: [0, 1], outputRange: [-s(2), s(2)] }) },
     { rotate: swell.interpolate({ inputRange: [0, 1], outputRange: ['-0.7deg', '0.7deg'] }) },
   ];
-  const waterDrift = [
-    { translateX: swell.interpolate({ inputRange: [0, 1], outputRange: [-s(12), s(12)] }) },
-    { translateY: glowPulse.interpolate({ inputRange: [0, 1], outputRange: [s(1), -s(1)] }) },
-  ];
   // Home car: wide enough to read on a phone, but capped in height so the towers of
   // later levels stay below the top bar. (The castle floor scale doesn't apply to it.)
   const rigHeroBox = (() => {
@@ -1109,11 +1088,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   })();
   const leadHeroSprite = isRigMode ? CREW_SPRITES.scrap_raider : CREW_SPRITES.iron_ball;
   // Card stack on the left: the waiting cards first, else the hero closest to an upgrade.
+  // Adapt top offset and width on shorter screens so it never touches the Forge NEW bubble.
   const waitingCards = readyHeroCards.length + pendingCards.reduce((n, p) => n + p.count, 0);
   const bestOwned = ownedUnits
     .filter((u) => getHeroWorld(u.defId) === gameMode)
     .sort((a, b) => b.cards / getUpgradeCost(b.level).cards - a.cards / getUpgradeCost(a.level).cards)[0] as OwnedUnit | undefined;
-  const topCardW = s(66);
+  const cardTopFloor = 84; // below playerCard
+  const cardBottomCeil = designH - (castleBadgeCount > 0 ? 152 : 90); // above Forge + NEW bubble
+  const cardAvailH = Math.max(74, cardBottomCeil - cardTopFloor);
+  const topCardWNum = Math.min(66, Math.max(46, Math.floor((cardAvailH - 10) / 1.42)));
+  const topCardW = s(topCardWNum);
+  const cardDockTop = s(Math.max(cardTopFloor, Math.min(112, cardTopFloor + Math.max(0, cardAvailH - topCardWNum * 1.42) * 0.4)));
   const nextHeroId =
     ALL_HERO_IDS.find((id) => getHeroUnlockRequirement(id).unlockArena > currentArenaIndex) ??
     ALL_HERO_IDS[ALL_HERO_IDS.length - 1];
@@ -1125,17 +1110,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       onLayout={(e) => setRootSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
       <Image
-        source={painted ? painted.src : homeTheme === 'jungle' ? HOME_BG_JUNGLE : ARENA_BACKGROUNDS[homeTheme]}
+        source={painted.src}
         style={styles.bgImage}
         resizeMode="cover"
       />
-      {!paintedDock && (
-        <Image
-          source={onWater ? HOME_WATER_ART.back[homeTheme] : HOME_ROADS[homeTheme] ?? HOME_ROADS.jungle}
-          style={styles.homeRoad}
-          resizeMode="stretch"
-        />
-      )}
 
       {/* Light vignette only: the art stays bright and colourful, the HUD sits on
           a soft shade at the top and bottom edges so it stays readable. */}
@@ -1197,7 +1175,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </TouchableOpacity>
 
           <View style={styles.topCenter} pointerEvents="box-none">
-            <View style={styles.resRow}>
+            <View style={[styles.resRow, designW < 820 && { gap: s(10) }]}>
               {[
                 { key: 'coins', Icon: CoinIcon, value: shownCoins },
                 { key: 'wood', Icon: WoodIcon, value: shownWood },
@@ -1313,7 +1291,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 ) : (
                   <LinearGradient colors={['#8A38F5', '#42107A']} style={styles.arenaRewardReadyFill} />
                 )}
-                {nextType === 'unit_card' || nextType === 'power' ? (
+                {nextType === 'hero' && nextRoadMilestone?.heroId && CREW_SPRITES[nextRoadMilestone.heroId] ? (
+                  <Image source={CREW_SPRITES[nextRoadMilestone.heroId]} style={styles.arenaRewardImg} resizeMode="contain" />
+                ) : nextType === 'unit_card' || nextType === 'power' ? (
                   <Image source={CREW_SPRITES[nextHeroId]} style={styles.arenaRewardImg} resizeMode="contain" />
                 ) : (
                   nextRewardIcon
@@ -1388,6 +1368,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               { transformOrigin: 'bottom', transform: [...(onWater ? castleFloat : []), { scale: isRigMode ? 1 : castleStackScale }] },
               // Every castle height sits equally deep: its hull's waterline meets the surface.
               onWater && { marginBottom: s(waterSurface - castleStack.near - HOME_WATER.stageBottom - HOME_WATER.hullDraft * castleStackScale) },
+              rigStandBottom !== null && { marginBottom: rigStandBottom },
             ]}
           >
             {selectedRig !== 'castle' ? (
@@ -1400,8 +1381,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           {/* Water over the castle's tracks, then the dock the crew walk on */}
           {onWater && (
             <>
-              {paintedDock ? (
-                // the painted lake and dock again, from the waterline down, so the hull sits in the water behind the dock
+              {/* the painted lake and dock again, from the waterline down, so the hull sits in the water behind the dock */}
                 <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: -s(HOME_WATER.stageBottom), height: frontCutH, overflow: 'hidden', zIndex: 6 }}>
                   <Image
                     source={painted!.src}
@@ -1409,17 +1389,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     resizeMode="stretch"
                   />
                 </View>
-              ) : (
-                <Animated.View style={[styles.homeWaterFront, { bottom: s(HOME_WATER_FRONT_BOTTOM - castleStack.near), transform: waterDrift }]}>
-                  <Image source={HOME_WATER_ART.front[homeTheme]} style={styles.homeWaterFill} resizeMode="stretch" />
-                </Animated.View>
-              )}
               <Image
                 source={HULL_FOAM}
-                style={[styles.homeHullFoam, { bottom: paintedDock ? s(paintedUp(PAINTED.water) - 13 - HOME_WATER.stageBottom) : s(HOME_FOAM_BOTTOM - castleStack.near), width: s(220 * castleStackScale + 34), tintColor: FOAM_TINT[homeTheme] }]}
+                style={[styles.homeHullFoam, { bottom: s(paintedUp(PAINTED.water) - 13 - HOME_WATER.stageBottom), width: s(220 * castleStackScale + 34), tintColor: FOAM_TINT[homeTheme] }]}
                 resizeMode="stretch"
               />
-              {!paintedDock && <Image source={HOME_WATER_ART.dock[homeTheme]} style={styles.homeDock} resizeMode="stretch" />}
               <SirenVisitor s={s} width={width} layer="dock" deck={sirenDeck} dockY={crewBottom !== null ? crewBottom + s(1) : undefined} />
             </>
           )}
@@ -1631,7 +1605,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         </Animated.View>
 
         {/* ==================== HERO CARDS (left) ==================== */}
-        <Animated.View style={[styles.cardDock, { opacity: hudEntrance }]}>
+        <Animated.View style={[styles.cardDock, { top: cardDockTop, opacity: hudEntrance }]}>
           <TouchableOpacity
             style={styles.cardDockBtn}
             onPress={() => setCardsOpen(true)}
@@ -1663,7 +1637,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           <View style={[styles.sideBtn, styles.sideBtnLocked, { height: s(railBtnH) }]} accessibilityLabel="Utilities (locked)">
             <TileFill colors={TILE.locked} style={styles.fillR9} />
             <View style={styles.sideIconWrap}>
-              <View style={railPop ? styles.sidePopIcon : undefined}><LockIcon size={s(railPop ? 30 : Math.min(24, railBtnH - 18))} /></View>
+              <View style={railPop ? styles.sidePopIcon : styles.sideFlatIcon}><LockIcon size={s(railPop ? 32 : Math.max(21, Math.min(26, railBtnH - 18)))} /></View>
             </View>
             <OutlineText style={[styles.sideLabel, railBtnH < 40 && styles.sideLabelSmall, styles.sideLabelLocked]} strokeWidth={s(1.5)}>UTILITIES</OutlineText>
           </View>
@@ -1683,7 +1657,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   />
                 </View>
               ) : (
-                <View style={railPop ? styles.sidePopIcon : undefined}><CastleIcon size={s(railPop ? 36 : Math.min(26, railBtnH - 16))} /></View>
+                <View style={railPop ? styles.sidePopIcon : styles.sideFlatIcon}><CastleIcon size={s(railPop ? 38 : Math.max(23, Math.min(28, railBtnH - 16)))} /></View>
               )}
             </View>
             <OutlineText style={[styles.sideLabel, railBtnH < 40 && styles.sideLabelSmall]} strokeWidth={s(1.5)}>{isRigMode ? 'WAR RIG' : 'CASTLE'}</OutlineText>
@@ -1697,7 +1671,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               </Animated.View>
             )}
             <View style={styles.sideIconWrap}>
-              <View style={railPop ? styles.sidePopIcon : undefined}><KnightIcon size={s(railPop ? 36 : Math.min(26, railBtnH - 16))} /></View>
+              <View style={railPop ? styles.sidePopIcon : styles.sideFlatIcon}><KnightIcon size={s(railPop ? 38 : Math.max(23, Math.min(28, railBtnH - 16)))} /></View>
             </View>
             <OutlineText style={[styles.sideLabel, railBtnH < 40 && styles.sideLabelSmall]} strokeWidth={s(1.5)}>UNITS</OutlineText>
           </TouchableOpacity>
@@ -1735,21 +1709,21 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   <OutlineText style={styles.forgeTitle} strokeWidth={s(1.5)}>FORGE</OutlineText>
                   <View style={styles.forgeMiniTrack}>
                     <View
-                      style={[styles.forgeMiniFill, { width: `${Math.min(100, Math.max(20, (castleStats.builtCount / castleStats.maxBlocks) * 100))}%` }]}
+                      style={[styles.forgeMiniFill, { width: `${Math.max(4, forge.levelPct * 100)}%` }]}
                     />
                   </View>
-                  <OutlineText style={styles.forgeLvl} strokeWidth={s(1.1)}>{`Lvl. ${castleStats.level}:`}</OutlineText>
+                  <OutlineText style={styles.forgeLvl} strokeWidth={s(1.1)}>{forge.levelText}</OutlineText>
                 </View>
                 <View style={styles.forgeTrackRow}>
                   <View style={styles.forgeLevelBox}>
-                    <OutlineText style={styles.forgeLevelNum} strokeWidth={s(1.4)}>{castleStats.level}</OutlineText>
+                    <OutlineText style={styles.forgeLevelNum} strokeWidth={s(1.4)}>{forge.level}</OutlineText>
                   </View>
                   <View style={styles.forgeTrack}>
                     <View
-                      style={[styles.forgeFill, { width: `${Math.min(100, (castleStats.builtCount / castleStats.maxBlocks) * 100)}%` }]}
+                      style={[styles.forgeFill, forge.full && styles.forgeFillUpgrade, { width: `${Math.min(100, forge.barPct * 100)}%` }]}
                     />
                     <OutlineText style={styles.forgeTrackText} strokeWidth={s(1.2)}>
-                      {castleStats.builtCount}/{castleStats.maxBlocks}
+                      {forge.barText}
                     </OutlineText>
                   </View>
                   <Image source={ICON_IMAGES.forgeSack} style={styles.forgeSackImg} resizeMode="contain" />
@@ -1765,6 +1739,26 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               </View>
               <OutlineText style={styles.shopLabel} strokeWidth={s(1.5)}>SHOP</OutlineText>
             </View>
+
+            {/* Quests: the Daily Tasks (red badge = rewards ready to claim) */}
+            <TouchableOpacity
+              style={styles.shopBtn}
+              onPress={() => onOpenQuests?.()}
+              activeOpacity={0.9}
+              accessibilityRole="button"
+              accessibilityLabel={tasksReady > 0 ? `Quests, ${tasksReady} to claim` : 'Quests'}
+            >
+              <TileFill colors={TILE.units} style={styles.fillR9} />
+              <View style={styles.shopIcon}>
+                <TasksIcon size={s(46)} />
+              </View>
+              {tasksReady > 0 && (
+                <Animated.View style={[styles.redBadge, { transform: [{ skewX: '6deg' }, { scale: badgePulse }] }]}>
+                  <OutlineText style={styles.redBadgeText} strokeWidth={s(1.4)}>{tasksReady}</OutlineText>
+                </Animated.View>
+              )}
+              <OutlineText style={[styles.shopLabel, styles.questLabel]} strokeWidth={s(1.5)}>QUESTS</OutlineText>
+            </TouchableOpacity>
           </View>
 
           <View style={styles.battleDock}>
@@ -1799,30 +1793,31 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             {canSwitchLevel && (
               <Pressable
                 sound="select"
-                style={({ pressed }) => [styles.levelBtn, pressed && { transform: [{ translateY: 3 }] }]}
+                style={({ pressed }) => [styles.levelBtn, pressed && styles.pressedSkew]}
                 onPress={onSwitchLevel}
                 accessibilityRole="button"
                 accessibilityLabel="Change level"
               >
-                <FlatFill
-                  colors={gameMode === 'madmax' ? ['#5EC8FF', '#1D6FB8'] : ['#FFC05C', '#C2621F']}
+                <LinearGradient
+                  colors={NAVY}
                   style={styles.levelBtnGrad}
                 >
+                  <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 1.5, backgroundColor: 'rgba(255,255,255,0.16)' }} pointerEvents="none" />
                   {/* Icon of the level you switch TO: war rig for Mad Max, castle for Castle. */}
                   <View style={styles.levelBtnIconWrap} pointerEvents="none">
                     {gameMode === 'madmax' ? (
                       <Image source={PLAYER_CASTLE_SPRITE} style={styles.levelBtnCastle} resizeMode="contain" />
                     ) : (
-                      <WarRigView boxes={warRigBoxes} width={getWarRigFitWidth(warRigBoxes, s(60), s(30))} />
+                      <WarRigView boxes={warRigBoxes} width={getWarRigFitWidth(warRigBoxes, s(58), s(28))} />
                     )}
                   </View>
                   <View style={styles.levelBtnSwap} pointerEvents="none">
                     <Text style={styles.levelBtnSwapText}>⇄</Text>
                   </View>
-                  <OutlineText style={styles.levelBtnText} strokeWidth={s(1.4)}>
+                  <OutlineText style={styles.levelBtnText} strokeWidth={s(1.5)}>
                     {gameMode === 'madmax' ? 'CASTLE' : 'MAD MAX'}
                   </OutlineText>
-                </FlatFill>
+                </LinearGradient>
               </Pressable>
             )}
             <Animated.View ref={battleBtnRef} style={{ transform: [{ scale: battlePulse }] }}>
@@ -1876,7 +1871,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         </Animated.View>
 
         {/* ==================== GEM SHOP ==================== */}
-        <Modal visible={shopOpen} transparent animationType="fade" onRequestClose={() => setShopOpen(false)}>
+        <Modal visible={shopOpen} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setShopOpen(false)}>
           <View style={styles.modalBackdrop}>
             <View style={styles.shopCardWrap}>
               <LinearGradient colors={['#2A5E72', '#1B4252']} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
@@ -1952,6 +1947,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </View>
         </Modal>
 
+
         <HeroCardsModal
           visible={cardsOpen}
           gameMode={gameMode}
@@ -1965,7 +1961,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         />
 
 {/* ==================== CREW ROSTER MODAL ==================== */}
-        <Modal visible={crewModalOpen} transparent animationType="fade">
+        <Modal visible={crewModalOpen} transparent statusBarTranslucent navigationBarTranslucent animationType="fade">
           <View style={styles.modalBackdrop}>
             <View style={styles.modalCard}>
               <View style={styles.modalHeader}>
@@ -2325,15 +2321,7 @@ const RAW_STYLES = {
     // Back half of the road; the crew walk the front half.
     marginBottom: 26,
   },
-  homeRoad: {
-    // Full-width road along the bottom; its surface runs behind the stage's feet line.
-    position: 'absolute', left: 0, right: 0, bottom: 0, height: 150, width: '100%',
-  },
-  // Both hang from the screen's bottom edge (the stage itself starts 80 above it).
-  homeWaterFront: { position: 'absolute', left: -20, right: -20, height: 150, zIndex: 6 },
-  homeWaterFill: { width: '100%', height: '100%' },
   homeHullFoam: { position: 'absolute', alignSelf: 'center', height: 18, zIndex: 6 },
-  homeDock: { position: 'absolute', left: 0, right: 0, bottom: -80, height: 90, width: '100%', zIndex: 7 },
 
   crewLineup: {
     position: 'absolute', left: 0, right: 0, bottom: -4,
@@ -2367,15 +2355,16 @@ const RAW_STYLES = {
     borderRadius: 10, borderWidth: 2, borderColor: '#0A0C10',
     borderBottomWidth: 4, borderBottomColor: '#050608',
     transform: [{ skewX: '-6deg' }],
-    justifyContent: 'flex-end', alignItems: 'center', paddingTop: 2, paddingBottom: 4,
+    justifyContent: 'flex-end', alignItems: 'center', paddingTop: 2, paddingBottom: 4, gap: 3,
   },
   sideBtnLocked: { borderColor: '#050608', borderBottomColor: '#020304' },
   sideLabelLocked: { color: '#9CA3AF' },
   // icon that pokes out over the tile's top edge, like the reference
-  sidePopIcon: { marginTop: -15, transform: [{ skewX: '6deg' }] },
+  sidePopIcon: { marginTop: -20, transform: [{ skewX: '6deg' }] },
+  sideFlatIcon: { transform: [{ skewX: '6deg' }] },
   sideIconWrap: {
     flex: 1, alignSelf: 'stretch', minHeight: 0,
-    justifyContent: 'center', alignItems: 'center',
+    justifyContent: 'flex-end', alignItems: 'center',
   },
   sideCastleIcon: { width: 40, height: '100%', maxHeight: 32 },
   sideUnitIcon: { width: 32, height: '100%', maxHeight: 32 },
@@ -2440,6 +2429,7 @@ const RAW_STYLES = {
   shopIconImg: { width: 48, height: 44 },
   shopLock: { position: 'absolute', top: 8 },
   shopLabel: { color: '#A3ABB8', fontSize: 16, letterSpacing: 0.5, transform: [{ skewX: '6deg' }] },
+  questLabel: { color: '#FFFFFF' },
   forgeIconWrap: { width: 32, height: 34, justifyContent: 'center', alignItems: 'center' },
   forgeBody: { gap: 2, minWidth: 88 },
   forgeHeadRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5, paddingLeft: 2, transform: [{ skewX: '6deg' }] },
@@ -2449,7 +2439,7 @@ const RAW_STYLES = {
     borderWidth: 1, borderColor: '#050608', overflow: 'hidden',
   },
   forgeMiniFill: { height: '100%', backgroundColor: '#FFC800', borderRadius: 3 },
-  forgeLvl: { fontSize: 11, color: '#FFFFFF' },
+  forgeLvl: { fontSize: 9.5, color: '#FFFFFF' },
   forgeTrackRow: { flexDirection: 'row', alignItems: 'center', transform: [{ skewX: '6deg' }] },
   forgeLevelBox: {
     width: 28, height: 26, borderRadius: 6, marginRight: -4, zIndex: 2,
@@ -2463,6 +2453,7 @@ const RAW_STYLES = {
     justifyContent: 'center', alignItems: 'center',
   },
   forgeFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#2F8CF0' },
+  forgeFillUpgrade: { backgroundColor: '#3FBF3A' },
   forgeTrackText: { fontSize: 11, color: '#FFFFFF' },
   forgeSackImg: { width: 32, height: 32, marginLeft: -5, marginTop: -4, zIndex: 3 },
 
@@ -2497,20 +2488,23 @@ const RAW_STYLES = {
   battleDock: { alignItems: 'flex-end', gap: 6 },
   battleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   levelBtn: {
-    borderRadius: 12, borderWidth: 2, borderColor: '#FFFFFF',
+    borderRadius: 10, borderWidth: 2, borderColor: '#0A0C10',
+    borderBottomWidth: 4, borderBottomColor: '#050608',
+    transform: [{ skewX: '-6deg' }],
   },
   levelBtnGrad: {
-    width: 84, height: 60, borderRadius: 10, overflow: 'hidden',
-    justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 5,
+    width: 86, height: 58, borderRadius: 8, overflow: 'hidden',
+    justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 4, gap: 2,
   },
-  levelBtnIconWrap: { height: 34, width: 70, alignItems: 'center', justifyContent: 'flex-end' },
-  levelBtnCastle: { width: 46, height: 36 },
+  levelBtnIconWrap: { height: 32, width: 70, alignItems: 'center', justifyContent: 'flex-end', transform: [{ skewX: '6deg' }] },
+  levelBtnCastle: { width: 44, height: 32 },
   levelBtnSwap: {
-    position: 'absolute', top: 2, right: 2, width: 18, height: 18, borderRadius: 9,
-    backgroundColor: 'rgba(8,12,40,0.55)', alignItems: 'center', justifyContent: 'center',
+    position: 'absolute', top: 3, right: 3, width: 18, height: 18, borderRadius: 6,
+    backgroundColor: '#1E2532', borderWidth: 1, borderColor: '#0A0C10',
+    alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '6deg' }],
   },
-  levelBtnSwapText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', lineHeight: 13 },
-  levelBtnText: { color: '#FFFFFF', fontSize: 11, letterSpacing: 0.3 },
+  levelBtnSwapText: { color: '#FFE588', fontSize: 11, fontWeight: '900', lineHeight: 13 },
+  levelBtnText: { color: '#FFFFFF', fontSize: 11.5, letterSpacing: 0.4, transform: [{ skewX: '6deg' }] },
   extraRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 },
   extraPill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 8, borderWidth: 2 },
   extraStreak: { backgroundColor: '#C2621F', borderColor: '#FFD68A' },

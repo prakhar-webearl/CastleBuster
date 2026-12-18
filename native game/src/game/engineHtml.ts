@@ -1484,7 +1484,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const w = WORLD_W, h = WORLD_H;
         if (activeBgImg && activeBgTheme === arena.theme && activeBgImg.complete && activeBgImg.naturalWidth > 0) {
           bgCtx.clearRect(0, 0, w, h);
-          if (isWater() && ['jungle', 'desert', 'snow', 'lava'].includes(arena.theme)) {
+          if (isWater() && ['jungle', 'desert', 'snow', 'lava', 'crystal'].includes(arena.theme)) {
             // Painted lake + dock picture: stretch it taller so its dock (from row 488 of 672)
             // drops under the battle's own water and only the open lake shows above it.
             const pH = h * (WATER_KEEL_Y - WATER_DRAFT + 14) / h * 672 / 488;
@@ -6888,6 +6888,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           moveFuelPct: Math.round(moveFuel * 100),
           zoomedOut: forceOverview,
           winner: winnerRevealTimer > 0 ? null : winner,
+          enemyBlocksDown: winner && winnerRevealTimer <= 0 ? blocks.filter((b) => b.owner === 'enemy' && !b.alive).length : undefined,
         });
       }
 

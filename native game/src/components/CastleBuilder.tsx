@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Animated, Image, Modal, PanResponder, ScrollView, View, useWindowDimensions } from 'react-native';
+import { paintedBgFor, PAINTED_ROAD_BGS } from '../features/arenas/paintedBackgrounds';
 import { TouchableOpacity } from './SoundTouchable';
 import { GamePopup, PopupButton } from './GamePopup';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
@@ -36,6 +37,7 @@ import {
   RIG_BOX_ARMOR_PCT,
   RIG_MATERIAL_LABEL,
   RIG_NEXT_MATERIAL,
+  RIG_MATERIAL_UNLOCK_ARENA,
   isRigWingCell,
   isRigTowerCell,
   isRigTowerTopCell,
@@ -65,33 +67,10 @@ const HULL_SPRITES: Record<BlockMaterial, any> = {
   reinforced: require('../../assets/castle/layers/hull_front_iron.webp'),
   roof: require('../../assets/castle/layers/hull_front.webp'),
 };
-/** Same road strips as the home screen, so the war rig stands on a road here too. */
-const BUILDER_ROADS: Record<string, any> = {
-  jungle: require('../../assets/backgrounds/road_home_jungle.webp'),
-  desert: require('../../assets/backgrounds/road_home_desert.webp'),
-  snow: require('../../assets/backgrounds/road_home_snow.webp'),
-  crystal: require('../../assets/backgrounds/road_home_crystal.webp'),
-  lava: require('../../assets/backgrounds/road_home_lava.webp'),
-  madmax_jungle: require('../../assets/backgrounds/road_home_madmax_jungle.webp'),
-  madmax_snow: require('../../assets/backgrounds/road_home_madmax_snow.webp'),
-  madmax_crystal: require('../../assets/backgrounds/road_home_madmax_crystal.webp'),
-  madmax_lava: require('../../assets/backgrounds/road_home_madmax_lava.webp'),
-};
 
-/** Home road strip is 150 tall; the tracks sit ~63 below its top, i.e. 87 above the bottom. */
+/** Without a painted road (should not happen): the tank's tracks this far above the bottom. */
 const ROAD_TRACK_FROM_BOTTOM = 87;
 
-const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
-  jungle: require('../../assets/backgrounds/home_bg_jungle_dock.webp'),
-  desert: require('../../assets/backgrounds/home_bg_desert_dock.webp'),
-  snow: require('../../assets/backgrounds/home_bg_snow_dock.webp'),
-  crystal: require('../../assets/backgrounds/bg_crystal.webp'),
-  lava: require('../../assets/backgrounds/home_bg_lava_dock.webp'),
-  madmax_jungle: require('../../assets/backgrounds/bg_madmax_jungle.webp'),
-  madmax_snow: require('../../assets/backgrounds/bg_madmax_snow.webp'),
-  madmax_crystal: require('../../assets/backgrounds/bg_madmax_crystal.webp'),
-  madmax_lava: require('../../assets/backgrounds/bg_madmax_lava.webp'),
-};
 
 interface CastleBuilderProps {
   coins: number;
@@ -237,7 +216,15 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const compact = height < 420;
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const [tab, setTab] = useState<BuilderTab>('building');
-  const { height: screenH } = useWindowDimensions();
+  const { width: screenW, height: screenH } = useWindowDimensions();
+  // Mad Max: the road is painted into the background; the tank stands on its back half.
+  const paintedRoad = PAINTED_ROAD_BGS[arenaTheme];
+  const roadTrackFromBottom = (() => {
+    if (!paintedRoad) return ROAD_TRACK_FROM_BOTTOM;
+    const k = Math.max(screenW / paintedRoad.w, screenH / paintedRoad.h);
+    const offY = (screenH - paintedRoad.h * k) / 2;
+    return Math.round(screenH - (offY + paintedRoad.rig * k));
+  })();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [buildTarget, setBuildTarget] = useState<{ col: number; row: number } | null>(null);
   const [inspectTarget, setInspectTarget] = useState<CastleCell | null>(null);
@@ -367,6 +354,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   };
   const selMat = rigBoxSel !== null ? warRigBoxes[rigBoxSel] : undefined;
   const selUp = selMat ? RIG_NEXT_MATERIAL[selMat] : null;
+  /** Arena where the selected block's next level opens (null = open now). */
+  const selUpLockArena = selUp && rigArenaId < RIG_MATERIAL_UNLOCK_ARENA[selUp.next] ? RIG_MATERIAL_UNLOCK_ARENA[selUp.next] : null;
   const selBuild = rigBoxSel !== null ? rigBuilding[rigBoxSel] : undefined;
   const selGemCost = selBuild ? Math.max(1, Math.ceil(selBuild.remSec / 2)) : 0;
   const finishSelBox = () => {
@@ -380,6 +369,10 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   };
   const upgradeSelBox = () => {
     if (rigBoxSel === null || !selMat || !selUp) return;
+    if (selUpLockArena !== null) {
+      showToast(`LV ${getRigBoxLevel(selUp.next)} ${RIG_MATERIAL_LABEL[selUp.next]} unlocks at ${mmLabel(selUpLockArena)}`);
+      return;
+    }
     if (builderBusy) {
       showToast(busyMsg);
       return;
@@ -409,7 +402,19 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           </View>
         </TouchableOpacity>
       ) : selMat ? (
-        selUp ? (
+        selUp && selUpLockArena !== null ? (
+          // next level not open yet: tells which Mad Max arena opens it
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={upgradeSelBox}
+            style={[styles.rigUpgradeButton, row && styles.rigBtnCompact]}
+          >
+            <GameText style={styles.rigUpgradeTitle} numberOfLines={1}>
+              {`🔒 LV ${getRigBoxLevel(selUp.next)} ${RIG_MATERIAL_LABEL[selUp.next].toUpperCase()}`}
+            </GameText>
+            <Text style={styles.rigUpgradeSub}>{`UNLOCKS AT ${mmLabel(selUpLockArena).toUpperCase()}`}</Text>
+          </TouchableOpacity>
+        ) : selUp ? (
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={upgradeSelBox}
@@ -503,22 +508,14 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const rigFitW = getWarRigFitWidth(
     warRigBoxes,
     s(560),
-    Math.max(s(160), screenH - ROAD_TRACK_FROM_BOTTOM - s(14)),
+    Math.max(s(160), screenH - roadTrackFromBottom - s(14)),
     [...ghostCells, ...weakCells]
   );
 
   return (
     <View style={styles.outerRoot}>
       {/* Arena background, crisp like the reference art */}
-      <Image source={ARENA_BACKGROUNDS[arenaTheme]} style={styles.bgImage} resizeMode="cover" />
-      {showRigOnRoad && (
-        // Same road strip as the home screen, anchored to the bottom edge.
-        <Image
-          source={BUILDER_ROADS[arenaTheme] ?? BUILDER_ROADS.jungle}
-          style={styles.builderRoad}
-          resizeMode="stretch"
-        />
-      )}
+      <Image source={paintedBgFor(arenaTheme)} style={styles.bgImage} resizeMode="cover" />
       <View style={styles.container}>
         {/* Top chunky resource bar + home */}
         <View style={styles.topBar}>
@@ -994,7 +991,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
 
       {showRigOnRoad && (
         <View
-          style={[styles.rigOnRoad, { bottom: ROAD_TRACK_FROM_BOTTOM - Math.round(rigFitW * 0.04) }]}
+          style={[styles.rigOnRoad, { bottom: roadTrackFromBottom - Math.round(rigFitW * 0.04) }]}
           pointerEvents="box-none"
         >
           <Animated.View style={{ transform: [{ scale: popScale }] }}>
@@ -1051,7 +1048,6 @@ const RAW_STYLES = {
     flex: 1,
     backgroundColor: '#2A677E',
   },
-  builderRoad: { position: 'absolute', left: 0, right: 0, bottom: 0, width: '100%', height: 150 },
   rigOnRoad: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   // Bottom corners beside the Building/Upgrading tabs, so the tank has the whole stage.
   rigInfoChip: {

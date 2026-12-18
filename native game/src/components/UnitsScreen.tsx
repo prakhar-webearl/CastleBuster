@@ -1,4 +1,5 @@
 import { GEMS_PER_CARD } from '../features/economy/gemShop';
+import { paintedBgFor } from '../features/arenas/paintedBackgrounds';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Modal, PanResponder, ScrollView, View } from 'react-native';
 import { NATIVE_DRIVER } from '../utils/animation';
@@ -41,17 +42,6 @@ import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { HERO_ICONS } from '../features/units/heroIcons';
 import { IconLabel, ResIcon } from './MenuIcons';
 
-const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
-  jungle: require('../../assets/backgrounds/home_bg_jungle_dock.webp'),
-  desert: require('../../assets/backgrounds/home_bg_desert_dock.webp'),
-  snow: require('../../assets/backgrounds/home_bg_snow_dock.webp'),
-  crystal: require('../../assets/backgrounds/bg_crystal.webp'),
-  lava: require('../../assets/backgrounds/home_bg_lava_dock.webp'),
-  madmax_jungle: require('../../assets/backgrounds/bg_madmax_jungle.webp'),
-  madmax_snow: require('../../assets/backgrounds/bg_madmax_snow.webp'),
-  madmax_crystal: require('../../assets/backgrounds/bg_madmax_crystal.webp'),
-  madmax_lava: require('../../assets/backgrounds/bg_madmax_lava.webp'),
-};
 
 const CREW_PORTRAITS: Record<AmmoType, any> = {
   iron_ball: require('../../assets/heroes/castle/crew_iron_ball.webp'),
@@ -90,7 +80,6 @@ const CREW_PORTRAITS: Record<AmmoType, any> = {
   wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.webp'),
 };
 
-const BG_JUNGLE = require('../../assets/backgrounds/home_bg_jungle_dock.webp');
 const HULL_SPRITES: Record<BlockMaterial, any> = {
   wood: require('../../assets/sprites/hull_and_tracks.webp'),
   stone: require('../../assets/sprites/hull_and_tracks_stone.webp'),
@@ -957,7 +946,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
       ) : (
         <View style={styles.leftPane}>
           <Image
-            source={ARENA_BACKGROUNDS[arenaTheme] || BG_JUNGLE}
+            source={paintedBgFor(arenaTheme)}
             style={styles.leftBg}
             resizeMode="cover"
           />

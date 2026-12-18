@@ -6,7 +6,7 @@ export type BlockMaterial = 'wood' | 'stone' | 'reinforced' | 'roof';
 
 export type TurnOwner = 'player' | 'enemy';
 
-export type GamePhase = 'menu' | 'builder' | 'units' | 'road' | 'leaderboard' | 'profile' | 'playing' | 'gameover';
+export type GamePhase = 'menu' | 'builder' | 'units' | 'road' | 'quests' | 'leaderboard' | 'profile' | 'playing' | 'gameover';
 
 export interface AmmoConfig {
   id: AmmoType;
@@ -163,6 +163,8 @@ export type WebToRNMessage =
       zoomedOut?: boolean;
       moveFuelPct?: number;
       winner: TurnOwner | null;
+      /** Enemy blocks destroyed this battle (sent once the battle is over, for Daily Tasks). */
+      enemyBlocksDown?: number;
     }
   | { type: 'MOVE_SOUND'; moving: boolean; intensity?: number; water?: boolean }
   | { type: 'FPS_UPDATE'; fps: number };

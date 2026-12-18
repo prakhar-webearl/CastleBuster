@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { OwnedUnit } from '../features/units/unitsRules';
 import { WarRigId } from '../features/castle/warRigsConfig';
 import { AmmoType, CastleCell } from '../types/game';
+import { DailyTasksState } from '../features/economy/dailyTasks';
 
 export const STORAGE_KEY = 'ironfort_save_v1';
 
@@ -44,6 +45,10 @@ export interface PersistedGameProgress {
   equipByMode?: Partial<Record<'castle' | 'madmax', (string | null)[]>>;
   /** Epoch ms of the last Daily Reward claim (0 = never). */
   lastDailyClaimAt?: number;
+  /** Today's Daily Tasks and their progress (a new list each local day). */
+  dailyTasks?: DailyTasksState;
+  /** This week's Weekly Quests and their progress (a new list each Monday). */
+  weeklyQuests?: DailyTasksState;
 }
 
 function isWebLocalStorageAvailable(): boolean {

@@ -15,13 +15,15 @@ import {
   getClaimableRewards,
   getNextMilestone,
 } from '../features/arenas/arenaRules';
-import { getRigLevel, getRigLevelArena, getRigMaxPieces } from '../features/castle/warRigsConfig';
+import { getRigLevel, getRigLevelArena, getRigMaxPieces, rigMaterialUnlockAt } from '../features/castle/warRigsConfig';
 import { getCastleLevel, getCastleLevelArena, getCastleMaxBlocks } from '../features/castle/castleRules';
 import { getHeroUnlockRequirement } from '../features/units/unitsRules';
 import unitsConfig from '../features/units/unitsConfig.json';
 import { TROPHY_ROAD_HTML } from '../features/arenas/trophyRoadHtml';
+import { ROAD_HERO_ICON_URIS } from '../features/arenas/roadHeroIcons';
 import { ARENA_BACKGROUND_URIS } from '../game/arenaBackgrounds';
 import { PAINTED_BG_URIS } from '../features/arenas/roadJungleBg';
+import { MADMAX_PAINTED_BG_URIS } from '../features/arenas/roadMadmaxBg';
 import { THEME } from '../theme/theme';
 import { AppText as Text, GameText } from './GameText';
 import { NATIVE_DRIVER } from '../utils/animation';
@@ -40,6 +42,8 @@ interface TrophyRoadScreenProps {
   wood: number;
   gems: number;
   claimedIds: string[];
+  /** Heroes the player already has: their road card shows as claimed. */
+  ownedHeroIds?: string[];
   /** Both return the hero cards that were in the rewards. */
   onClaimReward: (reward: ArenaReward) => GrantedCard[];
   onClaimAll: (rewards: ArenaReward[]) => GrantedCard[];
@@ -54,6 +58,7 @@ const REWARD_LABEL: Record<ArenaReward['type'], string> = {
   unit_card: '🃏',
   chest: '📦',
   power: '⚔️',
+  hero: '🦸',
 };
 
 type ArenaResourceType = 'coins' | 'wood' | 'gems';
@@ -83,7 +88,8 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
   coins,
   wood,
   gems,
-  claimedIds,
+  claimedIds: savedClaimedIds,
+  ownedHeroIds,
   onClaimReward,
   onClaimAll,
   onDebugTrophies,
@@ -99,6 +105,11 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
 
   const currentArena = getArenaForTrophies(trophies, mode);
   const nextMilestone = getNextMilestone(trophies, mode);
+  // an owned hero's road card counts as claimed (starter heroes, old saves)
+  const claimedIds = useMemo(
+    () => (ownedHeroIds?.length ? [...savedClaimedIds, ...ownedHeroIds.map((id) => `hero_${id}`)] : savedClaimedIds),
+    [savedClaimedIds, ownedHeroIds]
+  );
   const claimable = getClaimableRewards(trophies, claimedIds, mode);
   const infoHeroes = (infoArena?.heroUnlocks ?? []).map((id) => ({
     id,
@@ -112,11 +123,13 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
         type: 'SYNC_ROAD',
         trophies,
         claimedIds,
-        arenas: arenasForMode(mode).map((a) => ({ ...a, rigLevelUp: rigLevelUpAt(a.id) })),
+        arenas: arenasForMode(mode).map((a) => ({ ...a, rigLevelUp: rigLevelUpAt(a.id), blockUnlock: rigMaterialUnlockAt(a.id) })),
         harbor: { ...BUSTER_HARBOR, trophyStart: arenasForMode(mode)[arenasForMode(mode).length - 1].trophyEnd },
         glide,
-        // jungle, desert, snow and lava arenas show the same lake + dock pictures as the home page
-        bgUris: { ...ARENA_BACKGROUND_URIS, ...PAINTED_BG_URIS },
+        // jungle, desert, snow, lava and crystal arenas show the same lake + dock pictures as the home page
+        bgUris: { ...ARENA_BACKGROUND_URIS, ...PAINTED_BG_URIS, ...MADMAX_PAINTED_BG_URIS },
+        // faces for the new-hero cards on the road
+        heroIcons: ROAD_HERO_ICON_URIS,
       });
       if (Platform.OS === 'web') {
         iframeRef.current?.contentWindow?.postMessage(payload, '*');
@@ -287,7 +300,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.claimCards} contentContainerStyle={styles.claimCardsRow}>
                   {claimPopup.cards.map((c, i) => (
                     <CardFlip key={c.heroId} width={s(78)} delay={150 + i * 150}>
-                      <HeroCard heroId={c.heroId} width={s(78)} count={c.count} foot={`+${c.count} CARDS`} />
+                      <HeroCard heroId={c.heroId} width={s(78)} count={c.count} foot={c.isNew ? 'NEW HERO' : `+${c.count} CARDS`} />
                     </CardFlip>
                   ))}
                 </ScrollView>
@@ -398,9 +411,19 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                       <GameText style={styles.rigLevelTitle}>{`🏰 ${up.kind === 'rig' ? 'WAR RIG' : 'CASTLE'} LEVEL ${up.level}`}</GameText>
                       <GameText style={styles.rigLevelSub}>
                         {up.kind === 'rig'
-                          ? up.level === 1 ? `Start castle: ${up.pieces} pieces` : `Build up to ${up.pieces} castle pieces`
+                          ? up.level === 1 ? `Start War Rig: ${up.pieces} blocks` : `Build up to ${up.pieces} blocks`
                           : up.level === 1 ? `Start castle: ${up.pieces} blocks` : `Build up to ${up.pieces} blocks`}
                       </GameText>
+                    </View>
+                  );
+                })()}
+                {(() => {
+                  const bu = rigMaterialUnlockAt(infoArena.id);
+                  if (!bu) return null;
+                  return (
+                    <View style={styles.rigLevelTile}>
+                      <GameText style={styles.rigLevelTitle}>{`🧱 NEW BLOCK LEVEL ${bu.level}`}</GameText>
+                      <GameText style={styles.rigLevelSub}>{`Upgrade War Rig blocks to ${bu.name}`}</GameText>
                     </View>
                   );
                 })()}

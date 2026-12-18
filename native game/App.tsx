@@ -37,7 +37,8 @@ import castleConfig from './src/features/castle/castleConfig.json';
 import {
   BLOCK_UPGRADES,
   canBuildSlot,
-  CHEAPEST_BLOCK_WOOD,
+  CASTLE_COLS,
+  CASTLE_ROWS,
   computeCastleStats,
   MAX_CASTLE_BLOCKS,
   toBlockCastle,
@@ -59,6 +60,7 @@ import {
   MAX_RIG_BOXES,
   normalizeWarRigId,
   RIG_NEXT_MATERIAL,
+  RIG_MATERIAL_UNLOCK_ARENA,
   rigBoxesFromLegacyLevel,
   DEFAULT_RIG_CREW_BOXES,
   RIG_STARTER_HEROES,
@@ -123,6 +125,22 @@ import { ARENA_BACKGROUND_URIS } from './src/game/arenaBackgrounds';
 import { PAINTED_BG_URIS } from './src/features/arenas/roadJungleBg';
 import { setAim } from './src/utils/aimStore';
 import { loadGameProgress, saveGameProgress } from './src/utils/storage';
+import {
+  bumpDailyTasks,
+  dailyTasksReadyCount,
+  weeklyReadyCount,
+  DailyTasksState,
+  EMPTY_DAILY_TASKS,
+  getDailyBonus,
+  getTaskDef,
+  getTaskReward,
+  QuestContext,
+  bumpWeeklyQuests,
+  rollDailyTasks,
+  rollWeeklyQuests,
+  TaskKind,
+} from './src/features/economy/dailyTasks';
+import { QuestsScreen } from './src/components/QuestsScreen';
 import { initAudio, isSfxMuted, playSfx, prepareSfx, setSfxMuted, startEngineLoop, stopEngineLoop } from './src/audio/sfx';
 import { initMusic, isMusicEnabled, playVictoryMusic, setMenuMusicActive, setMusicEnabled, stopVictoryMusic } from './src/audio/music';
 import {
@@ -425,6 +443,19 @@ function GameApp() {
   }, [storageReady, gameMode, equippedIds, ownedUnits, crewSeats]);
   const [madMaxBonusClaimed, setMadMaxBonusClaimed] = useState<boolean>(false);
   const [lastDailyClaimAt, setLastDailyClaimAt] = useState<number>(0);
+  // Daily Quests: empty until the save is loaded, then the day's list (its star from trophies).
+  const [dailyTasks, setDailyTasks] = useState<DailyTasksState>(EMPTY_DAILY_TASKS);
+  const [weeklyQuests, setWeeklyQuests] = useState<DailyTasksState>(EMPTY_DAILY_TASKS);
+  const questCtx = useCallback((): QuestContext => ({
+    trophies: trophiesRef.current,
+    hasPowers: powerInvRef.current.shield + powerInvRef.current.bomb > 0,
+  }), []);
+  /** Adds Daily Quest progress (a new day's list comes in by itself). */
+  const bumpTask = useCallback((kind: TaskKind, amount = 1) => {
+    if (amount <= 0) return;
+    setDailyTasks((prev) => bumpDailyTasks(prev, kind, amount, questCtx()));
+    setWeeklyQuests((prev) => bumpWeeklyQuests(prev, kind, amount, questCtx()));
+  }, [questCtx]);
   const [sfxMuted, setSfxMutedState] = useState<boolean>(false);
   const [musicEnabled, setMusicEnabledState] = useState<boolean>(true);
 
@@ -497,6 +528,8 @@ function GameApp() {
         if (typeof saved.winStreak === 'number') setWinStreak(Math.max(0, Math.floor(saved.winStreak) || 0));
         if (saved.madMaxBonusClaimed === true) setMadMaxBonusClaimed(true);
         if (typeof saved.lastDailyClaimAt === 'number') setLastDailyClaimAt(saved.lastDailyClaimAt);
+        if (saved.dailyTasks && typeof saved.dailyTasks === 'object') setDailyTasks(saved.dailyTasks);
+        if (saved.weeklyQuests && typeof saved.weeklyQuests === 'object') setWeeklyQuests(saved.weeklyQuests);
       }
       setStorageReady(true);
     });
@@ -548,6 +581,8 @@ function GameApp() {
       winStreak,
       madMaxBonusClaimed,
       lastDailyClaimAt,
+      dailyTasks,
+      weeklyQuests,
     });
   }, [
     storageReady,
@@ -573,6 +608,8 @@ function GameApp() {
     winStreak,
     madMaxBonusClaimed,
     lastDailyClaimAt,
+    dailyTasks,
+    weeklyQuests,
   ]);
 
   // War Rig starter crew: the rig starts with two seats, so make sure two Mad Max heroes
@@ -639,6 +676,70 @@ function GameApp() {
       `+${DAILY_REWARD.coins} Coins, +${DAILY_REWARD.wood} Wood & +${DAILY_REWARD.gems} Gems! Come back tomorrow for more.`
     );
   }, [lastDailyClaimAt, showCustomNotice]);
+
+  // Daily Quests: the day's list once the save (trophies, powers) is in, and a new one
+  // at local midnight, even while the game stays open.
+  useEffect(() => {
+    if (!storageReady) return;
+    const roll = () => {
+      setDailyTasks((prev) => rollDailyTasks(prev, questCtx()));
+      setWeeklyQuests((prev) => rollWeeklyQuests(prev, questCtx()));
+    };
+    roll();
+    const id = setInterval(roll, 30000);
+    return () => clearInterval(id);
+  }, [storageReady, questCtx]);
+
+  const handleClaimTask = useCallback((taskId: string) => {
+    const cur = rollDailyTasks(dailyTasks, questCtx());
+    const t = cur.tasks.find((x) => x.id === taskId);
+    const def = getTaskDef(taskId);
+    if (!t || !def || t.claimed || t.have < def.target) {
+      if (cur !== dailyTasks) setDailyTasks(cur);
+      return;
+    }
+    const r = getTaskReward(def, trophiesRef.current);
+    if (r.coins) setCoins((c) => c + r.coins);
+    if (r.wood) setWood((w) => w + r.wood);
+    if (r.gems) setGems((g) => g + r.gems);
+    playSfx('claim');
+    setDailyTasks({ ...cur, tasks: cur.tasks.map((x) => (x.id === taskId ? { ...x, claimed: true } : x)) });
+  }, [dailyTasks, questCtx]);
+
+  const handleClaimWeekly = useCallback((taskId: string) => {
+    const cur = rollWeeklyQuests(weeklyQuests, questCtx());
+    const t = cur.tasks.find((x) => x.id === taskId);
+    const def = getTaskDef(taskId);
+    if (!t || !def || t.claimed || t.have < def.target) {
+      if (cur !== weeklyQuests) setWeeklyQuests(cur);
+      return;
+    }
+    const r = getTaskReward(def, trophiesRef.current);
+    if (r.coins) setCoins((c) => c + r.coins);
+    if (r.wood) setWood((w) => w + r.wood);
+    if (r.gems) setGems((g) => g + r.gems);
+    playSfx('claim');
+    setWeeklyQuests({ ...cur, tasks: cur.tasks.map((x) => (x.id === taskId ? { ...x, claimed: true } : x)) });
+  }, [weeklyQuests, questCtx]);
+
+  const handleClaimTaskBonus = useCallback(() => {
+    const cur = rollDailyTasks(dailyTasks, questCtx());
+    if (cur.bonusClaimed || !cur.tasks.every((x) => x.claimed)) {
+      if (cur !== dailyTasks) setDailyTasks(cur);
+      return;
+    }
+    const bonus = getDailyBonus(cur);
+    const coinsWon = bonus.coins;
+    setCoins((c) => c + coinsWon);
+    setGems((g) => g + bonus.gems);
+    setPowerInv((inv) => ({ ...inv, [bonus.power]: inv[bonus.power] + 1 }));
+    playSfx('claim');
+    setDailyTasks({ ...cur, bonusClaimed: true });
+    showCustomNotice(
+      '🏆 ALL QUESTS DONE!',
+      `+${coinsWon} Coins, +${bonus.gems} Gems & +1 Shield! New quests tomorrow.`
+    );
+  }, [dailyTasks, showCustomNotice, questCtx]);
   const [battleState, setBattleState] = useState<BattleState>(INITIAL_BATTLE_STATE);
 
   useEffect(() => {
@@ -954,6 +1055,7 @@ function GameApp() {
         if (msg.owner === 'player') {
           powersUsedRef.current += 1;
           setPowersUsed(powersUsedRef.current);
+          bumpTask('powers');
           // Each use spends one from the saved stock.
           setBattleState((prev) => ({
             ...prev,
@@ -1012,6 +1114,11 @@ function GameApp() {
           const lossMult = matchedOpponent?.bucket.trophyLossMultiplier ?? 1.0;
           setRecentResults((prev) => [...prev.slice(-9), msg.winner === 'player' ? 'win' : 'loss']);
           setBattlesPlayed((n) => n + 1);
+          // Daily Tasks: battles, wins, enemy heroes knocked out, enemy blocks destroyed
+          bumpTask('play');
+          if (msg.winner === 'player') bumpTask('win');
+          bumpTask('heroes_down', (msg.enemyCrew ?? []).filter((u) => !u.alive).length);
+          bumpTask('blocks', msg.enemyBlocksDown ?? 0);
           if (msg.winner === 'player') {
             const baseCoins = Math.round(activeMatchArena.coinReward * mult);
             const bonus = computeWinBonus({
@@ -1057,7 +1164,7 @@ function GameApp() {
         }
       }
     },
-    [activeMatchArena, matchedOpponent, sendToEngine, battleGoal, isBossMatch, winStreak]
+    [activeMatchArena, matchedOpponent, sendToEngine, battleGoal, isBossMatch, winStreak, bumpTask]
   );
 
   useEffect(() => {
@@ -1107,6 +1214,48 @@ function GameApp() {
     [playerCastle, rigBuild]
   );
 
+  // Home "NEW" bubble / red badge on CASTLE: only when something can really be built or
+  // upgraded right now (free builder, a free spot or upgrade, opened by the arena, affordable).
+  const [buildTick, setBuildTick] = useState(0);
+  useEffect(() => {
+    if (phase !== 'menu') return;
+    const id = setInterval(() => setBuildTick((n) => n + 1), 3000);
+    return () => clearInterval(id);
+  }, [phase]);
+  const canBuildNow = useMemo(() => {
+    void buildTick;
+    const now = Date.now();
+    if (builderBusy(now)) return false;
+    if (gameMode === 'madmax') {
+      const arenaId = getArenaForTrophies(trophies, 'madmax').id;
+      const canAdd = getRigBuildOptions(warRigBoxes, arenaId).open.some((cell) => {
+        const cost = getRigBuildCost(warRigBoxes, cell);
+        return coins >= cost.coins && wood >= cost.wood;
+      });
+      if (canAdd) return true;
+      return warRigBoxes.some((m) => {
+        const up = m ? RIG_NEXT_MATERIAL[m] : null;
+        return !!up && coins >= up.coins && wood >= up.wood && arenaId >= RIG_MATERIAL_UNLOCK_ARENA[up.next];
+      });
+    }
+    const arenaId = getArenaForTrophies(trophies, 'castle').id;
+    const tierOpen = (tier: string) => arenaId >= ((castleConfig.tierUnlockArenas as Record<string, number>)[tier] ?? 1);
+    const maxBlocks = computeCastleStats(playerCastle, arenaId).maxBlocks;
+    const affordableBlock = Object.values(castleConfig.blocks as Record<string, any>).some(
+      (d) => tierOpen(d.tier) && wood >= (d.cost?.wood ?? 0) && coins >= (d.cost?.coins ?? 0)
+    );
+    if (affordableBlock && playerCastle.length < maxBlocks) {
+      for (let col = 0; col < CASTLE_COLS; col++) {
+        const row = playerCastle.filter((c) => c.col === col).length;
+        if (row < CASTLE_ROWS && canBuildSlot(playerCastle, col, row, maxBlocks).ok) return true;
+      }
+    }
+    return playerCastle.some((c) => {
+      const up = BLOCK_UPGRADES[c.material];
+      return !!up && coins >= up.cost && tierOpen(up.next);
+    });
+  }, [buildTick, builderBusy, gameMode, trophies, warRigBoxes, coins, wood, playerCastle]);
+
   const handleBuildBlock = useCallback(
     (col: number, row: number, defId: string) => {
       const def = (castleConfig.blocks as Record<string, any>)[defId];
@@ -1122,6 +1271,7 @@ function GameApp() {
       if (wood < costWood || coins < costCoins) return;
       if (builderBusy()) return;
       playSfx('coin');
+      bumpTask('build');
 
       const now = Date.now();
       if (costWood > 0) setWood((w) => w - costWood);
@@ -1139,7 +1289,7 @@ function GameApp() {
         },
       ]);
     },
-    [coins, playerCastle, trophies, wood, gameMode, builderBusy]
+    [coins, playerCastle, trophies, wood, gameMode, builderBusy, bumpTask]
   );
 
   const handleFinishBuildWithGems = useCallback(
@@ -1181,7 +1331,15 @@ function GameApp() {
     claimedIdsRef.current = [...claimedIdsRef.current, ...fresh.map((r) => r.id)];
     setClaimedRewardIds(claimedIdsRef.current);
     let cards: PendingCards = {};
+    const newHeroes: GrantedCard[] = [];
     for (const rw of fresh) {
+      // a new hero's card: the claim itself unlocks the hero (it can be bought in Units now)
+      if (rw.type === 'hero') {
+        if (rw.heroId && !ownedUnitsRef.current.some((u) => u.defId === rw.heroId)) {
+          newHeroes.push({ heroId: rw.heroId, count: 0, isNew: true });
+        }
+        continue;
+      }
       if (rw.type === 'coins') setCoins((c) => c + rw.amount);
       else if (rw.type === 'wood') setWood((w) => w + rw.amount);
       else if (rw.type === 'gems') setGems((g) => g + rw.amount);
@@ -1195,8 +1353,9 @@ function GameApp() {
       }
     }
     setOwnedUnits((prev) => addCardsToUnits(prev, cards));
-    return pendingCardsOf(cards, gameModeRef.current).map((c) => ({ ...c, isNew: false }));
-  }, []);
+    if (newHeroes.length) bumpTask('claim_cards');
+    return [...newHeroes, ...pendingCardsOf(cards, gameModeRef.current).map((c) => ({ ...c, isNew: false }))];
+  }, [bumpTask]);
 
   const unlockedArenaIndex = Math.max(0, currentRoadArena.id - 1);
   // Hero cards: nothing is added to the crew or can be bought before this claim.
@@ -1214,6 +1373,7 @@ function GameApp() {
     }
     if (got.length === 0) return got;
     playSfx('claim');
+    bumpTask('claim_cards');
     const fresh = got.filter((g) => g.isNew).map((g) => heroCardId(g.heroId));
     if (fresh.length > 0) {
       claimedIdsRef.current = [...claimedIdsRef.current, ...fresh];
@@ -1225,7 +1385,7 @@ function GameApp() {
     setPendingCards(left);
     setOwnedUnits((prev) => addCardsToUnits(prev, cards));
     return got;
-  }, [gameMode, unlockedArenaIndex]);
+  }, [gameMode, unlockedArenaIndex, bumpTask]);
 
   const handleEquipSlot = useCallback((slotIdx: number, unitId: AmmoType | null) => {
     if (unitId && getHeroWorld(unitId) !== gameMode) {
@@ -1274,13 +1434,14 @@ function GameApp() {
       const cost = getUpgradeCost(target.level);
       setCoins((c) => c - cost.coins);
       playSfx('coin');
+      bumpTask('upgrade_hero');
       setOwnedUnits((prev) =>
         prev.map((u) =>
           u.defId === unitId ? { ...u, level: u.level + 1, cards: u.cards - cost.cards } : u
         )
       );
     },
-    [coins, ownedUnits]
+    [coins, ownedUnits, bumpTask]
   );
 
   const handleUpgradeCell = useCallback(
@@ -1292,11 +1453,12 @@ function GameApp() {
       if (getArenaForTrophies(trophies, gameMode).id < reqArena) return;
       if (builderBusy()) return;
       setCoins((c) => c - up.cost);
+      bumpTask('build');
       setPlayerCastle((prev) =>
         prev.map((c) => (c.col === col && c.row === row ? { ...c, material: up.next, hasWindow: up.next === 'stone' } : c))
       );
     },
-    [coins, playerCastle, trophies, gameMode, builderBusy]
+    [coins, playerCastle, trophies, gameMode, builderBusy, bumpTask]
   );
 
   const handleQuitToMenu = useCallback(() => {
@@ -1506,8 +1668,9 @@ function GameApp() {
           claimedIds={claimedRewardIds}
           onClaimCards={handleClaimCards}
           unitsBadgeCount={countUpgradableUnits(ownedUnits, coins)}
-          castleBadgeCount={wood >= CHEAPEST_BLOCK_WOOD && playerCastle.length < MAX_CASTLE_BLOCKS ? 1 : 0}
-          roadBadgeCount={getClaimableRewards(trophies, claimedRewardIds, gameMode).length}
+          castleBadgeCount={canBuildNow ? 1 : 0}
+          roadBadgeCount={getClaimableRewards(trophies, claimedRewardIds, gameMode)
+            .filter((r) => r.type !== 'hero' || !ownedUnits.some((u) => u.defId === r.heroId)).length}
           onDevAction={(act) => {
             if (act === 'coins') setCoins((c) => c + 5000);
             else if (act === 'wood') setWood((w) => w + 5000);
@@ -1559,6 +1722,8 @@ function GameApp() {
           onSwitchLevel={() => setLevelSelectOpen(true)}
           dailyReadyAt={lastDailyClaimAt + DAILY_REWARD_COOLDOWN_MS}
           onClaimDaily={handleClaimDaily}
+          questsReady={dailyTasksReadyCount(dailyTasks) + weeklyReadyCount(weeklyQuests)}
+          onOpenQuests={() => setPhase('quests')}
         />
         {levelSelectOverlay}
         {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
@@ -1577,6 +1742,27 @@ function GameApp() {
           ownedUnits={ownedUnits}
           equippedIds={equippedIds}
           recentResults={recentResults}
+          onBack={() => setPhase('menu')}
+        />
+        {noticeOverlay}
+      </View>
+    );
+  }
+
+  if (phase === 'quests') {
+    return (
+      <View style={styles.root}>
+        <StatusBar style="light" hidden />
+        <QuestsScreen
+          coins={coins}
+          wood={wood}
+          gems={gems}
+          trophies={trophies}
+          daily={dailyTasks}
+          weekly={weeklyQuests}
+          onClaimDaily={handleClaimTask}
+          onClaimWeekly={handleClaimWeekly}
+          onClaimBonus={handleClaimTaskBonus}
           onBack={() => setPhase('menu')}
         />
         {noticeOverlay}
@@ -1609,6 +1795,7 @@ function GameApp() {
           wood={wood}
           gems={gems}
           claimedIds={claimedRewardIds}
+          ownedHeroIds={ownedUnits.map((u) => u.defId)}
           onClaimReward={(rw) => grantRoadRewards([rw])}
           onClaimAll={(rws) => grantRoadRewards(rws)}
           onDebugTrophies={(delta) => setTrophies((t) => Math.max(0, t + delta))}
@@ -1683,6 +1870,7 @@ function GameApp() {
             setCoins((c) => c - cost.coins);
             setWood((w) => w - cost.wood);
             setWarRigBoxes((b) => (b[cell] ? b : addRigBoxAt(b, cell)));
+            bumpTask('build');
             // a new box takes longer the bigger the rig gets
             const now = Date.now();
             const sec = cost.sec;
@@ -1692,11 +1880,14 @@ function GameApp() {
             const mat = warRigBoxes[index];
             const up = mat ? RIG_NEXT_MATERIAL[mat] : null;
             if (!up) return;
+            // each block level opens at its own Mad Max arena (shown on the Trophy Road)
+            if (getArenaForTrophies(trophies, gameMode).id < RIG_MATERIAL_UNLOCK_ARENA[up.next]) return;
             if (coins < up.coins || wood < up.wood) return;
             if (builderBusy()) return;
             setCoins((c) => c - up.coins);
             setWood((w) => w - up.wood);
             setWarRigBoxes((b) => b.map((m, i) => (i === index ? up.next : m)));
+            bumpTask('build');
             const now = Date.now();
             const sec = up.sec;
             setRigBuild((m) => ({ ...m, [index]: { start: now, end: now + sec * 1000 } }));
@@ -1888,6 +2079,8 @@ const styles = StyleSheet.create({
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: 'rgba(2, 6, 23, 0.72)',
     justifyContent: 'center', alignItems: 'center', padding: 24, zIndex: 9999,
+    // Android draws raised views (elevation) over zIndex: this keeps the home HUD under the dark layer
+    elevation: 9999,
   },
   noticeCard: {
     width: '100%', maxWidth: 380, backgroundColor: '#2B2F3D',

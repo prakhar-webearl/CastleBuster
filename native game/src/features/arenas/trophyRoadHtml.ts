@@ -360,7 +360,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
       // War Rig level-up marker: this arena raises the War Rig level (more castle pieces).
       function drawRigLevelBadge(x, y, lv) {
         const line1 = (lv.kind === 'castle' ? 'CASTLE LV ' : 'WAR RIG LV ') + lv.level;
-        const line2 = 'UP TO ' + lv.pieces + (lv.kind === 'castle' ? ' BLOCKS' : ' PIECES');
+        const line2 = 'UP TO ' + lv.pieces + ' BLOCKS';
         const boxW = Math.max(112, Math.min(150, Math.max(measureTextWidth(line1, 11), measureTextWidth(line2, 10.5)) + 22));
         const boxH = 40;
         ctx.save();
@@ -372,6 +372,26 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.fill();
         ctx.stroke();
         drawPlainText('🏰 ' + line1, x, y + 12, 11, '#FB923C');
+        drawFittedText(line2, x, y + 27, 10.5, boxW - 16, '#FFFFFF', 8.5);
+        ctx.restore();
+        return boxH;
+      }
+
+      // War Rig block level that opens here (wood -> iron -> steel ...)
+      function drawBlockUnlockBadge(x, y, bu) {
+        const line1 = 'NEW BLOCK LV ' + bu.level;
+        const line2 = String(bu.name).toUpperCase();
+        const boxW = Math.max(112, Math.min(150, Math.max(measureTextWidth(line1, 11), measureTextWidth(line2, 10.5)) + 22));
+        const boxH = 40;
+        ctx.save();
+        ctx.fillStyle = 'rgba(8, 13, 23, 0.94)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(x - boxW / 2, y - 2, boxW, boxH, 10);
+        ctx.fill();
+        ctx.stroke();
+        drawPlainText('🧱 ' + line1, x, y + 12, 11, '#7DD3FC');
         drawFittedText(line2, x, y + 27, 10.5, boxW - 16, '#FFFFFF', 8.5);
         ctx.restore();
         return boxH;
@@ -655,7 +675,14 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         unit_card: { top: '#E3B8FF', mid: '#A35BE8', bot: '#5A238F', rim: '#2A0B47', label: 'CARDS' },
         chest: { top: '#FFD27A', mid: '#E4862A', bot: '#8F3E10', rim: '#431A04', label: 'CHEST' },
         power: { top: '#9CC9FF', mid: '#3F7FE8', bot: '#1C3D8F', rim: '#0B1B45', label: 'POWER' },
+        hero: { top: '#FFE9A8', mid: '#F59E0B', bot: '#9A4A06', rim: '#4A2003', label: 'NEW HERO' },
       };
+      // Hero card pictures (sent with SYNC_ROAD as data URIs)
+      const heroIconImgs = {};
+      function heroIconImg(id) {
+        const im = heroIconImgs[id];
+        return im && im.complete && im.naturalWidth > 0 ? im : null;
+      }
       function drawRewardCard(cx, tipY, rw, state, now) {
         const st = CARD_STYLE[rw.type] || CARD_STYLE.coins;
         const w = 64;
@@ -729,9 +756,20 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        // icon
-        const artScale = rw.type === 'chest' ? 1.05 : rw.type === 'unit_card' ? 0.78 : 0.95;
-        drawRewardArt(rw.type, cx, iy + ih * 0.5, artScale);
+        // icon (a hero card shows the hero's own face)
+        const heroImg = rw.type === 'hero' ? heroIconImg(rw.heroId) : null;
+        if (heroImg) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(ix + 1, iy + 1, iw - 2, ih - 2, 7);
+          ctx.clip();
+          const sz = Math.min(iw, ih) + 4;
+          ctx.drawImage(heroImg, cx - sz / 2, iy + ih / 2 - sz / 2, sz, sz);
+          ctx.restore();
+        } else {
+          const artScale = rw.type === 'chest' ? 1.05 : rw.type === 'unit_card' || rw.type === 'hero' ? 0.78 : 0.95;
+          drawRewardArt(rw.type === 'hero' ? 'unit_card' : rw.type, cx, iy + ih * 0.5, artScale);
+        }
 
         // amount / label strip
         let label = st.label;
@@ -741,6 +779,19 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         let ls = label.length > 4 ? 13 : 16;
         while (ls > 10 && measureTextWidth(label, ls) > w - 10) ls -= 0.5;
         drawOutlinedText(label, cx, top + h - 10, ls, '#FFFFFF', '#0B1220', 3.5);
+        // hero card: the hero's name on a tag above the card
+        if (rw.type === 'hero' && rw.label) {
+          const nm = String(rw.label).toUpperCase();
+          const nw = Math.min(118, measureTextWidth(nm, 10) + 14);
+          ctx.beginPath();
+          ctx.roundRect(cx - nw / 2, top - 17, nw, 15, 6);
+          ctx.fillStyle = 'rgba(8, 13, 23, 0.92)';
+          ctx.fill();
+          ctx.strokeStyle = '#F59E0B';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          drawFittedText(nm, cx, top - 6, 10, nw - 8, '#FDE68A', 7);
+        }
 
         // top shine
         ctx.beginPath();
@@ -1634,15 +1685,15 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
             const badgeX = startX + SECTION_W * 0.5 - scrollX;
             const row = titleRow(H);
             const titleW = drawArenaTitle(badgeX, a, H, titleMaxW(startX, H));
-            const heroes = a.heroUnlocks || [];
-            if (heroes.length) drawHeroUnlockBadge(badgeX, row.bottom + 8, heroes);
-            const heroH = heroes.length ? 34 + heroes.length * 14 : 0;
+            // (new heroes have their own card on the road, so no text badge here)
+            const heroH = 0;
             const rigH = a.rigLevelUp ? drawRigLevelBadge(badgeX, row.bottom + 8 + heroH, a.rigLevelUp) + 8 : 0;
+            const blockH = a.blockUnlock ? drawBlockUnlockBadge(badgeX, row.bottom + 8 + heroH + rigH, a.blockUnlock) + 8 : 0;
             hitBoxes.push({
               x: badgeX - titleW / 2,
               y: row.y,
               w: titleW,
-              h: row.h + heroH + rigH,
+              h: row.h + heroH + rigH + blockH,
               canClaim: false,
               arena: a,
             });
@@ -1901,6 +1952,15 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
               ARENAS = msg.arenas;
               TOTAL_W = ARENAS.length * SECTION_W + 680;
               if (msg.harbor) HARBOR = msg.harbor;
+            }
+            if (msg.heroIcons) {
+              for (const entry of Object.entries(msg.heroIcons)) {
+                if (entry[1] && !heroIconImgs[entry[0]]) {
+                  const im = new Image();
+                  im.src = entry[1];
+                  heroIconImgs[entry[0]] = im;
+                }
+              }
             }
             if (msg.bgUris) {
               for (const entry of Object.entries(msg.bgUris)) {

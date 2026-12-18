@@ -62,7 +62,7 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, 
 
   return (
     <ImageBackground
-      source={require('../../assets/backgrounds/bg_lava.webp')}
+      source={require('../../assets/backgrounds/home_bg_lava_dock.webp')}
       style={styles.background}
       resizeMode="cover"
       blurRadius={3}
