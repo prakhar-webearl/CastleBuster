@@ -7,6 +7,8 @@ import { AppText as Text, HudStrokeText as OutlineText } from './GameText';
 import { CastleIcon, ChestIcon, CoinIcon, GemIcon, GiftIcon, ICON_IMAGES, KnightIcon, SwordsIcon, TrophyIcon, WoodIcon } from './MenuIcons';
 import { PowerIcon } from './PowerIcons';
 import { HeroCardBack } from './HeroCard';
+import WarRigView, { getWarRigFitWidth } from './WarRigView';
+import { DEFAULT_RIG_BOXES } from '../features/castle/warRigsConfig';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import {
   DailyTasksState,
@@ -98,6 +100,16 @@ function QuestArt({ kind, size }: { kind: TaskKind; size: number }) {
     case 'upgrade_hero': return up(<KnightIcon size={size * 0.9} />);
     case 'build': return up(<CastleIcon size={size * 0.9} />);
     case 'claim_cards': return <HeroCardBack width={size * 0.66} />;
+    // Mad Max quests: the War Rig (tank), with a trophy or a green ▲
+    case 'mm_win':
+      return (
+        <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'flex-end' }}>
+          <WarRigView boxes={DEFAULT_RIG_BOXES} width={getWarRigFitWidth(DEFAULT_RIG_BOXES, size * 1.05, size * 0.72)} />
+          <View style={{ position: 'absolute', right: -4, top: -4 }}><TrophyIcon size={size * 0.46} /></View>
+        </View>
+      );
+    case 'mm_build':
+      return up(<WarRigView boxes={DEFAULT_RIG_BOXES} width={getWarRigFitWidth(DEFAULT_RIG_BOXES, size * 1.05, size * 0.78)} />);
     default: return <ChestIcon size={size} />;
   }
 }

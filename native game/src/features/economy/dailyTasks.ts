@@ -15,7 +15,9 @@ export type TaskKind =
   | 'powers'        // use shield / bomb in battle
   | 'upgrade_hero'  // upgrade a hero
   | 'build'         // build or upgrade a castle / rig block
-  | 'claim_cards';  // claim hero cards
+  | 'claim_cards'   // claim hero cards
+  | 'mm_win'        // win Mad Max battles (only once Mad Max is open)
+  | 'mm_build';     // build or upgrade War Rig (tank) blocks (only once Mad Max is open)
 
 export interface TaskReward { coins?: number; wood?: number; gems?: number }
 
@@ -42,7 +44,7 @@ export function questTierFor(trophies: number): QuestTier {
   return 1;
 }
 
-type Band = 'easy' | 'battle' | 'hard';
+type Band = 'easy' | 'battle' | 'hard' | 'madmax';
 interface KindSpec {
   band: Band;
   /** target per star 1..4 */
@@ -66,6 +68,9 @@ const KINDS: Record<TaskKind, KindSpec> = {
   win: { band: 'hard', target: [1, 2, 3, 3], title: (n) => (n > 1 ? `Win ${n} battles` : 'Win a battle'), base: { coins: 70, wood: 30 }, gems: [0, 1, 1, 2] },
   heroes_down: { band: 'hard', target: [2, 4, 6, 9], title: (n) => `Knock out ${n} enemy heroes`, base: { coins: 90 }, gems: [0, 0, 1, 2] },
   blocks: { band: 'hard', target: [10, 25, 40, 60], title: (n) => `Destroy ${n} enemy blocks`, base: { wood: 70 }, gems: [0, 0, 1, 2] },
+  // Mad Max: only in the list once Mad Max is open, and only Mad Max play counts
+  mm_win: { band: 'madmax', target: [1, 2, 2, 3], title: (n) => (n > 1 ? `Win ${n} Mad Max battles` : 'Win a Mad Max battle'), base: { coins: 90, wood: 40 }, gems: [1, 1, 1, 2] },
+  mm_build: { band: 'madmax', target: [1, 2, 3, 3], title: (n) => (n > 1 ? `Build or upgrade ${n} tank blocks` : 'Build or upgrade a tank block'), base: { wood: 60, coins: 30 } },
 };
 /** coins / wood multiplier per star */
 const TIER_MULT: Record<QuestTier, number> = { 1: 1, 2: 1.6, 3: 2.5, 4: 3.5 };
@@ -142,7 +147,12 @@ export interface DailyTasksState {
   tier?: QuestTier;
 }
 /** What the day's list is made from: the player's trophies, and whether they have a power to use. */
-export interface QuestContext { trophies: number; hasPowers: boolean }
+export interface QuestContext {
+  trophies: number;
+  hasPowers: boolean;
+  /** Mad Max is open: one or two quests of the list are Mad Max ones. */
+  madMaxOpen?: boolean;
+}
 
 /** Local calendar day, e.g. 2026-12-18 (quests change at local midnight). */
 export function todayKey(now = Date.now()): string {
@@ -180,8 +190,11 @@ export function pickTasksForDay(day: string, ctx: QuestContext): { tier: QuestTi
     while (out.length < n && pool.length) out.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
     return out;
   };
-  // two easy, the battle one, then the hard ones (three of them, so every kind shows up)
-  const chosen: TaskKind[] = [...take(easy, 2), 'play', ...take(hard, 3)];
+  // two easy, the battle one, then the hard ones (three of them, so every kind shows up).
+  // With Mad Max open: one easy, the battle one, two hard, and the two Mad Max quests.
+  const chosen: TaskKind[] = ctx.madMaxOpen
+    ? [...take(easy, 1), 'play', ...take(hard, 2), 'mm_win', 'mm_build']
+    : [...take(easy, 2), 'play', ...take(hard, 3)];
   return { tier, tasks: chosen.map((k) => ({ id: tieredDef(k, tier).id, have: 0, claimed: false })) };
 }
 
@@ -251,7 +264,12 @@ const WEEKLY: WeeklySpec[] = [
   { kind: 'play', target: [15, 25, 40, 60], title: (n) => `Play ${n} battles`, reward: (t) => ({ coins: [400, 650, 1000, 1400][t - 1] }) },
   { kind: 'heroes_down', target: [15, 30, 45, 60], title: (n) => `Knock out ${n} enemy heroes`, reward: (t) => ({ wood: [200, 320, 500, 700][t - 1] }) },
   { kind: 'blocks', target: [80, 150, 250, 350], title: (n) => `Destroy ${n} enemy blocks`, reward: (t) => ({ gems: [5, 7, 9, 12][t - 1] }) },
+  // Mad Max (only once it is open): they take the places of the hero and block quests
+  { kind: 'mm_win', target: [4, 6, 10, 14], title: (n) => `Win ${n} Mad Max battles`, reward: (t) => ({ gems: [6, 8, 11, 15][t - 1] }) },
+  { kind: 'mm_build', target: [4, 6, 10, 12], title: (n) => `Build or upgrade ${n} tank blocks`, reward: (t) => ({ wood: [180, 300, 450, 600][t - 1] }) },
 ];
+const WEEKLY_PLAIN: TaskKind[] = ['win', 'upgrade_hero', 'build', 'play', 'heroes_down', 'blocks'];
+const WEEKLY_MADMAX: TaskKind[] = ['win', 'upgrade_hero', 'build', 'play', 'mm_win', 'mm_build'];
 for (const w of WEEKLY) {
   for (const tier of [1, 2, 3, 4] as QuestTier[]) {
     const target = w.target[tier - 1];
@@ -279,7 +297,7 @@ export function freshWeeklyQuests(ctx: QuestContext, now = Date.now()): DailyTas
     day: weekKey(now),
     tier,
     bonusClaimed: false,
-    tasks: WEEKLY.map((w) => ({ id: `wk_${w.kind}_t${tier}`, have: 0, claimed: false })),
+    tasks: (ctx.madMaxOpen ? WEEKLY_MADMAX : WEEKLY_PLAIN).map((kind) => ({ id: `wk_${kind}_t${tier}`, have: 0, claimed: false })),
   };
 }
 

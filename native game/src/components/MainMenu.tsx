@@ -30,6 +30,7 @@ import { GrantedCard } from '../features/units/heroCards';
 import { HeroCard, HeroCardBack } from './HeroCard';
 import { HeroCardsModal } from './HeroCardsModal';
 import { TasksIcon } from './QuestsScreen';
+import SettingsPanel from './SettingsPanel';
 import { PAINTED_DOCK_BGS, PAINTED_ROAD_BGS } from '../features/arenas/paintedBackgrounds';
 
 const PLAYER_CASTLE_SPRITE = require('../../assets/sprites/player_castle.webp');
@@ -2003,58 +2004,20 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </View>
         </Modal>
 
-        {/* ==================== GAME INFO / SETTINGS MODAL ==================== */}
-        {infoModalOpen && (
-          <View style={[styles.modalBackdrop, { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999 }]}>
-            <View style={[styles.modalCard, { maxWidth: 460, maxHeight: '90%' }]}>
-              <View style={styles.modalHeader}>
-                <GameText style={styles.modalTitle}>IRONFORT • SETTINGS</GameText>
-                <TouchableOpacity style={styles.modalClose} onPress={() => setInfoModalOpen(false)}>
-                  <Text style={styles.modalCloseText}>✕</Text>
-                </TouchableOpacity>
-              </View>
-              <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-              <View style={styles.audioSettings}>
-                <View style={styles.audioSettingRow}>
-                  <View style={styles.audioSettingCopy}>
-                    <Text style={styles.audioSettingIcon}>🔊</Text>
-                    <View>
-                      <GameText style={styles.audioSettingTitle}>SOUND EFFECTS</GameText>
-                      <Text style={styles.audioSettingHint}>Battle and menu sounds</Text>
-                    </View>
-                  </View>
-                  <TouchableOpacity
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: !sfxMuted }}
-                    style={[styles.audioToggle, !sfxMuted ? styles.audioToggleOn : styles.audioToggleOff]}
-                    onPress={onToggleSfx}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={styles.audioToggleText}>{sfxMuted ? 'OFF' : 'ON'}</Text>
-                  </TouchableOpacity>
-                </View>
-                <View style={styles.audioSettingDivider} />
-                <View style={styles.audioSettingRow}>
-                  <View style={styles.audioSettingCopy}>
-                    <Text style={styles.audioSettingIcon}>🎵</Text>
-                    <View>
-                      <GameText style={styles.audioSettingTitle}>MUSIC</GameText>
-                      <Text style={styles.audioSettingHint}>Home screen background music</Text>
-                    </View>
-                  </View>
-                  <TouchableOpacity
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: musicEnabled }}
-                    style={[styles.audioToggle, musicEnabled ? styles.audioToggleOn : styles.audioToggleOff]}
-                    onPress={onToggleMusic}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={styles.audioToggleText}>{musicEnabled ? 'ON' : 'OFF'}</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+      </View>
+      {/* ==================== SETTINGS: slides in from the right ==================== */}
+      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999 }} pointerEvents={infoModalOpen ? 'auto' : 'box-none'}>
+        <SettingsPanel
+          open={infoModalOpen}
+          onClose={() => setInfoModalOpen(false)}
+          sfxMuted={sfxMuted}
+          onToggleSfx={onToggleSfx}
+          musicEnabled={musicEnabled}
+          onToggleMusic={onToggleMusic}
+        >
+          <View style={styles.settingsInfo}>
               <GameText style={styles.settingsSectionTitle}>HOW TO PLAY</GameText>
-              <Text style={styles.infoBody}>
+              <Text style={styles.settingsInfoBody}>
                 • Drag anywhere on the battlefield to aim your cannon and release to fire.{"\n"}
                 • Tap any crew member inside your castle or on the HUD dock to switch ammo.{"\n"}
                 • Use Shield 🛡️ and Hull Cannon 🧨 gadgets at the right moment to win!{"\n"}
@@ -2091,10 +2054,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   </View>
                 </View>
               )}
-              </ScrollView>
-            </View>
           </View>
-        )}
+        </SettingsPanel>
       </View>
       {rewardFx && fxTargets && rootSize.h > 0 && (
         <HomeRewardFx
@@ -2572,24 +2533,8 @@ const RAW_STYLES = {
     justifyContent: 'center', alignItems: 'center',
   },
   modalCloseText: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
-  audioSettings: {
-    backgroundColor: '#143644', borderRadius: 10, borderWidth: 2,
-    borderColor: '#6FBAD2', paddingHorizontal: 12, marginBottom: 10,
-  },
-  audioSettingRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  audioSettingCopy: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
-  audioSettingIcon: { fontSize: 21, width: 28, textAlign: 'center' },
-  audioSettingTitle: { color: '#F8FAFC', fontSize: 11, letterSpacing: 0.5 },
-  audioSettingHint: { color: '#94CEEA', fontSize: 9.5, fontWeight: '700', marginTop: 2 },
-  audioSettingDivider: { height: 1, backgroundColor: 'rgba(148,206,227,0.18)' },
-  audioToggle: {
-    minWidth: 58, height: 30, justifyContent: 'center', alignItems: 'center',
-    transform: [{ skewX: '-6deg' }],
-    borderRadius: 8, borderWidth: 2, borderColor: '#FFFFFF',
-  },
-  audioToggleOn: { backgroundColor: '#3CC13B' },
-  audioToggleOff: { backgroundColor: '#475569' },
-  audioToggleText: { color: '#F8FAFC', fontSize: 10, fontWeight: '900', letterSpacing: 0.8 },
+  settingsInfo: { marginTop: 4, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 7, backgroundColor: '#1A2038', borderWidth: 2, borderColor: '#5E74AE' },
+  settingsInfoBody: { color: '#D6DEF0', fontSize: 10.5, lineHeight: 15, fontWeight: '600' },
   settingsSectionTitle: { color: '#FFC21A', fontSize: 11, marginBottom: 4, letterSpacing: 0.5 },
   crewGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'flex-start' },
   crewRosterItem: {
@@ -2654,15 +2599,14 @@ const RAW_STYLES = {
   shopPriceText: { color: '#fff', fontSize: 12, fontWeight: '900' },
   shopNote: { color: '#94CEEA', fontSize: 10, fontWeight: '700', textAlign: 'center', marginTop: 10 },
   rosterEmpty: { color: '#CBD5E1', fontSize: 12, fontWeight: '700', textAlign: 'center', paddingVertical: 18 },
-  infoBody: { color: '#E2E8F0', fontSize: 12, lineHeight: 18, fontWeight: '600' },
   devBox: {
     marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(160,180,255,0.2)',
   },
-  devTitle: { color: '#FACC15', fontSize: 12, marginBottom: 6 },
+  devTitle: { color: '#FACC15', fontSize: 11, marginBottom: 6 },
   devGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   devBtn: {
     backgroundColor: '#2E3896', borderWidth: 1.5, borderColor: '#9AA6FF',
-    borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6,
+    borderRadius: 7, paddingHorizontal: 8, paddingVertical: 5,
   },
-  devBtnText: { color: '#f8fafc', fontSize: 11, fontWeight: '800' },
+  devBtnText: { color: '#f8fafc', fontSize: 10, fontWeight: '800' },
 } as const;

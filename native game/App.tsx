@@ -449,6 +449,7 @@ function GameApp() {
   const questCtx = useCallback((): QuestContext => ({
     trophies: trophiesRef.current,
     hasPowers: powerInvRef.current.shield + powerInvRef.current.bomb > 0,
+    madMaxOpen: trophiesRef.current >= MADMAX_UNLOCK_TROPHIES,
   }), []);
   /** Adds Daily Quest progress (a new day's list comes in by itself). */
   const bumpTask = useCallback((kind: TaskKind, amount = 1) => {
@@ -1117,6 +1118,7 @@ function GameApp() {
           // Daily Tasks: battles, wins, enemy heroes knocked out, enemy blocks destroyed
           bumpTask('play');
           if (msg.winner === 'player') bumpTask('win');
+          if (msg.winner === 'player' && gameModeRef.current === 'madmax') bumpTask('mm_win');
           bumpTask('heroes_down', (msg.enemyCrew ?? []).filter((u) => !u.alive).length);
           bumpTask('blocks', msg.enemyBlocksDown ?? 0);
           if (msg.winner === 'player') {
@@ -1871,6 +1873,7 @@ function GameApp() {
             setWood((w) => w - cost.wood);
             setWarRigBoxes((b) => (b[cell] ? b : addRigBoxAt(b, cell)));
             bumpTask('build');
+            bumpTask('mm_build');
             // a new box takes longer the bigger the rig gets
             const now = Date.now();
             const sec = cost.sec;
@@ -1888,6 +1891,7 @@ function GameApp() {
             setWood((w) => w - up.wood);
             setWarRigBoxes((b) => b.map((m, i) => (i === index ? up.next : m)));
             bumpTask('build');
+            bumpTask('mm_build');
             const now = Date.now();
             const sec = up.sec;
             setRigBuild((m) => ({ ...m, [index]: { start: now, end: now + sec * 1000 } }));
