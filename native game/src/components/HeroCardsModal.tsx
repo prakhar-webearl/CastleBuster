@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Modal, ScrollView, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Path } from 'react-native-svg';
 import { AmmoType } from '../types/game';
 import { GameMode } from '../features/arenas/arenaRules';
 import { GrantedCard, isHeroCardClaimed } from '../features/units/heroCards';
@@ -86,37 +88,49 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
             <View style={styles.btnRow}>
               {opened.some((c) => c.isNew) && (
                 <TouchableOpacity style={styles.btn} onPress={() => { close(); onOpenUnits(); }} activeOpacity={0.85}>
-                  <FlatFill colors={['#4E9BB5', '#2F6A80']} style={styles.btnFill}>
-                    <GameText style={styles.btnText}>GO TO UNITS</GameText>
-                  </FlatFill>
+                  <LinearGradient colors={['#35B5FF', '#0D6BE8']} style={styles.btnFill}>
+                    <GameText style={[styles.btnText, { transform: [{ skewX: '6deg' }] }]}>GO TO UNITS</GameText>
+                  </LinearGradient>
                 </TouchableOpacity>
               )}
               <TouchableOpacity style={styles.btn} onPress={() => setOpened(null)} activeOpacity={0.85}>
-                <FlatFill colors={['#62C45A', '#2E8B3A']} style={styles.btnFill}>
-                  <GameText style={styles.btnText}>OK</GameText>
-                </FlatFill>
+                <LinearGradient colors={['#A6F038', '#52C41A']} style={[styles.btnFill, { borderBottomColor: '#2B7D0C' }]}>
+                  <GameText style={[styles.btnText, { transform: [{ skewX: '6deg' }] }]}>OK</GameText>
+                </LinearGradient>
               </TouchableOpacity>
             </View>
           </View>
         ) : (
           <View style={[styles.panel, { maxHeight: height - s(28) }]}>
+            <LinearGradient colors={['rgba(36, 46, 86, 0.92)', 'rgba(22, 28, 58, 0.94)']} style={StyleSheet.absoluteFill} pointerEvents="none" />
             <View style={styles.header}>
               <GameText style={styles.title}>{gameMode === 'madmax' ? 'MAD MAX CARDS' : 'CASTLE CARDS'}</GameText>
               <GameText style={styles.headCount}>{`${owned.length}/${heroes.length}`}</GameText>
               <TouchableOpacity style={styles.close} onPress={close} activeOpacity={0.85} accessibilityLabel="Close cards">
-                <GameText style={styles.closeText}>✕</GameText>
+                <Svg width={s(16)} height={s(16)} viewBox="0 0 24 24" style={{ transform: [{ skewX: '6deg' }] }}>
+                  <Path d="M 5,5 L 19,19 M 19,5 L 5,19" stroke="#060810" strokeWidth={6.5} strokeLinecap="round" />
+                  <Path d="M 5,5 L 19,19 M 19,5 L 5,19" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" />
+                </Svg>
               </TouchableOpacity>
             </View>
-            <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }} contentContainerStyle={styles.body}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              bounces
+              decelerationRate="normal"
+              nestedScrollEnabled
+              overScrollMode="always"
+              style={{ flexShrink: 1 }}
+              contentContainerStyle={styles.body}
+            >
               {waiting.length > 0 ? (
                 <View style={styles.newBox}>
                   <View style={styles.sectionRow}>
                     <GameText style={styles.sectionNew}>{`NEW CARDS (${waiting.length})`}</GameText>
                     {waiting.length > 1 && (
                       <TouchableOpacity style={styles.claimAll} onPress={() => claim(waiting)} activeOpacity={0.85}>
-                        <FlatFill colors={['#62C45A', '#2E8B3A']} style={styles.claimAllFill}>
-                          <GameText style={styles.claimAllText}>CLAIM ALL</GameText>
-                        </FlatFill>
+                        <LinearGradient colors={['#A6F038', '#52C41A']} style={styles.claimAllFill}>
+                          <GameText style={[styles.claimAllText, { transform: [{ skewX: '6deg' }] }]}>CLAIM ALL</GameText>
+                        </LinearGradient>
                       </TouchableOpacity>
                     )}
                   </View>
@@ -181,24 +195,34 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
 };
 
 const RAW_STYLES = {
-  backdrop: { flex: 1, backgroundColor: 'rgba(6,19,24,0.86)', alignItems: 'center', justifyContent: 'center', padding: 14 },
-  panel: { width: '96%', maxWidth: 680, borderRadius: 14, borderWidth: 2.5, borderColor: '#6FBAD2', backgroundColor: '#1F4A5B', overflow: 'hidden' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(6,10,24,0.55)', alignItems: 'center', justifyContent: 'center', padding: 14 },
+  panel: {
+    width: '96%', maxWidth: 680, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 4,
+    borderColor: '#080B14', overflow: 'hidden',
+  },
   header: {
-    flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 7,
-    backgroundColor: '#143644', borderBottomWidth: 2, borderBottomColor: '#6FBAD2',
+    flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8,
+    backgroundColor: 'rgba(10, 14, 30, 0.85)', borderBottomWidth: 2, borderBottomColor: '#080B14',
   },
   title: { color: '#FFC21A', fontSize: 17, letterSpacing: 0.6 },
   headCount: { color: '#D6E8EF', fontSize: 13, flex: 1 },
-  close: { width: 32, height: 30, borderRadius: 8, backgroundColor: '#C2621F', borderWidth: 2, borderColor: '#FFB27A', alignItems: 'center', justifyContent: 'center' },
+  close: {
+    width: 34, height: 34, borderRadius: 8, backgroundColor: '#252B3D',
+    borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#060810', borderTopColor: '#4A5678',
+    transform: [{ skewX: '-6deg' }], alignItems: 'center', justifyContent: 'center',
+  },
   closeText: { color: '#FFFFFF', fontSize: 14 },
   body: { padding: 14, gap: 10 },
-  newBox: { backgroundColor: '#2B6A4A', borderRadius: 12, borderWidth: 2, borderColor: '#7BEE9A', padding: 10, gap: 10 },
+  newBox: { backgroundColor: 'rgba(18, 48, 46, 0.78)', borderRadius: 10, borderWidth: 2, borderColor: '#080B14', padding: 10, gap: 10 },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 28 },
   sectionNew: { color: '#FFFFFF', fontSize: 14 },
   section: { color: '#FFC21A', fontSize: 13, marginTop: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingTop: 4 },
-  claimAll: { borderRadius: 8, borderWidth: 2, borderColor: '#B5F5A8', overflow: 'hidden' },
-  claimAllFill: { paddingHorizontal: 14, paddingVertical: 5 },
+  claimAll: {
+    borderRadius: 8, borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#080B14',
+    overflow: 'hidden', transform: [{ skewX: '-6deg' }],
+  },
+  claimAllFill: { paddingHorizontal: 14, paddingVertical: 5, borderBottomWidth: 2.5, borderBottomColor: '#2B7D0C' },
   claimAllText: { color: '#FFFFFF', fontSize: 12 },
   empty: { color: '#D6E8EF', fontSize: 11.5 },
   reveal: { alignItems: 'center', gap: 12, maxWidth: '100%' },
@@ -208,7 +232,10 @@ const RAW_STYLES = {
   revealItem: { alignItems: 'center', gap: 8 },
   revealSub: { color: '#FFFFFF', fontSize: 13 },
   btnRow: { flexDirection: 'row', gap: 12 },
-  btn: { borderRadius: 10, borderWidth: 2, borderColor: '#D6E8EF', overflow: 'hidden' },
-  btnFill: { paddingHorizontal: 26, paddingVertical: 8, alignItems: 'center' },
+  btn: {
+    borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: '#080B14',
+    overflow: 'hidden', transform: [{ skewX: '-6deg' }],
+  },
+  btnFill: { paddingHorizontal: 26, paddingVertical: 8, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: '#0E3F96' },
   btnText: { color: '#FFFFFF', fontSize: 14 },
 } as const;

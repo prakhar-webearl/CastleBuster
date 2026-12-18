@@ -7090,6 +7090,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         try {
           const msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
           if (msg.type === 'INIT_MATCH') {
+            // Settings → Performance: a lighter picture from the start (otherwise full sharpness,
+            // and a phone that cannot keep up still steps down by itself)
+            if (typeof msg.performanceMode === 'boolean') {
+              const wantRes = msg.performanceMode ? 1.25 : 2.25;
+              if (renderRes !== wantRes) {
+                renderRes = wantRes;
+                slowSecs = 0;
+                resize();
+              }
+            }
             practiceMode = !!msg.practice;
             practiceShotDone = false;
             initMatch(msg.arena, msg.playerCastle, msg.playerCrew, msg.ammoConfigs, msg.speedMultiplier, msg.arenaBgUri, msg.blockStats, msg.collapseDamagePct, msg.playerRig, msg.enemyRig, msg.playerRigHpMult);

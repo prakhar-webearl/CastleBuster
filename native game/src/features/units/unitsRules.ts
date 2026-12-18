@@ -26,6 +26,60 @@ export function canUpgradeUnit(unit: OwnedUnit, coins: number): boolean {
   return unit.cards >= cost.cards && coins >= cost.coins;
 }
 
+/** Cards and coins to go from `level` up `steps` levels (each level costs getUpgradeCost of the level before it). */
+export function getUpgradeCostForSteps(level: number, steps: number): { cards: number; coins: number } {
+  let cards = 0;
+  let coins = 0;
+  for (let i = 0; i < steps; i++) {
+    const c = getUpgradeCost(level + i);
+    cards += c.cards;
+    coins += c.coins;
+  }
+  return { cards, coins };
+}
+
+/** How many levels this hero can go up right now with its cards and these coins (0 = none). */
+export function maxUpgradeSteps(unit: OwnedUnit, coins: number): number {
+  const maxLvl = unitsConfig.maxLevel ?? 5;
+  let steps = 0;
+  while (unit.level + steps < maxLvl) {
+    const c = getUpgradeCostForSteps(unit.level, steps + 1);
+    if (c.cards > unit.cards || c.coins > coins) break;
+    steps++;
+  }
+  return steps;
+}
+
+/** A hero in training: it goes up `levels` levels when `end` (ms) is reached. One hero trains at a time. */
+export interface HeroTraining {
+  id: AmmoType;
+  levels: number;
+  start: number;
+  end: number;
+}
+
+/** Seconds of training to go from `level` to the next one: 10s, 30s, 2m, 5m, then 10m. */
+const TRAIN_SECONDS = [10, 30, 120, 300, 600];
+export function getTrainSeconds(level: number): number {
+  return TRAIN_SECONDS[Math.max(0, Math.min(TRAIN_SECONDS.length - 1, level - 1))];
+}
+export function getTrainSecondsForSteps(level: number, steps: number): number {
+  let t = 0;
+  for (let i = 0; i < steps; i++) t += getTrainSeconds(level + i);
+  return t;
+}
+/** Gems to finish a training right now: 1 gem per 10 seconds left (at least 1). */
+export function trainFinishGems(secondsLeft: number): number {
+  return Math.max(1, Math.ceil(secondsLeft / 10));
+}
+/** "45s", "2m 05s", "1h 02m" */
+export function formatTrainTime(sec: number): string {
+  const t = Math.max(0, Math.ceil(sec));
+  if (t < 60) return `${t}s`;
+  if (t < 3600) return `${Math.floor(t / 60)}m ${String(t % 60).padStart(2, '0')}s`;
+  return `${Math.floor(t / 3600)}h ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}m`;
+}
+
 /** Blast radius grows 6% per level above 1, and 'blast' heroes get 8% more per level (units page + battle). */
 export function getBlastRadiusForLevel(baseRadius: number, level: number, heroId?: string): number {
   const up = Math.max(0, level - 1);

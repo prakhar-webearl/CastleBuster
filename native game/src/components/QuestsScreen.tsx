@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Image, ScrollView, StyleSheet, View } from 'react-native';
+import { NATIVE_DRIVER } from '../utils/animation';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, G, LinearGradient as SvgGrad, Path, Polygon, Rect, Stop } from 'react-native-svg';
 import { TouchableOpacity } from './SoundTouchable';
@@ -202,6 +203,22 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
     return () => clearInterval(id);
   }, []);
 
+  // one shared heartbeat for everything that can be claimed: glow, bounce and a shine sweep
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 650, easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE_DRIVER }),
+        Animated.timing(pulse, { toValue: 0, duration: 650, easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE_DRIVER }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+  const pulseScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] });
+  const glowOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] });
+  const btnScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] });
+
   const tier = daily.tier ?? 1;
   const bonus = getDailyBonus(daily);
   const dailyClaimed = daily.tasks.filter((t) => t.claimed).length;
@@ -219,8 +236,11 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
     const extraGems = rewardKind !== 'gems' && r.gems > 0 ? r.gems : 0;
     const panel = ready ? READY_PANEL : weeklyTile ? WEEKLY_PANEL : DAILY_PANEL;
     return (
+      <Animated.View key={t.id} style={ready ? { transform: [{ scale: pulseScale }], zIndex: 2 } : undefined}>
+      {ready && (
+        <Animated.View pointerEvents="none" style={[styles.readyGlow, { opacity: glowOpacity }]} />
+      )}
       <TouchableOpacity
-        key={t.id}
         activeOpacity={ready ? 0.85 : 1}
         disabled={!ready}
         onPress={() => (weeklyTile ? onClaimWeekly(t.id) : onClaimDaily(t.id))}
@@ -244,9 +264,10 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
               <OutlineText style={styles.barText} strokeWidth={s(1)}>✓ CLAIMED</OutlineText>
             </View>
           ) : ready ? (
-            <View style={[styles.bar, styles.barClaim]}>
-              <OutlineText style={styles.barText} strokeWidth={s(1)}>CLAIM!</OutlineText>
-            </View>
+            <Animated.View style={[styles.bar, styles.barClaim, { transform: [{ scale: btnScale }] }]}>
+              <LinearGradient colors={['#8CF05A', '#33A52C']} style={StyleSheet.absoluteFill} />
+              <OutlineText style={styles.barClaimText} strokeWidth={s(1.2)}>TAP TO CLAIM!</OutlineText>
+            </Animated.View>
           ) : (
             <View style={styles.bar}>
               <View style={[styles.barFill, weeklyTile && styles.barFillWeekly, { width: `${pct * 100}%` }]} />
@@ -265,6 +286,12 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
           )}
         </View>
       </TouchableOpacity>
+      {ready && (
+        <Animated.View pointerEvents="none" style={[styles.readyBadge, { transform: [{ scale: btnScale }] }]}>
+          <OutlineText style={styles.readyBadgeText} strokeWidth={s(1.2)}>!</OutlineText>
+        </Animated.View>
+      )}
+      </Animated.View>
     );
   };
 
@@ -315,6 +342,7 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         {/* bonus for finishing every daily quest (glows when it can be claimed) */}
         <View style={[styles.bonusGlow, bonusReady && styles.bonusGlowReady]}>
+          {bonusReady && <Animated.View pointerEvents="none" style={[styles.bonusPulse, { opacity: glowOpacity }]} />}
           <Svg width={s(16)} height={s(16)} viewBox="0 0 24 24" style={{ position: 'absolute', top: -6, left: 6, zIndex: 10 }} pointerEvents="none">
             <Polygon points="12,0 14.5,9.5 24,12 14.5,14.5 12,24 9.5,14.5 0,12 9.5,9.5" fill="#FFFFFF" />
           </Svg>
@@ -331,9 +359,12 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
               <OutlineText style={styles.bonusSub} strokeWidth={s(1.3)}>{daily.bonusClaimed ? 'CLAIMED!' : 'Complete all'}</OutlineText>
               {!daily.bonusClaimed && <OutlineText style={styles.bonusSub2} strokeWidth={s(1.4)}>DAILY QUESTS</OutlineText>}
               {bonusReady ? (
-                <TouchableOpacity style={styles.bonusClaim} onPress={onClaimBonus} activeOpacity={0.85}>
-                  <OutlineText style={styles.bonusClaimText} strokeWidth={s(1.3)}>CLAIM</OutlineText>
-                </TouchableOpacity>
+                <Animated.View style={{ width: '82%', transform: [{ scale: btnScale }] }}>
+                  <TouchableOpacity style={styles.bonusClaim} onPress={onClaimBonus} activeOpacity={0.85}>
+                    <LinearGradient colors={['#8CF05A', '#33A52C']} style={StyleSheet.absoluteFill} />
+                    <OutlineText style={styles.bonusClaimText} strokeWidth={s(1.3)}>CLAIM!</OutlineText>
+                  </TouchableOpacity>
+                </Animated.View>
               ) : (
                 <View style={styles.bonusBar}>
                   <View style={[styles.barFill, { width: `${daily.tasks.length ? (dailyClaimed / daily.tasks.length) * 100 : 0}%` }]} />
@@ -417,8 +448,12 @@ const RAW_STYLES = StyleSheet.create({
     overflow: 'hidden', justifyContent: 'center',
   },
   bonusClaim: {
-    marginTop: 8, width: '82%', height: 28, borderRadius: 7, backgroundColor: '#4CB848', borderWidth: 2, borderColor: '#C8F7B8',
-    alignItems: 'center', justifyContent: 'center',
+    marginTop: 8, width: '100%', height: 30, borderRadius: 7, backgroundColor: '#4CB848', borderWidth: 2, borderColor: '#E4FFD0',
+    alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+  },
+  bonusPulse: {
+    position: 'absolute', top: -4, left: -4, right: -4, bottom: -4, borderRadius: 16,
+    borderWidth: 3, borderColor: '#FFE14D', backgroundColor: 'rgba(255,214,74,0.25)',
   },
   bonusClaimText: { color: '#FFFFFF', fontSize: 15 },
 
@@ -437,6 +472,15 @@ const RAW_STYLES = StyleSheet.create({
   },
   tileWeekly: { borderColor: '#2A184A', backgroundColor: '#0E071B' },
   tileReady: { borderColor: '#FFF1B0' },
+  readyGlow: {
+    position: 'absolute', top: -5, left: -5, right: -5, bottom: -5, borderRadius: 6,
+    borderWidth: 3, borderColor: '#FFE14D', backgroundColor: 'rgba(255,214,74,0.22)', transform: [{ skewX: '-3deg' }],
+  },
+  readyBadge: {
+    position: 'absolute', top: -8, right: -6, width: 22, height: 22, borderRadius: 11, zIndex: 5,
+    backgroundColor: '#FF3B30', borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center',
+  },
+  readyBadgeText: { color: '#FFFFFF', fontSize: 14 },
   tileClaimed: { opacity: 0.55 },
   panelWrap: { position: 'absolute', top: 3, bottom: 3, left: ART_W - 6, right: 3, overflow: 'hidden', borderRadius: 1 },
   panel: { position: 'absolute', top: 0, bottom: 0, left: 10, right: -16, transform: [{ skewX: '-8deg' }] },
@@ -447,7 +491,8 @@ const RAW_STYLES = StyleSheet.create({
     marginTop: 'auto', width: '92%', height: 18, borderRadius: 1, backgroundColor: '#121620',
     borderWidth: 1.5, borderColor: '#000000', overflow: 'hidden', justifyContent: 'center',
   },
-  barClaim: { backgroundColor: '#3FA33A', borderColor: '#C8F7B8' },
+  barClaim: { backgroundColor: '#3FA33A', borderColor: '#E4FFD0', height: 22 },
+  barClaimText: { color: '#FFFFFF', fontSize: 11.5, textAlign: 'center' },
   barClaimed: { backgroundColor: '#1F5A3A', borderColor: '#7FD8A0' },
   barFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#3FB4F0' },
   barFillWeekly: { backgroundColor: '#C77DFF' },

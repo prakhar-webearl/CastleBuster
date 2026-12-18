@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef } from 'react';
+import { getGameSettings } from '../utils/gameSettings';
 import { Modal, Platform, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { TouchableOpacity } from './SoundTouchable';
@@ -76,6 +77,7 @@ export const HeroTryModal: React.FC<HeroTryModalProps> = ({ visible, heroId, her
     const crew = buildCrewFromEquipped(ownedUnits, [heroId], madMax ? RIG_SEATS : undefined);
     send({
       type: 'INIT_MATCH',
+      performanceMode: getGameSettings().performance,
       practice: true,
       practiceHero: heroId,
       arena: { ...base, theme, enemyName: 'Practice', ...(madMax ? { enemyCrew: madMaxEnemyCrew(heroId) } : null) },

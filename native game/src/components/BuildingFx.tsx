@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { formatBuildTime } from '../features/castle/buildTimes';
 import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
 import { AppText as Text } from './GameText';
 import { NATIVE_DRIVER } from '../utils/animation';
@@ -43,7 +44,7 @@ interface Props {
 /** How far each spark flies, in builder heights. */
 const SPARKS: [number, number][] = [[-0.2, -0.2], [-0.05, -0.32], [0.14, -0.28], [0.28, -0.12]];
 
-const fmt = (sec: number) => (sec >= 60 ? `${Math.floor(sec / 60)}m ${sec % 60}s` : `${sec}s`);
+const fmt = (sec: number) => formatBuildTime(sec);
 
 /**
  * "Under construction" look for a castle floor or a war-rig box: wooden scaffolding, a

@@ -31,7 +31,13 @@
     "plugins": [
       "expo-audio",
       "./plugins/withFullscreenCutout",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-notifications",
+        {
+          "color": "#FFC300"
+        }
+      ]
     ]
   }
 }

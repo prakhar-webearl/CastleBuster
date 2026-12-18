@@ -24,6 +24,8 @@ export interface PersistedGameProgress {
   /** War rig boxes still being built / upgraded: cell index -> start/end time (ms). */
   rigBuild?: Record<string, { start: number; end: number }>;
   ownedUnits: OwnedUnit[];
+  /** Hero being trained (upgrade waits for its timer). */
+  heroTraining?: { id: string; levels: number; start: number; end: number } | null;
   equippedIds: (AmmoType | null)[];
   claimedRewardIds: string[];
   /** Hero cards won in battle and not claimed yet: hero id -> number of cards. */

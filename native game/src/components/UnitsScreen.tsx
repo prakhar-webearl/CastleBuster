@@ -1,4 +1,5 @@
 import { GEMS_PER_CARD } from '../features/economy/gemShop';
+import HeroUpgradePopup from './HeroUpgradePopup';
 import { paintedBgFor } from '../features/arenas/paintedBackgrounds';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Modal, PanResponder, ScrollView, View } from 'react-native';
@@ -11,7 +12,6 @@ import { HeroCardsModal } from './HeroCardsModal';
 import { HeroCard } from './HeroCard';
 import HeroTryModal from './HeroTryModal';
 import RimImage from './RimImage';
-import { GamePopup, PopupButton } from './GamePopup';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
@@ -31,6 +31,8 @@ import {
   getUpgradeCost,
   SLOT_COORDS,
   OwnedUnit,
+  HeroTraining,
+  formatTrainTime,
 } from '../features/units/unitsRules';
 import { AmmoType, ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { getCastleCell, getColumnHeights } from '../features/castle/castleRules';
@@ -155,7 +157,10 @@ interface UnitsScreenProps {
   /** Castle: trade the heroes (or the empty seat) of two crew slots. */
   onSwapSlots?: (fromSlot: number, toSlot: number) => void;
   onBuyUnit: (unitId: AmmoType) => void;
-  onUpgradeUnit: (unitId: AmmoType) => void;
+  onUpgradeUnit: (unitId: AmmoType, levels?: number) => void;
+  /** Hero in training (one at a time); its level goes up when the timer ends. */
+  heroTraining?: HeroTraining | null;
+  onFinishTraining?: (gemCost: number) => void;
   /** Gems, and buying the hero cards still missing for the next upgrade. */
   gems?: number;
   onBuyCards?: (unitId: AmmoType, cards: number, gemCost: number) => void;
@@ -180,6 +185,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   onSwapSlots,
   onBuyUnit,
   onUpgradeUnit,
+  heroTraining = null,
+  onFinishTraining,
   gems = 0,
   onBuyCards,
   onOpenCastle,
@@ -205,6 +212,22 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
       if (finished) setLevelUpFx((cur) => (cur && cur.key === levelUpFx.key ? null : cur));
     });
   }, [levelUpFx, lvlAnim]);
+  // training finished (timer or gems): play the level-up celebration on that hero
+  const lastTraining = useRef<HeroTraining | null>(heroTraining);
+  useEffect(() => {
+    const prev = lastTraining.current;
+    lastTraining.current = heroTraining;
+    if (prev && !heroTraining) {
+      setLevelUpFx({ id: prev.id, level: (ownedUnits.find((u) => u.defId === prev.id)?.level ?? 1), key: Date.now() });
+    }
+  }, [heroTraining, ownedUnits]);
+  // countdown on the training hero's tile
+  const [tickNow, setTickNow] = useState(Date.now());
+  useEffect(() => {
+    if (!heroTraining) return;
+    const t = setInterval(() => setTickNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [heroTraining]);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const noticeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -498,25 +521,18 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
       }
       return;
     }
-    if (selectedOwned.level >= maxLevel) {
-      showNotice('✨ Already at Max Level!');
-      return;
-    }
-    if (selectedUpgradeAvailable) {
+    if (heroTraining && heroTraining.id === selectedOwned.defId) {
       setNoticeMsg(null);
       setShowUpgradeModal(true);
       return;
     }
-    if (!selectedCost) return;
-    const needCards = Math.max(0, selectedCost.cards - selectedOwned.cards);
-    const needCoins = Math.max(0, selectedCost.coins - coins);
-    if (needCards > 0 && needCoins > 0) {
-      showNotice(`Need ${needCards} more Card${needCards > 1 ? 's' : ''} & ${needCoins} more Coins!`);
-    } else if (needCards > 0) {
-      showNotice(`Need ${needCards} more Card${needCards > 1 ? 's' : ''} — win battles or Trophy Road!`);
-    } else {
-      showNotice(`Need ${needCoins} more Coins to upgrade!`);
+    if (selectedOwned.level >= maxLevel) {
+      showNotice('✨ Already at Max Level!');
+      return;
     }
+    // always open the popup: it shows what is still needed (cards, coins) and the gem shortcut
+    setNoticeMsg(null);
+    setShowUpgradeModal(true);
   };
 
   // Two hero teasers keep the second card row visually filled, exactly like the
@@ -585,6 +601,11 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         <View style={styles.collLvl}>
           <GameText style={styles.collLvlText}>{u.level}</GameText>
         </View>
+        {heroTraining && heroTraining.id === heroId ? (
+          <View style={styles.collTrain} pointerEvents="none">
+            <GameText style={styles.collTrainText} numberOfLines={1}>{`⏱ ${formatTrainTime((heroTraining.end - tickNow) / 1000)}`}</GameText>
+          </View>
+        ) : null}
         <View style={[styles.collFoot, isEq && styles.collFootEquipped]}>
           <GameText style={styles.collFootText} numberOfLines={1}>
             {isEq ? '✓ EQUIPPED' : `${u.cards}/${cost.cards}`}
@@ -1278,89 +1299,35 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         arenaTheme={arenaTheme}
         onClose={() => setTryHero(null)}
       />
-      {/* ================= TRAIN / UPGRADE MODAL ================= */}
-      {/* ================= UPGRADE HERO (same frame as the home card album) ================= */}
-      <GamePopup
-        visible={showUpgradeModal && !!selectedOwned && !!selectedNextStats && !!selectedCost}
-        title="UPGRADE HERO"
-        sub={selectedOwned ? `LVL ${selectedOwned.level} → ${selectedOwned.level + 1}` : undefined}
+      {/* ================= UPGRADE HERO (one or several levels) ================= */}
+      <HeroUpgradePopup
+        visible={showUpgradeModal && !!selectedOwned}
+        unit={selectedOwned ?? null}
+        name={selectedDef?.name ?? ''}
+        maxLevel={maxLevel}
+        coins={coins}
+        gems={gems}
+        gemsPerCard={GEMS_PER_CARD}
         onClose={() => setShowUpgradeModal(false)}
-      >
-        {selectedOwned && selectedDef && selectedStats && selectedNextStats && selectedCost && (() => {
-          const missing = Math.max(0, selectedCost.cards - selectedOwned.cards);
-          const gemCost = missing * GEMS_PER_CARD;
-          const coinShort = coins < selectedCost.coins;
-          const rows = [
-            { label: 'HEALTH', from: selectedStats.hp, to: selectedNextStats.hp },
-            { label: 'DAMAGE', from: selectedStats.damage, to: selectedNextStats.damage },
-          ];
-          return (
-            <ScrollView contentContainerStyle={styles.upBody} showsVerticalScrollIndicator={false}>
-              <View style={styles.upRow}>
-                <HeroCard
-                  heroId={selectedOwned.defId}
-                  width={s(112)}
-                  level={selectedOwned.level}
-                  have={selectedOwned.cards}
-                  need={selectedCost.cards}
-                />
-                <View style={styles.upInfo}>
-                  <GameText style={styles.upName} numberOfLines={1}>{selectedDef.name}</GameText>
-                  {rows.map((r) => (
-                    <View key={r.label} style={styles.upStat}>
-                      <GameText style={styles.upStatLabel}>{r.label}</GameText>
-                      <GameText style={styles.upStatFrom}>{r.from}</GameText>
-                      <GameText style={styles.upStatArrow}>→</GameText>
-                      <GameText style={styles.upStatTo}>{r.to}</GameText>
-                      <GameText style={styles.upStatGain}>{`+${r.to - r.from}`}</GameText>
-                    </View>
-                  ))}
-                  <View style={styles.upNeedRow}>
-                    <View style={[styles.upNeedChip, missing > 0 && styles.upNeedChipShort]}>
-                      <GameText style={styles.upNeedText}>{`🃏 ${selectedOwned.cards}/${selectedCost.cards}`}</GameText>
-                    </View>
-                    <View style={[styles.upNeedChip, coinShort && styles.upNeedChipShort]}>
-                      <IconLabel icon="coin" size={s(15)} textStyle={styles.upNeedText} TextComponent={GameText}>
-                        {`${coins}/${selectedCost.coins}`}
-                      </IconLabel>
-                    </View>
-                  </View>
-                  {missing > 0 && selectedOwned.level < maxLevel && onBuyCards ? (
-                    <TouchableOpacity
-                      style={[styles.upBuyCards, gems < gemCost && { opacity: 0.5 }]}
-                      disabled={gems < gemCost}
-                      activeOpacity={0.85}
-                      onPress={() => onBuyCards(selectedOwned.defId, missing, gemCost)}
-                    >
-                      <GameText style={styles.upBuyText}>{`BUY ${missing} CARD${missing > 1 ? 'S' : ''}`}</GameText>
-                      <IconLabel icon="gem" size={s(15)} textStyle={styles.upBuyText} TextComponent={GameText}>{gemCost}</IconLabel>
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-              </View>
-              <PopupButton
-                enabled={selectedUpgradeAvailable}
-                onPress={() => {
-                  onUpgradeUnit(selectedOwned.defId);
-                  setLevelUpFx({ id: selectedOwned.defId, level: selectedOwned.level + 1, key: Date.now() });
-                  setShowUpgradeModal(false);
-                  setNoticeMsg(null);
-                }}
-              >
-                {selectedUpgradeAvailable ? (
-                  <IconLabel icon="coin" size={s(18)} before="UPGRADE  " textStyle={styles.upBtnText} TextComponent={GameText}>
-                    {selectedCost.coins}
-                  </IconLabel>
-                ) : (
-                  <GameText style={styles.upBtnText}>
-                    {missing > 0 ? `NEED ${missing} MORE CARD${missing > 1 ? 'S' : ''}` : `NEED ${selectedCost.coins - coins} MORE COINS`}
-                  </GameText>
-                )}
-              </PopupButton>
-            </ScrollView>
-          );
-        })()}
-      </GamePopup>
+        onBuyCards={
+          onBuyCards && selectedOwned
+            ? (count, gemCost) => onBuyCards(selectedOwned.defId, count, gemCost)
+            : undefined
+        }
+        onUpgrade={(levels) => {
+          if (!selectedOwned) return;
+          // training starts now; the level-up plays when the timer ends
+          onUpgradeUnit(selectedOwned.defId, levels);
+          setShowUpgradeModal(false);
+          setNoticeMsg(null);
+        }}
+        training={heroTraining}
+        trainingName={heroTraining ? String((unitsConfig.units as Record<string, { name?: string }>)[heroTraining.id]?.name ?? '') : ''}
+        onFinishTraining={(gemCost) => {
+          onFinishTraining?.(gemCost);
+          setShowUpgradeModal(false);
+        }}
+      />
 
       {/* ================= PICK UNIT FOR EMPTY SLOT ================= */}
       <Modal
@@ -1436,33 +1403,6 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 
 const RAW_STYLES = {
   // ---- upgrade hero popup ----
-  upBody: { padding: 14, gap: 12 },
-  upRow: { flexDirection: 'row', gap: 14, alignItems: 'flex-start' },
-  upInfo: { flex: 1, gap: 7, minWidth: 0 },
-  upName: { color: '#FFFFFF', fontSize: 20, lineHeight: 24 },
-  upStat: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5,
-    backgroundColor: '#143644', borderRadius: 8, borderWidth: 1.5, borderColor: '#3C7F96',
-  },
-  upStatLabel: { color: '#D6E8EF', fontSize: 11, letterSpacing: 0.8, flex: 1 },
-  upStatFrom: { color: '#D6E8EF', fontSize: 15 },
-  upStatArrow: { color: '#6FBAD2', fontSize: 14 },
-  upStatTo: { color: '#FFFFFF', fontSize: 16 },
-  upStatGain: { color: '#7BEE6A', fontSize: 13, minWidth: 34, textAlign: 'right' },
-  upNeedRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  upNeedChip: {
-    paddingHorizontal: 9, paddingVertical: 3, borderRadius: 7, borderWidth: 1.5,
-    backgroundColor: '#24586B', borderColor: '#7BEE6A',
-  },
-  upNeedChipShort: { borderColor: '#FF8A7A' },
-  upNeedText: { color: '#FFFFFF', fontSize: 13 },
-  upBuyCards: {
-    flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8,
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 2,
-    backgroundColor: '#5B3AA6', borderColor: '#C9B2FF',
-  },
-  upBuyText: { color: '#FFFFFF', fontSize: 12 },
-  upBtnText: { color: '#FFFFFF', fontSize: 17, letterSpacing: 0.8 },
   root: { flex: 1, flexDirection: 'row', backgroundColor: '#123542' },
   fillAbs: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   tileFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
@@ -1559,14 +1499,7 @@ const RAW_STYLES = {
   cardBarText: { color: '#FFFFFF', fontSize: 11.5 },
 
   actionRow: { flexDirection: 'row', alignItems: 'stretch', gap: 6 },
-  upgradeBtn: {
-    flex: 1, overflow: 'hidden', borderRadius: 8,
-    transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderColor: SOFT_EDGE,
-  },
   upgradeBtnDim: { opacity: 0.72 },
-  upgradeBtnFill: { paddingVertical: 7, justifyContent: 'center', alignItems: 'center' },
-  upgradeBtnText: { color: '#FFFFFF', fontSize: 14, letterSpacing: 0.2 },
   infoBtn: {
     width: 40, borderRadius: 8, backgroundColor: '#41A7CD',
     transform: [{ skewX: '-6deg' }],
@@ -1889,6 +1822,12 @@ const RAW_STYLES = {
     justifyContent: 'center', alignItems: 'center', paddingHorizontal: 1,
   },
   collLvlText: { color: '#0B1518', fontSize: 7.5 },
+  collTrain: {
+    position: 'absolute', top: 16, left: 2, right: 2, height: 13, borderRadius: 4,
+    backgroundColor: 'rgba(242,169,0,0.92)', borderWidth: 1, borderColor: '#FFE38A',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  collTrainText: { color: '#FFFFFF', fontSize: 7.5 },
   collFoot: {
     position: 'absolute', bottom: 1, left: 1, right: 1, height: 13,
     borderRadius: 3, backgroundColor: 'rgba(11,21,24,0.72)',

@@ -111,6 +111,8 @@ export interface BattleState {
 export type RNToWebMessage =
   | {
       type: 'INIT_MATCH';
+      /** Settings → Performance: lighter battle picture. */
+      performanceMode?: boolean;
       arena: ArenaPreset;
       arenaBgUri?: string;
       playerCastle: CastleCell[];

@@ -587,6 +587,11 @@ interface MainMenuProps {
   musicEnabled: boolean;
   onToggleSfx: () => void;
   onToggleMusic: () => void;
+  hapticsOn?: boolean;
+  onToggleHaptics?: () => void;
+  performanceMode?: boolean;
+  notificationsOn?: boolean;
+  onToggleSetting?: (key: 'performance' | 'notifications') => void;
   onSelectArena: (arena: ArenaPreset) => void;
   onOpenBuilder: () => void;
   onOpenUnits: () => void;
@@ -639,6 +644,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   musicEnabled,
   onToggleSfx,
   onToggleMusic,
+  hapticsOn = true,
+  onToggleHaptics,
+  performanceMode = false,
+  notificationsOn = true,
+  onToggleSetting,
   onOpenBuilder,
   onOpenUnits,
   onOpenRoad,
@@ -2014,15 +2024,22 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           onToggleSfx={onToggleSfx}
           musicEnabled={musicEnabled}
           onToggleMusic={onToggleMusic}
+          hapticsOn={hapticsOn}
+          onToggleHaptics={onToggleHaptics}
+          performanceMode={performanceMode}
+          notificationsOn={notificationsOn}
+          onToggleSetting={onToggleSetting}
+          howToPlay={
+            <Text style={styles.settingsInfoBody}>
+              • Drag anywhere on the battlefield to aim your cannon and release to fire.{"\n"}
+              • Tap any crew member inside your castle or on the HUD dock to switch ammo.{"\n"}
+              • Use Shield 🛡️ and Hull Cannon 🧨 gadgets at the right moment to win!{"\n"}
+              • Upgrade your fortress walls in the Forge using Wood earned from battles.
+            </Text>
+          }
         >
+          {onDevAction && (
           <View style={styles.settingsInfo}>
-              <GameText style={styles.settingsSectionTitle}>HOW TO PLAY</GameText>
-              <Text style={styles.settingsInfoBody}>
-                • Drag anywhere on the battlefield to aim your cannon and release to fire.{"\n"}
-                • Tap any crew member inside your castle or on the HUD dock to switch ammo.{"\n"}
-                • Use Shield 🛡️ and Hull Cannon 🧨 gadgets at the right moment to win!{"\n"}
-                • Upgrade your fortress walls in the Forge using Wood earned from battles.
-              </Text>
               {onDevAction && (
                 <View style={styles.devBox}>
                   <GameText style={styles.devTitle}>🛠️ TESTING CHEATS</GameText>
@@ -2055,6 +2072,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 </View>
               )}
           </View>
+          )}
         </SettingsPanel>
       </View>
       {rewardFx && fxTargets && rootSize.h > 0 && (
@@ -2312,7 +2330,7 @@ const RAW_STYLES = {
     zIndex: 25,
   },
   sideBtn: {
-    width: 96, height: 46,
+    width: 84, height: 46,
     borderRadius: 10, borderWidth: 2, borderColor: '#0A0C10',
     borderBottomWidth: 4, borderBottomColor: '#050608',
     transform: [{ skewX: '-6deg' }],
@@ -2533,7 +2551,7 @@ const RAW_STYLES = {
     justifyContent: 'center', alignItems: 'center',
   },
   modalCloseText: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
-  settingsInfo: { marginTop: 4, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 7, backgroundColor: '#1A2038', borderWidth: 2, borderColor: '#5E74AE' },
+  settingsInfo: { paddingHorizontal: 8, paddingVertical: 8, borderRadius: 7, backgroundColor: '#1C2133', borderWidth: 2, borderColor: '#3E4A72' },
   settingsInfoBody: { color: '#D6DEF0', fontSize: 10.5, lineHeight: 15, fontWeight: '600' },
   settingsSectionTitle: { color: '#FFC21A', fontSize: 11, marginBottom: 4, letterSpacing: 0.5 },
   crewGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'flex-start' },
@@ -2599,9 +2617,7 @@ const RAW_STYLES = {
   shopPriceText: { color: '#fff', fontSize: 12, fontWeight: '900' },
   shopNote: { color: '#94CEEA', fontSize: 10, fontWeight: '700', textAlign: 'center', marginTop: 10 },
   rosterEmpty: { color: '#CBD5E1', fontSize: 12, fontWeight: '700', textAlign: 'center', paddingVertical: 18 },
-  devBox: {
-    marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(160,180,255,0.2)',
-  },
+  devBox: {},
   devTitle: { color: '#FACC15', fontSize: 11, marginBottom: 6 },
   devGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   devBtn: {

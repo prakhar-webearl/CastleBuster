@@ -5,6 +5,8 @@ import { StatusBar } from 'expo-status-bar';
 import { NavigationBar } from 'expo-navigation-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import unitsConfigJson from './src/features/units/unitsConfig.json';
+import { buildSeconds, BUILD_WEIGHT } from './src/features/castle/buildTimes';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { GADGET_REFILL_GEMS, GEMS_PER_CARD, STARTING_POWERS } from './src/features/economy/gemShop';
 import { AppText as Text, OutlineText } from './src/components/GameText';
@@ -50,6 +52,9 @@ import {
   decodeRigBoxes,
   isLegacyRigCode,
   getRigBuildCost,
+  isRigWingCell,
+  isRigTowerCell,
+  isRigTowerTopCell,
   rigSeatCount,
   encodeRigBoxes,
   getAddBoxCost,
@@ -71,22 +76,7 @@ import {
   RigBoxes,
   WarRigId,
 } from './src/features/castle/warRigsConfig';
-import {
-  ALL_HERO_IDS,
-  buildCrewFromEquipped,
-  canBuyHero,
-  canUpgradeUnit,
-  countUpgradableUnits,
-  getHeroUnlockRequirement,
-  getSlotUnlockState,
-  getUpgradeCost,
-  fixCrewForWorld,
-  getHeroWorld,
-  OwnedUnit,
-  CASTLE_HERO_SLOTS,
-  legacyCastleSlots,
-  SLOT_COORDS,
-} from './src/features/units/unitsRules';
+import { ALL_HERO_IDS, buildCrewFromEquipped, canBuyHero, canUpgradeUnit, countUpgradableUnits, getHeroUnlockRequirement, getSlotUnlockState, getUpgradeCost, fixCrewForWorld, getHeroWorld, OwnedUnit, CASTLE_HERO_SLOTS, legacyCastleSlots, SLOT_COORDS, getUpgradeCostForSteps, maxUpgradeSteps, getTrainSecondsForSteps, HeroTraining } from './src/features/units/unitsRules';
 import {
   addCardsToUnits,
   dealCards,
@@ -141,6 +131,9 @@ import {
   TaskKind,
 } from './src/features/economy/dailyTasks';
 import { QuestsScreen } from './src/components/QuestsScreen';
+import { hapticsEnabled, initHaptics, setHapticsEnabled } from './src/utils/haptics';
+import { getGameSettings, initGameSettings, setGameSetting } from './src/utils/gameSettings';
+import { askReminderPermission, cancelReminders, scheduleReminders } from './src/utils/reminders';
 import { initAudio, isSfxMuted, playSfx, prepareSfx, setSfxMuted, startEngineLoop, stopEngineLoop } from './src/audio/sfx';
 import { initMusic, isMusicEnabled, playVictoryMusic, setMenuMusicActive, setMusicEnabled, stopVictoryMusic } from './src/audio/music';
 import {
@@ -338,6 +331,8 @@ function GameApp() {
   // War rig boxes under construction (cell index -> start/end ms); like castle floors,
   // building takes time and gems finish it at once.
   const [rigBuild, setRigBuild] = useState<Record<number, { start: number; end: number }>>({});
+  // Hero upgrade = training: cards and coins are paid at the start, the level goes up when the timer ends.
+  const [heroTraining, setHeroTraining] = useState<HeroTraining | null>(null);
   // Which deck box each equipped crew slot rides in (War Rig only).
   const [rigCrewBoxes, setRigCrewBoxes] = useState<number[]>(DEFAULT_RIG_CREW_BOXES);
   const [ownedUnits, setOwnedUnits] = useState<OwnedUnit[]>([
@@ -459,6 +454,8 @@ function GameApp() {
   }, [questCtx]);
   const [sfxMuted, setSfxMutedState] = useState<boolean>(false);
   const [musicEnabled, setMusicEnabledState] = useState<boolean>(true);
+  const [hapticsOn, setHapticsOnState] = useState<boolean>(true);
+  const [gameSettings, setGameSettingsState] = useState(getGameSettings());
 
   useEffect(() => {
     let active = true;
@@ -512,6 +509,10 @@ function GameApp() {
         if (Array.isArray(saved.ownedUnits) && saved.ownedUnits.length > 0) {
           setOwnedUnits(saved.ownedUnits);
         }
+        const tr = saved.heroTraining;
+        if (tr && typeof tr.id === 'string' && typeof tr.end === 'number' && tr.levels >= 1) {
+          setHeroTraining({ id: tr.id as AmmoType, levels: Math.floor(tr.levels), start: Number(tr.start) || tr.end, end: tr.end });
+        }
         if (Array.isArray(saved.equippedIds) && saved.equippedIds.length > 0) {
           setEquippedIds(saved.equippedIds);
         }
@@ -546,6 +547,13 @@ function GameApp() {
       playSfx('startup');
     });
     initMusic().then(() => setMusicEnabledState(isMusicEnabled()));
+    initHaptics().then(setHapticsOnState);
+    initGameSettings().then((v) => {
+      setGameSettingsState(v);
+      // reminders are only set while the game is closed; ask for permission once on first start
+      cancelReminders();
+      if (v.notifications) askReminderPermission();
+    });
   }, []);
 
   useEffect(() => {
@@ -573,6 +581,7 @@ function GameApp() {
       rigCrewBoxes,
       rigBuild,
       ownedUnits,
+      heroTraining,
       equippedIds,
       claimedRewardIds,
       pendingCards,
@@ -600,6 +609,7 @@ function GameApp() {
     rigCrewBoxes,
     rigBuild,
     ownedUnits,
+    heroTraining,
     equippedIds,
     claimedRewardIds,
     pendingCards,
@@ -923,6 +933,7 @@ function GameApp() {
       if (engineReady) {
         sendToEngine({
           type: 'INIT_MATCH',
+          performanceMode: getGameSettings().performance,
           arena: matchArena,
           arenaBgUri: PAINTED_BG_URIS[matchArena.theme] ?? ARENA_BACKGROUND_URIS[matchArena.theme],
           playerCastle,
@@ -944,6 +955,7 @@ function GameApp() {
     if (engineReady && phase === 'playing') {
       sendToEngine({
         type: 'INIT_MATCH',
+        performanceMode: getGameSettings().performance,
         arena: activeMatchArena,
         arenaBgUri: PAINTED_BG_URIS[activeMatchArena.theme] ?? ARENA_BACKGROUND_URIS[activeMatchArena.theme],
         playerCastle,
@@ -1008,7 +1020,7 @@ function GameApp() {
       } else if (msg.type === 'CREW_SELECTED') {
         setBattleState((prev) => (prev.selectedAmmo === msg.ammo ? prev : { ...prev, selectedAmmo: msg.ammo }));
       } else if (msg.type === 'SHOT_FIRED') {
-        if (Platform.OS !== 'web') {
+        if (Platform.OS !== 'web' && hapticsEnabled()) {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
         }
         if (msg.owner === 'player') {
@@ -1068,7 +1080,7 @@ function GameApp() {
             : { ...inv, bomb: Math.max(0, inv.bomb - 1) }));
         }
       } else if (msg.type === 'HAPTIC') {
-        if (Platform.OS !== 'web') {
+        if (Platform.OS !== 'web' && hapticsEnabled()) {
           if (msg.kind === 'tick') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
           else if (msg.kind === 'fight') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
           else if (msg.kind === 'kill') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid).catch(() => {});
@@ -1078,7 +1090,7 @@ function GameApp() {
           }
         }
       } else if (msg.type === 'IMPACT') {
-        if (Platform.OS !== 'web' && (msg.intensity > 0.35 || msg.destroyedCount > 0)) {
+        if (Platform.OS !== 'web' && hapticsEnabled() && (msg.intensity > 0.35 || msg.destroyedCount > 0)) {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
         }
       } else if (msg.type === 'STATE_SYNC') {
@@ -1106,7 +1118,7 @@ function GameApp() {
 
         if (msg.winner && !rewardAppliedRef.current) {
           rewardAppliedRef.current = true;
-          if (Platform.OS !== 'web') {
+          if (Platform.OS !== 'web' && hapticsEnabled()) {
             Haptics.notificationAsync(msg.winner === 'player'
               ? Haptics.NotificationFeedbackType.Success
               : Haptics.NotificationFeedbackType.Error).catch(() => {});
@@ -1202,6 +1214,53 @@ function GameApp() {
     if (!next) playSfx('select');
   }, []);
 
+  const handleToggleHaptics = useCallback(() => {
+    const next = !hapticsEnabled();
+    setHapticsEnabled(next);
+    setHapticsOnState(next);
+    if (next && Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+  }, []);
+
+  const handleToggleSetting = useCallback((key: 'performance' | 'notifications') => {
+    const next = !getGameSettings()[key];
+    setGameSettingsState(setGameSetting(key, next));
+    if (key === 'notifications') {
+      if (!next) {
+        cancelReminders();
+      } else if (Platform.OS !== 'web') {
+        askReminderPermission().then((ok) => {
+          if (!ok) {
+            showCustomNotice('Notifications are blocked', 'Allow notifications for this game in your phone settings to get reminders.');
+          }
+        });
+      }
+    }
+  }, [showCustomNotice]);
+
+  // Reminders (Settings → Notifications): set when the player leaves the game, removed when
+  // they come back. They read the latest builder and daily-gift times from here.
+  const reminderRef = useRef({ builderEndsAt: 0, dailyRewardAt: 0, trainEndsAt: 0 });
+  reminderRef.current = {
+    builderEndsAt: Math.max(
+      0,
+      ...playerCastle.map((c) => c.buildEndsAt ?? 0),
+      ...Object.values(rigBuild).map((b) => b.end)
+    ),
+    dailyRewardAt: lastDailyClaimAt ? lastDailyClaimAt + DAILY_REWARD_COOLDOWN_MS : 0,
+    trainEndsAt: heroTraining?.end ?? 0,
+  };
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'background') {
+        if (getGameSettings().notifications) scheduleReminders(reminderRef.current);
+      } else if (st === 'active') {
+        cancelReminders();
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
   const handleToggleMusic = useCallback(() => {
     const next = !isMusicEnabled();
     setMusicEnabled(next);
@@ -1244,7 +1303,7 @@ function GameApp() {
     const tierOpen = (tier: string) => arenaId >= ((castleConfig.tierUnlockArenas as Record<string, number>)[tier] ?? 1);
     const maxBlocks = computeCastleStats(playerCastle, arenaId).maxBlocks;
     const affordableBlock = Object.values(castleConfig.blocks as Record<string, any>).some(
-      (d) => tierOpen(d.tier) && wood >= (d.cost?.wood ?? 0) && coins >= (d.cost?.coins ?? 0)
+      (d) => d.tier === 'wood' && tierOpen(d.tier) && wood >= (d.cost?.wood ?? 0) && coins >= (d.cost?.coins ?? 0)
     );
     if (affordableBlock && playerCastle.length < maxBlocks) {
       for (let col = 0; col < CASTLE_COLS; col++) {
@@ -1261,7 +1320,8 @@ function GameApp() {
   const handleBuildBlock = useCallback(
     (col: number, row: number, defId: string) => {
       const def = (castleConfig.blocks as Record<string, any>)[defId];
-      if (!def) return;
+      // every new block is wood; stone and iron only come from upgrading it
+      if (!def || def.tier !== 'wood') return;
       const arenaId = getArenaForTrophies(trophies, gameMode).id;
       const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>)[def.tier] ?? 1;
       if (arenaId < reqArena) return;
@@ -1287,7 +1347,7 @@ function GameApp() {
           defId,
           hasWindow: def.tier === 'stone',
           buildStartedAt: now,
-          buildEndsAt: now + def.buildTimeSec * 1000,
+          buildEndsAt: now + buildSeconds(getArenaForTrophies(trophies, gameMode).id, BUILD_WEIGHT.castleBlock) * 1000,
         },
       ]);
     },
@@ -1430,20 +1490,56 @@ function GameApp() {
   );
 
   const handleUpgradeUnit = useCallback(
-    (unitId: AmmoType) => {
+    (unitId: AmmoType, levels = 1) => {
+      if (heroTraining) return; // one hero trains at a time
       const target = ownedUnits.find((u) => u.defId === unitId);
       if (!target || !canUpgradeUnit(target, coins)) return;
-      const cost = getUpgradeCost(target.level);
+      // several levels at once (the upgrade popup's slider), never more than cards and coins allow
+      const steps = Math.max(1, Math.min(Math.floor(levels), maxUpgradeSteps(target, coins)));
+      const cost = getUpgradeCostForSteps(target.level, steps);
       setCoins((c) => c - cost.coins);
       playSfx('coin');
-      bumpTask('upgrade_hero');
-      setOwnedUnits((prev) =>
-        prev.map((u) =>
-          u.defId === unitId ? { ...u, level: u.level + 1, cards: u.cards - cost.cards } : u
-        )
-      );
+      setOwnedUnits((prev) => prev.map((u) => (u.defId === unitId ? { ...u, cards: u.cards - cost.cards } : u)));
+      const now = Date.now();
+      setHeroTraining({ id: unitId, levels: steps, start: now, end: now + getTrainSecondsForSteps(target.level, steps) * 1000 });
     },
-    [coins, ownedUnits, bumpTask]
+    [coins, ownedUnits, heroTraining]
+  );
+
+  // Training done: the hero goes up its levels (also right after loading a save whose timer ran out).
+  const trainingRef = useRef<HeroTraining | null>(null);
+  trainingRef.current = heroTraining;
+  const finishTraining = useCallback(() => {
+    const tr = trainingRef.current;
+    if (!tr) return;
+    trainingRef.current = null; // never apply the same training twice
+    const maxLvl = unitsConfigJson.maxLevel ?? 5;
+    setHeroTraining(null);
+    setOwnedUnits((prev) =>
+      prev.map((u) => (u.defId === tr.id ? { ...u, level: Math.min(maxLvl, u.level + tr.levels) } : u))
+    );
+    bumpTask('upgrade_hero', tr.levels);
+    playSfx('coin');
+    if (hapticsEnabled()) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  }, [bumpTask]);
+  useEffect(() => {
+    if (!heroTraining) return;
+    const left = heroTraining.end - Date.now();
+    if (left <= 0) {
+      finishTraining();
+      return;
+    }
+    const t = setTimeout(finishTraining, left + 50);
+    return () => clearTimeout(t);
+  }, [heroTraining, finishTraining]);
+  const handleFinishTrainingWithGems = useCallback(
+    (gemCost: number) => {
+      if (!heroTraining || gems < gemCost) return;
+      playSfx('gem');
+      setGems((g) => g - gemCost);
+      finishTraining();
+    },
+    [heroTraining, gems, finishTraining]
   );
 
   const handleUpgradeCell = useCallback(
@@ -1456,8 +1552,15 @@ function GameApp() {
       if (builderBusy()) return;
       setCoins((c) => c - up.cost);
       bumpTask('build');
+      // the builder works on it for a while (20s at the first arena, up to 2h at the top)
+      const now = Date.now();
+      const sec = buildSeconds(getArenaForTrophies(trophies, gameMode).id, BUILD_WEIGHT.castleUpgrade[up.next] ?? 1);
       setPlayerCastle((prev) =>
-        prev.map((c) => (c.col === col && c.row === row ? { ...c, material: up.next, hasWindow: up.next === 'stone' } : c))
+        prev.map((c) =>
+          c.col === col && c.row === row
+            ? { ...c, material: up.next, hasWindow: up.next === 'stone', buildStartedAt: now, buildEndsAt: now + sec * 1000 }
+            : c
+        )
       );
     },
     [coins, playerCastle, trophies, gameMode, builderBusy, bumpTask]
@@ -1656,6 +1759,11 @@ function GameApp() {
           musicEnabled={musicEnabled}
           onToggleSfx={handleToggleSfx}
           onToggleMusic={handleToggleMusic}
+          hapticsOn={hapticsOn}
+          onToggleHaptics={handleToggleHaptics}
+          performanceMode={gameSettings.performance}
+          notificationsOn={gameSettings.notifications}
+          onToggleSetting={handleToggleSetting}
           onSelectArena={setSelectedArena}
           onOpenBuilder={() => setPhase('builder')}
           onOpenUnits={() => setPhase('units')}
@@ -1831,6 +1939,8 @@ function GameApp() {
           onSwapSlots={handleSwapSlots}
           onBuyUnit={handleBuyUnit}
           onUpgradeUnit={handleUpgradeUnit}
+          heroTraining={heroTraining}
+          onFinishTraining={handleFinishTrainingWithGems}
           gems={gems}
           onBuyCards={(unitId, cards, gemCost) => {
             if (gems < gemCost || gemCost !== cards * GEMS_PER_CARD) return;
@@ -1874,9 +1984,12 @@ function GameApp() {
             setWarRigBoxes((b) => (b[cell] ? b : addRigBoxAt(b, cell)));
             bumpTask('build');
             bumpTask('mm_build');
-            // a new box takes longer the bigger the rig gets
+            // builder time grows with the arena: 20s at the first, up to 2h at the top
             const now = Date.now();
-            const sec = cost.sec;
+            const sec = buildSeconds(
+              getArenaForTrophies(trophies, gameMode).id,
+              isRigWingCell(cell) || isRigTowerCell(cell) || isRigTowerTopCell(cell) ? BUILD_WEIGHT.rigWingOrTower : BUILD_WEIGHT.rigBox
+            );
             setRigBuild((m) => ({ ...m, [cell]: { start: now, end: now + sec * 1000 } }));
           }}
           onUpgradeRigBox={(index: number) => {
@@ -1893,7 +2006,7 @@ function GameApp() {
             bumpTask('build');
             bumpTask('mm_build');
             const now = Date.now();
-            const sec = up.sec;
+            const sec = buildSeconds(getArenaForTrophies(trophies, gameMode).id, BUILD_WEIGHT.rigUpgrade[up.next] ?? 1);
             setRigBuild((m) => ({ ...m, [index]: { start: now, end: now + sec * 1000 } }));
           }}
           rigBuild={rigBuild}
@@ -1950,6 +2063,7 @@ function GameApp() {
             setEngineReady(true);
             sendToEngine({
               type: 'INIT_MATCH',
+              performanceMode: getGameSettings().performance,
               arena: activeMatchArena,
               arenaBgUri: PAINTED_BG_URIS[activeMatchArena.theme] ?? ARENA_BACKGROUND_URIS[activeMatchArena.theme],
               playerCastle,

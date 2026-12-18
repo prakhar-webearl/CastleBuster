@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Animated, Image, Modal, PanResponder, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Animated, Image, PanResponder, ScrollView, View, useWindowDimensions } from 'react-native';
 import { paintedBgFor, PAINTED_ROAD_BGS } from '../features/arenas/paintedBackgrounds';
 import { TouchableOpacity } from './SoundTouchable';
-import { GamePopup, PopupButton } from './GamePopup';
+import BlockPopup from './BlockPopup';
+import { buildFinishGems, buildSeconds, BUILD_WEIGHT, formatBuildTime } from '../features/castle/buildTimes';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
@@ -101,6 +102,29 @@ interface CastleBuilderProps {
 }
 
 type BuilderTab = 'building' | 'upgrading' | 'foundations' | 'rigs';
+
+/** The castle's own block pictures, for the Build / Upgrade popups (by column: left, middle, right). */
+const BLOCK_ART: Record<'wood' | 'stone' | 'iron', any[]> = {
+  wood: [
+    require('../../assets/castle/blocks/block_wood_left.webp'),
+    require('../../assets/castle/blocks/block_wood_mid.webp'),
+    require('../../assets/castle/blocks/block_wood_right.webp'),
+  ],
+  stone: [
+    require('../../assets/castle/blocks/block_stone_left.webp'),
+    require('../../assets/castle/blocks/block_stone_mid.webp'),
+    require('../../assets/castle/blocks/block_stone_right.webp'),
+  ],
+  iron: [
+    require('../../assets/castle/blocks/block_iron_left.webp'),
+    require('../../assets/castle/blocks/block_iron_mid.webp'),
+    require('../../assets/castle/blocks/block_iron_right.webp'),
+  ],
+};
+function blockArt(m: BlockMaterial, col: number): any {
+  const set = m === 'reinforced' ? BLOCK_ART.iron : m === 'stone' ? BLOCK_ART.stone : BLOCK_ART.wood;
+  return set[Math.max(0, Math.min(2, col))];
+}
 
 const MAT_LABEL: Record<BlockMaterial, string> = {
   wood: 'WOOD',
@@ -259,7 +283,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     ...Object.values(rigBuild).map((b) => (b.end > nowMs ? Math.ceil((b.end - nowMs) / 1000) : 0))
   );
   const builderBusy = builderLeftSec > 0;
-  const busyTime = `${Math.floor(builderLeftSec / 60)}:${String(builderLeftSec % 60).padStart(2, '0')}`;
+  const busyTime = formatBuildTime(builderLeftSec);
   const busyMsg = `🔨 Builder is busy (${busyTime}). Wait, or finish the build with gems.`;
 
   const showToast = (msg: string) => {
@@ -357,7 +381,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   /** Arena where the selected block's next level opens (null = open now). */
   const selUpLockArena = selUp && rigArenaId < RIG_MATERIAL_UNLOCK_ARENA[selUp.next] ? RIG_MATERIAL_UNLOCK_ARENA[selUp.next] : null;
   const selBuild = rigBoxSel !== null ? rigBuilding[rigBoxSel] : undefined;
-  const selGemCost = selBuild ? Math.max(1, Math.ceil(selBuild.remSec / 2)) : 0;
+  const selGemCost = selBuild ? buildFinishGems(selBuild.remSec) : 0;
   const finishSelBox = () => {
     if (rigBoxSel === null || !selBuild) return;
     if (gems < selGemCost) {
@@ -394,7 +418,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           style={[styles.rigUpgradeButton, row && styles.rigBtnCompact, gems >= selGemCost && styles.rigUpgradeButtonReady]}
         >
           <GameText style={gems >= selGemCost ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
-            {`${boxLabel(rigBoxSel!)}: BUILDING ${selBuild.remSec}s`}
+            {`${boxLabel(rigBoxSel!)}: BUILDING ${formatBuildTime(selBuild.remSec)}`}
           </GameText>
           <View style={styles.rigCostRow}>
             <Text style={styles.rigUpgradeSub}>FINISH NOW</Text>
@@ -430,6 +454,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               <IconLabel icon="coin" size={s(13)} textStyle={styles.rigUpgradeSub}>{selUp.coins}</IconLabel>
               <Text style={styles.rigUpgradeSub}>•</Text>
               <IconLabel icon="wood" size={s(13)} textStyle={styles.rigUpgradeSub}>{selUp.wood}</IconLabel>
+              <Text style={styles.rigUpgradeSub}>{`•  ⏱ ${formatBuildTime(buildSeconds(arenaIndex, BUILD_WEIGHT.rigUpgrade[selUp.next] ?? 1))}`}</Text>
               <Text style={styles.rigUpgradeSub}>{`•  +${RIG_BOX_ARMOR_PCT[selUp.next] - RIG_BOX_ARMOR_PCT[selMat]}% ARMOR`}</Text>
             </View>
             )}
@@ -457,6 +482,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               <IconLabel icon="coin" size={s(13)} textStyle={styles.rigUpgradeSub}>{addCost.coins}</IconLabel>
               <Text style={styles.rigUpgradeSub}>•</Text>
               <IconLabel icon="wood" size={s(13)} textStyle={styles.rigUpgradeSub}>{addCost.wood}</IconLabel>
+              <Text style={styles.rigUpgradeSub}>{`•  ⏱ ${formatBuildTime(buildSeconds(arenaIndex, addWhat === 'block' ? BUILD_WEIGHT.rigBox : BUILD_WEIGHT.rigWingOrTower))}`}</Text>
               {addWhat === 'block' && <Text style={styles.rigUpgradeSub}>{`•  +${RIG_BOX_ARMOR_PCT.wood}% ARMOR`}</Text>}
             </View>
           ) : (
@@ -475,7 +501,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     </View>
   );
   const hasUpgradable = castle.some((c) => !!BLOCK_UPGRADES[c.material]);
-  const allDefs = Object.values(castleConfig.blocks) as any[];
+  // A new block is always a Timber Wall; Stone and Iron come one step at a time by upgrading it.
+  const allDefs = (Object.values(castleConfig.blocks) as any[]).filter((d) => d.tier === 'wood');
 
   // The next free place on top of each column, in the Building tab.
   const castleGhosts =
@@ -740,10 +767,10 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                   onPressBlock={setInspectTarget}
                   ghosts={castleGhosts}
                   onPressGhost={pressCastleGhost}
-                  onPressBuilding={(cell, remSec) => onFinishWithGems(cell.col, cell.row, Math.max(1, Math.ceil(remSec / 2)))}
+                  onPressBuilding={(cell, remSec) => onFinishWithGems(cell.col, cell.row, buildFinishGems(remSec))}
                   renderBuilding={(_, remSec) => (
                     <View style={styles.gemFinishPill} pointerEvents="none">
-                      <IconLabel icon="gem" size={s(10)} textStyle={styles.gemFinishText}>{Math.max(1, Math.ceil(remSec / 2))}</IconLabel>
+                      <IconLabel icon="gem" size={s(10)} textStyle={styles.gemFinishText}>{buildFinishGems(remSec)}</IconLabel>
                     </View>
                   )}
                   renderBlock={(cell) => {
@@ -856,137 +883,90 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           </View>
         )}
 
-        {/* Build sheet */}
-        <Modal visible={!!buildTarget} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setBuildTarget(null)}>
-          <View style={styles.modalBackdrop}>
-            <View style={styles.sheetCard}>
-              <View style={styles.sheetHeader}>
-                <View>
-                  <GameText style={styles.sheetTitle}>BUILD BLOCK</GameText>
-                  <Text style={styles.sheetSub}>
-                    {buildTarget ? `${CASTLE_COL_NAMES[buildTarget.col]} • Floor ${buildTarget.row + 1}` : ''} • pick your block
-                  </Text>
-                </View>
-                <TouchableOpacity style={styles.closeBtn} onPress={() => setBuildTarget(null)}>
-                  <Text style={styles.closeX}>✕</Text>
-                </TouchableOpacity>
-              </View>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sheetList}>
-                {allDefs.map((def: any) => {
-                  const wCost = def.cost?.wood ?? 0;
-                  const cCost = def.cost?.coins ?? 0;
-                  const ok = wood >= wCost && coins >= cCost;
-                  const allowed = def.type !== 'roof';
-                  const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>)[def.tier] ?? 1;
-                  const tierLocked = arenaIndex < reqArena;
-                  const canClick = ok && allowed && !tierLocked && !builderBusy;
-                  const locked = tierLocked || !allowed;
+        {/* Build: every new block is a Timber Wall (stone and iron come from upgrading it) */}
+        {(() => {
+          const def = allDefs[0];
+          const wCost = def?.cost?.wood ?? 0;
+          const cCost = def?.cost?.coins ?? 0;
+          const ok = !!def && wood >= wCost && coins >= cCost && !builderBusy;
+          return (
+            <BlockPopup
+              visible={!!buildTarget}
+              title="Build"
+              onClose={() => setBuildTarget(null)}
+              builderImg={arenaIndex >= 29 ? BUILDER_PORTRAIT_MADMAX : BUILDER_PORTRAIT}
+              builderTag={builderBusy ? busyTime : 'FREE'}
+              name={def?.name ?? 'Timber Wall'}
+              statLabel="HP"
+              statValue={0}
+              statGain={`+${def?.hp ?? 0}`}
+              levelText="LV 1"
+              fromImg={null}
+              toImg={buildTarget ? blockArt('wood', buildTarget.col) : null}
+              timeText={formatBuildTime(buildSeconds(arenaIndex, BUILD_WEIGHT.castleBlock))}
+              coins={cCost}
+              wood={wCost}
+              haveCoins={coins}
+              haveWood={wood}
+              buttonLabel={builderBusy ? `Busy ${busyTime}` : 'Build'}
+              buttonEnabled={ok}
+              onPress={() => {
+                if (buildTarget && def) {
+                  onBuildBlock(buildTarget.col, buildTarget.row, def.id);
+                  setBuildTarget(null);
+                }
+              }}
+              note={buildTarget ? `${CASTLE_COL_NAMES[buildTarget.col]} • Floor ${buildTarget.row + 1}  •  Upgrade later: Wood → Stone → Iron` : undefined}
+            />
+          );
+        })()}
 
-                  return (
-                    <TouchableOpacity
-                      key={def.id}
-                      style={[styles.defCard, !canClick && styles.defCardDisabled]}
-                      disabled={!canClick}
-                      onPress={() => {
-                        if (buildTarget) {
-                          onBuildBlock(buildTarget.col, buildTarget.row, def.id);
-                          setBuildTarget(null);
-                        }
-                      }}
-                      activeOpacity={0.85}
-                    >
-                      <Text style={styles.defIcon}>{def.icon}</Text>
-                      <GameText style={styles.defName}>{def.name}</GameText>
-                      <Text style={styles.defStats}>+{def.hp} HP • ⚖️ {def.weight}</Text>
-                      <Text style={styles.defTime}>⏱ {def.buildTimeSec}s</Text>
-                      <View style={styles.defCostBox}>
-                        {wCost > 0 && (
-                          <View style={[styles.costChip, wood < wCost && styles.costChipBad]}>
-                            <ResIcon name="wood" size={s(11)} />
-                            <Text style={[styles.defCost, wood < wCost && styles.defCostBad]}>{wCost}</Text>
-                          </View>
-                        )}
-                        {cCost > 0 && (
-                          <View style={[styles.costChip, coins < cCost && styles.costChipBad]}>
-                            <ResIcon name="coin" size={s(11)} />
-                            <Text style={[styles.defCost, coins < cCost && styles.defCostBad]}>{cCost}</Text>
-                          </View>
-                        )}
-                      </View>
-                      {locked && (
-                        <Text style={styles.reasonText}>
-                          {tierLocked ? `🔒 Arena ${reqArena}` : 'Wrong row'}
-                        </Text>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
-          </View>
-        </Modal>
-
-        {/* Inspect / upgrade */}
-        {/* ================= UPGRADE BLOCK (same frame as the home card album) ================= */}
-        <GamePopup
-          visible={!!inspectTarget}
-          title={inspectTarget ? `${MAT_LABEL[inspectTarget.material]} BLOCK` : ''}
-          sub={inspectTarget ? `${CASTLE_COL_NAMES[inspectTarget.col]} • FLOOR ${inspectTarget.row + 1}` : undefined}
-          onClose={() => setInspectTarget(null)}
-          width={380}
-        >
-          {inspectTarget && (() => {
-            const upg = BLOCK_UPGRADES[inspectTarget.material];
-            const reqArena = upg ? ((castleConfig.tierUnlockArenas as Record<string, number>)[upg.next] ?? 1) : 1;
-            const tierLocked = !!upg && arenaIndex < reqArena;
-            const tiers = castleConfig.tierStats as Record<string, { hp: number; color: string }>;
-            const tierChip = (m: BlockMaterial, big?: boolean) => (
-              <View style={[styles.blkTier, big && styles.blkTierNext]}>
-                <View style={[styles.blkSwatch, { backgroundColor: tiers[m]?.color ?? '#b45309' }]} />
-                <GameText style={styles.blkTierName}>{MAT_LABEL[m]}</GameText>
-                <GameText style={styles.blkTierHp}>{`${tiers[m]?.hp ?? 0} HP`}</GameText>
-              </View>
-            );
-            const canUp = !!upg && coins >= upg.cost && !tierLocked && !builderBusy;
-            return (
-              <View style={styles.blkBody}>
-                {upg ? (
-                  <>
-                    <View style={styles.blkRow}>
-                      {tierChip(inspectTarget.material)}
-                      <GameText style={styles.blkArrow}>→</GameText>
-                      {tierChip(upg.next, true)}
-                    </View>
-                    <PopupButton
-                      enabled={canUp}
-                      onPress={() => {
-                        onUpgradeCell(inspectTarget.col, inspectTarget.row);
-                        setInspectTarget(null);
-                      }}
-                    >
-                      {builderBusy ? (
-                        <GameText style={styles.blkBtnText}>{`BUILDER BUSY  •  ${busyTime}`}</GameText>
-                      ) : tierLocked ? (
-                        <GameText style={styles.blkBtnText}>{`🔒 ${upg.label.toUpperCase()} AT ARENA ${reqArena}`}</GameText>
-                      ) : (
-                        <IconLabel icon="coin" size={s(18)} before={`UPGRADE TO ${upg.label.toUpperCase()}  `} textStyle={styles.blkBtnText} TextComponent={GameText}>
-                          {upg.cost}
-                        </IconLabel>
-                      )}
-                    </PopupButton>
-                  </>
-                ) : (
-                  <>
-                    <View style={styles.blkRow}>{tierChip(inspectTarget.material, true)}</View>
-                    <View style={styles.blkMax}>
-                      <GameText style={styles.blkMaxText}>MAX TIER REACHED</GameText>
-                    </View>
-                  </>
-                )}
-              </View>
-            );
-          })()}
-        </GamePopup>
+        {/* Upgrade a built block, one step at a time: Wood → Stone → Iron */}
+        {(() => {
+          const cell = inspectTarget;
+          const upg = cell ? BLOCK_UPGRADES[cell.material] : undefined;
+          const reqArena = upg ? ((castleConfig.tierUnlockArenas as Record<string, number>)[upg.next] ?? 1) : 1;
+          const tierLocked = !!upg && arenaIndex < reqArena;
+          const tiers = castleConfig.tierStats as Record<string, { hp: number }>;
+          const lvOf = (m: BlockMaterial) => (m === 'reinforced' ? 3 : m === 'stone' ? 2 : 1);
+          const hpNow = cell ? tiers[cell.material]?.hp ?? 0 : 0;
+          const hpNext = upg ? tiers[upg.next]?.hp ?? 0 : 0;
+          const canUp = !!upg && coins >= upg.cost && !tierLocked && !builderBusy;
+          return (
+            <BlockPopup
+              visible={!!cell}
+              title="Upgrade"
+              onClose={() => setInspectTarget(null)}
+              builderImg={arenaIndex >= 29 ? BUILDER_PORTRAIT_MADMAX : BUILDER_PORTRAIT}
+              builderTag={builderBusy ? busyTime : 'FREE'}
+              name={cell ? `${MAT_LABEL[cell.material]} Block` : ''}
+              statLabel="HP"
+              statValue={hpNow}
+              statGain={upg ? `+${hpNext - hpNow}` : undefined}
+              levelText={cell ? (upg ? `LV ${lvOf(cell.material)} → ${lvOf(upg.next)}` : `LV ${lvOf(cell.material)} MAX`) : ''}
+              fromImg={cell ? blockArt(cell.material, cell.col) : null}
+              toImg={cell && upg ? blockArt(upg.next, cell.col) : null}
+              timeText={upg ? formatBuildTime(buildSeconds(arenaIndex, BUILD_WEIGHT.castleUpgrade[upg.next] ?? 1)) : ''}
+              coins={upg?.cost}
+              haveCoins={coins}
+              haveWood={wood}
+              buttonLabel={!upg ? null : builderBusy ? `Busy ${busyTime}` : tierLocked ? `🔒 Arena ${reqArena}` : 'Upgrade'}
+              buttonEnabled={canUp}
+              onPress={() => {
+                if (cell) {
+                  onUpgradeCell(cell.col, cell.row);
+                  setInspectTarget(null);
+                }
+              }}
+              note={
+                !cell ? undefined
+                  : !upg ? 'This block is at its strongest level.'
+                  : tierLocked ? `${upg.label} blocks open at Arena ${reqArena}.`
+                  : `${CASTLE_COL_NAMES[cell.col]} • Floor ${cell.row + 1}`
+              }
+            />
+          );
+        })()}
       </View>
 
       {showRigOnRoad && (
@@ -1030,20 +1010,6 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
 
 const RAW_STYLES = {
   // ---- upgrade block popup ----
-  blkBody: { padding: 14, gap: 14 },
-  blkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  blkTier: {
-    alignItems: 'center', gap: 3, minWidth: 104, paddingHorizontal: 10, paddingVertical: 8,
-    backgroundColor: '#143644', borderRadius: 10, borderWidth: 2, borderColor: '#3C7F96',
-  },
-  blkTierNext: { borderColor: '#7BEE6A', backgroundColor: '#1F5B3A' },
-  blkSwatch: { width: 34, height: 26, borderRadius: 5, borderWidth: 2, borderColor: 'rgba(255,255,255,0.55)' },
-  blkTierName: { color: '#FFFFFF', fontSize: 15, letterSpacing: 0.8 },
-  blkTierHp: { color: '#FFC21A', fontSize: 13 },
-  blkArrow: { color: '#6FBAD2', fontSize: 24 },
-  blkBtnText: { color: '#FFFFFF', fontSize: 15, letterSpacing: 0.6 },
-  blkMax: { alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 5, borderRadius: 8, borderWidth: 2, borderColor: '#FFD87A', backgroundColor: '#8A5A0E' },
-  blkMaxText: { color: '#FFFFFF', fontSize: 14, letterSpacing: 1 },
   outerRoot: {
     flex: 1,
     backgroundColor: '#2A677E',
@@ -1093,7 +1059,6 @@ const RAW_STYLES = {
   },
   resPlusText: { color: '#FFFFFF', fontSize: 12, lineHeight: 13, fontWeight: '900' },
   resValue: { color: '#FFFFFF', fontSize: 18, letterSpacing: 0.3 },
-  resDivider: { width: 1.5, height: 14, backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 1 },
   topRightRow: { flexDirection: 'row', gap: 7, alignItems: 'center' },
   // Header buttons share the home screen's tile look: one flat colour, warm dark edge.
   debugToggleBtn: {
@@ -1176,7 +1141,6 @@ const RAW_STYLES = {
     transform: [{ skewX: '-4deg' }],
   },
   statIconWrap: { width: 28, alignItems: 'center' },
-  statTextCol: { flex: 1 },
   statLabel: { color: '#FFFFFF', fontSize: 11, letterSpacing: 0.4, marginBottom: 1 },
   statValue: { color: '#FFFFFF', fontSize: 16, flexShrink: 1 },
   statInlineRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -1229,7 +1193,6 @@ const RAW_STYLES = {
   },
 
   /* War rigs */
-  rigsScroll: { width: '100%', flex: 1, maxHeight: 250, zIndex: 20 },
   rigCarouselWrap: {
     width: '100%',
     maxWidth: 370,
@@ -1238,24 +1201,6 @@ const RAW_STYLES = {
     gap: 6,
     paddingHorizontal: 6,
   },
-  rigDotsRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  rigDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(148,174,184,0.45)' },
-  rigDotActive: { width: 16, backgroundColor: '#5CB4D4' },
-  rigDotEquipped: { backgroundColor: '#FACC15' },
-  rigStageRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 6 },
-  rigArrowBtn: {
-    width: 38,
-    height: 54,
-    borderRadius: 12,
-    backgroundColor: 'rgba(42,103,126,0.95)',
-    borderWidth: 2,
-    borderColor: '#D6A62E',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rigArrowTxt: { color: '#FDE047', fontSize: 16, fontWeight: '900' },
-  rigPreviewBox: { flex: 1, height: 132, alignItems: 'center', justifyContent: 'center' },
-  rigCarouselImg: { width: 205, height: 128 },
   rigFooterCard: {
     width: '100%',
     flexDirection: 'row',
@@ -1275,41 +1220,14 @@ const RAW_STYLES = {
     borderWidth: 1.5,
     borderColor: '#1F5468',
   },
-  rigsList: { gap: 6, paddingVertical: 4, paddingHorizontal: 4 },
-  rigCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(42,103,126,0.95)',
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#6FBAD2',
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    gap: 8,
-  },
   rigCardEquipped: { borderColor: '#FFC93C', backgroundColor: 'rgba(58,127,153,0.97)' },
-  rigCardLocked: { opacity: 0.72 },
-  rigThumb: { width: 58, height: 38, alignItems: 'center', justifyContent: 'center' },
-  rigThumbImg: { width: 58, height: 38 },
-  rigInfo: { flex: 1 },
   rigName: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   rigSub: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '800' },
-  rigCta: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7, borderWidth: 1.5, borderColor: '#1F5468' },
   rigCtaEquipped: { backgroundColor: '#FFC93C' },
   rigCtaOpen: { backgroundColor: '#3CA5CB' },
   rigCtaLocked: { backgroundColor: '#57727E' },
   rigCtaTxt: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
   rigCtaTxtDark: { color: '#2A1608' },
-  rigPreviewLabel: {
-    alignItems: 'center',
-    backgroundColor: 'rgba(42,103,126,0.95)',
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderColor: '#6FBAD2',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    marginBottom: 4,
-  },
   rigPreviewTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
   rigPreviewHint: { color: '#FFE08A' },
   rigPreviewSub: { color: '#FFFFFF', fontSize: 10, fontWeight: '800', marginTop: 1 },
@@ -1397,7 +1315,6 @@ const RAW_STYLES = {
     justifyContent: 'center',
     paddingHorizontal: 4,
   },
-  tabInnerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tabText: {
     color: '#FFFFFF', fontSize: 16, lineHeight: 20, letterSpacing: 1.2,
   },
@@ -1412,19 +1329,6 @@ const RAW_STYLES = {
     backgroundColor: '#EF4444',
     borderWidth: 1.8,
     borderColor: '#FFFFFF',
-  },
-  tabLockBadge: {
-    position: 'absolute',
-    top: -7,
-    right: -6,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#FFC93C',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 
   /* Toast */
@@ -1442,122 +1346,4 @@ const RAW_STYLES = {
   toastText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
 
   /* Modals */
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(24,74,94,0.72)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 14,
-  },
-  sheetCard: {
-    width: '92%',
-    maxWidth: 600,
-    backgroundColor: '#2A677E',
-    borderRadius: 16,
-    padding: 12,
-    borderWidth: 3,
-    borderColor: '#6FBAD2',
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 8,
-  },
-  sheetTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '900', letterSpacing: 0.8 },
-  sheetSub: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', marginTop: 1 },
-  closeBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    backgroundColor: '#DC2626',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeX: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
-  sheetList: { gap: 8, paddingVertical: 2 },
-  defCard: {
-    width: 134,
-    backgroundColor: '#3A7F99',
-    borderRadius: 10,
-    padding: 8,
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#1F5468',
-    gap: 2,
-  },
-  defCardDisabled: { opacity: 0.5 },
-  defIcon: { fontSize: 22 },
-  defName: { color: '#FFFFFF', fontSize: 12, fontWeight: '900', textAlign: 'center' },
-  defStats: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
-  defTime: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
-  defCostBox: { flexDirection: 'row', gap: 4, marginTop: 2 },
-  costChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    backgroundColor: '#1F5468',
-    borderRadius: 6,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-  },
-  costChipBad: { borderColor: '#FFB3AB' },
-  costChipIcon: { fontSize: 9 },
-  defCost: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '900' },
-  defCostBad: { color: '#FFB3AB' },
-  reasonText: { color: '#FFE08A', fontSize: 10, fontWeight: '900', marginTop: 1 },
-  inspectCard: {
-    width: 330,
-    backgroundColor: '#2A677E',
-    borderRadius: 18,
-    padding: 16,
-    paddingTop: 22,
-    alignItems: 'center',
-    borderWidth: 3,
-    borderColor: '#6FBAD2',
-  },
-  inspectCloseBtn: {
-    position: 'absolute',
-    top: -10,
-    right: -10,
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: '#DC2626',
-    borderWidth: 2.5,
-    borderColor: '#FFFFFF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 10,
-  },
-  inspectBadge: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: '#1F5468',
-    borderWidth: 2,
-    borderColor: '#FFC93C',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  inspectBadgeTxt: { fontSize: 20 },
-  inspectSub: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', marginBottom: 12 },
-  inspectActions: { width: '100%', gap: 8, alignItems: 'center' },
-  upgBtn: {
-    width: '100%',
-    backgroundColor: '#3FA34D',
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#24702F',
-    alignItems: 'center',
-  },
-  upgBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
-  btnDisabled: { opacity: 0.45 },
-  maxInfoText: { color: '#FFC93C', fontSize: 12, fontWeight: '900' },
 } as const;
