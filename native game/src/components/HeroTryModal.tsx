@@ -5,6 +5,7 @@ import { TouchableOpacity } from './SoundTouchable';
 import { GameText } from './GameText';
 import { ENGINE_HTML } from '../game/engineHtml';
 import { ARENA_BACKGROUND_URIS } from '../game/arenaBackgrounds';
+import { PAINTED_BG_URIS } from '../features/arenas/roadJungleBg';
 import { AMMO_CONFIGS, ARENA_PRESETS } from '../game/castleLayouts';
 import castleConfig from '../features/castle/castleConfig.json';
 import unitsConfig from '../features/units/unitsConfig.json';
@@ -78,7 +79,7 @@ export const HeroTryModal: React.FC<HeroTryModalProps> = ({ visible, heroId, her
       practice: true,
       practiceHero: heroId,
       arena: { ...base, theme, enemyName: 'Practice', ...(madMax ? { enemyCrew: madMaxEnemyCrew(heroId) } : null) },
-      arenaBgUri: ARENA_BACKGROUND_URIS[theme] ?? ARENA_BACKGROUND_URIS[arenaTheme],
+      arenaBgUri: PAINTED_BG_URIS[theme] ?? ARENA_BACKGROUND_URIS[theme] ?? ARENA_BACKGROUND_URIS[arenaTheme],
       playerCastle: DEFAULT_PLAYER_CASTLE as CastleCell[],
       playerCrew: crew,
       playerRig: madMax ? getEngineRigKey('war_rig', DEFAULT_RIG_BOXES) : 'castle',

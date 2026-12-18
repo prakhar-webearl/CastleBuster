@@ -42,11 +42,11 @@ import { HERO_ICONS } from '../features/units/heroIcons';
 import { IconLabel, ResIcon } from './MenuIcons';
 
 const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
-  jungle: require('../../assets/backgrounds/bg_jungle.webp'),
-  desert: require('../../assets/backgrounds/bg_desert.webp'),
-  snow: require('../../assets/backgrounds/bg_snow.webp'),
+  jungle: require('../../assets/backgrounds/home_bg_jungle_dock.webp'),
+  desert: require('../../assets/backgrounds/home_bg_desert_dock.webp'),
+  snow: require('../../assets/backgrounds/home_bg_snow_dock.webp'),
   crystal: require('../../assets/backgrounds/bg_crystal.webp'),
-  lava: require('../../assets/backgrounds/bg_lava.webp'),
+  lava: require('../../assets/backgrounds/home_bg_lava_dock.webp'),
   madmax_jungle: require('../../assets/backgrounds/bg_madmax_jungle.webp'),
   madmax_snow: require('../../assets/backgrounds/bg_madmax_snow.webp'),
   madmax_crystal: require('../../assets/backgrounds/bg_madmax_crystal.webp'),
@@ -90,7 +90,7 @@ const CREW_PORTRAITS: Record<AmmoType, any> = {
   wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.webp'),
 };
 
-const BG_JUNGLE = require('../../assets/backgrounds/bg_jungle.webp');
+const BG_JUNGLE = require('../../assets/backgrounds/home_bg_jungle_dock.webp');
 const HULL_SPRITES: Record<BlockMaterial, any> = {
   wood: require('../../assets/sprites/hull_and_tracks.webp'),
   stone: require('../../assets/sprites/hull_and_tracks_stone.webp'),

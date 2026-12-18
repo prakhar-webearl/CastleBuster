@@ -50,9 +50,14 @@ const HOME_BG_JUNGLE = require('../../assets/backgrounds/home_bg_jungle.webp');
  * Rows of that picture (art px): the castle's waterline sits in the lake just behind the dock,
  * and the crew's feet on the dock's planks.
  */
-const HOME_PAINTED_DOCK = require('../../assets/backgrounds/home_bg_jungle_dock.webp');
+const HOME_PAINTED_DOCKS: Record<string, { src: any; w: number }> = {
+  jungle: { src: require('../../assets/backgrounds/home_bg_jungle_dock.webp'), w: 1460 },
+  desert: { src: require('../../assets/backgrounds/home_bg_desert_dock.webp'), w: 1457 },
+  snow: { src: require('../../assets/backgrounds/home_bg_snow_dock.webp'), w: 1457 },
+  lava: { src: require('../../assets/backgrounds/home_bg_lava_dock.webp'), w: 1457 },
+};
 // walk: the crew's feet in the middle of the planks (490-518); they walk in one row there.
-const PAINTED = { w: 1460, h: 672, water: 468, walk: 509 };
+const PAINTED = { h: 672, water: 468, walk: 509 }; // same rows in every painted dock picture
 
 const CREW_SPRITES: Record<AmmoType, any> = {
   iron_ball: require('../../assets/heroes/castle/crew_iron_ball.webp'),
@@ -643,7 +648,7 @@ interface MainMenuProps {
   unitsBadgeCount?: number;
   castleBadgeCount?: number;
   roadBadgeCount?: number;
-  onDevAction?: (action: 'coins' | 'wood' | 'gems' | 'cards' | 'unlock_all' | 'madmax' | 'trophies_500' | 'reset') => void;
+  onDevAction?: (action: 'coins' | 'wood' | 'gems' | 'cards' | 'unlock_all' | 'madmax' | 'trophies_100' | 'reset') => void;
   onStartBattle: () => void;
   /** Shown only once a second main level is open: switches Castle <-> Mad Max. */
   canSwitchLevel?: boolean;
@@ -891,7 +896,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
   // Jungle home (painted dock): the crew walk in one row on the planks, like the reference,
   // instead of three depth lanes (the back lanes would stand in the water behind the dock).
-  const flatDock = selectedRig === 'castle' && (arenaTheme ?? (ARENA_PRESETS.find((a) => a.id === selectedArenaId) ?? ARENA_PRESETS[0])?.theme) === 'jungle';
+  const flatDock = selectedRig === 'castle' && !!HOME_PAINTED_DOCKS[arenaTheme ?? (ARENA_PRESETS.find((a) => a.id === selectedArenaId) ?? ARENA_PRESETS[0])?.theme ?? ''];
   const heroMotions = useMemo(() => {
     return activePatrolOrder.map((id, i) => {
       const clock = heroClocks[i];
@@ -1058,11 +1063,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const onWater = !isRigMode && !!HOME_WATER_ART.front[homeTheme];
   // Jungle: the painted lake + dock picture. Work out where its rows land on this screen
   // (the picture covers the screen, so it is scaled and cropped to fit).
-  const paintedDock = onWater && homeTheme === 'jungle';
+  const painted = onWater ? HOME_PAINTED_DOCKS[homeTheme] : undefined;
+  const paintedDock = !!painted;
+  const paintedW = painted?.w ?? 1460;
   const scrW = rootSize.h > 0 ? rootSize.w : width;
   const scrH = rootSize.h > 0 ? rootSize.h : winH;
-  const bgK = Math.max(scrW / PAINTED.w, scrH / PAINTED.h);
-  const bgOffX = (scrW - PAINTED.w * bgK) / 2;
+  const bgK = Math.max(scrW / paintedW, scrH / PAINTED.h);
+  const bgOffX = (scrW - paintedW * bgK) / 2;
   const bgOffY = (scrH - PAINTED.h * bgK) / 2;
   /** A row of the painted picture, in design units up from the screen's bottom edge. */
   const paintedUp = (row: number) => (scrH - (bgOffY + row * bgK)) / uiScale;
@@ -1118,7 +1125,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       onLayout={(e) => setRootSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
       <Image
-        source={paintedDock ? HOME_PAINTED_DOCK : homeTheme === 'jungle' ? HOME_BG_JUNGLE : ARENA_BACKGROUNDS[homeTheme]}
+        source={painted ? painted.src : homeTheme === 'jungle' ? HOME_BG_JUNGLE : ARENA_BACKGROUNDS[homeTheme]}
         style={styles.bgImage}
         resizeMode="cover"
       />
@@ -1397,8 +1404,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 // the painted lake and dock again, from the waterline down, so the hull sits in the water behind the dock
                 <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: -s(HOME_WATER.stageBottom), height: frontCutH, overflow: 'hidden', zIndex: 6 }}>
                   <Image
-                    source={HOME_PAINTED_DOCK}
-                    style={{ position: 'absolute', left: bgOffX, top: -PAINTED.water * bgK, width: PAINTED.w * bgK, height: PAINTED.h * bgK }}
+                    source={painted!.src}
+                    style={{ position: 'absolute', left: bgOffX, top: -PAINTED.water * bgK, width: paintedW * bgK, height: PAINTED.h * bgK }}
                     resizeMode="stretch"
                   />
                 </View>
@@ -2079,8 +2086,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     <TouchableOpacity style={[styles.devBtn, { backgroundColor: '#C2571A' }]} onPress={() => { setInfoModalOpen(false); onDevAction('madmax'); }}>
                       <Text style={styles.devBtnText}>Mad Max 🛻</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('trophies_500')}>
-                      <IconLabel icon="trophy" size={s(14)} before="+500" textStyle={styles.devBtnText} />
+                    <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('trophies_100')}>
+                      <IconLabel icon="trophy" size={s(14)} before="+100" textStyle={styles.devBtnText} />
                     </TouchableOpacity>
                     <TouchableOpacity style={[styles.devBtn, { backgroundColor: '#B3261E' }]} onPress={() => onDevAction('reset')}>
                       <Text style={styles.devBtnText}>Reset Lv.1</Text>

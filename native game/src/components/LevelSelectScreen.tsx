@@ -6,7 +6,7 @@ import { AppText as Text, OutlineText } from './GameText';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { GameMode, MADMAX_UNLOCK_TROPHIES, getArenaForTrophies } from '../features/arenas/arenaRules';
 
-const BG_CASTLE = require('../../assets/backgrounds/bg_jungle.webp');
+const BG_CASTLE = require('../../assets/backgrounds/home_bg_jungle_dock.webp'); // same jungle lake picture as the home page
 const BG_MADMAX = require('../../assets/backgrounds/bg_madmax_jungle.webp');
 const HEROES_CASTLE = [
   require('../../assets/heroes/castle/crew_iron_ball.webp'),

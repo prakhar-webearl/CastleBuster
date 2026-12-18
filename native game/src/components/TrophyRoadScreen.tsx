@@ -21,6 +21,7 @@ import { getHeroUnlockRequirement } from '../features/units/unitsRules';
 import unitsConfig from '../features/units/unitsConfig.json';
 import { TROPHY_ROAD_HTML } from '../features/arenas/trophyRoadHtml';
 import { ARENA_BACKGROUND_URIS } from '../game/arenaBackgrounds';
+import { PAINTED_BG_URIS } from '../features/arenas/roadJungleBg';
 import { THEME } from '../theme/theme';
 import { AppText as Text, GameText } from './GameText';
 import { NATIVE_DRIVER } from '../utils/animation';
@@ -114,7 +115,8 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
         arenas: arenasForMode(mode).map((a) => ({ ...a, rigLevelUp: rigLevelUpAt(a.id) })),
         harbor: { ...BUSTER_HARBOR, trophyStart: arenasForMode(mode)[arenasForMode(mode).length - 1].trophyEnd },
         glide,
-        bgUris: ARENA_BACKGROUND_URIS,
+        // jungle, desert, snow and lava arenas show the same lake + dock pictures as the home page
+        bgUris: { ...ARENA_BACKGROUND_URIS, ...PAINTED_BG_URIS },
       });
       if (Platform.OS === 'web') {
         iframeRef.current?.contentWindow?.postMessage(payload, '*');

@@ -1,5 +1,6 @@
 import { AmmoType } from '../../types/game';
 import { ALL_HERO_IDS, getHeroUnlockRequirement, getHeroWorld, HeroWorld, OwnedUnit } from './unitsRules';
+import unitsConfig from './unitsConfig.json';
 
 /**
  * Hero cards wait until the player claims them:
@@ -35,7 +36,11 @@ export function getReadyHeroCards(owned: OwnedUnit[], claimedIds: string[], aren
 
 /** Deals `count` random cards among the owned heroes of one world. */
 export function dealCards(owned: OwnedUnit[], world: HeroWorld, count: number): PendingCards {
-  const pool = owned.filter((u) => getHeroWorld(u.defId) === world);
+  const inWorld = owned.filter((u) => getHeroWorld(u.defId) === world);
+  // Max-level heroes can't use cards; give them to the others (unless every hero is maxed).
+  const maxLvl = (unitsConfig as { maxLevel?: number }).maxLevel ?? 5;
+  const growing = inWorld.filter((u) => u.level < maxLvl);
+  const pool = growing.length ? growing : inWorld;
   const out: PendingCards = {};
   for (let i = 0; i < count && pool.length > 0; i++) {
     const id = pool[Math.floor(Math.random() * pool.length)].defId;

@@ -120,6 +120,7 @@ import {
 } from './src/game/castleLayouts';
 import { ENGINE_HTML } from './src/game/engineHtml';
 import { ARENA_BACKGROUND_URIS } from './src/game/arenaBackgrounds';
+import { PAINTED_BG_URIS } from './src/features/arenas/roadJungleBg';
 import { setAim } from './src/utils/aimStore';
 import { loadGameProgress, saveGameProgress } from './src/utils/storage';
 import { initAudio, isSfxMuted, playSfx, prepareSfx, setSfxMuted, startEngineLoop, stopEngineLoop } from './src/audio/sfx';
@@ -821,7 +822,7 @@ function GameApp() {
         sendToEngine({
           type: 'INIT_MATCH',
           arena: matchArena,
-          arenaBgUri: ARENA_BACKGROUND_URIS[matchArena.theme],
+          arenaBgUri: PAINTED_BG_URIS[matchArena.theme] ?? ARENA_BACKGROUND_URIS[matchArena.theme],
           playerCastle,
           playerCrew: activeCrew,
           playerRig: getEngineRigKey(selectedRig, warRigBoxes),
@@ -842,7 +843,7 @@ function GameApp() {
       sendToEngine({
         type: 'INIT_MATCH',
         arena: activeMatchArena,
-        arenaBgUri: ARENA_BACKGROUND_URIS[activeMatchArena.theme],
+        arenaBgUri: PAINTED_BG_URIS[activeMatchArena.theme] ?? ARENA_BACKGROUND_URIS[activeMatchArena.theme],
         playerCastle,
         playerCrew: playerCrewSpec,
         playerRig: getEngineRigKey(selectedRig, warRigBoxes),
@@ -1524,7 +1525,7 @@ function GameApp() {
               setTrophies((t) => Math.max(t, MADMAX_UNLOCK_TROPHIES));
               setLevelSelectOpen(true);
             }
-            else if (act === 'trophies_500') setTrophies((t) => t + 500);
+            else if (act === 'trophies_100') setTrophies((t) => t + 100);
             else if (act === 'reset') {
               setTrophies(0);
               setGameMode('castle');
@@ -1553,7 +1554,8 @@ function GameApp() {
             }
           }}
           onStartBattle={() => startMatch(selectedArena)}
-          canSwitchLevel={madMaxUnlocked}
+          // (also while in Mad Max below the unlock line after a loss, so the player can go back to Castle)
+          canSwitchLevel={madMaxUnlocked || gameMode === 'madmax'}
           onSwitchLevel={() => setLevelSelectOpen(true)}
           dailyReadyAt={lastDailyClaimAt + DAILY_REWARD_COOLDOWN_MS}
           onClaimDaily={handleClaimDaily}
@@ -1754,7 +1756,7 @@ function GameApp() {
             sendToEngine({
               type: 'INIT_MATCH',
               arena: activeMatchArena,
-              arenaBgUri: ARENA_BACKGROUND_URIS[activeMatchArena.theme],
+              arenaBgUri: PAINTED_BG_URIS[activeMatchArena.theme] ?? ARENA_BACKGROUND_URIS[activeMatchArena.theme],
               playerCastle,
               playerCrew: playerCrewSpec,
               playerRig: getEngineRigKey(selectedRig, warRigBoxes),

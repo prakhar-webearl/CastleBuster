@@ -1484,7 +1484,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const w = WORLD_W, h = WORLD_H;
         if (activeBgImg && activeBgTheme === arena.theme && activeBgImg.complete && activeBgImg.naturalWidth > 0) {
           bgCtx.clearRect(0, 0, w, h);
-          bgCtx.drawImage(activeBgImg, 0, 0, w, h);
+          if (isWater() && ['jungle', 'desert', 'snow', 'lava'].includes(arena.theme)) {
+            // Painted lake + dock picture: stretch it taller so its dock (from row 488 of 672)
+            // drops under the battle's own water and only the open lake shows above it.
+            const pH = h * (WATER_KEEL_Y - WATER_DRAFT + 14) / h * 672 / 488;
+            bgCtx.drawImage(activeBgImg, 0, 0, w, pH);
+          } else {
+            bgCtx.drawImage(activeBgImg, 0, 0, w, h);
+          }
           paintUnevenTerrain(arena);
           return;
         }
@@ -1524,6 +1531,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const STICKY_FUSE = 0.9, STICKY_STEP = 0.22;
       const PIN_FLY = 0.5, PIN_DIST = 190; // how long / how far the harpoon carries its hero
       const LAVA_FUSE = 1.15;
+      // Safety: a shot's effects never hold the turn longer than this (a stuck effect would freeze the battle).
+      const RESOLVE_MAX_SECS = 12;
       const getMoveBonusFor = (target) => (target === 'enemy' ? getMoveBonus() : 1.0);
       let floatingTexts = [];
       let playerDecals = [];
@@ -7980,7 +7989,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (projectiles.length === 0 && !pendingShot) {
             postImpactTimer += dt;
           }
-          if (projectiles.length === 0 && !pendingShot && explosions.length === 0 && carves.length === 0 && !anyBurning() && fishLeaps.length === 0 && lavaFuses.length === 0 && stickyBombs.length === 0 && droppingDrums.length === 0 && tidalSurges.length === 0 && krakenHits.length === 0 && shoves.length === 0 && sway.player.t > 1.4 && sway.enemy.t > 1.4 && !pinnedShots.some((q) => !q.landed || q.t - q.landT < 1.1) && carveClock - lastCarveAt > 0.7 && postImpactTimer >= resolveHold && resolveTimer > 1.0) {
+          if (projectiles.length === 0 && !pendingShot && explosions.length === 0 && carves.length === 0 && !anyBurning() && fishLeaps.length === 0 && lavaFuses.length === 0 && stickyBombs.length === 0 && droppingDrums.length === 0 && tidalSurges.length === 0 && krakenHits.length === 0 && shoves.length === 0 && sway.player.t > 1.4 && sway.enemy.t > 1.4 && !pinnedShots.some((q) => !q.landed || q.t - q.landT < 1.1) && carveClock - lastCarveAt > 0.7 && postImpactTimer >= resolveHold && resolveTimer > 1.0 || resolveTimer > RESOLVE_MAX_SECS) {
             resolveHold = 0.9;
             isResolvingShot = false;
             burnTick();

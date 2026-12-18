@@ -82,11 +82,11 @@ const BUILDER_ROADS: Record<string, any> = {
 const ROAD_TRACK_FROM_BOTTOM = 87;
 
 const ARENA_BACKGROUNDS: Record<ArenaPreset['theme'], any> = {
-  jungle: require('../../assets/backgrounds/bg_jungle.webp'),
-  desert: require('../../assets/backgrounds/bg_desert.webp'),
-  snow: require('../../assets/backgrounds/bg_snow.webp'),
+  jungle: require('../../assets/backgrounds/home_bg_jungle_dock.webp'),
+  desert: require('../../assets/backgrounds/home_bg_desert_dock.webp'),
+  snow: require('../../assets/backgrounds/home_bg_snow_dock.webp'),
   crystal: require('../../assets/backgrounds/bg_crystal.webp'),
-  lava: require('../../assets/backgrounds/bg_lava.webp'),
+  lava: require('../../assets/backgrounds/home_bg_lava_dock.webp'),
   madmax_jungle: require('../../assets/backgrounds/bg_madmax_jungle.webp'),
   madmax_snow: require('../../assets/backgrounds/bg_madmax_snow.webp'),
   madmax_crystal: require('../../assets/backgrounds/bg_madmax_crystal.webp'),
