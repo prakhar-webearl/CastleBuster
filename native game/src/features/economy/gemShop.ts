@@ -22,6 +22,12 @@ export const GEM_PACKS: GemPack[] = [
   { id: 'wood_l', kind: 'wood', amount: 720, gems: 50, tag: 'BEST VALUE' },
 ];
 
+/**
+ * Shield and bomb powers. Off for now: no buttons in battle, no shop tab, no "use a power" quest or
+ * goal, no shield in the quest bonus. Saved stocks are kept; set to true to bring it all back.
+ */
+export const BATTLE_POWERS_ON: boolean = false;
+
 /** Battle powers: price of ONE shield or bomb (in battle, when you have none left). */
 export const GADGET_REFILL_GEMS = 6;
 

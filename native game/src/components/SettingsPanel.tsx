@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Defs, LinearGradient as SvgGrad, Path, Polygon, Rect, Stop } from 'react-native-svg';
 import { TouchableOpacity } from './SoundTouchable';
 import { HudStrokeText as OutlineText } from './GameText';
+import { ResIcon } from './MenuIcons';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 
 /**
@@ -71,13 +72,6 @@ function BatteryBoltIcon({ size }: { size: number }) {
       <Rect x={2} y={7} width={17} height={10} rx={2} stroke={W} strokeWidth={1.8} fill="none" />
       <Rect x={19.5} y={10} width={2.5} height={4} rx={1} fill={W} />
       <Path d="M11.5 8.5 7.5 12.5h3l-1 3 4-4h-3z" fill={W} />
-    </Svg>
-  );
-}
-function BackArrow({ size }: { size: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path d="M10 5 3 11.5 10 18v-4c5 0 8 1.5 11 5-1-6-4-10-11-10.5z" fill={W} />
     </Svg>
   );
 }
@@ -212,7 +206,7 @@ export default function SettingsPanel({
         <View style={[styles.header, { paddingLeft: slant + s(10) }]}>
           <OutlineText style={styles.title} strokeWidth={s(1.8)}>Settings</OutlineText>
           <TouchableOpacity style={styles.backBtn} onPress={onClose} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Close settings">
-            <View style={{ transform: [{ skewX: '6deg' }] }}><BackArrow size={s(24)} /></View>
+            <View style={{ transform: [{ skewX: '6deg' }] }}><ResIcon name="back" size={s(24)} /></View>
           </TouchableOpacity>
         </View>
 

@@ -7,9 +7,8 @@ import { TouchableOpacity } from './SoundTouchable';
 import { AppText as Text, HudStrokeText as OutlineText } from './GameText';
 import { CastleIcon, ChestIcon, CoinIcon, GemIcon, ICON_IMAGES, KnightIcon, SwordsIcon, TrophyIcon, WoodIcon } from './MenuIcons';
 import { PowerIcon } from './PowerIcons';
-import { HeroCardBack } from './HeroCard';
-import WarRigView, { getWarRigFitWidth } from './WarRigView';
-import { DEFAULT_RIG_BOXES } from '../features/castle/warRigsConfig';
+import { BATTLE_POWERS_ON } from '../features/economy/gemShop';
+import { ClaimStamp, FlyKey, RewardFlyLayer, useRewardFly, ViewNode } from './RewardFly';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import {
   DailyTasksState,
@@ -73,55 +72,55 @@ function nextMidnight(now: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
 }
 
+const QUEST_ART = {
+  bomb: require('../../assets/common/icons/quest_bomb.webp'),
+  cards: require('../../assets/common/icons/quest_cards.webp'),
+  tank: require('../../assets/common/icons/quest_tank.webp'),
+};
+
+/** Round badge on a quest picture: green arrow = upgrade, red cross = knock out. */
+function ArtBadge({ kind, size }: { kind: 'up' | 'down'; size: number }) {
+  const up = kind === 'up';
+  return (
+    <Svg width={size} height={size} viewBox="0 0 32 32">
+      <Circle cx={16} cy={16} r={15} fill="#FFFFFF" />
+      <Circle cx={16} cy={16} r={12.6} fill={up ? '#1C8A2A' : '#A81D16'} />
+      <Circle cx={16} cy={15} r={11.6} fill={up ? '#4FD13F' : '#FF5145'} />
+      {up ? (
+        <Path d="M16 6.6 L23.6 14.8 H19.4 V22.6 H12.6 V14.8 H8.4 Z" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={1.2} strokeLinejoin="round" />
+      ) : (
+        <Path d="M11.2 10.2 L20.8 19.8 M20.8 10.2 L11.2 19.8" fill="none" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" />
+      )}
+    </Svg>
+  );
+}
+
 /** Quest picture by kind (all from the game's own icons). */
 function QuestArt({ kind, size }: { kind: TaskKind; size: number }) {
-  const up = (child: React.ReactNode) => (
+  const framed = (art: React.ReactNode, badge: React.ReactNode) => (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      {child}
-      <View style={[artUp.badge, { width: size * 0.42, height: size * 0.42, borderRadius: size * 0.21 }]}>
-        <Text style={[artUp.arrow, { fontSize: size * 0.26, lineHeight: size * 0.3 }]}>▲</Text>
-      </View>
+      {art}
+      <View style={{ position: 'absolute', right: -size * 0.1, top: -size * 0.06 }}>{badge}</View>
     </View>
   );
+  const up = <ArtBadge kind="up" size={size * 0.44} />;
+  // the tank is wide: a little wider than the others, low enough to leave the badge its corner
+  const tank = <Image source={QUEST_ART.tank} style={{ width: size * 1.2, height: size * 0.9, marginTop: size * 0.16 }} resizeMode="contain" />;
   switch (kind) {
     case 'play': return <SwordsIcon size={size} />;
     case 'win': return <TrophyIcon size={size} />;
-    case 'heroes_down':
-      // a hero with a red cross: knock out enemy heroes
-      return (
-        <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-          <KnightIcon size={size * 0.92} />
-          <View style={[artUp.badge, artUp.badgeRed, { width: size * 0.42, height: size * 0.42, borderRadius: size * 0.21 }]}>
-            <Text style={[artUp.arrow, { fontSize: size * 0.26, lineHeight: size * 0.3 }]}>✕</Text>
-          </View>
-        </View>
-      );
-    case 'blocks': return <PowerIcon kind="bomb" size={size * 0.9} />;
+    case 'heroes_down': return framed(<KnightIcon size={size * 0.92} />, <ArtBadge kind="down" size={size * 0.44} />);
+    case 'blocks': return <Image source={QUEST_ART.bomb} style={{ width: size * 1.05, height: size * 1.05 }} resizeMode="contain" />;
     case 'powers': return <PowerIcon kind="shield" size={size * 0.9} />;
-    case 'upgrade_hero': return up(<KnightIcon size={size * 0.9} />);
-    case 'build': return up(<CastleIcon size={size * 0.9} />);
-    case 'claim_cards': return <HeroCardBack width={size * 0.66} />;
-    // Mad Max quests: the War Rig (tank), with a trophy or a green ▲
-    case 'mm_win':
-      return (
-        <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'flex-end' }}>
-          <WarRigView boxes={DEFAULT_RIG_BOXES} width={getWarRigFitWidth(DEFAULT_RIG_BOXES, size * 1.05, size * 0.72)} />
-          <View style={{ position: 'absolute', right: -4, top: -4 }}><TrophyIcon size={size * 0.46} /></View>
-        </View>
-      );
-    case 'mm_build':
-      return up(<WarRigView boxes={DEFAULT_RIG_BOXES} width={getWarRigFitWidth(DEFAULT_RIG_BOXES, size * 1.05, size * 0.78)} />);
+    case 'upgrade_hero': return framed(<KnightIcon size={size * 0.9} />, up);
+    case 'build': return framed(<CastleIcon size={size * 0.9} />, up);
+    case 'claim_cards': return <Image source={QUEST_ART.cards} style={{ width: size * 1.22, height: size * 1.1 }} resizeMode="contain" />;
+    // Mad Max quests: the War Rig (tank)
+    case 'mm_win': return framed(tank, <TrophyIcon size={size * 0.46} />);
+    case 'mm_build': return framed(tank, up);
     default: return <ChestIcon size={size} />;
   }
 }
-const artUp = StyleSheet.create({
-  badge: {
-    position: 'absolute', right: -2, top: -2, backgroundColor: '#3FBF3A',
-    borderWidth: 2, borderColor: '#C8F7B8', alignItems: 'center', justifyContent: 'center',
-  },
-  arrow: { color: '#FFFFFF', fontWeight: '900' },
-  badgeRed: { backgroundColor: '#E0392F', borderColor: '#FFC2BC' },
-});
 
 interface Props {
   coins: number;
@@ -130,9 +129,10 @@ interface Props {
   trophies: number;
   daily: DailyTasksState;
   weekly: DailyTasksState;
-  onClaimDaily: (id: string) => void;
-  onClaimWeekly: (id: string) => void;
-  onClaimBonus: () => void;
+  /** These return true when the reward was really paid (then it flies to the counters). */
+  onClaimDaily: (id: string) => boolean;
+  onClaimWeekly: (id: string) => boolean;
+  onClaimBonus: () => boolean;
   onBack: () => void;
 }
 
@@ -140,41 +140,9 @@ const DAILY_PANEL = ['#0095FF', '#005AE0'] as const;
 const WEEKLY_PANEL = ['#9B4DFF', '#621EC8'] as const;
 const READY_PANEL = ['#FFD54A', '#F08C12'] as const;
 
-/** Golden & cyan-glowing treasure chest for the Bonus card (matches reference). */
+/** Blue & silver treasure chest for the Bonus card. */
 function BonusChestIcon({ size }: { size: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 64 64">
-      <Defs>
-        <SvgGrad id="chGold" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#FFE97D" />
-          <Stop offset="0.55" stopColor="#F5A623" />
-          <Stop offset="1" stopColor="#B8620A" />
-        </SvgGrad>
-        <SvgGrad id="chCyan" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#7DF9FF" />
-          <Stop offset="1" stopColor="#1496E6" />
-        </SvgGrad>
-      </Defs>
-      {/* Chest body (cyan glowing core + gold frame) */}
-      <Rect x={11} y={28} width={42} height={24} rx={4} fill="url(#chCyan)" stroke="#111318" strokeWidth={2.4} />
-      {/* Gold bottom & side corner straps */}
-      <Path d="M 11,42 L 53,42 L 53,48 Q 53,52 49,52 L 15,52 Q 11,52 11,48 Z" fill="url(#chGold)" stroke="#111318" strokeWidth={2} />
-      <Rect x={11} y={28} width={7} height={24} rx={2} fill="url(#chGold)" stroke="#111318" strokeWidth={1.8} />
-      <Rect x={46} y={28} width={7} height={24} rx={2} fill="url(#chGold)" stroke="#111318" strokeWidth={1.8} />
-      {/* Chest lid (gold + cyan glowing top) */}
-      <Path d="M 9,28 L 13,15 Q 32,10 51,15 L 55,28 Z" fill="url(#chGold)" stroke="#111318" strokeWidth={2.4} strokeLinejoin="round" />
-      <Path d="M 18,16 Q 32,12 46,16 L 47,26 L 17,26 Z" fill="url(#chCyan)" stroke="#111318" strokeWidth={1.6} strokeLinejoin="round" />
-      {/* Silver rim bands */}
-      <Rect x={14} y={13} width={6} height={15} rx={1.5} fill="#DCE5F2" stroke="#111318" strokeWidth={1.6} />
-      <Rect x={44} y={13} width={6} height={15} rx={1.5} fill="#DCE5F2" stroke="#111318" strokeWidth={1.6} />
-      {/* Center gold clasp + glowing cyan gem */}
-      <Polygon points="26,23 38,23 36,34 32,37 28,34" fill="url(#chGold)" stroke="#111318" strokeWidth={2} strokeLinejoin="round" />
-      <Polygon points="32,25 35,29 32,33 29,29" fill="#9AF8FF" stroke="#0B4F8A" strokeWidth={1} />
-      {/* Sparkles */}
-      <Polygon points="14,48 15,51 18,52 15,53 14,56 13,53 10,52 13,51" fill="#FFFFFF" />
-      <Polygon points="50,10 51,12.5 53.5,13.5 51,14.5 50,17 49,14.5 46.5,13.5 49,12.5" fill="#FFFFFF" />
-    </Svg>
-  );
+  return <Image source={ICON_IMAGES.bonusChest} style={{ width: size, height: size }} resizeMode="contain" />;
 }
 
 /** Light sun-ray stripes across a panel (the reference's diagonal shine). */
@@ -190,6 +158,31 @@ function Rays({ count = 7, gap = 34 }: { count?: number; gap?: number }) {
           }}
         />
       ))}
+    </View>
+  );
+}
+
+/** Chunky green claim button: dark lip under it, glossy top, and a shine that sweeps across. */
+function ClaimButton({ height, shine }: { height: number; shine: Animated.Value }) {
+  const lip = Math.max(3, height * 0.14);
+  const radius = height * 0.3;
+  const [width, setWidth] = useState(0);
+  return (
+    <View
+      style={{ height, width: '100%', borderRadius: radius, backgroundColor: '#17691F', borderWidth: 1.5, borderColor: '#F4FFD9', overflow: 'hidden' }}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+    >
+      <View style={{ flex: 1, marginBottom: lip, borderRadius: radius * 0.75, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+        <LinearGradient colors={['#A6F75C', '#3DBB35']} style={StyleSheet.absoluteFill} />
+        <View style={{ position: 'absolute', left: 3, right: 3, top: 2, height: '36%', borderRadius: radius * 0.6, backgroundColor: 'rgba(255,255,255,0.32)' }} />
+        <Animated.View
+          style={{
+            position: 'absolute', top: -height, bottom: -height, left: 0, width: height * 0.45, backgroundColor: 'rgba(255,255,255,0.5)',
+            transform: [{ translateX: shine.interpolate({ inputRange: [0, 1], outputRange: [-height * 2, width + height * 2] }) }, { rotate: '22deg' }],
+          }}
+        />
+        <OutlineText style={{ color: '#FFFFFF', fontSize: height * 0.54, letterSpacing: 1 }} strokeWidth={height * 0.055} strokeColor="#14591B">CLAIM</OutlineText>
+      </View>
     </View>
   );
 }
@@ -215,9 +208,24 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
     loop.start();
     return () => loop.stop();
   }, [pulse]);
+  const shine = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(shine, { toValue: 1, duration: 800, easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE_DRIVER }),
+        Animated.delay(1200),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [shine]);
   const pulseScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] });
   const glowOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] });
   const btnScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] });
+
+  const reward = useRewardFly();
+  const rewardRefs = useRef<Record<string, ViewNode | null>>({}); // reward icons on the cards
+  const justClaimed = useRef(new Set<string>());
 
   const tier = daily.tier ?? 1;
   const bonus = getDailyBonus(daily);
@@ -243,7 +251,11 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
       <TouchableOpacity
         activeOpacity={ready ? 0.85 : 1}
         disabled={!ready}
-        onPress={() => (weeklyTile ? onClaimWeekly(t.id) : onClaimDaily(t.id))}
+        onPress={() => {
+          if (!(weeklyTile ? onClaimWeekly(t.id) : onClaimDaily(t.id))) return;
+          justClaimed.current.add(t.id);
+          reward.fly(r, rewardRefs.current[t.id] ?? null);
+        }}
         style={[styles.tile, weeklyTile && styles.tileWeekly, ready && styles.tileReady, t.claimed && styles.tileClaimed]}
         accessibilityRole="button"
         accessibilityLabel={`${def.title}, ${Math.min(t.have, def.target)} of ${def.target}${ready ? ', claim' : ''}`}
@@ -260,13 +272,14 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
         <View style={styles.tileBody}>
           <OutlineText style={styles.tileTitle} strokeWidth={s(1.4)} numberOfLines={2}>{def.title.toUpperCase()}</OutlineText>
           {t.claimed ? (
-            <View style={[styles.bar, styles.barClaimed]}>
-              <OutlineText style={styles.barText} strokeWidth={s(1)}>✓ CLAIMED</OutlineText>
-            </View>
+            <ClaimStamp fresh={justClaimed.current.has(t.id)}>
+              <View style={[styles.bar, styles.barClaimed]}>
+                <OutlineText style={styles.barText} strokeWidth={s(1)}>✓ CLAIMED</OutlineText>
+              </View>
+            </ClaimStamp>
           ) : ready ? (
-            <Animated.View style={[styles.bar, styles.barClaim, { transform: [{ scale: btnScale }] }]}>
-              <LinearGradient colors={['#8CF05A', '#33A52C']} style={StyleSheet.absoluteFill} />
-              <OutlineText style={styles.barClaimText} strokeWidth={s(1.2)}>TAP TO CLAIM!</OutlineText>
+            <Animated.View style={[styles.claimBtn, { transform: [{ scale: btnScale }] }]}>
+              <ClaimButton height={s(29)} shine={shine} />
             </Animated.View>
           ) : (
             <View style={styles.bar}>
@@ -275,7 +288,7 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
             </View>
           )}
         </View>
-        <View style={styles.reward} pointerEvents="none">
+        <View ref={(v) => { rewardRefs.current[t.id] = v; }} collapsable={false} style={styles.reward} pointerEvents="none">
           {rewardKind === 'coins' ? <CoinIcon size={s(32)} /> : rewardKind === 'wood' ? <WoodIcon size={s(32)} /> : <GemIcon size={s(32)} />}
           <OutlineText style={styles.rewardText} strokeWidth={s(1.6)}>{rewardAmount}</OutlineText>
           {extraGems > 0 && (
@@ -309,25 +322,25 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
     );
   };
 
-  const res = (icon: React.ReactNode, n: number) => (
-    <View style={styles.res}>
-      <View>
+  const res = (key: FlyKey, icon: React.ReactNode, n: number) => (
+    <Animated.View style={[styles.res, { transform: [{ scale: reward.bump[key] }] }]}>
+      <View ref={reward.counters[key]} collapsable={false}>
         {icon}
         <View style={styles.resPlus}><Text style={styles.resPlusText}>+</Text></View>
       </View>
-      <OutlineText style={styles.resText} strokeWidth={s(1.4)}>{n.toLocaleString()}</OutlineText>
-    </View>
+      <OutlineText style={styles.resText} strokeWidth={s(1.4)}>{Math.max(0, n - reward.pending[key]).toLocaleString()}</OutlineText>
+    </Animated.View>
   );
 
   return (
-    <View style={styles.root}>
+    <View ref={reward.root} collapsable={false} style={styles.root}>
       <LinearGradient colors={['#2B3358', '#1A1F3A']} style={StyleSheet.absoluteFill} />
 
       {/* top bar: resources, today's star, home */}
       <View style={styles.topBar}>
-        {res(<CoinIcon size={s(28)} />, coins)}
-        {res(<WoodIcon size={s(28)} />, wood)}
-        {res(<GemIcon size={s(28)} />, gems)}
+        {res('coins', <CoinIcon size={s(28)} />, coins)}
+        {res('wood', <WoodIcon size={s(28)} />, wood)}
+        {res('gems', <GemIcon size={s(28)} />, gems)}
         <View style={styles.tierPill}>
           <Text style={styles.tierStars}>{'★'.repeat(tier)}<Text style={styles.tierStarsOff}>{'★'.repeat(4 - tier)}</Text></Text>
           <Text style={styles.tierName}>{TIER_NAMES[tier]}</Text>
@@ -350,19 +363,18 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
             <OutlineText style={styles.bonusTitle} strokeWidth={s(1.6)}>Bonus</OutlineText>
             <LinearGradient colors={bonusReady ? READY_PANEL : DAILY_PANEL} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.bonusPanel}>
               <Rays count={8} gap={30} />
-              <View style={styles.bonusArt}><BonusChestIcon size={s(112)} /></View>
-              <View style={styles.bonusRewards}>
+              <View style={styles.bonusArt}><BonusChestIcon size={s(164)} /></View>
+              <View ref={(v) => { rewardRefs.current.bonus = v; }} collapsable={false} style={styles.bonusRewards}>
                 <View style={styles.bonusRw}><CoinIcon size={s(16)} /><OutlineText style={styles.bonusRwText} strokeWidth={s(1.1)}>{bonus.coins}</OutlineText></View>
                 <View style={styles.bonusRw}><GemIcon size={s(16)} /><OutlineText style={styles.bonusRwText} strokeWidth={s(1.1)}>{bonus.gems}</OutlineText></View>
-                <View style={styles.bonusRw}><PowerIcon kind="shield" size={s(16)} /><OutlineText style={styles.bonusRwText} strokeWidth={s(1.1)}>1</OutlineText></View>
+                {BATTLE_POWERS_ON && <View style={styles.bonusRw}><PowerIcon kind="shield" size={s(16)} /><OutlineText style={styles.bonusRwText} strokeWidth={s(1.1)}>1</OutlineText></View>}
               </View>
               <OutlineText style={styles.bonusSub} strokeWidth={s(1.3)}>{daily.bonusClaimed ? 'CLAIMED!' : 'Complete all'}</OutlineText>
               {!daily.bonusClaimed && <OutlineText style={styles.bonusSub2} strokeWidth={s(1.4)}>DAILY QUESTS</OutlineText>}
               {bonusReady ? (
                 <Animated.View style={{ width: '82%', transform: [{ scale: btnScale }] }}>
-                  <TouchableOpacity style={styles.bonusClaim} onPress={onClaimBonus} activeOpacity={0.85}>
-                    <LinearGradient colors={['#8CF05A', '#33A52C']} style={StyleSheet.absoluteFill} />
-                    <OutlineText style={styles.bonusClaimText} strokeWidth={s(1.3)}>CLAIM!</OutlineText>
+                  <TouchableOpacity style={styles.bonusClaim} onPress={() => { if (onClaimBonus()) reward.fly({ coins: bonus.coins, gems: bonus.gems }, rewardRefs.current.bonus ?? null); }} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Claim bonus">
+                    <ClaimButton height={s(36)} shine={shine} />
                   </TouchableOpacity>
                 </Animated.View>
               ) : (
@@ -389,6 +401,8 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
           {grid(weekly.tasks, true)}
         </View>
       </ScrollView>
+
+      <RewardFlyLayer flights={reward.flights} size={s(26)} onEnd={reward.endFlight} />
     </View>
   );
 };
@@ -448,14 +462,12 @@ const RAW_STYLES = StyleSheet.create({
     overflow: 'hidden', justifyContent: 'center',
   },
   bonusClaim: {
-    marginTop: 8, width: '100%', height: 30, borderRadius: 7, backgroundColor: '#4CB848', borderWidth: 2, borderColor: '#E4FFD0',
-    alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+    marginTop: 6, width: '100%',
   },
   bonusPulse: {
     position: 'absolute', top: -4, left: -4, right: -4, bottom: -4, borderRadius: 16,
     borderWidth: 3, borderColor: '#FFE14D', backgroundColor: 'rgba(255,214,74,0.25)',
   },
-  bonusClaimText: { color: '#FFFFFF', fontSize: 15 },
 
   // Sections
   section: { gap: 4 },
@@ -485,14 +497,14 @@ const RAW_STYLES = StyleSheet.create({
   panelWrap: { position: 'absolute', top: 3, bottom: 3, left: ART_W - 6, right: 3, overflow: 'hidden', borderRadius: 1 },
   panel: { position: 'absolute', top: 0, bottom: 0, left: 10, right: -16, transform: [{ skewX: '-8deg' }] },
   tileArt: { position: 'absolute', left: 0, top: 0, bottom: 0, width: ART_W, alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '3deg' }] },
-  tileBody: { position: 'absolute', left: ART_W + 6, right: 54, top: 6, bottom: 8, alignItems: 'center', transform: [{ skewX: '3deg' }] },
-  tileTitle: { color: '#FFFFFF', fontSize: 13, lineHeight: 16, textAlign: 'center' },
+  tileBody: { position: 'absolute', left: ART_W + 15, right: 53, top: 6, bottom: 8, alignItems: 'center', transform: [{ skewX: '3deg' }] },
+  // (clear of the panel's slanted edge on the left and of the reward on the right)
+  tileTitle: { color: '#FFFFFF', fontSize: 11.5, lineHeight: 15, textAlign: 'center' },
   bar: {
     marginTop: 'auto', width: '92%', height: 18, borderRadius: 1, backgroundColor: '#121620',
     borderWidth: 1.5, borderColor: '#000000', overflow: 'hidden', justifyContent: 'center',
   },
-  barClaim: { backgroundColor: '#3FA33A', borderColor: '#E4FFD0', height: 22 },
-  barClaimText: { color: '#FFFFFF', fontSize: 11.5, textAlign: 'center' },
+  claimBtn: { marginTop: 'auto', width: '96%' },
   barClaimed: { backgroundColor: '#1F5A3A', borderColor: '#7FD8A0' },
   barFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#3FB4F0' },
   barFillWeekly: { backgroundColor: '#C77DFF' },

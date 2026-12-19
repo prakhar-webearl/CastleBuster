@@ -7,6 +7,8 @@
  * bigger quests and bigger rewards. The star is fixed when the day's list is made.
  */
 
+import { BATTLE_POWERS_ON } from './gemShop';
+
 export type TaskKind =
   | 'play'          // finish battles (win or lose)
   | 'win'           // win battles
@@ -133,8 +135,8 @@ const BONUS_BY_TIER: Record<QuestTier, { coins: number; gems: number }> = {
   3: { coins: 300, gems: 5 },
   4: { coins: 450, gems: 7 },
 };
-export function getDailyBonus(state: DailyTasksState): { coins: number; gems: number; power: 'shield' } {
-  return { ...BONUS_BY_TIER[state.tier ?? 1], power: 'shield' };
+export function getDailyBonus(state: DailyTasksState): { coins: number; gems: number; power: 'shield' | null } {
+  return { ...BONUS_BY_TIER[state.tier ?? 1], power: BATTLE_POWERS_ON ? 'shield' : null };
 }
 
 // ---- Day list ----------------------------------------------------------------
@@ -223,6 +225,10 @@ export function rollDailyTasks(state: DailyTasksState | null | undefined, ctx: Q
     state.tasks.some((t) => !getTaskDef(t.id))
   ) {
     return freshDailyTasks(ctx, now);
+  }
+  // powers are off: an unfinished "use a power" quest can't be done, so another one takes its place
+  if (!BATTLE_POWERS_ON && state.tasks.some((t) => getTaskDef(t.id)?.kind === 'powers' && !isTaskDone(t))) {
+    state = { ...state, tasks: state.tasks.filter((t) => getTaskDef(t.id)?.kind !== 'powers' || isTaskDone(t)) };
   }
   // an older, shorter list of today: keep its quests and progress, fill up with new ones
   if (state.tasks.length < DAILY_COUNT) {

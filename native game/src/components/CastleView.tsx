@@ -223,7 +223,7 @@ export default function CastleView({
           const total = c.buildStartedAt ? c.buildEndsAt! - c.buildStartedAt : left;
           return (
             <TouchableOpacity key={key} style={[box, { zIndex: 4 }]} activeOpacity={0.85} onPress={() => onPressBuilding?.(c, remSec)} accessibilityLabel={`${name}, building`}>
-              <BuildingFx width={box.width as number} height={box.height as number} progress={total > 0 ? 1 - left / total : 0} remSec={remSec} compact upgrade={isUpgrading(c, nowMs)} />
+              <BuildingFx width={box.width as number} height={box.height as number} progress={total > 0 ? 1 - left / total : 0} remSec={remSec} upgrade={isUpgrading(c, nowMs)} />
               {renderBuilding?.(c, remSec)}
             </TouchableOpacity>
           );

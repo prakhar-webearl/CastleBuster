@@ -50,6 +50,8 @@ export const ICON_IMAGES = {
   wood: require('../../assets/common/icons/wood.png'),
   crew: require('../../assets/common/icons/crew.png'),
   home: require('../../assets/common/icons/home.png'),
+  back: require('../../assets/common/icons/back.png'),
+  bonusChest: require('../../assets/common/icons/bonus_chest.png'),
   forgeGears: require('../../assets/common/icons/forge_gears.png'),
   forgeAnvil: require('../../assets/common/icons/forge_anvil.png'),
   forgeSack: require('../../assets/common/icons/forge_sack.png'),
@@ -58,6 +60,11 @@ export const ICON_IMAGES = {
   units: require('../../assets/common/icons/units.png'),
   swords: require('../../assets/common/icons/swords.png'),
   shopLocked: require('../../assets/common/icons/shop_locked.png'),
+  cards: require('../../assets/common/icons/quest_cards.webp'),
+  statHealth: require('../../assets/common/icons/stat_health.webp'),
+  statDamage: require('../../assets/common/icons/stat_damage.webp'),
+  statBlast: require('../../assets/common/icons/stat_blast.webp'),
+  statType: require('../../assets/common/icons/stat_type.webp'),
 } as const;
 
 export type ResourceIconName = keyof typeof ICON_IMAGES;

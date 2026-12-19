@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { formatBuildTime } from '../features/castle/buildTimes';
 import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
-import { AppText as Text } from './GameText';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { GameText } from './GameText';
 import { NATIVE_DRIVER } from '../utils/animation';
 
 /**
@@ -35,25 +36,29 @@ interface Props {
   /** 0..1 how far the build is */
   progress: number;
   remSec: number;
-  /** Hide the countdown text (very small slots). */
-  compact?: boolean;
-  /** Builder size; may be taller than the slot, he then stands out above it. */
-  builderHeight?: number;
-  /** Where he stands, 0 (left) .. 1 (right). */
-  builderAt?: number;
 }
 
 /** How far each spark flies, in builder heights. */
 const SPARKS: [number, number][] = [[-0.2, -0.2], [-0.05, -0.32], [0.14, -0.28], [0.28, -0.12]];
 
-const fmt = (sec: number) => formatBuildTime(sec);
+/** 9 -> "00:09"; from an hour up "1h 05m". */
+const clock = (sec: number) =>
+  sec >= 3600 ? formatBuildTime(sec) : `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.ceil(sec) % 60).padStart(2, '0')}`;
+
+/** Thick wooden beam with a light top edge. */
+const Beam = ({ style }: { style: object }) => (
+  <View style={[styles.beam, style]}>
+    <View style={styles.beamLight} />
+  </View>
+);
 
 /**
- * "Under construction" look for a castle floor or a war-rig box: wooden scaffolding, a
- * builder (the Forge Hammer hero) heaving his own hammer with his whole body onto a stack
- * of planks, sparks and dust on every blow, a progress bar and the time left.
+ * "Under construction" look for a castle floor or a war-rig box: a thick timber frame with the
+ * wall still showing through it, a big builder (the Forge Hammer hero) heaving his hammer onto
+ * a stack of planks, sparks and dust on every blow, and a clear countdown over his head. The
+ * frame's floor beam fills up green as the work goes on.
  */
-export default function BuildingFx({ width, height, progress, remSec, compact, upgrade, builderHeight, builderAt = 0.5 }: Props) {
+export default function BuildingFx({ width, height, progress, remSec, upgrade }: Props) {
   // 0 = hammer down on the planks, 1 = raised over the shoulder
   const swing = useRef(new Animated.Value(0)).current;
   // jumps to 1 on every blow and fades: sparks, dust, planks shaking
@@ -79,12 +84,13 @@ export default function BuildingFx({ width, height, progress, remSec, compact, u
     return () => loop.stop();
   }, [swing, hit]);
 
-  const unit = Math.min(width, height * 1.6);
-  const builderH = builderHeight ?? Math.min(height * 0.82, unit * 0.62);
-  const barH = Math.max(4, height * 0.08);
+  const unit = Math.min(height, width * 1.1); // (a tower's top is a tall slot)
+  const beam = Math.max(5, unit * 0.16);
+  // taller than the slot: he stands out above it
+  const builderH = unit * 1.6;
   const builderW = builderH * ASPECT;
-  const builderLeft = width * builderAt - builderH * 0.34;
-  const builderBottom = barH + 3; // feet just above the progress bar, never behind it
+  const builderLeft = width * 0.5 - builderH * 0.34;
+  const builderBottom = beam - 1; // feet on the floor beam
   const layer = { position: 'absolute' as const, left: 0, top: 0, width: builderW, height: builderH };
   // the arms lead, the back follows: leans away while lifting, throws its weight in on the blow
   const lean = swing.interpolate({ inputRange: [0, 0.35, 1], outputRange: ['17deg', '5deg', '-9deg'] });
@@ -96,37 +102,44 @@ export default function BuildingFx({ width, height, progress, remSec, compact, u
   const hitX = builderLeft + builderH * 0.46;
   const hitY = builderBottom + builderH * 0.34;
   const p = Math.max(0, Math.min(1, progress));
-  const plank = Math.max(3, height * 0.07);
+  const pillH = Math.max(15, Math.min(28, unit * 0.46));
+  const braceW = width - beam * 2;
+  const braceH = height - beam * 2;
   const spark = Math.max(2, builderH * 0.06);
 
   return (
     <View pointerEvents="none" style={{ width, height }}>
-      {/* only the scaffolding is clipped to the slot; the builder may rise above it */}
-      <View style={[StyleSheet.absoluteFill, styles.frame]}>
-      {/* half-built shell behind the scaffolding */}
-      <View style={[StyleSheet.absoluteFill, styles.shell, upgrade && styles.shellUpgrade]} />
-      {/* rising "built" part, grows with progress */}
-      <View style={[styles.built, { height: height * (0.12 + 0.88 * p) }, upgrade && styles.builtUpgrade]} />
-      {/* scaffolding: two poles, three boards and a cross brace */}
-      <View style={[styles.pole, { left: width * 0.06, width: plank, height }]} />
-      <View style={[styles.pole, { right: width * 0.06, width: plank, height }]} />
-      {[0.22, 0.55, 0.86].map((t) => (
-        <View key={t} style={[styles.board, { top: height * t - plank / 2, height: plank }]} />
-      ))}
+      {/* the wall stays visible: a light shade, with warm work light around the builder */}
+      <View style={[StyleSheet.absoluteFill, { overflow: 'hidden', backgroundColor: upgrade ? 'rgba(30, 20, 14, 0.4)' : 'rgba(30, 20, 14, 0.6)' }]}>
+        {[2, 1.5, 1].map((t) => (
+          <View
+            key={t}
+            style={{
+              position: 'absolute', left: width * 0.5 - (unit * t) / 2, bottom: -(unit * t) * 0.35,
+              width: unit * t, height: unit * t, borderRadius: unit * t, backgroundColor: 'rgba(255, 214, 120, 0.2)',
+            }}
+          />
+        ))}
+      </View>
+      {/* diagonal brace, then posts and the top beam; the ends stick out a little */}
       <View
         style={[
-          styles.brace,
-          { width: Math.hypot(width * 0.88, height * 0.64), height: Math.max(2, plank * 0.6), left: width * 0.06, top: height * 0.22, transform: [{ rotate: `${Math.atan2(height * 0.64, width * 0.88)}rad` }], transformOrigin: 'left center' as any },
+          styles.beam,
+          {
+            left: beam, top: beam - beam * 0.35, height: beam * 0.7, width: Math.hypot(braceW, braceH),
+            transformOrigin: 'left center' as any, transform: [{ rotate: `${Math.atan2(braceH, braceW)}rad` }],
+          },
         ]}
       />
-
-      </View>
+      <Beam style={{ left: 0, top: -beam * 0.4, bottom: 0, width: beam }} />
+      <Beam style={{ right: 0, top: -beam * 0.4, bottom: 0, width: beam }} />
+      <Beam style={{ left: -beam * 0.4, right: -beam * 0.4, top: 0, height: beam }} />
 
       {/* builder at work: legs planted, torso + arms + hammer swing from the hips */}
       <Animated.View
         style={[
           layer,
-          { left: builderLeft, top: undefined, bottom: builderBottom, transform: [{ translateY: feetDy }, { scaleY: stretch }, { translateY: -feetDy }] },
+          { left: builderLeft, top: height - builderBottom - builderH, transform: [{ translateY: feetDy }, { scaleY: stretch }, { translateY: -feetDy }] },
         ]}
       >
         <Image source={BUILDER.legs} style={layer} resizeMode="stretch" />
@@ -187,31 +200,37 @@ export default function BuildingFx({ width, height, progress, remSec, compact, u
         }}
       />
 
-      {/* progress + time */}
-      <View style={[styles.barTrack, { height: barH }]}>
-        <View style={[styles.barFill, { width: `${Math.round(p * 100)}%` }]} />
-      </View>
-      {!compact && (
-        <View style={styles.timePill}>
-          <Text style={[styles.timeText, { fontSize: Math.max(9, Math.min(14, height * 0.16)) }]}>⏱ {fmt(remSec)}</Text>
+      {/* floor beam in front of his boots, with the progress in it */}
+      <View style={[styles.beam, { left: -beam * 0.4, right: -beam * 0.4, bottom: 0, height: beam + 2 }]}>
+        <View style={styles.barTrack}>
+          <View style={[styles.barFill, { width: `${Math.round(p * 100)}%` }]} />
         </View>
-      )}
+      </View>
+
+      {/* countdown clear of his head and of the raised hammer (wider than the slot, so it never wraps) */}
+      <View style={[styles.pillRow, { bottom: builderBottom + builderH * 1.1 }]}>
+        <View style={[styles.pill, { height: pillH, borderRadius: pillH * 0.3, paddingLeft: pillH * 0.22 }]}>
+          <Svg width={pillH * 0.68} height={pillH * 0.68} viewBox="0 0 24 24">
+            <Path d="M9 1.8h6M12 2v4M19 5.2l1.8 1.8" stroke="#FFFFFF" strokeWidth={2.8} strokeLinecap="round" />
+            <Circle cx={12} cy={14} r={8} fill="none" stroke="#FFFFFF" strokeWidth={3} />
+            <Path d="M12 14V9.6" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" />
+          </Svg>
+          <View style={[styles.pillTime, { marginLeft: pillH * 0.2, paddingHorizontal: pillH * 0.22 }]}>
+            <GameText style={{ color: '#FFFFFF', fontSize: pillH * 0.62, lineHeight: pillH * 0.8 }} numberOfLines={1}>{clock(remSec)}</GameText>
+          </View>
+        </View>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  frame: { overflow: 'hidden', borderRadius: 6 },
-  shell: { backgroundColor: 'rgba(150, 200, 216, 0.88)', borderWidth: 2, borderColor: '#FFC93C', borderStyle: 'dashed', borderRadius: 6 },
-  shellUpgrade: { backgroundColor: 'rgba(150, 200, 216, 0.18)' },
-  builtUpgrade: { backgroundColor: 'rgba(255, 201, 60, 0.22)' },
-  built: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(120, 82, 40, 0.55)' },
-  pole: { position: 'absolute', top: 0, backgroundColor: '#8A5A2B', borderWidth: 1, borderColor: '#6B3F17' },
-  board: { position: 'absolute', left: 0, right: 0, backgroundColor: '#B07A3E', borderWidth: 1, borderColor: '#6B3F17' },
-  brace: { position: 'absolute', backgroundColor: '#9A6631', borderWidth: 1, borderColor: '#6B3F17' },
+  beam: { position: 'absolute', backgroundColor: '#8A5730', borderWidth: 1.2, borderColor: '#55301A', borderRadius: 2, overflow: 'hidden' },
+  beamLight: { position: 'absolute', left: 0, right: 0, top: 0, height: 1.5, backgroundColor: 'rgba(255, 214, 150, 0.45)' },
   plank: { flex: 1, backgroundColor: '#C98F4C', borderWidth: 1, borderColor: '#6B3F17', borderRadius: 1 },
-  barTrack: { position: 'absolute', left: '8%', right: '8%', bottom: 3, backgroundColor: '#1F5468', borderRadius: 999, overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF' },
-  barFill: { height: '100%', backgroundColor: '#4ADE80' },
-  timePill: { position: 'absolute', top: 3, alignSelf: 'center', backgroundColor: 'rgba(42, 103, 126, 0.95)', borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
-  timeText: { color: '#FFFFFF', fontWeight: '900' },
+  barTrack: { flex: 1, margin: 1, backgroundColor: '#3B2213', borderRadius: 2, overflow: 'hidden' },
+  barFill: { height: '100%', backgroundColor: '#5BE04A' },
+  pillRow: { position: 'absolute', left: -70, right: -70, alignItems: 'center' },
+  pill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#3A2A20', borderWidth: 1.5, borderColor: '#FFD98A', overflow: 'hidden' },
+  pillTime: { alignSelf: 'stretch', justifyContent: 'center', backgroundColor: '#F59A23' },
 });

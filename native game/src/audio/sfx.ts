@@ -125,6 +125,7 @@ export type SfxName =
   | 'splash'
   | 'plop'
   | 'boat_go'
+  | 'boat_wave'
   // Vehicle
   | 'engine_rev';
 
@@ -234,6 +235,7 @@ const SOURCES: Record<SfxName, number> = {
   splash: require('../../assets/audio/splash.wav'),
   plop: require('../../assets/audio/plop.wav'),
   boat_go: require('../../assets/audio/boat_go.wav'),
+  boat_wave: require('../../assets/audio/boat_wave.wav'),
   engine_rev: require('../../assets/audio/engine_rev.wav'),
 };
 

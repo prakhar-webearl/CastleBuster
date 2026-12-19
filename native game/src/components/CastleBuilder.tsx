@@ -60,7 +60,14 @@ import { currentRig, RigBuildJob, rigBuildViews } from '../features/castle/inPro
 import CastleView, { CASTLE_ART } from './CastleView';
 import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { NATIVE_DRIVER } from '../utils/animation';
-import { HammerIcon as ForgeHammerIcon, IconLabel, ResIcon } from './MenuIcons';
+import { IconLabel, ResIcon } from './MenuIcons';
+
+const CASTLE_UI_ICONS = {
+  castleUp: require('../../assets/castle_icons/castle_up.png'),
+  tierWood: require('../../assets/castle_icons/tier_wood.png'),
+  armorUp: require('../../assets/castle_icons/armor_up.png'),
+  hammer: require('../../assets/castle_icons/hammer_badge.png'),
+} as const;
 
 /** Dark charcoal-slate fill matching the Home Page HUD panels. */
 const STEEL = ['#252934', '#12151C'] as const;
@@ -637,9 +644,9 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               </Svg>
               {[
                 selectedRig === 'war_rig'
-                  ? { label: 'MAX PIECES', icon: <CastleIcon size={s(24)} />, value: `${rigPieces}/${rigMaxPieces}` }
-                  : { label: 'MAX BLOCKS', icon: <CastleIcon size={s(24)} />, value: `${stats.builtCount}/${stats.maxBlocks}` },
-                { label: 'MAX TIER', icon: <BrickIcon size={s(24)} />, value: selectedRig === 'war_rig' ? (rigTopMat ? RIG_MATERIAL_LABEL[rigTopMat] : '-') : stats.maxTierLabel },
+                  ? { label: 'MAX PIECES', icon: <Image source={CASTLE_UI_ICONS.castleUp} style={{ width: s(26), height: s(26) }} resizeMode="contain" />, value: `${rigPieces}/${rigMaxPieces}` }
+                  : { label: 'MAX BLOCKS', icon: <Image source={CASTLE_UI_ICONS.castleUp} style={{ width: s(26), height: s(26) }} resizeMode="contain" />, value: `${stats.builtCount}/${stats.maxBlocks}` },
+                { label: 'MAX TIER', icon: <Image source={CASTLE_UI_ICONS.tierWood} style={{ width: s(26), height: s(26) }} resizeMode="contain" />, value: selectedRig === 'war_rig' ? (rigTopMat ? RIG_MATERIAL_LABEL[rigTopMat] : '-') : stats.maxTierLabel },
               ].map((row) => (
                 <View key={row.label} style={styles.statBlock}>
                   <OutlineText style={styles.statLabel} strokeWidth={s(1.2)}>{row.label}</OutlineText>
@@ -652,7 +659,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               <View style={styles.statBlock}>
                 <OutlineText style={styles.statLabel} strokeWidth={s(1.2)}>ARMOR / SPEED</OutlineText>
                 <View style={styles.statRibbon}>
-                  <View style={styles.statIconWrap}><ShieldIcon size={s(22)} /></View>
+                  <View style={styles.statIconWrap}><Image source={CASTLE_UI_ICONS.armorUp} style={{ width: s(26), height: s(26) }} resizeMode="contain" /></View>
                   <View style={styles.statInlineRow}>
                     <GameText style={styles.statValue}>{selectedRig === 'war_rig' ? `+${rigArmor}%` : stats.totalHp}</GameText>
                     <BoltIcon size={s(14)} />
@@ -832,7 +839,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 />
               </FlatFill>
               <FlatFill colors={['#FF9A3D', '#E25A12']} style={styles.workerHammer}>
-                <ForgeHammerIcon size={s(22)} />
+                <Image source={CASTLE_UI_ICONS.hammer} style={{ width: s(28), height: s(28) }} resizeMode="contain" />
                 <GameText style={styles.workerLvl}>{builderBusy ? busyTime : 'FREE'}</GameText>
               </FlatFill>
               <View style={styles.workerInfoDot}>
@@ -1182,7 +1189,7 @@ const RAW_STYLES = {
   blockBadgeText: { color: '#FFFFFF', fontSize: 9.5, fontWeight: '900' },
   gemFinishPill: {
     position: 'absolute',
-    top: -17,
+    bottom: -19, // under the floor beam and its progress; the countdown is at the top
     alignSelf: 'center',
     backgroundColor: '#3CA5CB',
     paddingHorizontal: 5,

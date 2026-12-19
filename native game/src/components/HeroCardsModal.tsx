@@ -1,15 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Polygon } from 'react-native-svg';
 import { AmmoType } from '../types/game';
 import { GameMode } from '../features/arenas/arenaRules';
 import { GrantedCard, isHeroCardClaimed } from '../features/units/heroCards';
 import { ALL_HERO_IDS, getHeroUnlockRequirement, getHeroWorld, getUpgradeCost, OwnedUnit } from '../features/units/unitsRules';
 import unitsConfig from '../features/units/unitsConfig.json';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
-import { AppText as Text, GameText } from './GameText';
-import { CardFlip, HeroCard } from './HeroCard';
+import { GameText, HudStrokeText as OutlineText } from './GameText';
+import { ResIcon } from './MenuIcons';
+import { CardFlip, HERO_CARD_RATIO, HeroCard } from './HeroCard';
 import { TouchableOpacity } from './SoundTouchable';
 
 interface Props {
@@ -29,9 +30,11 @@ interface Props {
   onPickHero?: (heroId: AmmoType) => void;
 }
 
+const HEADER_H = 56;
+
 /** Home screen's card album: claim the waiting cards, see every hero of this level as a card. */
 export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits, pending, readyHeroes, claimedIds, onClaim, onOpenUnits, onClose, onPickHero }) => {
-  const { s, fs, height } = useResponsive();
+  const { s, fs, width, height } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const [opened, setOpened] = useState<GrantedCard[] | null>(null);
   const maxLevel = unitsConfig.maxLevel ?? 5;
@@ -39,7 +42,13 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
   const owned = heroes.filter((id) => ownedUnits.some((u) => u.defId === id));
   const others = heroes.filter((id) => !owned.includes(id) && !readyHeroes.includes(id));
   const waiting = [...readyHeroes, ...pending.map((p) => p.heroId)];
-  const cardW = s(84);
+  // two full rows on the screen, as big as they fit; more cards scroll
+  const total = waiting.length + owned.length + others.length;
+  const perRow = Math.max(5, Math.min(6, Math.ceil(total / 2)));
+  const side = s(30);
+  const cardW = Math.floor(Math.min((height - s(HEADER_H + 34)) / 2 / HERO_CARD_RATIO, (width - side * 2 - s(12) * (perRow - 1)) / perRow));
+  // 1 px less than fits, so rounding never drops the last card to the next row
+  const gap = Math.floor(Math.min(s(38), (width - side * 2 - cardW * perRow) / (perRow - 1))) - 1;
 
   const claim = (ids: AmmoType[]) => {
     const got = onClaim(ids);
@@ -75,7 +84,8 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
                         ribbon={c.isNew ? 'NEW' : undefined}
                         have={u?.cards}
                         need={u ? getUpgradeCost(u.level).cards : undefined}
-                        foot={c.isNew ? `🪙 ${getHeroUnlockRequirement(c.heroId).unlockCoins}` : undefined}
+                        foot={c.isNew ? String(getHeroUnlockRequirement(c.heroId).unlockCoins) : undefined}
+                        footCoin={c.isNew}
                         footColor="#2C8FC4"
                       />
                     </CardFlip>
@@ -100,92 +110,88 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
             </View>
           </View>
         ) : (
-          <View style={[styles.panel, { maxHeight: height - s(28) }]}>
-            <LinearGradient colors={['rgba(36, 46, 86, 0.92)', 'rgba(22, 28, 58, 0.94)']} style={StyleSheet.absoluteFill} pointerEvents="none" />
-            <View style={styles.header}>
-              <GameText style={styles.title}>{gameMode === 'madmax' ? 'MAD MAX CARDS' : 'CASTLE CARDS'}</GameText>
-              <GameText style={styles.headCount}>{`${owned.length}/${heroes.length}`}</GameText>
-              <TouchableOpacity style={styles.close} onPress={close} activeOpacity={0.85} accessibilityLabel="Close cards">
-                <Svg width={s(16)} height={s(16)} viewBox="0 0 24 24" style={{ transform: [{ skewX: '6deg' }] }}>
-                  <Path d="M 5,5 L 19,19 M 19,5 L 5,19" stroke="#060810" strokeWidth={6.5} strokeLinecap="round" />
-                  <Path d="M 5,5 L 19,19 M 19,5 L 5,19" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" />
-                </Svg>
-              </TouchableOpacity>
-            </View>
+          <View style={styles.page}>
+            <LinearGradient colors={['#2B325C', '#171B36', '#090B18']} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={StyleSheet.absoluteFill} pointerEvents="none" />
+            <View style={[styles.slash, { left: '12%' }]} pointerEvents="none" />
+            <View style={[styles.slash, { left: '58%', width: s(190) }]} pointerEvents="none" />
+
+            {/* every card in one album: waiting ones first, then the crew, then the locked ones */}
             <ScrollView
               showsVerticalScrollIndicator={false}
               bounces
               decelerationRate="normal"
               nestedScrollEnabled
               overScrollMode="always"
-              style={{ flexShrink: 1 }}
-              contentContainerStyle={styles.body}
+              style={[styles.scroll, { width: perRow * cardW + perRow * gap }]}
+              contentContainerStyle={[styles.grid, { columnGap: gap, width: perRow * cardW + perRow * gap }]}
             >
-              {waiting.length > 0 ? (
-                <View style={styles.newBox}>
-                  <View style={styles.sectionRow}>
-                    <GameText style={styles.sectionNew}>{`NEW CARDS (${waiting.length})`}</GameText>
-                    {waiting.length > 1 && (
-                      <TouchableOpacity style={styles.claimAll} onPress={() => claim(waiting)} activeOpacity={0.85}>
-                        <LinearGradient colors={['#A6F038', '#52C41A']} style={styles.claimAllFill}>
-                          <GameText style={[styles.claimAllText, { transform: [{ skewX: '6deg' }] }]}>CLAIM ALL</GameText>
-                        </LinearGradient>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                  <View style={styles.grid}>
-                    {readyHeroes.map((id) => (
-                      <TouchableOpacity key={`new_${id}`} onPress={() => claim([id])} activeOpacity={0.85}>
-                        <HeroCard heroId={id} width={cardW} ribbon="NEW" foot="CLAIM" />
-                      </TouchableOpacity>
-                    ))}
-                    {pending.map((p) => (
-                      <TouchableOpacity key={`cards_${p.heroId}`} onPress={() => claim([p.heroId])} activeOpacity={0.85}>
-                        <HeroCard heroId={p.heroId} width={cardW} count={p.count} foot="CLAIM" />
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-              ) : onPickHero ? null : (
-                <Text style={styles.empty}>No new cards. Win battles and gain trophies to get more!</Text>
-              )}
-
-              <GameText style={styles.section}>MY CARDS</GameText>
-              <View style={styles.grid}>
-                {owned.map((id) => {
-                  const u = ownedUnits.find((o) => o.defId === id) as OwnedUnit;
-                  const max = u.level >= maxLevel;
-                  return (
-                    <TouchableOpacity key={id} onPress={() => openHero(id)} activeOpacity={0.85}>
-                      <HeroCard heroId={id} width={cardW} level={u.level} have={u.cards} need={max ? undefined : getUpgradeCost(u.level).cards} foot={max ? 'MAX' : undefined} footColor="#E0820F" />
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              {others.length > 0 && (
-                <>
-                  <GameText style={styles.section}>NOT OWNED YET</GameText>
-                  <View style={styles.grid}>
-                    {others.map((id) => {
-                      const { unlockArena, unlockCoins } = getHeroUnlockRequirement(id);
-                      const claimed = isHeroCardClaimed(id, claimedIds);
-                      return (
-                        <TouchableOpacity key={id} onPress={() => openHero(id)} activeOpacity={0.85}>
-                          <HeroCard
-                            heroId={id}
-                            width={cardW}
-                            locked={!claimed}
-                            foot={claimed ? `🪙 ${unlockCoins}` : unlockArena >= 28 ? `MAD MAX ${unlockArena - 27}` : `ARENA ${unlockArena + 1}`}
-                            footColor={claimed ? '#2C8FC4' : '#3B525D'}
-                          />
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </>
-              )}
+              {readyHeroes.map((id) => (
+                <TouchableOpacity key={`new_${id}`} onPress={() => claim([id])} activeOpacity={0.85}>
+                  <HeroCard heroId={id} width={cardW} ribbon="NEW" foot="CLAIM" footColor="#4DBB14" />
+                </TouchableOpacity>
+              ))}
+              {pending.map((p) => (
+                <TouchableOpacity key={`cards_${p.heroId}`} onPress={() => claim([p.heroId])} activeOpacity={0.85}>
+                  <HeroCard heroId={p.heroId} width={cardW} count={p.count} foot="CLAIM" footColor="#4DBB14" />
+                </TouchableOpacity>
+              ))}
+              {owned.map((id) => {
+                const u = ownedUnits.find((o) => o.defId === id) as OwnedUnit;
+                const max = u.level >= maxLevel;
+                return (
+                  <TouchableOpacity key={id} onPress={() => openHero(id)} activeOpacity={0.85}>
+                    <HeroCard heroId={id} width={cardW} level={u.level} have={u.cards} need={max ? undefined : getUpgradeCost(u.level).cards} foot={max ? 'MAX' : undefined} footColor="#E0820F" />
+                  </TouchableOpacity>
+                );
+              })}
+              {others.map((id) => {
+                const { unlockArena, unlockCoins } = getHeroUnlockRequirement(id);
+                const claimed = isHeroCardClaimed(id, claimedIds);
+                return (
+                  <TouchableOpacity key={id} onPress={() => openHero(id)} activeOpacity={0.85}>
+                    <HeroCard
+                      heroId={id}
+                      width={cardW}
+                      locked={!claimed}
+                      foot={claimed ? String(unlockCoins) : unlockArena >= 28 ? `MAD MAX ${unlockArena - 27}` : `ARENA ${unlockArena + 1}`}
+                      footCoin={claimed}
+                      footColor={claimed ? '#2C8FC4' : '#3A4163'}
+                    />
+                  </TouchableOpacity>
+                );
+              })}
             </ScrollView>
+
+            {/* header: black title plate off the left edge, home button off the right one (from Units: back to Units) */}
+            <View style={styles.header} pointerEvents="box-none">
+              <View style={styles.titlePlate}>
+                <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+                  <Polygon points="0,0 100,0 91,86 0,100" fill="#FFB800" />
+                  <Polygon points="0,0 98.6,0 90,79 0,93" fill="#05060C" />
+                </Svg>
+                <OutlineText style={styles.title} strokeWidth={s(1.6)} numberOfLines={1}>{gameMode === 'madmax' ? 'MAD MAX CARDS' : 'CASTLE CARDS'}</OutlineText>
+              </View>
+              <View style={styles.progress}>
+                <View style={[styles.progressFill, { width: `${(owned.length / Math.max(1, heroes.length)) * 100}%` }]} />
+                <OutlineText style={styles.progressText} strokeWidth={s(1)}>{`${owned.length}/${heroes.length}`}</OutlineText>
+              </View>
+              <View style={styles.headerMid}>
+                {waiting.length > 1 ? (
+                  <TouchableOpacity style={styles.claimAll} onPress={() => claim(waiting)} activeOpacity={0.85}>
+                    <LinearGradient colors={['#A6F038', '#52C41A']} style={styles.claimAllFill}>
+                      <OutlineText style={styles.claimAllText} strokeWidth={s(1.2)}>{`CLAIM ALL (${waiting.length})`}</OutlineText>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                ) : waiting.length === 0 && !onPickHero ? (
+                  <GameText style={styles.hint} numberOfLines={2}>Win battles and gain trophies to get new cards!</GameText>
+                ) : null}
+              </View>
+              <TouchableOpacity style={styles.close} sound="back" onPress={close} activeOpacity={0.85} hitSlop={10} accessibilityRole="button" accessibilityLabel={onPickHero ? 'Back to units' : 'Return to home'}>
+                <LinearGradient colors={['#384152', '#1C212C']} style={styles.closeFill}>
+                  <ResIcon name={onPickHero ? 'back' : 'home'} size={s(24)} style={{ transform: [{ skewX: '10deg' }] }} />
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
       </View>
@@ -194,36 +200,35 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
 };
 
 const RAW_STYLES = {
-  backdrop: { flex: 1, backgroundColor: 'rgba(6,10,24,0.55)', alignItems: 'center', justifyContent: 'center', padding: 14 },
-  panel: {
-    width: '96%', maxWidth: 680, borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 4,
-    borderColor: '#080B14', overflow: 'hidden',
+  backdrop: { flex: 1, backgroundColor: 'rgba(3,8,22,0.8)', alignItems: 'center', justifyContent: 'center' },
+  page: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' },
+  slash: { position: 'absolute', top: -80, bottom: -80, width: 110, backgroundColor: 'rgba(255,255,255,0.035)', transform: [{ rotate: '20deg' }] },
+  header: { position: 'absolute', top: 0, left: 0, right: 0, height: HEADER_H, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  titlePlate: { height: 52, paddingLeft: 30, paddingRight: 44, justifyContent: 'center' },
+  title: { color: '#FFC21A', fontSize: 23, letterSpacing: 0.8, marginTop: -4, transform: [{ rotate: '-1.5deg' }] },
+  progress: {
+    width: 110, height: 22, marginTop: 12, borderRadius: 4, backgroundColor: '#090B16', borderWidth: 2, borderColor: '#3E4670',
+    overflow: 'hidden', alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-8deg' }],
   },
-  header: {
-    flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8,
-    backgroundColor: 'rgba(10, 14, 30, 0.85)', borderBottomWidth: 2, borderBottomColor: '#080B14',
-  },
-  title: { color: '#FFC21A', fontSize: 17, letterSpacing: 0.6 },
-  headCount: { color: '#D6E8EF', fontSize: 13, flex: 1 },
+  progressFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#69D016', borderBottomWidth: 3, borderBottomColor: '#4AA50A' },
+  progressText: { color: '#FFFFFF', fontSize: 12 },
+  headerMid: { flex: 1, height: 46, alignItems: 'center', justifyContent: 'center' },
+  hint: { color: '#AEB7DA', fontSize: 11, textAlign: 'center' },
+  // runs off the right edge
   close: {
-    width: 34, height: 34, borderRadius: 8, backgroundColor: '#252B3D',
-    borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#060810', borderTopColor: '#4A5678',
-    transform: [{ skewX: '-6deg' }], alignItems: 'center', justifyContent: 'center',
+    width: 86, height: 40, marginTop: 8, marginRight: -18, borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
+    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 3,
+    borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderBottomColor: '#090C12',
+    overflow: 'hidden', transform: [{ skewX: '-10deg' }],
   },
-  closeText: { color: '#FFFFFF', fontSize: 14 },
-  body: { padding: 14, gap: 10 },
-  newBox: { backgroundColor: 'rgba(18, 48, 46, 0.78)', borderRadius: 10, borderWidth: 2, borderColor: '#080B14', padding: 10, gap: 10 },
-  sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 28 },
-  sectionNew: { color: '#FFFFFF', fontSize: 14 },
-  section: { color: '#FFC21A', fontSize: 13, marginTop: 4 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingTop: 4 },
+  closeFill: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingRight: 14 },
+  scroll: { flex: 1, alignSelf: 'center', marginTop: HEADER_H - 2 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', rowGap: 12, paddingTop: 6, paddingBottom: 14 },
   claimAll: {
-    borderRadius: 8, borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#080B14',
-    overflow: 'hidden', transform: [{ skewX: '-6deg' }],
+    borderRadius: 7, borderWidth: 2, borderColor: '#256B0B', overflow: 'hidden', transform: [{ skewX: '-6deg' }],
   },
-  claimAllFill: { paddingHorizontal: 14, paddingVertical: 5, borderBottomWidth: 2.5, borderBottomColor: '#2B7D0C' },
-  claimAllText: { color: '#FFFFFF', fontSize: 12 },
-  empty: { color: '#D6E8EF', fontSize: 11.5 },
+  claimAllFill: { paddingHorizontal: 18, paddingVertical: 6, borderBottomWidth: 3, borderBottomColor: '#2B7D0C' },
+  claimAllText: { color: '#FFFFFF', fontSize: 14, transform: [{ skewX: '6deg' }] },
   reveal: { alignItems: 'center', gap: 12, maxWidth: '100%' },
   revealTitle: { color: '#FFC21A', fontSize: 24, letterSpacing: 0.8 },
   revealScroll: { flexGrow: 0, maxWidth: '100%' },
@@ -232,7 +237,7 @@ const RAW_STYLES = {
   revealSub: { color: '#FFFFFF', fontSize: 13 },
   btnRow: { flexDirection: 'row', gap: 12 },
   btn: {
-    borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: '#080B14',
+    borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: '#E4FFD0',
     overflow: 'hidden', transform: [{ skewX: '-6deg' }],
   },
   btnFill: { paddingHorizontal: 26, paddingVertical: 8, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: '#0E3F96' },

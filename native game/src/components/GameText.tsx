@@ -64,31 +64,32 @@ function resolve(style: StyleProp<TextStyle>, tone: Tone): TextStyle {
   // No extra space above the letters on Android, so text sits centred in its button.
   st.includeFontPadding = false;
 
-  // Slanted letters lean out of their own box and the phone cuts the overhang off
-  // (the P of "MVP" read as an F, the S of "VS" lost its edge). Give them room on
-  // both sides, and enough line height for the tall strokes.
+  // Enough line height for the tall strokes of slanted letters (see leanRoom for their sides).
   if (st.fontStyle === 'italic') {
-    const size = typeof st.fontSize === 'number' ? st.fontSize : 14;
-    const side = Math.ceil(size * 0.14);
-    const hasPad = (k: keyof TextStyle) => st[k] !== undefined;
-    if (!hasPad('padding') && !hasPad('paddingHorizontal') && !hasPad('paddingLeft') && !hasPad('paddingRight')) {
-      st.paddingHorizontal = side;
-    }
-    const minLine = Math.ceil(size * 1.25);
+    const minLine = Math.ceil((typeof st.fontSize === 'number' ? st.fontSize : 14) * 1.25);
     if (typeof st.lineHeight !== 'number' || st.lineHeight < minLine) st.lineHeight = minLine;
   }
   return st;
 }
 
+// Slanted letters lean out of their own box and Android cuts off whatever is past the measured
+// text, padding or not (the S of "VS" lost its edge). Hard spaces on both sides make the
+// measured text itself wide enough.
+const leanRoom = (st: TextStyle, children: React.ReactNode) =>
+  st.fontStyle === 'italic' && typeof children === 'string' ? `\u00A0${children}\u00A0` : children;
+
 type GameTextProps = Omit<TextProps, 'style'> & { style?: StyleProp<TextStyle> };
 
 const make = (tone: Tone): React.FC<GameTextProps> => {
-  const Comp: React.FC<GameTextProps> = ({ style, children, ...rest }) => (
-    // The layout is fixed-size, so the phone's font-size setting must not stretch it.
-    <RNText allowFontScaling={false} {...rest} style={resolve(style, tone)}>
-      {children}
-    </RNText>
-  );
+  const Comp: React.FC<GameTextProps> = ({ style, children, ...rest }) => {
+    const st = resolve(style, tone);
+    return (
+      // The layout is fixed-size, so the phone's font-size setting must not stretch it.
+      <RNText allowFontScaling={false} {...rest} style={st}>
+        {leanRoom(st, children)}
+      </RNText>
+    );
+  };
   return Comp;
 };
 

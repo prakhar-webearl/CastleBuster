@@ -342,7 +342,7 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
             )}
             {b && (
               <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: 0 }}>
-                <BuildingFx width={seat.w * k} height={seat.h * k} progress={b.progress} remSec={b.remSec} upgrade={b.upgrade} compact={seat.h * k < 40} />
+                <BuildingFx width={seat.w * k} height={seat.h * k} progress={b.progress} remSec={b.remSec} upgrade={b.upgrade} />
               </View>
             )}
             {/* (a tower's top shows its pick over its whole art: drawn with the tower below) */}
@@ -379,7 +379,7 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
         const q = { x: cap.x + RIG_CAP_GEOM.padX, y: cap.y + cap.h - artH, w: RIG_GEOM.boxW, h: artH - RIG_GEOM.boxH };
         const inner = (
           <>
-            {b && <BuildingFx width={q.w * k} height={q.h * k} progress={b.progress} remSec={b.remSec} upgrade={b.upgrade} compact={q.w * k < 40} />}
+            {b && <BuildingFx width={q.w * k} height={q.h * k} progress={b.progress} remSec={b.remSec} upgrade={b.upgrade} />}
             {selectedIndex === cap.topCell && (
               <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderWidth: 3, borderColor: '#ffd23f', borderRadius: 6 }} />
             )}

@@ -1,5 +1,4 @@
 import { GAME_ATLAS_FRAMES, GAME_ATLAS_URI } from './gameAtlas';
-import { ARENA_BACKGROUND_URIS } from './arenaBackgrounds';
 import { EXTRA_CREW_URIS } from './extraCrewSprites';
 import { EXTRA_ROOF_URIS } from './extraRoofSprites';
 import { EXTRA_HULL_URIS } from './extraHullSprites';
@@ -860,20 +859,17 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const RIG_PLAYER_FLIP = {};
       let playerRig = 'castle';
       let enemyRig = 'castle';
-      const ROAD_STRIP_URIS = {
-        madmax_jungle: ${JSON.stringify(ARENA_BACKGROUND_URIS.road_madmax_jungle || '')},
-        madmax_snow: ${JSON.stringify(ARENA_BACKGROUND_URIS.road_madmax_snow || '')},
-        madmax_crystal: ${JSON.stringify(ARENA_BACKGROUND_URIS.road_madmax_crystal || '')},
-        madmax_lava: ${JSON.stringify(ARENA_BACKGROUND_URIS.road_madmax_lava || '')},
+      // Mad Max battles use the home page's picture, road included. Picture rows: top = the road's far
+      // edge, rig = where the tanks' tracks stand, soil = first row under the kerb stones, end = last good row.
+      const ROAD_PICS = {
+        madmax_jungle: { top: 441, rig: 492, soil: 586, end: 634 },
+        madmax_snow: { top: 441, rig: 492, soil: 586, end: 660 },
+        madmax_crystal: { top: 457, rig: 511, soil: 604, end: 660 },
+        madmax_lava: { top: 465, rig: 513, soil: 614, end: 637 },
       };
-      const roadStripImgs = {};
-      for (const rk in ROAD_STRIP_URIS) {
-        if (!ROAD_STRIP_URIS[rk]) continue;
-        const rim = new Image();
-        rim.onload = () => { if (currentArena && currentArena.theme === rk) paintBackground(currentArena); };
-        rim.src = ROAD_STRIP_URIS[rk];
-        roadStripImgs[rk] = rim;
-      }
+      const ROAD_PIC_W = 1164; // the middle of the picture is shown, so the scenery is not squeezed
+      const ROAD_PIC_K = 0.9; // world px per picture row on the road
+      const roadPicReady = (arena) => !!ROAD_PICS[arena.theme] && !!activeBgImg && activeBgTheme === arena.theme && activeBgImg.complete && activeBgImg.naturalWidth > 0;
       const atlasImg = new Image();
       let atlasReady = false;
       const enemyTopRoofCanvas = document.createElement('canvas');
@@ -1008,6 +1004,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const PLAYER_BACK_LIMIT = 220; // war rig
       const CASTLE_BACK_LIMIT = 130; // castle
       let playerHomeX = 255;
+      let enemyHomeX = 955;
       const MAX_PLAYER_X = 435;
       const GRAVITY = 980; // px/s^2 in virtual world
 
@@ -1121,13 +1118,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
       // Furthest forward the player may go / closest the enemy may come (centre x).
       const isTankBattle = () => isTeamWarRig('player') || isTeamWarRig('enemy');
-      function getPlayerMaxX() {
+      function getPlayerMaxX(gap = MIN_TANK_GAP) {
         if (!isTankBattle()) return Infinity;
-        return enemyX - getHalfW('enemy') - getHalfW('player') - MIN_TANK_GAP;
+        return enemyX - getHalfW('enemy') - getHalfW('player') - gap;
       }
-      function getEnemyMinX() {
+      function getEnemyMinX(gap = MIN_TANK_GAP) {
         if (!isTankBattle()) return -Infinity;
-        return playerX + getHalfW('player') + getHalfW('enemy') + MIN_TANK_GAP;
+        return playerX + getHalfW('player') + getHalfW('enemy') + gap;
       }
 
       const restCache = { player: null, enemy: null };
@@ -1230,7 +1227,61 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       bgCanvas.height = WORLD_H;
       const bgCtx = bgCanvas.getContext('2d');
 
-      const ROAD_STRIP_SURF = 46;
+      // Bend the picture's own road over the hills: thin columns, each at its ground height.
+      // (Past the world's edges the ground is mirrored, so the road's picture is too.)
+      function paintRoadCols(c, arena, from, to) {
+        const R = ROAD_PICS[arena.theme], k = ROAD_PIC_K, slice = 2;
+        const sx0 = (activeBgImg.naturalWidth - ROAD_PIC_W) / 2, sk = ROAD_PIC_W / WORLD_W;
+        const soilH = (R.end - R.soil) * k;
+        for (let x = from; x < to; x += slice) {
+          const y = getGroundY(x + slice / 2) - (R.rig - R.top) * k;
+          const mx = x < 0 ? -x - slice : x >= WORLD_W ? 2 * WORLD_W - x - slice : x;
+          const sx = sx0 + mx * sk, ssw = slice * sk;
+          c.drawImage(activeBgImg, sx, R.top, ssw, R.end - R.top, x, y, slice + 0.5, (R.end - R.top) * k);
+          // Raised road: more soil below, each piece flipped against the last so they join up.
+          let y2 = y + (R.end - R.top) * k - 1;
+          for (let i = 0; y2 < WORLD_H; i++, y2 += soilH - 1) {
+            c.save();
+            c.translate(x, i % 2 ? y2 : y2 + soilH);
+            if (i % 2 === 0) c.scale(1, -1);
+            c.drawImage(activeBgImg, sx, R.soil, ssw, R.end - R.soil, 0, 0, slice + 0.5, soilH);
+            c.restore();
+          }
+        }
+      }
+
+      // Mad Max: what shows past the two world edges. The picture's own sides (the big trees...)
+      // come first; only beyond the picture's end is it mirrored.
+      const SIDE_LAP = 2;
+      const bgSides = [0, 1].map(() => {
+        const c = document.createElement('canvas');
+        c.width = 2; c.height = 2;
+        return c;
+      });
+      let bgSidesTheme = null;
+      function paintRoadSides(arena, sceneH) {
+        const R = ROAD_PICS[arena.theme];
+        const nw = activeBgImg.naturalWidth;
+        const K = WORLD_W / ROAD_PIC_W;
+        const L = -(nw - ROAD_PIC_W) / 2 * K; // world x of the picture's left end
+        const end = WORLD_W - L;
+        bgSides.forEach((cv, i) => {
+          cv.width = BG_EDGE + SIDE_LAP; cv.height = WORLD_H;
+          const c = cv.getContext('2d');
+          const from = i ? WORLD_W - SIDE_LAP : -BG_EDGE;
+          c.translate(-from, 0);
+          c.save();
+          // (2px under the real picture, so no thin line shows where they meet)
+          c.translate(i ? 2 * end - 2 : 2 * L + 2, 0);
+          c.scale(-1, 1);
+          c.drawImage(activeBgImg, 0, 0, nw, R.top, L, 0, nw * K, sceneH);
+          c.restore();
+          c.drawImage(activeBgImg, 0, 0, nw, R.top, L, 0, nw * K, sceneH);
+          paintRoadCols(c, arena, from, from + cv.width);
+        });
+        bgSidesTheme = arena.theme;
+      }
+
       function paintUnevenTerrain(arena) {
         const w = WORLD_W, h = WORLD_H;
         const step = 16;
@@ -1281,32 +1332,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
         const baseTheme = (arena.theme || 'jungle').replace('madmax_', '');
         const bodyGrad = bgCtx.createLinearGradient(0, 575, 0, h);
-        const rStrip = roadStripImgs[arena.theme];
-        if (rStrip && rStrip.complete && rStrip.naturalWidth > 0) {
-          bgCtx.save();
-          bgCtx.clip();
-          // Bend the road strip over the hills: thin columns, each lifted by the hill height.
-          const sw = rStrip.naturalWidth;
-          const sh = rStrip.naturalHeight;
-          const slice = 4;
-          for (let x = 0; x < w; x += slice) {
-            // Follow the whole road line (base waves + hills), not just the hills: otherwise
-            // where the base road rises above GROUND_Y the painted surface stayed low and
-            // tanks resting on the real ground line floated over it.
-            const lift = GROUND_Y - getGroundY(x + slice / 2);
-            // The strip's painted road surface starts ~46 world px below its top edge (measured
-            // on all four strips), so offset it by that: the surface then lies exactly on the
-            // ground line the tanks stand on, with no gap under the tracks.
-            const H0 = h - (GROUND_Y - ROAD_STRIP_SURF);
-            const dy = GROUND_Y - ROAD_STRIP_SURF - lift;
-            const sx = (x / w) * sw;
-            const ssw = (slice / w) * sw;
-            // Same scale as a flat road (so the drawn road surface sits on the hill), then
-            // the strip's dirt bottom stretched to fill what the lift uncovered.
-            bgCtx.drawImage(rStrip, sx, 0, ssw, sh, x, dy, slice + 0.5, H0);
-            if (lift > 0.5) bgCtx.drawImage(rStrip, sx, sh * 0.7, ssw, sh * 0.3, x, dy + H0 - 2, slice + 0.5, lift + 4);
-          }
+        if (roadPicReady(arena)) {
           bgCtx.restore();
+          paintRoadCols(bgCtx, arena, 0, w);
           return;
         }
         if (baseTheme === 'jungle') {
@@ -1393,6 +1421,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       function paintBackground(arena) {
         const w = WORLD_W, h = WORLD_H;
+        bgSidesTheme = null;
         if (activeBgImg && activeBgTheme === arena.theme && activeBgImg.complete && activeBgImg.naturalWidth > 0) {
           bgCtx.clearRect(0, 0, w, h);
           if (isWater() && ['jungle', 'desert', 'snow', 'lava', 'crystal'].includes(arena.theme)) {
@@ -1400,6 +1429,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             // drops under the battle's own water and only the open lake shows above it.
             const pH = h * (WATER_KEEL_Y - WATER_DRAFT + 14) / h * 672 / 488;
             bgCtx.drawImage(activeBgImg, 0, 0, w, pH);
+          } else if (roadPicReady(arena)) {
+            // Scenery down to the road's far edge, ending just behind the lowest point of the road.
+            const R = ROAD_PICS[arena.theme];
+            let low = 0;
+            for (let x = 0; x <= w; x += 8) low = Math.max(low, getGroundY(x));
+            const sh = low - (R.rig - R.top) * ROAD_PIC_K + 2;
+            bgCtx.drawImage(activeBgImg, (activeBgImg.naturalWidth - ROAD_PIC_W) / 2, 0, ROAD_PIC_W, R.top, 0, 0, w, sh);
+            paintRoadSides(arena, sh);
           } else {
             bgCtx.drawImage(activeBgImg, 0, 0, w, h);
           }
@@ -2980,7 +3017,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // a (low) war rig below the bottom of a wide phone screen.
       let camY = CAMERA_FOCUS_Y;
       let camZoom = 1.0;
-      let portal = null; // { x, y, r, used }
+      let portal = null; // { x, y, used }
+      const PORTAL_RX = 22, PORTAL_RY = 64; // half width / height of the drawn oval
       let shootAnimTimer = 0;
       let lastShooterAmmo = null;
       let enemyShootAnimTimer = 0;
@@ -3001,37 +3039,38 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // result framing (frame stalls can't make it jump).
       let resultTween = null;
       const RESULT_CAM_T = 1.35;
-      // War rig victory, two camera moves: a close-up of the winning rig while the whole screen is
+      // Victory, two camera moves: a close-up of the winning castle / rig while the whole screen is
       // free, then (as the result panels slide in) a short glide into the corner they leave open.
-      const RIG_WIN_SHOW_T = 2.1;
-      const RIG_WIN_CLOSE_T = 1.1;
-      const RIG_WIN_CORNER_T = 0.7;
-      // Screen shares of that corner: the rig's tracks stand just above the MVP panel.
-      const RIG_WIN_CORNER = { x: 0.225, w: 0.43, top: 0.06, ground: 0.54 };
+      const WIN_SHOW_T = 2.1;
+      const WIN_CLOSE_T = 1.1;
+      const WIN_CORNER_T = 0.7;
+      // Screen shares of that corner: the tracks (or the waterline) sit just above the MVP panel.
+      const WIN_CORNER = { x: 0.225, w: 0.43, top: 0.05 };
       // Bottom of the open top-left window on the result screen (share of the height). The app
       // measures its MVP panel and sends the real value (RESULT_VIEW).
-      let resultOpenBottom = 0.54;
-      function getRigWinFrame(corner) {
-        const { rigW, rigH } = getRigDims('player');
+      let resultOpenBottom = 0.66;
+      function getWinFrame(corner) {
+        let { rigW, rigH } = getRigDims('player');
+        let gy = getRestPose(playerX, 'player').y + 6;
+        if (!isTeamWarRig('player')) {
+          // a castle: from its tower tips (flag included) down to a little water under the hull
+          const ds = getCastleDrawSize('player');
+          const foot = isWater() ? getSurfaceY(playerX) + 26 : gy;
+          rigW = ds.drawW + 16;
+          rigH = ds.drawH + 26 - (gy - foot);
+          gy = foot;
+        }
         const vw = window.innerWidth, vh = window.innerHeight;
-        const box = corner
-          ? { x: vw * RIG_WIN_CORNER.x, w: vw * RIG_WIN_CORNER.w, h: vh * (resultOpenBottom - 0.02 - RIG_WIN_CORNER.top), ground: vh * (resultOpenBottom - 0.02) }
+        // (beaten: no MVP panel below, so the wreck has the whole open left side, its middle)
+        const box = winner === 'enemy' ? { x: vw * 0.225, w: vw * 0.42, h: vh * 0.78, ground: vh * 0.88 } : corner
+          ? { x: vw * WIN_CORNER.x, w: vw * WIN_CORNER.w, h: vh * (resultOpenBottom - 0.02 - WIN_CORNER.top), ground: vh * (resultOpenBottom - 0.02) }
           : { x: vw * 0.5, w: vw * 0.82, h: vh * 0.72, ground: vh * 0.88 };
         const zoom = Math.max(0.4, Math.min(2.2, Math.min(box.w / (rigW + 16), box.h / (rigH + 16)) / viewScale));
-        const gy = getRestPose(playerX, 'player').y + 6;
         return {
           zoom,
           x: playerX - ((box.x - viewOffsetX) / viewScale - WORLD_W * 0.5) / zoom,
           y: gy - ((box.ground - viewOffsetY) / viewScale - CAMERA_FOCUS_Y) / zoom,
         };
-      }
-      // Zoom that fits the player's whole castle / rig in the open top-left window of the result screen.
-      function getResultFitZoom() {
-        const ds = getCastleDrawSize('player');
-        const objW = getHalfW('player') * 2 + 70;
-        const objH = ds.drawH + 70;
-        const winW = window.innerWidth * 0.44, winH = window.innerHeight * (resultOpenBottom - 0.06);
-        return Math.max(0.45, Math.min(1.35, Math.min(winW / objW, winH / objH) / viewScale));
       }
       // 0..1 ramp of the burnt-castle defeat effect
       let defeatBurn = 0;
@@ -3055,7 +3094,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         blocks
           .filter((b) => b.owner === 'player' && b.row > 0 && (!b.rigPart || b.rigPart === 'box'))
           .filter((b, i) => i % 2 === 0)
-          .slice(0, 6)
+          .slice(0, 3)
           .forEach((b) => {
             const R = getBlockCompRect(b);
             add(R.x0 + (R.x1 - R.x0) * (0.3 + ((b.col * 37 + b.row * 11) % 40) / 100), R.y1 - 4, 32, 'room');
@@ -3066,15 +3105,27 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         floodCtx.drawImage(playerComp, 0, 0, FLOOD_W, FLOOD_H);
         const data = floodCtx.getImageData(0, 0, FLOOD_W, FLOOD_H).data;
         const solid = (x, y) => data[(y * FLOOD_W + x) * 4 + 3] >= 128;
+        // (none of them burns in the air beside the wall: pulled in over what is still standing)
+        const row = Math.max(0, Math.min(FLOOD_H - 1, Math.floor((deck - 44) / 4)));
+        let wl = 0, wr = FLOOD_W - 1;
+        while (wl < FLOOD_W && !solid(wl, row)) wl++;
+        while (wr > wl && !solid(wr, row)) wr--;
+        if (wr - wl > 12) {
+          for (const f of out) {
+            if (f.kind !== 'deck') continue;
+            const in0 = wl * 4 - W / 2 + f.w * 0.75, in1 = wr * 4 - W / 2 - f.w * 0.75;
+            f.x = Math.max(in0, Math.min(in1, f.x));
+          }
+        }
         const top = Math.floor(FLOOD_H * 0.08);
-        for (let y = Math.floor((deck - 30) / 4); y > top; y -= 12) {
+        for (let y = Math.floor((deck - 30) / 4); y > top; y -= 34) {
           let l = 0;
           while (l < FLOOD_W && !solid(l, y)) l++;
           let r = FLOOD_W - 1;
           while (r > l && !solid(r, y)) r--;
           if (r - l < 6) continue;
-          add(l * 4 + 4, y * 4, 26 + ((y * 7) % 10), 'side');
-          add(r * 4 - 4, y * 4 + 14, 26 + ((y * 5) % 10), 'side');
+          add(l * 4 + 20, y * 4, 26 + ((y * 7) % 10), 'side');
+          add(r * 4 - 20, y * 4 + 30, 26 + ((y * 5) % 10), 'side');
         }
         const tops = [];
         for (let x = 0; x < FLOOD_W; x++) {
@@ -3092,37 +3143,65 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         runs.sort((p, q) => q.w - p.w);
         const used = [];
         for (const t of runs) {
-          if (used.length >= 4) break;
+          if (used.length >= 2) break;
           if (used.some((o) => Math.abs(o.x - t.x) < 50)) continue;
           used.push(t);
           add(t.x, t.y + 6, Math.min(36, t.w * 0.8), 'top');
         }
         return out;
       }
-      // Flame tongue sprites for the defeat fire: a soft teardrop, white-hot core to red rim.
-      let flameSprites = null;
-      function getFlameSprites() {
-        if (flameSprites) return flameSprites;
-        const make = (stops) => {
-          const c = document.createElement('canvas');
-          c.width = 64; c.height = 112;
-          const g = c.getContext('2d');
-          const gr = g.createRadialGradient(32, 84, 2, 32, 72, 52);
-          for (const [o, col] of stops) gr.addColorStop(o, col);
-          g.fillStyle = gr;
-          g.beginPath();
-          g.moveTo(32, 2);
-          g.bezierCurveTo(44, 34, 62, 58, 60, 82);
-          g.bezierCurveTo(58, 104, 6, 104, 4, 82);
-          g.bezierCurveTo(2, 58, 20, 34, 32, 2);
-          g.fill();
-          return c;
-        };
-        flameSprites = {
-          outer: make([[0, 'rgba(255,170,40,0.95)'], [0.45, 'rgba(244,90,20,0.85)'], [1, 'rgba(170,30,10,0)']]),
-          core: make([[0, 'rgba(255,255,225,1)'], [0.4, 'rgba(255,226,110,0.95)'], [1, 'rgba(255,160,40,0)']]),
-        };
-        return flameSprites;
+      // Real-looking fire for the defeat: one flame worked out pixel by pixel from rising noise, as a
+      // strip of frames that loops. It is made once, a frame per tick (it would stall as one job),
+      // and every fire on the wreck plays it from its own spot, size and side.
+      const FIRE_N = 30, FIRE_W = 84, FIRE_H = 140, FIRE_SECS = 1.25;
+      let fireSheet = null;
+      let fireReady = 0; // frames made so far
+      let fireAge = 0; // secs the wreck has been burning
+      const FIRE_LAT = Array.from({ length: 64 * 64 }, () => Math.random());
+      function fireNoise(x, y, period) {
+        const xi = Math.floor(x), yi = Math.floor(y);
+        let u = x - xi, v = y - yi;
+        u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+        const x0 = xi & 63, x1 = (xi + 1) & 63;
+        const y0 = ((yi % period) + period) % period * 64, y1 = (((yi + 1) % period) + period) % period * 64;
+        const a = FIRE_LAT[y0 + x0], b = FIRE_LAT[y0 + x1], c = FIRE_LAT[y1 + x0], d = FIRE_LAT[y1 + x1];
+        return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+      }
+      function makeFireFrame() {
+        if (!fireSheet) {
+          fireSheet = document.createElement('canvas');
+          fireSheet.width = FIRE_W * FIRE_N;
+          fireSheet.height = FIRE_H;
+        }
+        const g = fireSheet.getContext('2d');
+        const img = g.createImageData(FIRE_W, FIRE_H);
+        const T = fireReady / FIRE_N;
+        for (let py = 0; py < FIRE_H; py++) {
+          const uy = 1 - (py + 0.5) / FIRE_H; // 0 at the foot, 1 at the tip
+          const qy = uy * 1.12 - 0.25;
+          for (let px = 0; px < FIRE_W; px++) {
+            const qx = ((px + 0.5) / FIRE_W - 0.5) * 1.1;
+            // rising turbulence: finer swirls climb faster (whole turns, so the strip loops)
+            const nx = qx * 3.6 + 20, ny = uy * 3.8;
+            const n = fireNoise(nx, ny - T * 4, 4) * 0.5
+              + fireNoise(nx * 2 + 7, ny * 2 - T * 8, 8) * 0.27
+              + fireNoise(nx * 4 + 3, ny * 4 - T * 24, 16) * 0.15
+              + fireNoise(nx * 8 + 11, ny * 8 - T * 64, 32) * 0.08;
+            const lean = (fireNoise(5, ny * 0.8 - T * 4, 4) - 0.5) * 0.3 * uy;
+            const dx = (qx - lean) * (1.45 + qy * 1.5), dy = qy * 0.74;
+            const c = 1 - 15 * Math.pow(Math.max(0, Math.sqrt(dx * dx + dy * dy) - n * Math.max(0, qy + 0.27) * 1.15), 1.2);
+            if (c <= 0) continue;
+            const heat = Math.max(0, Math.min(1, (n * 1.5 - 0.1) * c * (1.12 - uy * 0.75)));
+            const al = Math.min(1, c * 1.6) * (1 - Math.pow(uy, 4)) * Math.min(1, uy * 9) * Math.min(1, heat * 4);
+            const i = (py * FIRE_W + px) * 4;
+            img.data[i] = 255 * Math.min(1, 0.55 + heat * 1.6);
+            img.data[i + 1] = 255 * Math.min(1, 0.05 + Math.pow(heat, 1.35) * 1.35);
+            img.data[i + 2] = 255 * Math.min(1, 0.02 + Math.pow(heat, 4) * 1.1);
+            img.data[i + 3] = 255 * Math.max(0, al);
+          }
+        }
+        g.putImageData(img, fireReady * FIRE_W, 0);
+        fireReady++;
       }
       let fxLayer = null;
       let fxLayerCtx = null;
@@ -3339,7 +3418,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       function getMoveBonus() {
         // Advancing forward (up to +180px) boosts shot speed & impact damage up to +18%
-        const adv = Math.max(0, (playerX - PLAYER_CX) / (MAX_PLAYER_X - PLAYER_CX));
+        const adv = Math.max(0, Math.min(1, (playerX - PLAYER_CX) / (MAX_PLAYER_X - PLAYER_CX)));
         return 1 + adv * 0.18;
       }
 
@@ -3370,6 +3449,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         shoves = [];
         sway.player = { t: 9, amp: 0 };
         sway.enemy = { t: 9, amp: 0 };
+        calmWater();
+        clearZone();
         floatingTexts = [];
         playerCraters = [];
         enemyCraters = [];
@@ -3456,7 +3537,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         resolveTimer = 0;
         winner = null;
         winnerRevealTimer = 0;
-        resultOpenBottom = 0.54;
+        resultOpenBottom = 0.66;
         resultTween = null;
         defeatBurn = 0;
         blocksDestroyed = 0;
@@ -3481,11 +3562,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         enemyX = isTeamWarRig('enemy') ? Math.min(ENEMY_CX, WORLD_W - getRigDims('enemy').rigW / 2 - 4) : ENEMY_CX;
         // Every enemy starts a little closer or further away, as far as the two tanks have room.
         const shift = Number(arena && arena.enemyShift) || 0;
-        if (shift < 0) enemyX = Math.min(enemyX, Math.max(enemyX + shift, getEnemyMinX() + 40));
+        if (shift < 0) enemyX = Math.min(enemyX, Math.max(enemyX + shift, getEnemyMinX() + 95)); // (leaves room for a 2X zone)
         else if (shift > 0) enemyX = isTeamWarRig('enemy') ? Math.min(enemyX + shift, WORLD_W - getRigDims('enemy').rigW / 2 - 4) : enemyX + shift;
         // Long rigs: keep the no-go gap from the first frame (player backs off if needed).
         playerX = Math.min(playerX, Math.max(getHalfW('player') + 4, getPlayerMaxX()));
         playerHomeX = playerX;
+        enemyHomeX = enemyX;
         enemyTargetX = enemyX;
         enemyVel = 0;
         enemyWheelSpin = 0;
@@ -3610,7 +3692,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // the player's selected hero throws from its hand (where the object was held)
         const hw = handWorld[owner + ':' + ammoId];
         if (hw && nowSec - hw.t < 0.4) return { x: hw.x, y: hw.y };
-        if (u) return { x: u.x, y: u.y };
+        if (u) return rideTo(owner, u.x, u.y);
         const cx = owner === 'player' ? playerX : enemyX;
         return { x: cx + (owner === 'player' ? 45 : -45), y: getGroundY(cx) - 160 };
       }
@@ -3876,15 +3958,142 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       // ---------- Water (arena battles) ----------
       // Every castle rides the swell a little. Only the picture moves: walls, hits and the shot's
-      // path stay put, and the swell calms down while the player aims.
+      // path stay put, and the swell calms down while the player aims. (A big wave is different:
+      // see below, it moves the aim and the target for real.)
       const floatCalm = { player: 1, enemy: 1 };
       function getFloat(team) {
         if (!isWater()) return { dy: 0, rot: 0 };
         const k = floatCalm[team];
         const ph = team === 'player' ? 0 : 2.4;
-        return { dy: Math.sin(nowSec * 1.5 + ph) * 3 * k, rot: Math.sin(nowSec * 1.1 + ph + 0.8) * 0.009 * k };
+        const r = ride[team];
+        return { dy: Math.sin(nowSec * 1.5 + ph) * 3 * k + r.dy, rot: Math.sin(nowSec * 1.1 + ph + 0.8) * 0.009 * k + r.rot };
       }
-      const waterWave = (x) => Math.sin(x * 0.021 + nowSec * 1.15) * 3.6 + Math.sin(x * 0.048 - nowSec * 0.8) * 1.6;
+
+      // ---- Big wave ----
+      // Now and then a big wave runs across the water, from either side. It lifts and tilts each
+      // castle as it passes under it, and the castle keeps rocking for a moment afterwards.
+      // While a castle leans, its shots leave leaning too (the aim guide shows it live), and the
+      // walls and heroes a shot has to hit are where the rocking castle really is.
+      const WAVE_H = 62; // px, crest above the still water
+      const WAVE_SPEED = 430; // px/s
+      const WAVE_CRESTS = [[0, 1], [205, 0.62], [390, 0.36]]; // px behind the front, share of the height
+      const WAVE_W = 78; // px, half width of a crest
+      const WAVE_AIM = 1.7; // how much of the castle's lean goes into the shot
+      const RIDE_MAX = 0.16; // rad, the most a castle leans
+      let bigWave = null; // { dir, x (the front), k (strength), hit: {player, enemy}, spray }
+      let waveDue = 12; // seconds of battle until the next one
+      let waveFor = ''; // who it is meant to catch: 'foe' (about to throw) or 'any'
+      const ride = { player: { dy: 0, vy: 0, rot: 0, vr: 0 }, enemy: { dy: 0, vy: 0, rot: 0, vr: 0 } };
+      function calmWater() {
+        bigWave = null;
+        waveDue = 9 + Math.random() * 12;
+        waveFor = '';
+        for (const t of ['player', 'enemy']) ride[t] = { dy: 0, vy: 0, rot: 0, vr: 0 };
+      }
+      // Height of the big wave over the still water at x.
+      function waveH(x) {
+        if (!bigWave) return 0;
+        let h = 0;
+        for (const [back, share] of WAVE_CRESTS) {
+          const d = (x - (bigWave.x - bigWave.dir * back)) / WAVE_W;
+          if (d > -3.2 && d < 3.2) h += share * Math.exp(-d * d);
+        }
+        return h * WAVE_H * bigWave.k;
+      }
+      function startWave(dir, k) {
+        bigWave = { dir, k, x: dir > 0 ? -230 : WORLD_W + 230, hit: {}, spray: 0 };
+        waveDue = 13 + Math.random() * 15;
+        waveFor = '';
+        sfx('boat_wave');
+        call('BIG WAVE!', true, { slot: 'wave', size: 0.8, life: 1.3, color: '#7dd3fc', edge: '#0c4a6e' });
+      }
+      function updateWave(dt) {
+        if (!isWater() || practiceMode || blocks.length === 0) return;
+        if (!bigWave && introTimer <= 0 && !winner) {
+          waveDue -= dt;
+          if (waveDue <= 0) {
+            if (!waveFor) waveFor = Math.random() < 0.45 ? 'foe' : 'any';
+            // Meant for the enemy: it sets off as your shot lands, so it is there when the enemy throws.
+            const foeNext = turn === 'player' && isResolvingShot && !pendingShot && projectiles.length === 0;
+            // Any other time: not in the middle of a throw, nor when you have no time left to wait it out.
+            // On your turn it comes while you aim (or after a few seconds, if you do not).
+            const open = !isResolvingShot && (turn === 'enemy' || (turnTimer > 8 && (isAiming || waveDue < -5)));
+            const k = 0.75 + Math.random() * 0.4;
+            if (waveFor === 'foe' && foeNext) startWave(-1, k);
+            else if ((waveFor === 'any' || waveDue < -14) && open) startWave(Math.random() < (turn === 'player' ? 0.7 : 0.3) ? 1 : -1, k); // mostly from the thrower's side
+          }
+        }
+        if (bigWave) {
+          const w = bigWave;
+          w.x += w.dir * WAVE_SPEED * dt;
+          w.spray += dt;
+          if (w.spray > 0.045) {
+            // foam blown off the crest
+            w.spray = 0;
+            const x = w.x + (Math.random() - 0.3) * 50 * w.dir;
+            trails.push({
+              x, y: getSurfaceY(x) - waveH(x) - 2, vx: w.dir * (120 + Math.random() * 190), vy: -(50 + Math.random() * 120),
+              r: 2 + Math.random() * 3, color: rgba(waterColors().foam, 1), life: 0.6, maxLife: 0.6, isDrop: true, floor: getSurfaceY(x) + 3,
+            });
+          }
+          for (const team of ['player', 'enemy']) {
+            const side = (team === 'player' ? playerX : enemyX) - w.dir * 130; // the side it runs into
+            if (w.hit[team] || (w.x - side) * w.dir < 0) continue;
+            w.hit[team] = true;
+            spawnSplash(side, 1.25 * w.k);
+            screenShake = Math.max(screenShake, 6 * w.k);
+            shakeTime = 0;
+            if (team === 'player') buzz('fight');
+          }
+          const end = WAVE_CRESTS[WAVE_CRESTS.length - 1][0] + WAVE_W * 3;
+          if (w.dir > 0 ? w.x - end > WORLD_W + 230 : w.x + end < -230) bigWave = null;
+        }
+        // The hull follows the water under it like a float on a spring: up and over the crest,
+        // then a few smaller swings until it is still again.
+        for (const team of ['player', 'enemy']) {
+          const r = ride[team];
+          const cx = team === 'player' ? playerX : enemyX;
+          const l = waveH(cx - 115), m = waveH(cx), q = waveH(cx + 115);
+          const wantY = -(l + m + q) / 3 * 0.72;
+          const wantR = Math.atan2(l - q, 230) * 0.46; // left side up = leaning right
+          r.vy += ((wantY - r.dy) * 38 - r.vy * 5.5) * dt;
+          r.dy += r.vy * dt;
+          r.vr += ((wantR - r.rot) * 20 - r.vr * 1.1) * dt;
+          r.rot = Math.max(-RIDE_MAX, Math.min(RIDE_MAX, r.rot + r.vr * dt));
+          if (!bigWave && Math.abs(r.dy) < 0.05 && Math.abs(r.rot) < 0.0006 && Math.abs(r.vr) < 0.004 && Math.abs(r.vy) < 0.2) ride[team] = { dy: 0, vy: 0, rot: 0, vr: 0 };
+        }
+      }
+      // What a castle's lean does to its shots, in shot terms (up from level, toward the foe).
+      const waveAim = (team) => ride[team].rot * (team === 'player' ? -1 : 1) * WAVE_AIM;
+      const riding = (team) => ride[team].rot !== 0 || ride[team].dy !== 0;
+      // A spot on a castle at rest -> where the wave has it now, and back again.
+      function rideTo(team, x, y) {
+        const cx = team === 'player' ? playerX : enemyX;
+        const cy = getRestPose(cx, team).y;
+        const r = ride[team], c = Math.cos(r.rot), n = Math.sin(r.rot);
+        return { x: cx + (x - cx) * c - (y - cy) * n, y: cy + r.dy + (x - cx) * n + (y - cy) * c };
+      }
+      function rideFrom(team, x, y) {
+        const cx = team === 'player' ? playerX : enemyX;
+        const cy = getRestPose(cx, team).y;
+        const r = ride[team], c = Math.cos(r.rot), n = Math.sin(r.rot);
+        const dx = x - cx, dy = y - cy - r.dy;
+        return { x: cx + dx * c + dy * n, y: cy - dx * n + dy * c };
+      }
+      // Draws things that sit on walls and heroes (fire, ice, stars) where the wave has them now.
+      function drawRiding(draw) {
+        if (!riding('player') && !riding('enemy')) { draw(); return; }
+        const kept = [];
+        for (const o of blocks.concat(crewUnits)) {
+          if (!riding(o.owner)) continue;
+          kept.push([o, o.x, o.y]);
+          const p = rideTo(o.owner, o.x, o.y);
+          o.x = p.x;
+          o.y = p.y;
+        }
+        try { draw(); } finally { for (const [o, x, y] of kept) { o.x = x; o.y = y; } }
+      }
+      const waterWave = (x) => Math.sin(x * 0.021 + nowSec * 1.15) * 3.6 + Math.sin(x * 0.048 - nowSec * 0.8) * 1.6 - waveH(x);
       const WATER_GLINTS = [];
       for (let i = 0; i < 46; i++) {
         const n = (k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
@@ -3909,7 +4118,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const step = 18;
         x0 = Math.floor(x0 / step) * step;
         const near = (x) => S + waterWave(x);
-        const low = (x) => S + 54 + Math.sin(x * 0.013 + 4.4 - nowSec * 0.55) * 6;
+        const low = (x) => S + 54 + Math.sin(x * 0.013 + 4.4 - nowSec * 0.55) * 6 - waveH(x) * 0.45;
         const trace = (fn, dy) => {
           ctx.beginPath();
           ctx.moveTo(x0, fn(x0) + dy);
@@ -3950,6 +4159,244 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         ctx.lineWidth = 4;
         trace(near, 0);
         ctx.stroke();
+        // white caps: thick foam over each crest, streaks running down its back
+        if (bigWave) {
+          ctx.lineCap = 'round';
+          for (const [back, share] of WAVE_CRESTS) {
+            const at = bigWave.x - bigWave.dir * back;
+            if (at < x0 - 90 || at > x1 + 90) continue;
+            for (const [from, to, dy, w, a] of [[-46, 38, 1, 11, 0.95], [-78, -20, 13, 5, 0.6], [-96, -44, 25, 3.5, 0.42]]) {
+              ctx.globalAlpha = a;
+              ctx.lineWidth = w * (0.45 + 0.55 * share);
+              ctx.beginPath();
+              for (let i = 0; i <= 8; i++) {
+                const x = at + bigWave.dir * (from + ((to - from) * i) / 8);
+                const y = near(x) + dy;
+                if (i) ctx.lineTo(x, y);
+                else ctx.moveTo(x, y);
+              }
+              ctx.stroke();
+            }
+          }
+        }
+        ctx.restore();
+      }
+      // ---------- 2X zone (castle and tank battles) ----------
+      // Some turns a green stretch lights up near the side whose turn it is (never both sides at
+      // once). Drive one end of the hull into it and throw from there: every object is doubled.
+      // Both sides get the same number of zones (they are dealt in shuffled pairs, so nobody is ever
+      // more than one ahead), from the same range of distances.
+      const ZONE_SIZES = [105, 76]; // px, half its length (the short one when two long tanks leave little road)
+      const ZONE_GAP = 45; // px of road two tanks keep when one drives for a zone
+      const ZONE_IN = 35; // px the end of the hull has to be past the zone's edge
+      const ZONE_NEAR = 90, ZONE_FAR = 230; // px a side has to drive to be in
+      const ZONE_TANK = 0.88; // the most of a full tank that drive may need
+      const ZONE_FRONT = 220; // px ahead of its usual spot a side may go for a zone
+      const ZONE_GO = { weaker: 0.7, equal: 0.8, stronger: 0.88, boss: 0.95 }; // how often the enemy drives for it
+      let zone = null; // { team, x, toX (the hull's x that puts it right in), t, lit, done, out }
+      let zoneTurn = 'player'; // the turn it was last rolled for
+      let zoneBag = []; // who gets the next ones
+      let zoneWait = 1; // turns still to go before the next one may come
+      const dealZones = () => (Math.random() < 0.5 ? ['player', 'enemy'] : ['enemy', 'player']);
+      function clearZone() {
+        zone = null;
+        zoneTurn = 'player'; // (the very first turn has none)
+        zoneBag = dealZones();
+        zoneWait = 1 + Math.floor(Math.random() * 3);
+      }
+      // Where the two ends of the hull / track stand, from its middle.
+      const hullFoot = (team) => (isTeamWarRig(team) ? Math.max(60, getRigDims(team).rigW / 2 - 64) : 105);
+      function inZone(team) {
+        if (!zone || zone.team !== team || zone.done) return false;
+        const cx = team === 'player' ? playerX : enemyX, f = hullFoot(team);
+        return Math.min(Math.abs(cx - f - zone.x), Math.abs(cx + f - zone.x)) < zone.half - ZONE_IN;
+      }
+      // How far (x) a side can really drive this turn: [furthest left, furthest right].
+      function zoneReach(team) {
+        const reach = 344 * castleSpeedMult * ZONE_TANK; // (the enemy is held to your tank's reach)
+        const tanks = isTankBattle();
+        if (team === 'player') {
+          const back = playerHomeX - (tanks ? PLAYER_BACK_LIMIT : CASTLE_BACK_LIMIT);
+          const front = Math.min(Math.max(PLAYER_CX, playerHomeX) + ZONE_FRONT, tanks ? getPlayerMaxX(ZONE_GAP) : enemyX - 400);
+          return [Math.max(back, playerX - reach), Math.min(front, playerX + reach)];
+        }
+        const front = Math.max(ENEMY_CX - ZONE_FRONT, tanks ? getEnemyMinX(ZONE_GAP) : playerX + 400);
+        const back = isTeamWarRig(team) ? WORLD_W - getRigDims('enemy').rigW / 2 - 4 : ENEMY_CX + 110;
+        return [Math.max(front, enemyX - reach), Math.min(back, enemyX + reach)];
+      }
+      function makeZone(team) {
+        const cx = team === 'player' ? playerX : enemyX;
+        const foe = team === 'player' ? 'enemy' : 'player';
+        const foeEdge = team === 'player' ? enemyX - getHalfW('enemy') : playerX + getHalfW('player');
+        const reach = zoneReach(team);
+        const spots = [];
+        for (const half of ZONE_SIZES) for (const dir of spots.length ? [] : [-1, 1]) {
+          const room = dir < 0 ? cx - reach[0] : reach[1] - cx;
+          const toFoe = dir === (team === 'player' ? 1 : -1);
+          // from the hull's middle to the zone's far edge, without the drive itself
+          const rest = hullFoot(team) + 2 * half - ZONE_IN;
+          const space = toFoe ? (foeEdge - cx) * dir - 8 : (dir < 0 ? cx + 40 : WORLD_W + 40 - cx);
+          const hi = Math.min(ZONE_FAR, room, space - rest);
+          if (hi < ZONE_NEAR) continue;
+          const need = hi - Math.pow(Math.random(), 1.4) * (hi - ZONE_NEAR); // more often far than near
+          spots.push({ x: cx + dir * (need + rest - half), toX: cx + dir * Math.min(need + 25, room), dir, half });
+        }
+        if (!spots.length) return null;
+        const at = spots[Math.floor(Math.random() * spots.length)];
+        return { team, foe, x: at.x, toX: at.toX, dir: at.dir, half: at.half, t: 0, lit: 0, wasIn: false, done: false, out: 0 };
+      }
+      // As its throw flies, a side that went for a zone rolls back to its usual spot. So does one
+      // that stands where the next zone would not fit: both sides always have the same room.
+      function rollHome(team) {
+        if (practiceMode) return;
+        const went = zone && zone.team === team;
+        if (!went && makeZone(zoneBag[0])) return;
+        const from = team === 'player' ? playerX : enemyX;
+        const to = team === 'player' ? playerHomeX : enemyHomeX;
+        if (Math.abs(to - from) < 12) return;
+        shoves.push({ team, from, to, dir: Math.sign(to - from), t: -0.25, secs: 0.5 + Math.abs(to - from) / 170, home: true });
+      }
+      function updateZone(dt) {
+        if (practiceMode || blocks.length === 0) return;
+        if (turn !== zoneTurn) {
+          zoneTurn = turn;
+          if (zone && !zone.done) rollHome(zone.team); // (its turn ran out on the way)
+          zone = null;
+          if (zoneWait > 0) zoneWait--;
+          else if (!winner && zoneBag[0] === turn) {
+            zone = makeZone(turn); // (no room for one right now: the same side gets it on its next turn)
+            if (zone) {
+              zoneBag.shift();
+              if (!zoneBag.length) zoneBag = dealZones();
+              zoneWait = 1 + Math.floor(Math.random() * 3);
+              sfx('gadget');
+              call('2X ZONE!', turn === 'player', { slot: 'wave', size: 0.7, life: 1.2, color: '#a3ff4d', edge: '#14532d' });
+            }
+          }
+        }
+        if (!zone) return;
+        zone.t += dt;
+        const on = inZone(zone.team);
+        if (on && !zone.wasIn) {
+          sfx('portal');
+          if (zone.team === 'player') buzz('tick');
+          trails.push({ x: zone.x, y: getSurfaceY(zone.x) - 10, r: 20, maxR: 110, color: 'rgba(190,255,90,0.95)', life: 0.45, maxLife: 0.45, isRing: true });
+        }
+        zone.wasIn = on;
+        zone.lit += ((on ? 1 : 0) - zone.lit) * Math.min(1, dt * 9);
+        if (zone.done || winner) {
+          zone.out += dt;
+          if (zone.out > 0.5) zone = null;
+        }
+      }
+      function drawZone() {
+        if (!zone) return;
+        const z = zone;
+        const show = Math.min(1, z.t / 0.3) * Math.max(0, 1 - z.out / 0.5);
+        if (show <= 0) return;
+        const wet = isWater();
+        const yAt = (x) => (wet ? getSurfaceY(x) + waterWave(x) : getGroundY(x));
+        const l = z.x - z.half, q = z.x + z.half;
+        const tilt = Math.atan2(yAt(q) - yAt(l), q - l);
+        const up = 84, down = 78; // above / below the surface line
+        // a spot h px straight out of the road at x (negative = into it)
+        const pt = (x, h) => [x + Math.sin(tilt) * h, yAt(x) - Math.cos(tilt) * h];
+        const N = 10;
+        const edge = (h, back) => {
+          for (let i = 0; i <= N; i++) ctx.lineTo(...pt(l + ((q - l) * (back ? N - i : i)) / N, h));
+        };
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        // green light standing on the road and soaking into it
+        ctx.save();
+        ctx.beginPath();
+        edge(up, false);
+        edge(-down, true);
+        ctx.closePath();
+        ctx.clip();
+        const mid = pt(z.x, 0), a = pt(z.x, up), b = pt(z.x, -down);
+        const g = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
+        const on = 0.16 * z.lit + 0.05 * Math.sin(nowSec * 5);
+        g.addColorStop(0, 'rgba(120,255,60,0)');
+        g.addColorStop(0.5, 'rgba(70,235,20,' + (0.5 + on) + ')');
+        g.addColorStop(0.56, 'rgba(60,210,10,' + (0.62 + on) + ')');
+        g.addColorStop(1, 'rgba(60,200,10,' + (0.2 + on * 0.5) + ')');
+        ctx.globalAlpha = show;
+        ctx.fillStyle = g;
+        ctx.fillRect(l - 60, mid[1] - 170, q - l + 120, 340);
+        // white arrows climbing up through the ground
+        const rise = (nowSec * (0.7 + z.lit * 0.9)) % 1;
+        ctx.fillStyle = '#ffffff';
+        for (let row = 0; row < 5; row++) {
+          const h = -down - 14 + (row + rise) * 24;
+          if (h > -9) continue;
+          ctx.globalAlpha = show * Math.min(1, (h + down + 14) / 22) * Math.min(1, (-9 - h) / 9) * 0.88;
+          for (let col = -4; col <= 3; col++) {
+            const c = pt(z.x + col * 30 + (row % 2 ? 15 : 0), h);
+            const cs = Math.cos(tilt), sn = Math.sin(tilt);
+            ctx.beginPath();
+            [[0, -8], [12, 2], [12, 9], [0, -1], [-12, 9], [-12, 2]].forEach(([x, y], i) => {
+              const X = c[0] + x * cs - y * sn, Y = c[1] + x * sn + y * cs;
+              if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y);
+            });
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+        // the bright line along the surface
+        ctx.globalAlpha = show;
+        for (const [w, col] of [[11 + z.lit * 5, 'rgba(120,255,60,0.45)'], [6, '#39ff14']]) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = w;
+          ctx.beginPath();
+          edge(0, false);
+          ctx.stroke();
+        }
+        // white ends
+        ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+        ctx.lineWidth = 3;
+        for (const x of [l, q]) {
+          ctx.beginPath();
+          ctx.moveTo(...pt(x, up * 0.72));
+          ctx.lineTo(...pt(x, -down));
+          ctx.stroke();
+        }
+        // the wooden 2X sign at the far end
+        const s = pt(z.dir > 0 ? q : l, 0);
+        const pop = Math.min(1, z.t / 0.35);
+        const k = 1.3 * (1 - Math.pow(1 - pop, 3)) * (1 + z.lit * (0.18 + 0.05 * Math.sin(nowSec * 9)));
+        ctx.translate(s[0], s[1]);
+        ctx.rotate(tilt * 0.6 + Math.sin(nowSec * 2.2) * 0.02);
+        ctx.scale(k, k);
+        ctx.fillStyle = '#4d9a2a';
+        ctx.strokeStyle = '#2c5c17';
+        ctx.lineWidth = 2.5;
+        roundRectPath(ctx, -5, -66, 10, 72, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#6b3410';
+        ctx.lineWidth = 3;
+        for (const [x, y, w, col, rot] of [[-33, -82, 66, '#c9772e', 0.03], [-31, -62, 62, '#b5651f', -0.03]]) {
+          ctx.save();
+          ctx.rotate(rot);
+          ctx.fillStyle = col;
+          roundRectPath(ctx, x, y, w, 20, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(255,220,160,0.35)';
+          ctx.fillRect(x + 6, y + 4, w - 12, 2.5);
+          ctx.restore();
+        }
+        ctx.font = '900 30px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = '#5a2a0a';
+        ctx.strokeText('2X', 0, -61);
+        ctx.fillStyle = z.lit > 0.5 ? '#d9ff6b' : '#ffffff';
+        ctx.fillText('2X', 0, -62);
         ctx.restore();
       }
       // Foam where the water meets a hull; it piles up behind while the castle sails.
@@ -4493,8 +4940,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const o = opts || {};
         calls = calls.filter((c) => c.slot !== (o.slot || 'main'));
         calls.push({ text, sub: o.sub || '', slot: o.slot || 'main', t: 0, life: o.life || 1.45, size: o.size || 1,
-          color: o.color || (mine ? '#fde047' : '#fca5a5'), edge: o.edge || (mine ? '#b45309' : '#991b1b') });
+          fill: o.fill, color: o.color || (mine ? '#fde047' : '#fca5a5'), edge: o.edge || (mine ? '#b45309' : '#991b1b') });
       }
+      // Each step of the countdown gets hotter: blue, gold, red, then a fiery FIGHT!
+      const COUNT_LOOK = [
+        { fill: ['#D8FBFF', '#35D0FF', '#1173F0'], color: '#35D0FF', edge: '#07307F' },
+        { fill: ['#FFFBC2', '#FFD21F', '#FF9500'], color: '#FFD21F', edge: '#8A3B00' },
+        { fill: ['#FFD3C2', '#FF5A4D', '#E0113F'], color: '#FF5A4D', edge: '#6E0424' },
+        { fill: ['#FFF7A0', '#FFB300', '#FF3D1F'], color: '#FFB300', edge: '#7A0F1D' },
+      ];
       // 3, 2, 1 in the last COUNT_T seconds of the intro, FIGHT! as the first turn starts
       function countdownTick(was, now) {
         const step = COUNT_T / 3;
@@ -4502,11 +4956,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (idx < 0 || idx === countShown) return;
         countShown = idx;
         if (idx < 3) {
-          call(String(3 - idx), true, { slot: 'count', life: step, size: 1.5, color: '#ffffff', edge: '#0369a1' });
+          call(String(3 - idx), true, { slot: 'count', life: step, size: 0.9, ...COUNT_LOOK[idx] });
           sfx('tap');
           buzz('tick');
         } else {
-          call('FIGHT!', true, { slot: 'count', life: 0.9, size: 1.45, color: '#fde047', edge: '#c2410c' });
+          call('FIGHT!', true, { slot: 'count', life: 0.9, size: 1, ...COUNT_LOOK[3] });
           screenShake = Math.max(screenShake, 6);
           buzz('fight');
         }
@@ -4568,6 +5022,101 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         if (!killCam) hitStop(0.1);
       }
+      // ---- Victory party: rockets go up from behind your castle and burst over it, and paper rains
+      // down. Drawn over the world in screen pixels; each burst is one path, so it stays cheap.
+      const PARTY_COLS = ['#FFD23F', '#FF5D8F', '#4ADE80', '#38BDF8', '#FF8A3D', '#C084FC', '#FFFFFF'];
+      let party = null;
+      function drawParty(rdt) {
+        if (winner !== 'player' || !resultTween) { party = null; return; }
+        const dt = Math.min(rdt, 1 / 30);
+        const vw = window.innerWidth, vh = window.innerHeight;
+        const u = vh / 390; // sizes are made for a 390px high screen
+        const corner = winnerRevealTimer <= 0;
+        const right = corner ? vw * 0.47 : vw, floor = corner ? vh * resultOpenBottom : vh;
+        const sx = viewOffsetX + ((playerX - camX) * camZoom + WORLD_W * 0.5) * viewScale;
+        const half = getHalfW('player') * camZoom * viewScale;
+        if (!party) party = { t: 0, next: 0.25, side: 1, rockets: [], bursts: [], paper: [] };
+        const P = party;
+        P.t += dt;
+        P.next -= dt;
+        if (P.next <= 0 && P.rockets.length < 4) {
+          P.side = -P.side;
+          P.next = P.t < 4 ? 0.26 : 0.62; // a big salvo first, then it keeps going
+          const x = Math.max(20, Math.min(right - 20, sx + P.side * half * (0.25 + Math.random() * 0.95)));
+          P.rockets.push({ x, x0: sx + (x - sx) * 0.55, y0: floor * 0.72, y: floor * (0.1 + Math.random() * 0.34), t: 0, c: Math.floor(Math.random() * PARTY_COLS.length) });
+        }
+        const dpr = Math.min(window.devicePixelRatio || 1, renderRes);
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.lineCap = 'round';
+        for (let i = P.rockets.length - 1; i >= 0; i--) {
+          const r = P.rockets[i];
+          r.t += dt / 0.45;
+          if (r.t >= 1) {
+            const n = 26, bits = [];
+            const big = (0.8 + Math.random() * 0.5) * u;
+            for (let k = 0; k < n; k++) {
+              const a = (k / n) * Math.PI * 2 + Math.random() * 0.12;
+              const v = (k % 2 ? 215 : 125) * big * (0.9 + Math.random() * 0.2);
+              bits.push(Math.cos(a) * v, Math.sin(a) * v);
+            }
+            P.bursts.push({ x: r.x, y: r.y, t: 0, c: r.c, c2: (r.c + 2) % PARTY_COLS.length, bits });
+            P.rockets.splice(i, 1);
+            continue;
+          }
+          const at = (k) => { const e = 1 - (1 - k) * (1 - k); return [r.x0 + (r.x - r.x0) * k, r.y0 + (r.y - r.y0) * e]; };
+          const a = at(Math.max(0, r.t - 0.16)), b = at(r.t);
+          ctx.strokeStyle = 'rgba(255, 214, 110, 0.75)';
+          ctx.lineWidth = 3 * u;
+          ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath(); ctx.arc(b[0], b[1], 2.6 * u, 0, Math.PI * 2); ctx.fill();
+        }
+        for (let i = P.bursts.length - 1; i >= 0; i--) {
+          const b = P.bursts[i];
+          b.t += dt / 1.15;
+          if (b.t >= 1) { P.bursts.splice(i, 1); continue; }
+          if (b.t < 0.16) {
+            const k = b.t / 0.16;
+            ctx.globalAlpha = 0.75 * (1 - k);
+            ctx.fillStyle = '#FFF7D0';
+            ctx.beginPath(); ctx.arc(b.x, b.y, (8 + 34 * k) * u, 0, Math.PI * 2); ctx.fill();
+          }
+          // fast out, then hanging and sinking; each bit trails a short streak
+          const reach = (k) => (1 - Math.pow(1 - k, 3)) * 0.5;
+          const r1 = reach(b.t), r0 = reach(Math.max(0, b.t - 0.13)), drop = 34 * u * b.t * b.t;
+          ctx.globalAlpha = Math.min(1, (1 - b.t) * 2.2);
+          ctx.lineWidth = 3.4 * u * (1 - b.t * 0.5);
+          for (let ring = 0; ring < 2; ring++) {
+            ctx.strokeStyle = PARTY_COLS[ring ? b.c : b.c2];
+            ctx.beginPath();
+            for (let k = ring * 2; k < b.bits.length; k += 4) {
+              ctx.moveTo(b.x + b.bits[k] * r0, b.y + b.bits[k + 1] * r0 + drop * 0.8);
+              ctx.lineTo(b.x + b.bits[k] * r1, b.y + b.bits[k + 1] * r1 + drop);
+            }
+            ctx.stroke();
+          }
+        }
+        ctx.globalAlpha = 1;
+        // paper: falls through the open part of the picture and starts again at the top
+        if (!P.paper.length) {
+          for (let k = 0; k < 46; k++) P.paper.push({ x: Math.random(), y: -Math.random() * 1.1, v: 0.16 + Math.random() * 0.16, w: 4 + Math.random() * 4, p: Math.random() * 6.28, c: k % PARTY_COLS.length });
+        }
+        for (const q of P.paper) {
+          q.y += q.v * dt;
+          if (q.y > 1) { q.y = -0.04; q.x = Math.random(); }
+          if (q.y < 0) continue;
+          const tilt = Math.sin(P.t * 5 + q.p);
+          ctx.fillStyle = PARTY_COLS[q.c];
+          ctx.save();
+          ctx.translate(q.x * right + Math.sin(P.t * 1.6 + q.p) * 9 * u, q.y * floor);
+          ctx.rotate(q.p + tilt * 0.6);
+          ctx.fillRect(-q.w * 0.5 * u, -q.w * 0.8 * u * Math.abs(tilt), q.w * u, q.w * 1.6 * u * Math.abs(tilt) + 1);
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
       function drawVibe(rdt) {
         const live = shotLive && comboBoxes >= 3;
         if (!calls.length && !live && comboShow <= 0) return;
@@ -4587,21 +5136,53 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const pop = c.t < 0.16 ? 1.6 - 0.6 * inK * inK : c.t < 0.26 ? 1 + 0.06 * Math.sin(((c.t - 0.16) / 0.1) * Math.PI) : 1;
           const fade = Math.min(1, (c.life - c.t) / 0.3);
           const fs = Math.round(Math.min(W, H * 1.6) * 0.085 * c.size);
-          const y = c.slot === 'count' ? H * 0.42 : H * 0.27;
           ctx.save();
           ctx.globalAlpha = fade * Math.min(1, c.t / 0.06);
+          ctx.font = '900 ' + fs + 'px system-ui, -apple-system, sans-serif';
+          // the countdown sits in the exact middle of the screen, measured on the drawn letters
+          const m = ctx.measureText(c.text);
+          const y = c.slot === 'count' ? H / 2 + ((m.actualBoundingBoxAscent || 0) - (m.actualBoundingBoxDescent || 0)) / 2 : H * (c.slot === 'wave' ? 0.4 : 0.27);
           ctx.translate(W / 2, y);
           ctx.scale(pop, pop);
           ctx.rotate(c.slot === 'count' ? 0 : -0.03);
+          const top = -(m.actualBoundingBoxAscent || fs * 0.4), bot = m.actualBoundingBoxDescent || fs * 0.4;
+          if (c.fill) {
+            // a coloured light and a ring opening up behind the number
+            const my = (top + bot) / 2, k = Math.min(1, c.t / 0.45), rr = fs * 1.7;
+            const halo = ctx.createRadialGradient(0, my, 0, 0, my, rr);
+            halo.addColorStop(0, c.color);
+            halo.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.save();
+            ctx.globalAlpha *= 0.5;
+            ctx.fillStyle = halo;
+            ctx.beginPath(); ctx.arc(0, my, rr, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+            if (k < 1) {
+              ctx.save();
+              ctx.globalAlpha *= 1 - k;
+              ctx.strokeStyle = c.color;
+              ctx.lineWidth = fs * 0.14 * (1 - k) + 1;
+              ctx.beginPath(); ctx.arc(0, my, fs * (0.6 + 1.2 * k), 0, Math.PI * 2); ctx.stroke();
+              ctx.restore();
+            }
+            // white rim outside the dark edge, so it stands out on every arena
+            ctx.lineWidth = Math.max(9, fs * 0.29);
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.strokeText(c.text, 0, 0);
+          }
           // a soft coloured glow behind the call
           ctx.shadowColor = c.color;
-          ctx.shadowBlur = 18;
-          ctx.font = '900 ' + fs + 'px system-ui, -apple-system, sans-serif';
+          ctx.shadowBlur = c.fill ? 0 : 18;
           ctx.lineWidth = Math.max(5, fs * 0.16);
           ctx.strokeStyle = c.edge;
           ctx.strokeText(c.text, 0, 0);
           ctx.shadowBlur = 0;
           ctx.fillStyle = c.color;
+          if (c.fill) {
+            const body = ctx.createLinearGradient(0, top, 0, bot);
+            c.fill.forEach((col, n) => body.addColorStop([0, 0.45, 1][n], col));
+            ctx.fillStyle = body;
+          }
           ctx.fillText(c.text, 0, 0);
           // light sweeping across the letters
           const tw = ctx.measureText(c.text).width;
@@ -4682,19 +5263,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // Archer: 3 arrows, a 4th at Lvl.3 and a 5th at Lvl.5 (each with its full damage).
       const multiCount = (ammoId, lvl) => ammoId === 'archer' ? 3 + (lvl >= 3 ? 1 : 0) + (lvl >= 5 ? 1 : 0) : 3;
       const MULTI_SPREAD = 0.08;
+      const ZONE_FAN = 0.55; // 2X zone: gaps in the doubled fan, of the normal ones
+      const ZONE_PAIR = 28; // 2X zone: px between the two objects of a single throw
       const throwDmg = (ammoId) => ammoId === 'archer' ? 1 : THROW_RULES[throwOf(ammoId)].dmg;
       // A split shot breaks just past the top of its arc.
       const splitTime = (vy) => Math.max(0.32, -vy / GRAVITY + 0.06);
       const SHARDS = [[0.86, -120], [1, 10], [1.13, 120]]; // [speed share, extra vy] of each piece
-      // Bounce bomb: off the road it jumps up; over water it skips low and flat like a thrown
-      // stone (twice at most), and coming down too steep it just sinks (null).
-      const SKIP_STEEP = 0.85; // steepest fall per px forward that still skips
-      const bounceCount = () => isWater() ? 2 : 1;
-      const bounceV = (vx, vy) => {
-        if (!isWater()) return [vx * 0.86, -Math.max(250, Math.abs(vy) * 0.5)];
-        if (vy > Math.abs(vx) * SKIP_STEEP) return null;
-        return [vx * 0.93, -Math.max(130, Math.min(215, vy * 0.4))];
-      };
+      // Bounce bomb: off the road it jumps up once; water does not carry it, there it sinks (null).
+      const bounceCount = () => isWater() ? 0 : 1;
+      const bounceV = (vx, vy) => isWater() ? null : [vx * 0.86, -Math.max(250, Math.abs(vy) * 0.5)];
       // Sky drop: the pull picks a spot from just before the target to just past it.
       const SKY_SWAY = 400; // px the mark moves per radian of aim error
       function skyTargetX(owner, power) {
@@ -5408,11 +5985,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (kind === 'sky') {
           // a short arrow straight up from the hero, and the mark over there
           aimCone({ x: origin.x, y: origin.y - 14 }, Math.PI / 2, 70 + 30 * aimPower, 5, 13, col[2]);
-          drawSkyMark(skyTargetX('player', aimPower) + sway * SKY_SWAY, 'enemy', col, 1);
+          for (const off of inZone('player') ? [-ZONE_PAIR, ZONE_PAIR] : [0]) drawSkyMark(skyTargetX('player', aimPower) + sway * SKY_SWAY + off, 'enemy', col, 1);
         } else if (kind === 'multi') {
-          const n = multiCount(selectedAmmo, lvl);
+          const twice = inZone('player');
+          const n = multiCount(selectedAmmo, lvl) * (twice ? 2 : 1);
           for (let i = 0; i < n; i++) {
-            const a = angle + (i - (n - 1) / 2) * MULTI_SPREAD;
+            const a = angle + (i - (n - 1) / 2) * MULTI_SPREAD * (twice ? ZONE_FAN : 1);
             aimCone(origin, a, len * 0.8, 2, 5, col[2]);
             aimDots(origin.x, origin.y, Math.cos(a) * speed, -Math.sin(a) * speed, g, 0.065, 0.85, 5.5, 0.15, col);
           }
@@ -5482,7 +6060,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               }
               at = flyToSurface(at, g);
               // (past the enemy's front the shot has already hit a wall: no mark there)
-              if (!at || n <= 0 || (low && at.x > low.x - low.w * 0.5)) break;
+              if (!at || (n <= 0 && !isWater()) || (low && at.x > low.x - low.w * 0.5)) break;
               const out = bounceV(at.vx, at.vy);
               const y = getSurfaceY(at.x);
               ctx.strokeStyle = out ? col[0] : '#ffffff';
@@ -6057,8 +6635,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         for (let i = shoves.length - 1; i >= 0; i--) {
           const q = shoves[i];
           q.t += dt;
-          const k = Math.min(1, q.t / SHOVE_SECS);
-          const x = q.from + (q.to - q.from) * (1 - Math.pow(1 - k, 3));
+          if (q.t < 0) continue;
+          const k = Math.min(1, q.t / (q.secs || SHOVE_SECS));
+          const x = q.from + (q.to - q.from) * (q.home ? k * k * (3 - 2 * k) : 1 - Math.pow(1 - k, 3));
           if (q.team === 'enemy') { enemyX = x; enemyTargetX = x; enemyWheelSpin += q.dir * dt * 6; }
           else { playerX = x; wheelSpin += q.dir * dt * 6; }
           syncCastlePositions();
@@ -6448,7 +7027,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const scaledDmg = (shooter && typeof shooter.damage === 'number') ? shooter.damage : baseCfg.damage;
         const shotFx = applyShotFx(owner, angleRad, power, { damage: scaledDmg }, shooter);
         const aimedRad = angleRad;
-        angleRad = shotFx.a;
+        angleRad = shotFx.a + waveAim(owner); // a castle rocking on a wave throws off line
         power = shotFx.pw;
         // Upgraded heroes also blast a wider area (6% per level, same as the units page).
         const shotLvl = (shooter && shooter.level) || 1;
@@ -6483,7 +7062,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // Freeze the start point now: the hand moves during the throw swing, and launching from
         // wherever it ended up made the shot leave the dotted aim line.
         const fireOrigin = getShooterPos(owner, ammoId);
-        pendingShot = { owner, ammoId, cfg, angleRad, power, dirX, speed, skyX, origin: fireOrigin, at: THROW_RELEASE };
+        pendingShot = { owner, ammoId, cfg, angleRad, power, dirX, speed, skyX, origin: fireOrigin, at: THROW_RELEASE, twice: inZone(owner) };
         onHeroFired(owner, ammoId);
         isResolvingShot = true;
         resolveTimer = 0;
@@ -6492,19 +7071,27 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       // Release: the projectile leaves the thrower's hand (+ launch blast, recoil, sound).
       function launchPendingShot() {
-        const { owner, ammoId, cfg, angleRad, power, dirX, speed, skyX } = pendingShot;
+        const { owner, ammoId, cfg, angleRad, power, dirX, speed, skyX, twice } = pendingShot;
         const origin = pendingShot.origin || getShooterPos(owner, ammoId);
         pendingShot = null;
         const kind = cfg.throwType;
-        const count = kind === 'multi' ? multiCount(ammoId, cfg.lvl || 1) : 1;
+        // Thrown from the 2X zone: twice the objects. A fan gets twice as many in it; one object
+        // becomes two flying side by side along the same aim.
+        const fan = kind === 'multi' ? multiCount(ammoId, cfg.lvl || 1) : 1;
+        const count = fan * (twice ? 2 : 1);
+        const step = MULTI_SPREAD * (twice ? ZONE_FAN : 1);
+        rollHome(owner);
+        if (zone && zone.team === owner) zone.done = true;
+        if (twice) powerText(owner, '2X!', '#a3ff4d');
         for (let i = 0; i < count; i++) {
-          const a = angleRad + (count > 1 ? (i - (count - 1) / 2) * MULTI_SPREAD : 0);
+          const a = angleRad + (fan > 1 ? (i - (count - 1) / 2) * step : 0);
+          const beside = twice && fan === 1 ? (i - 0.5) * ZONE_PAIR : 0;
           const p = {
             owner,
             targetOwner: owner === 'player' ? 'enemy' : 'player',
             cfg,
-            x: origin.x,
-            y: origin.y,
+            x: origin.x + Math.sin(a) * beside * dirX,
+            y: origin.y + Math.cos(a) * beside,
             vx: Math.cos(a) * speed * dirX,
             vy: -Math.sin(a) * speed,
             gk: ruleOf(ammoId).gravity,
@@ -6525,7 +7112,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           else if (kind === 'split') p.splitAt = splitTime(p.vy);
           else if (kind === 'pierce') p.pierce = 1;
           else if (kind === 'sky') {
-            p.skyX = skyX;
+            p.skyX = skyX + beside * 2;
             p.rising = true;
             p.vx = dirX * 130;
             p.vy = -1350;
@@ -6559,10 +7146,21 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function fireAIShot() {
         if (turn !== 'enemy' || isResolvingShot || winner || !currentArena) return;
         const bucket = currentArena.difficultyBucket || 'equal';
+        // A 2X zone of its own: it mostly drives in first, then throws.
+        if (zone && zone.team === 'enemy' && !zone.done && Math.random() < (ZONE_GO[bucket] || 0.75)) {
+          enemyTargetX = zone.toX;
+          const arrive = (n) => {
+            if (turn !== 'enemy' || isResolvingShot || winner) return;
+            if (Math.abs(enemyTargetX - enemyX) > 1 && n < 60) setTimeout(() => arrive(n + 1), 80);
+            else setTimeout(performAIShot, 300);
+          };
+          arrive(0);
+          return;
+        }
         // Stronger / Boss bots do small tactical repositioning (now animated, then fire)
         if (bucket === 'stronger' || bucket === 'boss') {
           const step = (Math.random() < 0.5 ? -1 : 1) * (12 + Math.random() * 18);
-          enemyTargetX = Math.max(ENEMY_CX - 110, getEnemyMinX(), Math.min(isTeamWarRig('enemy') ? Math.min(ENEMY_CX + 70, WORLD_W - getRigDims('enemy').rigW / 2 - 4) : ENEMY_CX + 70, enemyX + step));
+          enemyTargetX = Math.max(Math.min(ENEMY_CX - 110, enemyX), getEnemyMinX(), Math.min(isTeamWarRig('enemy') ? Math.min(ENEMY_CX + 70, WORLD_W - getRigDims('enemy').rigW / 2 - 4) : ENEMY_CX + 70, enemyX + step));
           setTimeout(performAIShot, 650);
         } else {
           performAIShot();
@@ -6742,7 +7340,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             // no winner in practice
           } else if (enemyDefeated && !playerDefeated) {
             winner = 'player';
-            winnerRevealTimer = isTeamWarRig('player') ? RIG_WIN_SHOW_T : 1.5;
+            winnerRevealTimer = WIN_SHOW_T;
           } else if (playerDefeated) {
             winner = 'enemy';
             winnerRevealTimer = 1.5;
@@ -6846,7 +7444,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // Keep getting move/up even if the drag leaves the canvas (else the shot never fires).
         try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
         if (!canAimNow()) return;
-        const wPos = screenToWorld(e.clientX, e.clientY);
+        let wPos = screenToWorld(e.clientX, e.clientY);
+        if (riding('player')) wPos = rideFrom('player', wPos.x, wPos.y);
 
         // A big crew fills the screen, so nearly every aim starts on top of some hero: there a tap
         // picks and a drag aims with the hero already picked. A small crew does both at once.
@@ -7557,7 +8156,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           // Reverse a set distance behind the starting spot (and only while fuel lasts);
           // the backdrop is mirrored past the left edge, so there is road behind.
           const minX = playerHomeX - (isTankBattle() ? PLAYER_BACK_LIMIT : CASTLE_BACK_LIMIT);
-          playerX = Math.max(minX, Math.min(Math.max(MAX_PLAYER_X, playerHomeX), getPlayerMaxX(), playerX + smoothVelocity * 155 * castleSpeedMult * dt));
+          // (a zone may lie further ahead than usual; a side that is already there can stay)
+          const zoneFront = Math.max(playerX, zone && zone.team === 'player' ? zone.toX : 0);
+          playerX = Math.max(minX, Math.min(Math.max(MAX_PLAYER_X, playerHomeX, zoneFront), getPlayerMaxX(zone && zone.team === 'player' ? ZONE_GAP : MIN_TANK_GAP), playerX + smoothVelocity * 155 * castleSpeedMult * dt));
           if (Math.abs(playerX - prevX) > 0.005) {
             wheelSpin += smoothVelocity * castleSpeedMult * dt * 8;
             moveFuel = Math.max(0, moveFuel - Math.abs(smoothVelocity) * dt * 0.45);
@@ -7637,6 +8238,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const steady = turn === 'player' && (isAiming || pendingShot) ? 0 : 1;
           floatCalm.player += (steady - floatCalm.player) * Math.min(1, dt * 7);
         }
+        updateWave(dt);
+        updateZone(dt);
         playerRock *= Math.pow(0.04, dt);
         enemyRock *= Math.pow(0.04, dt);
         // Shake fades out quickly and steadily (about 0.6 s from the biggest hit),
@@ -7681,21 +8284,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             projectiles.splice(i, 1);
             continue;
           } else if (p.bounces > 0 && p.vy > 0 && p.y >= getSurfaceY(p.x) - 10) {
-            const out = bounceV(p.vx, p.vy);
-            if (!out) p.bounces = 0; // too steep for the water: it sinks
-            else {
-              p.bounces--;
-              p.y = getSurfaceY(p.x) - 10;
-              [p.vx, p.vy] = out;
-              if (!p.bounced) p.cfg = { ...p.cfg, damage: Math.round(p.cfg.damage * THROW_X.bounceBonus) };
-              if (isWater()) spawnSplash(p.x, p.bounced ? 0.45 : 0.6);
-              else {
-                spawnDebris(p.x, p.y, '#a8a29e', 5, 0, -1);
-                sfx('hit_ground');
-                trails.push({ x: p.x, y: p.y, r: 8, maxR: 46, color: 'rgba(253,186,116,0.95)', life: 0.35, maxLife: 0.35, isRing: true });
-              }
-              p.bounced = true;
-            }
+            p.bounces--;
+            p.y = getSurfaceY(p.x) - 10;
+            [p.vx, p.vy] = bounceV(p.vx, p.vy);
+            p.cfg = { ...p.cfg, damage: Math.round(p.cfg.damage * THROW_X.bounceBonus) };
+            spawnDebris(p.x, p.y, '#a8a29e', 5, 0, -1);
+            sfx('hit_ground');
+            trails.push({ x: p.x, y: p.y, r: 8, maxR: 46, color: 'rgba(253,186,116,0.95)', life: 0.35, maxLife: 0.35, isRing: true });
           }
 
           if (p.bounces !== undefined && !p.climbing && !p.splashed) {
@@ -7713,11 +8308,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
 
           // Green +1 Portal Ring duplication!
-          if (portal && !portal.used && Math.hypot(p.x - portal.x, p.y - portal.y) < portal.r + 14) {
+          if (portal && !portal.used && Math.abs(p.x - portal.x) < PORTAL_RX + 14 && Math.abs(p.y - portal.y) < PORTAL_RY + 4) {
             portal.used = true;
             sfx('portal');
-            floatingTexts.push({ x: portal.x, y: portal.y - 40, text: '+1!', color: '#4ade80', life: 1.0, maxLife: 1.0 });
-            trails.push({ x: portal.x, y: portal.y, r: 20, maxR: 90, color: 'rgba(74,222,128,0.95)', life: 0.45, maxLife: 0.45, isRing: true });
+            floatingTexts.push({ x: portal.x, y: portal.y - 40, text: '+1!', color: '#B6FF3C', life: 1.0, maxLife: 1.0 });
+            trails.push({ x: portal.x, y: portal.y, r: 20, maxR: 90, color: 'rgba(160,240,60,0.95)', life: 0.45, maxLife: 0.45, isRing: true });
             projectiles.push({
               ...p,
               y: p.y - 26,
@@ -7769,6 +8364,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           } else if (p.targetOwner === 'enemy' && enemyShieldActive && p.x > enemyX - 215 && p.x < enemyX - 110 && p.y > 260) {
             hit = true;
           } else {
+            // A castle rocking on a wave: the shot is checked against where its walls are now.
+            const flyX = p.x, flyY = p.y;
+            if (riding(p.targetOwner) && Math.abs(p.x - (p.targetOwner === 'player' ? playerX : enemyX)) < 320) {
+              const q = rideFrom(p.targetOwner, p.x, p.y);
+              p.x = q.x;
+              p.y = q.y;
+            }
             const rigDeckY = isTeamWarRig(p.targetOwner) ? getRigDeckWorldY(p.targetOwner, p.x) : Infinity;
             for (const b of blocks) {
               if (!b.alive || b.owner !== p.targetOwner || !clearOfWall || (p.cfg.skip && p.cfg.skip.has(b))) continue;
@@ -7803,6 +8405,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 }
               }
             }
+            if (!hit) { p.x = flyX; p.y = flyY; }
           }
 
           if (hit || p.age > 4.0 || p.x < -100 || p.x > WORLD_W + 100) {
@@ -7857,7 +8460,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               stickyBombs.push({ x: sx, y: sy, owner: p.targetOwner, cfg: p.cfg, vx: p.vx, vy: p.vy, t: 0, fuse: STICKY_FUSE + stickyBombs.length * STICKY_STEP, ang: Math.atan2(p.vy, p.vx), on: struckBox });
               spawnDebris(sx, sy, '#a5f3fc', 3, 0, -1);
               sfx('hit_ground');
-            } else if (hit && p.cfg.id === 'kraken_corsair' && !shielded) {
+            } else if (hit && p.cfg.id === 'kraken_corsair' && !shielded && !p.splashed) { // (a mine that sank does not burst)
               krakenHit(p.x, Math.min(groundAtP - 12, p.y), p.targetOwner, p.cfg, p.vx, p.vy, p.y < groundAtP - 10);
             } else if (hit && p.cfg.id === 'lava_forged' && !shielded) {
               const fx = p.x, fy = Math.min(groundAtP - 12, p.y);
@@ -7925,7 +8528,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                   const pPct = pMax > 0 ? pHp / pMax : 0;
                   const ePct = eMax > 0 ? eHp / eMax : 0;
                   winner = pPct >= ePct ? 'player' : 'enemy';
-                  winnerRevealTimer = winner === 'player' && isTeamWarRig('player') ? RIG_WIN_SHOW_T : 1.5;
+                  winnerRevealTimer = winner === 'player' ? WIN_SHOW_T : 1.5;
                   syncStateToRN();
                   return;
                 }
@@ -7934,14 +8537,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 lastSentSec = 28;
                 moveFuel = 1.0;
                 lastFuelSent = 100;
-                // Spawn green +1 portal ring on even rounds
+                // Spawn the +1 power-up on even rounds
                 if (round % 2 === 0) {
                   // Sweeps the whole height: from up under the top HUD down to just above the road.
-                  const R = 44;
-                  const yTop = 150 + R;
-                  const yLow = getSurfaceY(WORLD_W * 0.5) - R * 1.15 - 8;
+                  const yTop = 130 + PORTAL_RY;
+                  const yLow = getSurfaceY(WORLD_W * 0.5) - PORTAL_RY - 8;
                   const baseY = (yTop + yLow) / 2;
-                  portal = { x: WORLD_W * 0.5, y: baseY, baseY, amp: Math.max(20, (yLow - yTop) / 2), phase: Math.random() * 6.28, r: R, used: false, born: nowSec };
+                  portal = { x: WORLD_W * 0.5, y: baseY, baseY, amp: Math.max(20, (yLow - yTop) / 2), phase: Math.random() * 6.28, used: false, born: nowSec };
                 } else portal = null;
                 sfx('turn');
                 prepareHero(selectedAmmo);
@@ -7984,8 +8586,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             // Result view always frames the player's own side in the left half:
             // the winning rig on victory, the burning wreck on defeat.
             targetCamX = playerX + 210;
-            targetCamZoom = winner === 'player' ? getResultFitZoom() : 1.25;
-            if (Math.random() < dt * (winner === 'player' && isTeamWarRig('player') ? 24 : 9)) {
+            targetCamZoom = 1.25; // (a victory has its own framing further down)
+            if (Math.random() < dt * 9) {
               if (winner === 'enemy') {
                 // Soft rising smoke & tiny sparks from the wrecked boat deck fires
                 const src = defeatFires && defeatFires.length ? defeatFires[Math.floor(Math.random() * defeatFires.length)] : null;
@@ -8013,23 +8615,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                     color: Math.random() < 0.5 ? '#fde047' : '#fb923c',
                   });
                 }
-              } else {
-                // Celebration sparks on victorious castle
-                const cols = ['#facc15', '#4ade80', '#38bdf8', '#f472b6', '#ffffff'];
-                // (a rig is wide and low: pop them all along the top of its boxes)
-                const rigWin = isTeamWarRig('player') ? getRigDims('player') : null;
-                trails.push({
-                  x: playerX + (Math.random() - 0.5) * (rigWin ? rigWin.rigW * 0.8 : 130),
-                  y: rigWin ? getRestPose(playerX, 'player').y - rigWin.rigH * (0.85 + Math.random() * 0.2) : getGroundY(playerX) - 120 - Math.random() * 60,
-                  vx: (Math.random() - 0.5) * 160,
-                  vy: -90 - Math.random() * 110,
-                  r: 5,
-                  maxR: 2,
-                  color: cols[Math.floor(Math.random() * cols.length)],
-                  life: 0.85,
-                  maxLife: 0.85,
-                  isDust: false,
-                });
               }
             }
           } else if (pendingShot) {
@@ -8076,6 +8661,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               targetCamZoom = Math.max(1.3, Math.min(2.6, zH, zW));
               targetCamX = playerX;
               rigFocusCam = true;
+            }
+            // Your 2X zone is on: the view takes it in too.
+            if (zone && zone.team === 'player' && !zone.done && !heroFocus) {
+              const half = getHalfW('player');
+              const zl = Math.min(playerX - half, zone.x - zone.half) - 20, zr = Math.max(playerX + half, zone.x + zone.half) + 45;
+              targetCamZoom = Math.min(targetCamZoom, WORLD_W / (zr - zl));
+              targetCamX = (zl + zr) / 2;
             }
             const picked = heroFocus ? crewUnits.find((q) => q.alive && q.owner === 'player' && q.ammo === selectedAmmo) : null;
             if (picked) {
@@ -8157,10 +8749,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // Result screen: only the top-left of the screen stays open (the result panel covers
         // the right side, the MVP panel the bottom-left). Fit the WHOLE castle / rig, from its
         // tower tips to its tracks, inside that window so it is never cut off.
-        // Only on victory: the MVP panel covers the bottom-left there. On defeat the left
-        // side is fully open, so the normal close-up (as before) is kept.
-        if (winner === 'player' && isTeamWarRig('player') && resultTween) {
-          const corner = winnerRevealTimer <= 0;
+        // On defeat the left side is open all the way down: one glide to the middle of it.
+        if (winner && resultTween) {
+          const won = winner === 'player';
+          const corner = won && winnerRevealTimer <= 0;
           if (corner && !resultTween.corner) {
             resultTween.corner = true;
             resultTween.t = 0;
@@ -8168,9 +8760,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             resultTween.y0 = resultTween.py;
             resultTween.z0 = resultTween.pz;
           }
-          const u = Math.min(1, resultTween.t / (corner ? RIG_WIN_CORNER_T : RIG_WIN_CLOSE_T));
+          const u = Math.min(1, resultTween.t / (!won ? RESULT_CAM_T : corner ? WIN_CORNER_T : WIN_CLOSE_T));
           const k = u * u * (3 - 2 * u);
-          const f = getRigWinFrame(corner);
+          const f = getWinFrame(corner);
           camZoom = resultTween.z0 + (f.zoom - resultTween.z0) * k;
           camX = resultTween.x0 + (f.x - resultTween.x0) * k;
           camY = resultTween.y0 + (f.y - resultTween.y0) * k;
@@ -8179,22 +8771,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           resultTween.px = camX;
           resultTween.py = camY;
           resultTween.pz = camZoom;
-        } else if (winner === 'player' && !forceOverview && introTimer <= 0) {
-          const team = 'player';
-          const vw = window.innerWidth, vh = window.innerHeight;
-          const ds = getCastleDrawSize(team);
-          const gy = getRestPose(playerX, team).y;
-          const midY = gy + 12 - ds.drawH / 2;
-          const wantX = playerX - ((vw * 0.23 - viewOffsetX) / viewScale - WORLD_W * 0.5) / camZoom;
-          // centred in the open window above the MVP panel
-          const wantY = midY - ((vh * (0.03 + resultOpenBottom) / 2 - viewOffsetY) / viewScale - CAMERA_FOCUS_Y) / camZoom;
-          // Don't look past the drawn backdrop on the left.
-          const minX = -BG_EDGE + 10 - ((0 - viewOffsetX) / viewScale - WORLD_W * 0.5) / camZoom;
-          // Same eased glide as the zoom, straight to this framing.
-          if (resultTween) {
-            camX = resultTween.x0 + (Math.max(minX, wantX) - resultTween.x0) * resultTween.k;
-            camY = resultTween.y0 + (wantY - resultTween.y0) * resultTween.k;
-          }
         }
 
         // --- Render Frame ---
@@ -8229,6 +8805,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         ctx.imageSmoothingQuality = 'low';
         const paintBackdrop = () => {
           ctx.drawImage(bgCanvas, 0, 0);
+          if (bgSidesTheme && currentArena && bgSidesTheme === currentArena.theme) {
+            ctx.drawImage(bgSides[0], -BG_EDGE, 0);
+            ctx.drawImage(bgSides[1], WORLD_W - SIDE_LAP, 0);
+            return;
+          }
           // Past each edge the backdrop is mirrored (seamless), matching getGroundY.
           ctx.save();
           ctx.scale(-1, 1);
@@ -8279,79 +8860,72 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
 
         ctx.imageSmoothingQuality = 'high';
-        // Green +1 Portal Ring: glowing swirl with a spinning dashed rim and a "+1" badge
+        // +1 portal: a tall glossy green oval seen from the side, dripping glowing sparks. A shot
+        // that flies through it comes out as two.
         if (portal && !portal.used) {
-          const R = portal.r;
           const pop = portal.born !== undefined ? Math.min(1, (nowSec - portal.born) / 0.35) : 1;
-          const popK = pop < 1 ? 1 - Math.pow(1 - pop, 3) * (1 - 0.2 * Math.sin(pop * 9)) : 1;
-          const pulse = 1 + Math.sin(nowSec * 4) * 0.04;
+          const popK = 1 - Math.pow(1 - pop, 3);
+          const wob = Math.sin(nowSec * 3) * 0.03;
+          const ry = PORTAL_RY, rx = PORTAL_RX;
+          const oval = (k, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(0, 0, rx * k, ry * k, 0, 0, Math.PI * 2); ctx.fill(); };
           ctx.save();
           ctx.translate(portal.x, portal.y);
           ctx.scale(popK, popK);
-          // soft outer glow
-          const glow = ctx.createRadialGradient(0, 0, R * 0.4, 0, 0, R * 1.9);
-          glow.addColorStop(0, 'rgba(74, 222, 128, 0.35)');
-          glow.addColorStop(1, 'rgba(74, 222, 128, 0)');
-          ctx.fillStyle = glow;
-          ctx.beginPath(); ctx.arc(0, 0, R * 1.9, 0, Math.PI * 2); ctx.fill();
-          // oval portal (seen a little side-on)
+          // sparks: they come off the lower half, drift down and fade
+          for (let k = 0; k < 24; k++) {
+            const t = (nowSec * (0.32 + (k % 5) * 0.05) + k * 0.381) % 1;
+            const side = Math.sin(k * 2.4);
+            const x = side * rx * (1.1 + t * 0.9) + Math.sin(nowSec * 2 + k) * 3;
+            const y = ry * (0.1 + (k % 4) * 0.2) + t * ry * 1.9;
+            const big = k % 6 === 0, r = (big ? 5.5 : 1.7 + (k % 3) * 0.8) * (1 - t * 0.5);
+            const a = Math.min(1, t * 6) * Math.min(1, (1 - t) * 1.8);
+            ctx.fillStyle = 'rgba(190, 255, 40, ' + (a * 0.4).toFixed(3) + ')';
+            ctx.beginPath(); ctx.arc(x, y, r * 2.3, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(226, 255, 70, ' + (a * (big ? 0.6 : 1)).toFixed(3) + ')';
+            ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+          }
           ctx.save();
-          ctx.scale(0.62 * pulse, 1.0 * pulse);
-          const core = ctx.createRadialGradient(0, 0, 2, 0, 0, R);
-          core.addColorStop(0, 'rgba(220, 255, 230, 0.95)');
-          core.addColorStop(0.45, 'rgba(74, 222, 128, 0.55)');
-          core.addColorStop(1, 'rgba(21, 128, 61, 0.35)');
-          ctx.fillStyle = core;
-          ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
-          // swirl arms
-          ctx.rotate(nowSec * 2.4);
-          ctx.strokeStyle = 'rgba(240, 255, 244, 0.75)';
-          ctx.lineWidth = 3;
-          for (let k = 0; k < 3; k++) {
-            ctx.rotate((Math.PI * 2) / 3);
-            ctx.beginPath(); ctx.arc(0, 0, R * 0.62, 0, 1.4); ctx.stroke();
+          ctx.scale(1 + wob, 1 - wob);
+          oval(1.2, 'rgba(225, 255, 120, 0.28)');
+          oval(1.09, '#E9F58A'); // pale rim
+          oval(1.02, '#4FB51E');
+          oval(0.96, '#86E336');
+          // the whirl: bands that run inwards, light and dark by turns
+          ctx.save();
+          ctx.beginPath(); ctx.ellipse(0, 0, rx * 0.96, ry * 0.96, 0, 0, Math.PI * 2); ctx.clip();
+          const run = (nowSec * 0.35) % 1;
+          for (let n = 0; n < 4; n++) {
+            const k = (4 - n - run) * 0.235;
+            if (k <= 0.05) continue;
+            ctx.save();
+            ctx.translate(0, ry * 0.05 * (1 - k));
+            oval(k, '#5CC120');
+            ctx.translate(rx * 0.05, -ry * 0.03);
+            oval(k * 0.78, '#86E336');
+            ctx.restore();
           }
-          ctx.rotate(-nowSec * 2.4);
-          // thick rim
-          ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2);
-          ctx.strokeStyle = 'rgba(74, 222, 128, 0.25)';
-          ctx.lineWidth = 24;
-          ctx.stroke();
-          ctx.strokeStyle = '#16a34a';
-          ctx.lineWidth = 9;
-          ctx.stroke();
-          ctx.strokeStyle = '#86efac';
-          ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.arc(0, 0, R - 1, 0, Math.PI * 2); ctx.stroke();
-          // spinning dashed outer ring
-          ctx.setLineDash([10, 9]);
-          ctx.lineDashOffset = -nowSec * 40;
-          ctx.strokeStyle = 'rgba(187, 247, 208, 0.9)';
-          ctx.lineWidth = 2.5;
-          ctx.beginPath(); ctx.arc(0, 0, R + 9, 0, Math.PI * 2); ctx.stroke();
-          ctx.setLineDash([]);
           ctx.restore();
-          // sparkles drifting around the ring
-          for (let k = 0; k < 6; k++) {
-            const a = nowSec * 1.5 + k * 1.047;
-            const px = Math.cos(a) * R * 0.85;
-            const py = Math.sin(a) * R * 1.25;
-            const tw = 0.5 + 0.5 * Math.sin(nowSec * 6 + k * 2);
-            ctx.fillStyle = 'rgba(220, 252, 231, ' + (0.4 + 0.6 * tw).toFixed(2) + ')';
-            ctx.beginPath(); ctx.arc(px, py, 1.6 + tw * 1.6, 0, Math.PI * 2); ctx.fill();
-          }
-          // "+1" badge
-          ctx.fillStyle = 'rgba(10, 40, 20, 0.85)';
-          roundRectPath(ctx, -20, -13, 40, 26, 9);
-          ctx.fill();
-          ctx.strokeStyle = '#4ade80';
-          ctx.lineWidth = 2.5;
-          ctx.stroke();
-          ctx.font = '900 19px system-ui, sans-serif';
+          // wet shine: top left, a long thin one on the left, and one at the bottom
+          ctx.fillStyle = 'rgba(240, 255, 215, 0.9)';
+          ctx.beginPath(); ctx.ellipse(-rx * 0.22, -ry * 0.72, rx * 0.36, ry * 0.11, -0.5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(rx * 0.38, -ry * 0.7, rx * 0.11, ry * 0.06, -0.2, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(rx * 0.1, ry * 0.86, rx * 0.26, ry * 0.045, -0.1, 0, Math.PI * 2); ctx.fill();
+          ctx.lineCap = 'round';
+          ctx.lineWidth = 2.6;
+          ctx.strokeStyle = 'rgba(240, 255, 215, 0.75)';
+          ctx.beginPath(); ctx.ellipse(0, 0, rx * 0.72, ry * 0.74, 0, Math.PI * 0.82, Math.PI * 0.98); ctx.stroke();
+          ctx.restore();
+          // "+1", wider than the oval, with a dark edge that is heavier underneath
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText('+1', 0, 1);
+          ctx.lineJoin = 'round';
+          ctx.font = '900 31px system-ui, -apple-system, sans-serif';
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = '#111A0C';
+          ctx.strokeText('+1', 0, 4);
+          ctx.strokeText('+1', -1, 2);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillText('+1', -1, 1);
           ctx.textBaseline = 'alphabetic';
           ctx.restore();
         }
@@ -9709,6 +10283,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
         }
 
+        drawZone();
+
         // Victory: RIP tombstone pops up on the wrecked enemy deck. (Not on a war rig: each fallen
         // hero already has its own stone there, and this one stood in front of them.)
         if (winner === 'player' && defeatBurn > 0 && !isTeamWarRig('enemy')) {
@@ -9763,18 +10339,21 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.restore();
         }
 
-        // Defeat: cartoon flames climbing the burnt castle walls, thick smoke and embers.
+        // Defeat: real-looking fire on the burnt castle, dark smoke and embers.
         // (the fires are placed on the wreck's outline: only once its last pieces have come off)
         if (winner === 'enemy' && defeatBurn > 0 && !defeatFires && !carves.some((c) => c.team === 'player') && !rigBreaks.some((q) => q.b.owner === 'player') && !dirty.player) {
           defeatFires = buildDefeatFires();
         }
-        if (winner === 'enemy' && defeatBurn > 0 && defeatFires) {
+        if (winner === 'enemy' && fireReady < FIRE_N) makeFireFrame();
+        if (!winner) fireAge = 0;
+        if (winner === 'enemy' && defeatFires && fireReady === FIRE_N) {
+          fireAge += dt;
           const FLAMES = defeatFires;
           // each fire catches a moment after the one before it
-          const growOf = (fi) => Math.max(0, Math.min(1, defeatBurn * 2.6 - (fi / FLAMES.length) * 1.6));
+          const growOf = (fi) => Math.max(0, Math.min(1, fireAge * 1.6 - (fi / FLAMES.length) * 1.3));
 
           if (!smokePuffSprite) {
-            smokePuffSprite = makeRadialSprite([[0, 'rgba(88, 88, 90, 0.9)'], [0.6, 'rgba(110, 110, 112, 0.55)'], [1, 'rgba(120, 120, 122, 0)']], 2);
+            smokePuffSprite = makeRadialSprite([[0, 'rgba(38, 34, 34, 0.62)'], [0.5, 'rgba(58, 53, 52, 0.36)'], [1, 'rgba(80, 75, 74, 0)']], 2);
             fireGlowSprite = makeRadialSprite([[0, 'rgba(255, 140, 40, 0.35)'], [1, 'rgba(255, 80, 20, 0)']], 3);
           }
           ctx.save();
@@ -9795,7 +10374,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               const t = (nowSec * 0.22 + fi * 0.173 + puff * 0.333) % 1;
               const px = fx + Math.sin(nowSec * 1.1 + fi * 1.7 + puff) * (4 + t * 16) + t * 22;
               const py = fy - f.h * 0.7 - t * 230;
-              const pr = (12 + t * 38) * grow * (f.kind === 'deck' ? 1.2 : 0.85);
+              const pr = (16 + t * 52) * grow * (f.kind === 'deck' ? 1.2 : 0.85);
               if (pr <= 0) continue;
               ctx.globalAlpha = Math.min(0.95, (1 - t) * 1.3 * Math.min(1, t * 6)) * grow;
               ctx.drawImage(smokePuffSprite, px - pr, py - pr, pr * 2, pr * 2);
@@ -9818,31 +10397,36 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.globalAlpha = 1;
           ctx.globalCompositeOperation = 'source-over';
 
-          // Flames: each fire is a bunch of tongues that rise, sway, shrink and fade (additive, so
-          // they glow over the charred wall), each with a white-hot core.
-          const FS = getFlameSprites();
-          ctx.globalCompositeOperation = 'lighter';
-          for (let fi = 0; fi < FLAMES.length; fi++) {
+          // Flames, kept small so the castle still shows: the deck fires are two layers of the burning strip, out of step and mirrored, so no
+          // two look alike; the others one. The ones lower down are drawn last, in front.
+          const at = nowSec / FIRE_SECS * FIRE_N;
+          for (let fi = FLAMES.length - 1; fi >= 0; fi--) {
             const f = FLAMES[fi];
             const grow = growOf(fi);
             if (grow <= 0) continue;
-            const n = f.kind === 'deck' ? 7 : 5;
-            for (let i = 0; i < n; i++) {
-              const rate = 1.5 + ((i * 7 + fi * 3) % 5) * 0.18;
-              const t = (nowSec * rate + i / n + f.phase * 0.31) % 1;
-              const life = 1 - t;
-              const spread = f.w * (0.55 + (f.kind === 'side' ? 0.1 : 0.2));
-              const ox = Math.sin(i * 2.4 + f.phase) * spread * 0.5 + Math.sin(nowSec * 6 + i + f.phase) * f.w * 0.08 * t;
-              const x = f.x + ox + t * f.w * 0.25;
-              const y = f.y - t * f.h * 1.1;
-              const w = f.w * grow * (0.55 + 0.45 * life) * (0.8 + ((i * 13) % 5) * 0.08);
-              const h = w * (1.5 + t * 0.9);
-              ctx.globalAlpha = Math.min(1, life * 1.6) * Math.min(1, t * 8 + 0.2);
-              ctx.drawImage(FS.outer, x - w / 2, y - h * 0.82, w, h);
-              const cw = w * 0.55, ch = h * 0.5;
-              ctx.globalAlpha *= 0.9;
-              ctx.drawImage(FS.core, x - cw / 2, y - ch * 0.8, cw, ch);
+            for (let layer = 0; layer < (f.kind === 'deck' ? 2 : 1); layer++) {
+              const fr = Math.floor(at * (layer ? 1.13 : 1) + fi * 7.3 + layer * 13) % FIRE_N;
+              const k = (layer ? 0.72 : 1) * (0.94 + 0.06 * Math.sin(nowSec * 5 + f.phase));
+              const w = f.w * 2 * k, h = f.w * 2.6 * k * (0.35 + 0.65 * grow);
+              ctx.save();
+              ctx.translate(f.x + (layer ? f.w * 0.42 * (f.x < 0 ? 1 : -1) : 0), f.y + h * 0.07);
+              if ((fi + layer) % 2) ctx.scale(-1, 1);
+              ctx.globalAlpha = Math.min(0.92, grow * 2);
+              ctx.drawImage(fireSheet, fr * FIRE_W, 0, FIRE_W, FIRE_H, -w / 2, -h, w, h);
+              ctx.restore();
             }
+          }
+          // embers carried up by the heat
+          ctx.globalCompositeOperation = 'lighter';
+          for (let k = 0; k < 26; k++) {
+            const f = FLAMES[(k * 5) % FLAMES.length];
+            const t = (nowSec * (0.28 + (k % 5) * 0.06) + k * 0.377) % 1;
+            const x = f.x + Math.sin(k * 3.1) * f.w * 0.6 + Math.sin(nowSec * 2.2 + k) * 10 * t + t * 34;
+            const y = f.y - f.w - t * 210;
+            ctx.globalAlpha = Math.min(1, fireAge) * (1 - t) * (0.6 + 0.4 * Math.sin(nowSec * 17 + k * 2));
+            ctx.fillStyle = k % 3 ? '#FF9A2E' : '#FFD97A';
+            const q = 1.1 + (k % 3) * 0.6;
+            ctx.beginPath(); ctx.arc(x, y, q, 0, Math.PI * 2); ctx.fill();
           }
           ctx.globalAlpha = 1;
           ctx.globalCompositeOperation = 'source-over';
@@ -9864,7 +10448,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           // Blind hero: the guide sways inside a fan that shows how far the shot can stray.
           const spread = aimShooter && aimShooter.blind > 0 ? blindSpread(aimShooter.blind) : 0;
           const sway = spread ? (Math.sin(nowSec * 4.3) * 0.75 + Math.sin(nowSec * 7.1) * 0.25) * spread : 0;
-          drawAimGuide({ kind, origin, speed, rule, spread, sway, lvl: aimLvl });
+          drawAimGuide({ kind, origin, speed, rule, spread, sway: sway + waveAim('player'), lvl: aimLvl });
         }
 
         // 6. Smoke Trails / Flash / Rings
@@ -10014,11 +10598,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.restore();
         }
 
-        drawBurning();
-        drawMelts();
-        drawZaps(dt);
-        drawSurges();
-        drawFrozen();
+        drawRiding(() => {
+          drawBurning();
+          drawMelts();
+          drawZaps(dt);
+          drawSurges();
+          drawFrozen();
+        });
 
         // Plasma Gunner's stuck bombs: blinking faster and faster, then boom
         const drumImg = madmaxShootImgs.wardrum_bruiser;
@@ -10558,8 +11144,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.fillRect(0, 0, WORLD_W, WORLD_H);
         }
 
-        drawHeroFxBadges();
-        drawFishLatches(dt);
+        drawRiding(() => {
+          drawHeroFxBadges();
+          drawFishLatches(dt);
+        });
 
         // 10. Floating Damage Numbers (now with a pop-in scale animation)
         for (let i = floatingTexts.length - 1; i >= 0; i--) {
@@ -10660,6 +11248,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
           ctx.restore();
         }
+        drawParty(realDt);
         drawVibe(realDt);
       }
 

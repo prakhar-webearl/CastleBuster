@@ -4,10 +4,10 @@ import { TouchableOpacity } from './SoundTouchable';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { IconLabel } from './MenuIcons';
-import { AppText as Text, GameText } from './GameText';
+import { AppText as Text, GameText, HudStrokeText } from './GameText';
 import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Rect, Stop } from 'react-native-svg';
 import { FlatFill } from './FlatFill';
-import { GADGET_REFILL_GEMS } from '../features/economy/gemShop';
+import { BATTLE_POWERS_ON, GADGET_REFILL_GEMS } from '../features/economy/gemShop';
 import { HERO_ICONS } from '../features/units/heroIcons';
 import { useAim } from '../utils/aimStore';
 
@@ -31,7 +31,7 @@ const DriveButton: React.FC<{ dir: -1 | 1; disabled: boolean; onDrive: (dir: -1 
     {({ pressed }) => (
       <View style={[driveStyles.base, pressed && !disabled && driveStyles.basePressed]}>
         <View style={[driveStyles.face, pressed && !disabled && driveStyles.facePressed]}>
-          <Svg width={22} height={22} viewBox="0 0 24 24">
+          <Svg width={17} height={17} viewBox="0 0 24 24">
             <Path
               d={dir < 0 ? 'M15.5 4 L7 12 L15.5 20' : 'M8.5 4 L17 12 L8.5 20'}
               stroke="#92400E"
@@ -56,11 +56,11 @@ const DriveButton: React.FC<{ dir: -1 | 1; disabled: boolean; onDrive: (dir: -1 
 );
 
 const driveStyles = {
-  base: { width: 54, height: 54 },
+  base: { width: 42, height: 42 },
   basePressed: { transform: [{ scale: 0.94 }] },
   face: {
     flex: 1,
-    borderRadius: 14,
+    borderRadius: 11,
     backgroundColor: '#f59e0b',
     borderWidth: 2,
     borderColor: '#fcd34d',
@@ -82,7 +82,7 @@ const ZoomButton: React.FC<{ zoomedOut: boolean; onPress: () => void }> = ({ zoo
     {({ pressed }) => (
       <View style={[driveStyles.base, zoomStyles.base, pressed && driveStyles.basePressed]}>
         <View style={[driveStyles.face, zoomedOut ? zoomStyles.faceOn : zoomStyles.face]}>
-          <Svg width={27} height={27} viewBox="0 0 28 28">
+          <Svg width={22} height={22} viewBox="0 0 28 28">
             <Path d="M17.5 17.5 L24 24" stroke="#075985" strokeWidth={7.5} strokeLinecap="round" />
             <Path d="M18.5 18.5 L24 24" stroke="#fbbf24" strokeWidth={4} strokeLinecap="round" />
             <Circle cx={11.5} cy={11.5} r={9.6} fill="#075985" />
@@ -102,27 +102,24 @@ const ZoomButton: React.FC<{ zoomedOut: boolean; onPress: () => void }> = ({ zoo
 );
 
 const zoomStyles = {
-  base: { width: 48, height: 48 },
+  base: { width: 38, height: 38 },
   face: { backgroundColor: '#0284c7', borderColor: '#7dd3fc' },
   faceOn: { backgroundColor: '#16a34a', borderColor: '#86efac' },
 };
 
-/** Small castle tower used next to each side's HP %. */
-const CastleGlyph: React.FC<{ size: number; roof: string }> = ({ size, roof }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24">
-    <Path d="M12 1.5 18 9H6z" fill={roof} stroke="#64748B" strokeWidth={1.2} strokeLinejoin="round" />
-    <Rect x={6.5} y={9} width={11} height={13} rx={1} fill="#E7E2D8" stroke="#64748B" strokeWidth={1.2} />
-    <Rect x={10} y={15} width={4} height={7} rx={2} fill="#3B2A1A" />
-    <Rect x={8.2} y={11} width={2.2} height={2.2} fill="#9A938A" />
-    <Rect x={13.6} y={11} width={2.2} height={2.2} fill="#9A938A" />
-  </Svg>
-);
+// next to each side's HP %
+const CASTLE_BLUE = require('../../assets/common/icons/castle_blue.webp');
+const CASTLE_RED = require('../../assets/common/icons/castle_red.webp');
+/** The "tap a hero, drag to aim" hint helps new players only: their first battles. */
+const HINT_BATTLES = 3;
 
 interface BattleHUDProps {
   state: BattleState;
   /** Bonus goal of this battle; `ok` = still met. */
   goal?: { text: string; coins: number; ok: boolean };
   playerTrophies: number;
+  /** Battles finished before this one. */
+  battlesPlayed: number;
   enemyName: string;
   enemyTrophies: number;
   unitLevels?: Partial<Record<AmmoType, number>>;
@@ -137,6 +134,16 @@ interface BattleHUDProps {
 
 /** Shown only until the engine reports the crew that is really in the battle. */
 const AMMO_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard', 'frost_golem', 'pyro_drake'];
+
+/** White letters with a thick black edge that hangs lower at the bottom (VS, ROUND, 2/14). */
+const BlockText: React.FC<{ text: string; style: any; stroke: number; drop: number }> = React.memo(({ text, style, stroke, drop }) => (
+  <View>
+    <View style={{ position: 'absolute', left: 0, right: 0, top: drop }} accessible={false} importantForAccessibility="no-hide-descendants">
+      <HudStrokeText numberOfLines={1} strokeWidth={stroke} strokeColor="#000000" style={[style, { color: '#000000' }]}>{text}</HudStrokeText>
+    </View>
+    <HudStrokeText numberOfLines={1} strokeWidth={stroke} strokeColor="#000000" style={style}>{text}</HudStrokeText>
+  </View>
+));
 
 /** Colours of the "rounds left" banner: yellow, orange, then red for the last round. */
 const ROUNDS_LEFT_LOOK: Record<number, { bg: string; edge: string; text: string }> = {
@@ -275,7 +282,7 @@ const CrewBar = memo<{
   // a big crew sits closer together, so more of it is in view
   const gap = s(ids.length > 8 || isSmallPhone ? 6 : 12);
   const pad = s(5);
-  const avail = Math.max(s(120), screenW - s(166) - s(146));
+  const avail = Math.max(s(120), screenW - s(140) - s(124));
   const contentW = ids.length * (cardW + gap) - gap + pad * 2;
   const barW = Math.min(avail, contentW);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -313,29 +320,31 @@ const EnemyRoster = memo<{ crew: NonNullable<BattleState['enemyCrew']>; screenH:
   const { s, styles } = useHudStyles();
   const big = crew.length > 10;
   const top = s(80);
-  // (a big crew stops above the shield and bomb buttons instead of lying over them)
-  const avail = Math.max(s(120), screenH - top - s(big ? 124 : 16));
-  const gap = s(big ? 3 : 5);
+  // (stops above the shield and bomb buttons instead of lying over them)
+  const avail = Math.max(s(120), screenH - top - s(102));
+  const gap = s(big ? 3 : 4);
   // shrink tiles to fit; past the minimum they wrap into more columns (to the left)
-  const tile = Math.max(s(big ? 22 : 26), Math.min(s(38), Math.floor(avail / Math.max(1, crew.length)) - gap));
+  const tile = Math.max(s(big ? 20 : 24), Math.min(s(30), Math.floor(avail / Math.max(1, crew.length)) - gap));
   const cols = Math.max(1, Math.ceil(crew.length / Math.max(1, Math.floor((avail + gap) / (tile + gap)))));
   const alive = crew.filter((c) => c.alive).length;
   return (
-    <View pointerEvents="none" style={[styles.rosterWrap, { top, maxHeight: avail + s(22), gap }]}>
+    <View pointerEvents="none" style={[styles.rosterWrap, { top, maxHeight: avail + s(22) }]}>
       <View style={styles.rosterCount}>
-        <Text style={styles.rosterCountText}>{`${alive}/${crew.length}`}</Text>
+        <GameText style={styles.rosterCountText}>{`${alive}/${crew.length}`}</GameText>
       </View>
-      <View style={[styles.rosterGrid, { maxHeight: avail, gap, width: cols * (tile + gap) }]}>
+      <View style={[styles.rosterGrid, { maxHeight: avail, gap, width: cols * (tile + gap) - gap }]}>
         {crew.map((c, i) => (
-          <View
-            key={`${c.ammo}_${i}`}
-            style={[styles.rosterTile, { width: tile, height: tile }, c.alive ? styles.rosterTileAlive : styles.rosterTileDead]}
-          >
-            <Image source={HERO_ICONS[c.ammo]} style={[styles.rosterImg, !c.alive && styles.rosterImgDead]} resizeMode="contain" resizeMethod="resize" fadeDuration={0} />
+          <View key={`${c.ammo}_${i}`} style={{ width: tile, height: tile }}>
+            <View style={[styles.rosterTile, c.alive ? styles.rosterTileAlive : styles.rosterTileDead]}>
+              <Image source={HERO_ICONS[c.ammo]} style={[styles.rosterImg, !c.alive && styles.rosterImgDead]} resizeMode="contain" resizeMethod="resize" fadeDuration={0} />
+            </View>
+            {/* knocked out: a red cross badge on the corner, the hero stays recognisable */}
             {!c.alive && (
               <View style={styles.rosterX}>
-                <View style={[styles.rosterXBar, { transform: [{ rotate: '45deg' }] }]} />
-                <View style={[styles.rosterXBar, { transform: [{ rotate: '-45deg' }] }]} />
+                <Svg width={tile * 0.52} height={tile * 0.52} viewBox="0 0 20 20">
+                  <Circle cx={10} cy={10} r={9} fill="#E5322D" stroke="#FFFFFF" strokeWidth={1.8} />
+                  <Path d="M6.6 6.6 L13.4 13.4 M13.4 6.6 L6.6 13.4" stroke="#FFFFFF" strokeWidth={2.8} strokeLinecap="round" />
+                </Svg>
               </View>
             )}
           </View>
@@ -349,6 +358,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
   state,
   goal,
   playerTrophies,
+  battlesPlayed,
   enemyName,
   enemyTrophies,
   unitLevels,
@@ -384,12 +394,12 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
         {/* Corner blocks with castle HP % */}
         <View style={[styles.hudCorner, styles.hudCornerLeft]} pointerEvents="none">
           <View style={[styles.hudCornerBg, styles.hudCornerBgLeft]} />
-          <View><CastleGlyph size={s(32)} roof="#2F8CFF" /></View>
+          <Image source={CASTLE_BLUE} style={styles.hudCastle} resizeMode="contain" fadeDuration={0} />
           <GameText style={styles.hudPct}>{state.playerHpPercent}%</GameText>
         </View>
         <View style={[styles.hudCorner, styles.hudCornerRight]} pointerEvents="none">
           <View style={[styles.hudCornerBg, styles.hudCornerBgRight]} />
-          <View><CastleGlyph size={s(32)} roof="#FF3B3B" /></View>
+          <Image source={CASTLE_RED} style={styles.hudCastle} resizeMode="contain" fadeDuration={0} />
           <GameText style={styles.hudPct}>{state.enemyHpPercent}%</GameText>
         </View>
 
@@ -427,13 +437,13 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
 
         {/* Center: VS, round, turn timer */}
         <View style={styles.hudCenter} pointerEvents="none">
-          <GameText style={styles.hudVs}>Vs</GameText>
-          <View style={styles.roundPill}>
-            <GameText style={styles.hudRoundLabel}>ROUND</GameText>
-            <GameText style={styles.hudRound}>
-              {state.round}
-              <GameText style={styles.hudRoundMax}>{` / ${state.maxRounds}`}</GameText>
-            </GameText>
+          <View style={styles.hudVsRow}>
+            <View style={styles.hudV}><BlockText text="V" style={styles.hudVs} stroke={s(2)} drop={s(3)} /></View>
+            <View style={styles.hudS}><BlockText text="S" style={styles.hudVs} stroke={s(2)} drop={s(3)} /></View>
+          </View>
+          <BlockText text="ROUND" style={styles.hudRoundLabel} stroke={s(1.6)} drop={s(2)} />
+          <View style={styles.hudRoundRow}>
+            <BlockText text={`${state.round}/${state.maxRounds}`} style={styles.hudRound} stroke={s(1.8)} drop={s(2.5)} />
           </View>
           <View style={styles.timerPill}>
             <View
@@ -482,7 +492,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
           <View style={styles.aimBadge} pointerEvents="none">
             <AimNumbers style={styles.aimText} />
           </View>
-        ) : isPlayerTurn && state.round === 1 ? (
+        ) : isPlayerTurn && state.round === 1 && battlesPlayed < HINT_BATTLES ? (
           <View style={styles.hintPill} pointerEvents="none">
             <View style={styles.hintStep}>
               <GameText style={styles.hintKey}>TAP</GameText>
@@ -502,7 +512,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
       </View>
 
       {/* Bottom-right powers, mirroring the move controls on the left (hidden while aiming). */}
-      {isPlayerTurn && !state.isAiming && (
+      {BATTLE_POWERS_ON && isPlayerTurn && !state.isAiming && (
         <View style={styles.powerDock} pointerEvents="box-none">
           <GadgetButton
             kind="shield"
@@ -582,8 +592,9 @@ const RAW_STYLES = {
   hudCornerBg: { position: 'absolute', top: 0, bottom: 0, backgroundColor: '#0B0B10', borderBottomLeftRadius: 10, borderBottomRightRadius: 10 },
   hudCornerBgLeft: { left: -20, right: 0, transform: [{ skewX: '-12deg' }] },
   hudCornerBgRight: { left: 0, right: -20, transform: [{ skewX: '12deg' }] },
+  hudCastle: { width: 31, height: 35 },
   hudPct: {
-    color: '#FFFFFF', fontSize: 21, letterSpacing: 0.3,
+    color: '#FFFFFF', fontSize: 17, letterSpacing: 0.2,
   },
   hudBars: {
     position: 'absolute', top: 5, left: 92, right: 92, height: 20,
@@ -621,23 +632,14 @@ const RAW_STYLES = {
     color: '#FFD03B', fontSize: 14, lineHeight: 17,
   },
   hudCenter: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' },
-  hudVs: {
-    color: '#FFFFFF', fontSize: 28, lineHeight: 34, fontStyle: 'italic',
-  },
-  roundPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 1, marginBottom: 2,
-    paddingHorizontal: 12, paddingVertical: 2, borderRadius: 9, borderWidth: 2,
-    backgroundColor: 'rgba(16,38,56,0.88)', borderColor: '#FFC21A',
-  },
-  hudRoundLabel: {
-    color: '#FFC21A', fontSize: 12, lineHeight: 15, letterSpacing: 1.2,
-  },
-  hudRound: {
-    color: '#FFFFFF', fontSize: 21, lineHeight: 25,
-  },
-  hudRoundMax: {
-    color: '#BFD9E6', fontSize: 15,
-  },
+  // The V sits higher and the S lower, each tipped a little.
+  hudVsRow: { flexDirection: 'row', height: 39 },
+  hudV: { marginTop: 0, transform: [{ rotate: '-5deg' }] },
+  hudS: { marginTop: 6, marginLeft: -1, transform: [{ rotate: '5deg' }] },
+  hudVs: { color: '#FFFFFF', fontSize: 28, lineHeight: 32, paddingHorizontal: 2 },
+  hudRoundLabel: { color: '#FFFFFF', fontSize: 14, lineHeight: 17, letterSpacing: 0.6, paddingHorizontal: 2 },
+  hudRoundRow: { marginTop: -1, marginBottom: 5 },
+  hudRound: { color: '#FFFFFF', fontSize: 22, lineHeight: 25, letterSpacing: 0.6, paddingHorizontal: 2 },
   topWrapper: {
     width: '100%',
   },
@@ -888,26 +890,21 @@ const RAW_STYLES = {
   goalChipOn: { backgroundColor: '#2E8B3A', borderColor: '#B5F5A8' },
   goalChipOff: { backgroundColor: '#3B525D', borderColor: '#8FA3B5' },
   goalChipText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
-  rosterWrap: { position: 'absolute', right: 6, alignItems: 'flex-end', zIndex: 5 },
-  rosterCount: {
-    paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8,
-    backgroundColor: 'rgba(11,11,16,0.75)', borderWidth: 1.5, borderColor: '#FF3B3B',
+  // one dark panel: the count on top, the heroes under it
+  rosterWrap: {
+    position: 'absolute', right: 6, alignItems: 'center', zIndex: 5, gap: 4,
+    paddingHorizontal: 4, paddingTop: 2, paddingBottom: 5,
+    borderRadius: 9, backgroundColor: 'rgba(10, 14, 32, 0.72)', borderWidth: 1.5, borderColor: 'rgba(255, 107, 90, 0.75)',
   },
-  rosterCountText: { color: '#fff', fontSize: 11, fontWeight: '900' },
+  rosterCount: { alignItems: 'center' },
+  rosterCountText: { color: '#FFFFFF', fontSize: 11, lineHeight: 14 },
   rosterGrid: { flexDirection: 'column', flexWrap: 'wrap-reverse', alignContent: 'flex-start' },
-  rosterTile: {
-    borderRadius: 6, borderWidth: 2, overflow: 'hidden',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  rosterTileAlive: { backgroundColor: '#5B2A2A', borderColor: '#FF6B5A' },
-  rosterTileDead: { backgroundColor: '#3A3A44', borderColor: '#7A7A88' },
+  rosterTile: { flex: 1, borderRadius: 6, borderWidth: 1.5, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  rosterTileAlive: { backgroundColor: '#C23B36', borderColor: '#FFB3A6' },
+  rosterTileDead: { backgroundColor: '#39405C', borderColor: '#7D86A8' },
   rosterImg: { width: '100%', height: '100%' },
-  rosterImgDead: { opacity: 0.35 },
-  rosterX: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  rosterXBar: {
-    position: 'absolute', width: '115%', height: 4, borderRadius: 2,
-    backgroundColor: '#F2F2F5', borderWidth: 1, borderColor: '#FF6B5E',
-  },
+  rosterImgDead: { opacity: 0.62 },
+  rosterX: { position: 'absolute', right: -3, bottom: -3 },
   gadgetRow: {
     flexDirection: 'row',
     gap: 6,
@@ -964,8 +961,8 @@ const RAW_STYLES = {
     gap: 4,
   },
   fuelTrack: {
-    width: 10,
-    height: 92,
+    width: 9,
+    height: 72,
     borderRadius: 5,
     backgroundColor: 'rgba(15, 23, 42, 0.8)',
     borderWidth: 1.5,
@@ -990,8 +987,8 @@ const RAW_STYLES = {
   },
   bottomCrewBar: {
     position: 'absolute',
-    left: 166,
-    right: 146,
+    left: 140,
+    right: 124,
     bottom: 5,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1121,7 +1118,7 @@ function GadgetButton({ kind, charges, active, onPress, buyPrice, canAfford, onB
       style={[gadgetStyles.btn, { borderColor: edge }]}
     >
       <FlatFill colors={colors} style={gadgetStyles.fill}>
-        <Svg width={s(34)} height={s(34)} viewBox="0 0 40 40" style={used ? { opacity: 0.6 } : undefined}>
+        <Svg width={s(27)} height={s(27)} viewBox="0 0 40 40" style={used ? { opacity: 0.6 } : undefined}>
           {kind === 'shield' ? (
             <>
               <Defs>
@@ -1163,27 +1160,27 @@ function GadgetButton({ kind, charges, active, onPress, buyPrice, canAfford, onB
 
 const GADGET_RAW = StyleSheet.create({
   btn: {
-    width: 54,
-    height: 54,
-    borderRadius: 14,
+    width: 42,
+    height: 42,
+    borderRadius: 11,
     borderWidth: 2,
     overflow: 'visible',
   },
   fill: {
     flex: 1,
-    borderRadius: 12,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   badge: {
     position: 'absolute',
-    top: -8,
-    right: -8,
-    minWidth: 22,
-    height: 22,
-    paddingHorizontal: 4,
-    borderRadius: 11,
+    top: -7,
+    right: -7,
+    minWidth: 19,
+    height: 19,
+    paddingHorizontal: 3,
+    borderRadius: 10,
     backgroundColor: '#FFC21A',
     borderWidth: 2,
     borderColor: '#5A3A00',
@@ -1192,10 +1189,10 @@ const GADGET_RAW = StyleSheet.create({
   },
   buyTag: {
     position: 'absolute',
-    bottom: -10,
+    bottom: -11,
     alignSelf: 'center',
-    paddingHorizontal: 6,
-    height: 20,
+    paddingHorizontal: 5,
+    height: 18,
     borderRadius: 10,
     backgroundColor: '#7C3AED',
     borderWidth: 2,

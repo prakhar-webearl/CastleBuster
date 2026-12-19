@@ -14,6 +14,19 @@ import { AmmoType } from '../types/game';
 import { AppText as Text, GAME_FONT, GameText, HudStrokeText as OutlineText } from './GameText';
 import { ResIcon } from './MenuIcons';
 
+const PROFILE_ICONS = {
+  battles: require('../../assets/profile_icons/battles.png'),
+  wins: require('../../assets/profile_icons/wins.png'),
+  losses: require('../../assets/profile_icons/losses.png'),
+  winrate: require('../../assets/profile_icons/winrate.png'),
+  streak: require('../../assets/profile_icons/streak.png'),
+  beststreak: require('../../assets/profile_icons/beststreak.png'),
+  trophy: require('../../assets/profile_icons/trophy.png'),
+  playtime: require('../../assets/profile_icons/playtime.png'),
+  history: require('../../assets/profile_icons/history.png'),
+  treasureHunt: require('../../assets/profile_icons/treasure_hunt.png'),
+} as const;
+
 const PencilSvg = () => (
   <Svg width={13} height={13} viewBox="0 0 24 24" fill="none">
     <Path d="M4 20h4l10-10-4-4L4 16v4z" fill="#1E293B" stroke="#080B14" strokeWidth={1.6} />
@@ -122,7 +135,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [editingName, setEditingName] = useState(false);
   const [selectedAvatar, setSelectedAvatar] = useState<AmmoType>('iron_ball');
   const [selectedBanner, setSelectedBanner] = useState('blue');
-  const [equippedEmotes, setEquippedEmotes] = useState<string[]>(['😈', '😂', '💀', '😭', '😡']);
+  const unlockedHeroIds = ownedUnits.map((u) => u.defId);
+  const defaultHeroSlots = unlockedHeroIds.length > 0 ? unlockedHeroIds.slice(0, 5) : (['iron_ball'] as AmmoType[]);
+  const [equippedEmotes, setEquippedEmotes] = useState<AmmoType[]>(defaultHeroSlots);
   const [copied, setCopied] = useState(false);
 
   const wins = recentResults.filter((r) => r === 'win').length;
@@ -174,19 +189,40 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   );
 
   if (subView === 'customize') {
+    const unlockedAvatars = AVATAR_CHOICES.filter((av) => unlockedHeroIds.includes(av.id));
+    const lockedAvatars = AVATAR_CHOICES.filter((av) => !unlockedHeroIds.includes(av.id));
     return (
-      <LinearGradient colors={['#11183D', '#0B112B']} style={styles.root}>
-        <View style={styles.subHeader}>
-          <GameText style={styles.subHeaderTitle}>CUSTOMIZE PROFILE</GameText>
-          <TouchableOpacity style={styles.backIconBtn} onPress={() => setSubView('main')}>
-            <Text style={styles.backIconTxt}>↩</Text>
-          </TouchableOpacity>
+      <LinearGradient colors={['#212A56', '#13193A']} style={styles.root}>
+        <View style={styles.bgChecker} pointerEvents="none">
+          {Array.from({ length: 48 }).map((_, i) => (
+            <View key={i} style={[styles.bgCheckCell, (Math.floor(i / 8) + i) % 2 === 0 && styles.bgCheckOn]} />
+          ))}
+        </View>
+        <View style={styles.heroTopSlantBar} pointerEvents="none" />
+
+        <TouchableOpacity style={styles.heroPickerBackBtn} onPress={() => setSubView('main')} activeOpacity={0.85}>
+          <LinearGradient colors={['#384152', '#1C212C']} style={styles.homeBtnGrad}>
+            <ResIcon name="back" size={22} style={{ transform: [{ skewX: '10deg' }] }} />
+          </LinearGradient>
+        </TouchableOpacity>
+
+        <View style={styles.custHeaderCenter} pointerEvents="none">
+          <OutlineText style={styles.heroMainTitle} strokeWidth={2}>CUSTOMIZE PROFILE</OutlineText>
         </View>
 
         <View style={styles.subBody}>
           <View style={styles.subLeft}>
-            <GameText style={styles.secLabel}>PREVIEW</GameText>
-            {renderBannerCard(false)}
+            <OutlineText style={styles.secLabel} strokeWidth={1.6}>PREVIEW</OutlineText>
+            <View>
+              {renderBannerCard(false)}
+              <View style={styles.previewShieldRow} pointerEvents="none">
+                {[0, 1, 2].map((i) => (
+                  <View key={i} style={styles.previewShieldSlot}>
+                    <OutlineText style={styles.previewShieldPlus} strokeWidth={1.2}>+</OutlineText>
+                  </View>
+                ))}
+              </View>
+            </View>
 
             {editingName ? (
               <View style={styles.nameEditRow}>
@@ -202,41 +238,81 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </TouchableOpacity>
               </View>
             ) : (
-              <TouchableOpacity style={styles.changeNameBtn} onPress={() => setEditingName(true)}>
-                <GameText style={styles.changeNameTxt}>Change Name</GameText>
+              <TouchableOpacity style={styles.changeNameBtn} onPress={() => setEditingName(true)} activeOpacity={0.85}>
+                <LinearGradient colors={['#384152', '#1C212C']} style={styles.changeNameGrad}>
+                  <OutlineText style={styles.changeNameTxt} strokeWidth={1.2}>Change Name</OutlineText>
+                </LinearGradient>
               </TouchableOpacity>
             )}
 
-            <View style={styles.unlockBox}>
-              <GameText style={styles.secLabel}>UNLOCK CONDITION:</GameText>
-              <Text style={styles.unlockHint}>Play IronFort</Text>
+            <View style={styles.unlockWrap}>
+              <OutlineText style={styles.secLabel} strokeWidth={1.5}>UNLOCK CONDITION:</OutlineText>
+              <View style={styles.unlockBox}>
+                <Text style={styles.unlockHint}>Play IronFort</Text>
+              </View>
             </View>
           </View>
 
           <View style={styles.subRight}>
             <View style={styles.tabRow}>
-              {(['avatars', 'banners', 'badges'] as const).map((t) => (
-                <TouchableOpacity
-                  key={t}
-                  style={[styles.tabBtn, customTab === t && styles.tabBtnActive]}
-                  onPress={() => setCustomTab(t)}
-                >
-                  <GameText style={styles.tabTxt}>{t.toUpperCase()}</GameText>
-                </TouchableOpacity>
-              ))}
+              {(['avatars', 'banners', 'badges'] as const).map((t) => {
+                const active = customTab === t;
+                return (
+                  <TouchableOpacity
+                    key={t}
+                    style={[styles.tabBtn, active && styles.tabBtnActive]}
+                    onPress={() => setCustomTab(t)}
+                    activeOpacity={0.85}
+                  >
+                    <LinearGradient
+                      colors={active ? ['#2CB4FF', '#0265D2'] : ['#0C4B9E', '#072E6E']}
+                      style={styles.tabGrad}
+                    >
+                      <OutlineText style={styles.tabTxt} strokeWidth={1.3}>{t.toUpperCase()}</OutlineText>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
-            <ScrollView contentContainerStyle={styles.gridWrap}>
-              {customTab === 'avatars' &&
-                AVATAR_CHOICES.map((av) => (
-                  <TouchableOpacity
-                    key={av.id}
-                    style={[styles.avItem, selectedAvatar === av.id && styles.avItemActive]}
-                    onPress={() => setSelectedAvatar(av.id)}
-                  >
-                    <Image source={av.src} style={styles.avImg} resizeMode="contain" />
-                  </TouchableOpacity>
-                ))}
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.gridWrap}>
+              {customTab === 'avatars' && (
+                <>
+                  {(unlockedAvatars.length > 0 ? unlockedAvatars : AVATAR_CHOICES).map((av) => {
+                    const active = selectedAvatar === av.id;
+                    return (
+                      <TouchableOpacity
+                        key={av.id}
+                        style={[styles.avItem, active && styles.avItemActive]}
+                        onPress={() => setSelectedAvatar(av.id)}
+                        activeOpacity={0.85}
+                      >
+                        <Image source={av.src} style={styles.avImg} resizeMode="contain" />
+                        {active && (
+                          <View style={styles.avCheckBadge}>
+                            <Text style={styles.heroCheckTxt}>✓</Text>
+                          </View>
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                  {lockedAvatars.length > 0 && (
+                    <View style={styles.premDivider}>
+                      <View style={styles.premLine} />
+                      <OutlineText style={styles.premTitle} strokeWidth={1.2}>Premium</OutlineText>
+                      <View style={styles.premLine} />
+                    </View>
+                  )}
+                  {lockedAvatars.map((av) => (
+                    <View key={av.id} style={[styles.avItem, styles.avItemLocked]}>
+                      <Image source={av.src} style={styles.avImg} resizeMode="contain" />
+                      <View style={styles.heroLockOverlay}>
+                        <ResIcon name="lock" size={14} />
+                      </View>
+                    </View>
+                  ))}
+                </>
+              )}
 
               {customTab === 'banners' &&
                 BANNER_COLORS.map((b) => (
@@ -250,9 +326,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 ))}
 
               {customTab === 'badges' &&
-                ['🏆 1', '⚔️ 10', '🏰 100', '👑 1000'].map((bd) => (
-                  <View key={bd} style={styles.badgeItem}>
-                    <GameText style={styles.badgeTxt}>{bd}</GameText>
+                ([
+                  { id: '1', label: '1', src: PROFILE_ICONS.trophy },
+                  { id: '10', label: '10', src: PROFILE_ICONS.battles },
+                  { id: '100', label: '100', res: 'castle' as const },
+                  { id: '1000', label: '1000', src: PROFILE_ICONS.wins },
+                ]).map((bd) => (
+                  <View key={bd.id} style={styles.badgeItem}>
+                    {'src' in bd && bd.src ? (
+                      <Image source={bd.src} style={styles.badgeIconImg} resizeMode="contain" />
+                    ) : (
+                      <ResIcon name={bd.res!} size={34} />
+                    )}
+                    <OutlineText style={styles.badgeTxt} strokeWidth={1.2}>{bd.label}</OutlineText>
                   </View>
                 ))}
             </ScrollView>
@@ -263,37 +349,85 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   }
 
   if (subView === 'emotes') {
+    const visibleEquipped = equippedEmotes.filter((id) => unlockedHeroIds.includes(id));
+    const activeSlots = visibleEquipped.length > 0 ? visibleEquipped : defaultHeroSlots;
     return (
-      <LinearGradient colors={['#11183D', '#0B112B']} style={styles.root}>
-        <View style={styles.subHeader}>
-          <GameText style={styles.subHeaderTitle}>SELECT EMOTES</GameText>
-          <TouchableOpacity style={styles.backIconBtn} onPress={() => setSubView('main')}>
-            <Text style={styles.backIconTxt}>↩</Text>
-          </TouchableOpacity>
-        </View>
-        <Text style={styles.emoteSub}>Select Emotes to use in Battle</Text>
-        <View style={styles.emoteEquippedRow}>
-          {equippedEmotes.map((em, idx) => (
-            <View key={idx} style={styles.emoteSlot}>
-              <Text style={styles.emoteEmoji}>{em}</Text>
-            </View>
+      <LinearGradient colors={['#212A56', '#13193A']} style={[styles.root, styles.heroPickerRoot]}>
+        <View style={styles.bgChecker} pointerEvents="none">
+          {Array.from({ length: 48 }).map((_, i) => (
+            <View key={i} style={[styles.bgCheckCell, (Math.floor(i / 8) + i) % 2 === 0 && styles.bgCheckOn]} />
           ))}
         </View>
+        <View style={styles.heroTopSlantBar} pointerEvents="none" />
+
+        <TouchableOpacity style={styles.heroPickerBackBtn} onPress={() => setSubView('main')} activeOpacity={0.85}>
+          <LinearGradient colors={['#384152', '#1C212C']} style={styles.homeBtnGrad}>
+            <ResIcon name="back" size={22} style={{ transform: [{ skewX: '10deg' }] }} />
+          </LinearGradient>
+        </TouchableOpacity>
+
+        <View style={styles.heroHeaderCenter}>
+          <OutlineText style={styles.heroMainTitle} strokeWidth={2}>SELECT HEROES</OutlineText>
+          <OutlineText style={styles.emoteSub} strokeWidth={1.2}>Select Unlocked Heroes to display on Profile</OutlineText>
+        </View>
+
+        <View style={styles.emoteEquippedRow}>
+          {Array.from({ length: 5 }).map((_, idx) => {
+            const id = activeSlots[idx];
+            const av = id ? AVATAR_CHOICES.find((a) => a.id === id) : undefined;
+            return (
+              <View key={idx} style={[styles.emoteSlot, !av && styles.emoteSlotEmpty]}>
+                {av ? (
+                  <Image source={av.src} style={styles.heroBadgeImg} resizeMode="contain" />
+                ) : (
+                  <Text style={styles.emoteEmptyPlus}>—</Text>
+                )}
+              </View>
+            );
+          })}
+        </View>
+
         <View style={styles.emotePoolBox}>
-          <GameText style={styles.emotePoolTitle}>Available Emotes</GameText>
-          <View style={styles.emotePoolGrid}>
-            {EMOTE_POOL.map((em) => (
-              <TouchableOpacity
-                key={em}
-                style={styles.emoteSlot}
-                onPress={() =>
-                  setEquippedEmotes((prev) => [em, ...prev.slice(0, 4)])
-                }
-              >
-                <Text style={styles.emoteEmoji}>{em}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+          <OutlineText style={styles.heroPoolTitle} strokeWidth={1.4}>Unlocked Heroes</OutlineText>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.emotePoolGrid}>
+            {AVATAR_CHOICES.map((av) => {
+              const isUnlocked = unlockedHeroIds.includes(av.id);
+              const isSelected = activeSlots.includes(av.id);
+              return (
+                <TouchableOpacity
+                  key={av.id}
+                  disabled={!isUnlocked}
+                  activeOpacity={0.85}
+                  style={[
+                    styles.heroPickTile,
+                    !isUnlocked && styles.heroPickTileLocked,
+                    isSelected && styles.heroPickTileActive,
+                  ]}
+                  onPress={() =>
+                    setEquippedEmotes((prev) => {
+                      const clean = prev.filter((x) => unlockedHeroIds.includes(x));
+                      if (clean.includes(av.id)) {
+                        return clean.length > 1 ? clean.filter((x) => x !== av.id) : clean;
+                      }
+                      return [av.id, ...clean].slice(0, 5);
+                    })
+                  }
+                >
+                  <Image source={av.src} style={styles.heroPickImg} resizeMode="contain" />
+                  {isSelected && (
+                    <View style={styles.heroCheckBadge}>
+                      <Text style={styles.heroCheckTxt}>✓</Text>
+                    </View>
+                  )}
+                  {!isUnlocked && (
+                    <View style={styles.heroLockOverlay}>
+                      <ResIcon name="lock" size={14} />
+                    </View>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
       </LinearGradient>
     );
@@ -328,11 +462,17 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <PencilSvg />
           </TouchableOpacity>
           <View style={styles.emotesRow}>
-            {equippedEmotes.map((em, i) => (
-              <View key={i} style={styles.emoteMini}>
-                <Text style={{ fontSize: 20 }}>{em}</Text>
-              </View>
-            ))}
+            {(equippedEmotes.filter((id) => unlockedHeroIds.includes(id)).length > 0
+              ? equippedEmotes.filter((id) => unlockedHeroIds.includes(id))
+              : defaultHeroSlots
+            ).map((id, i) => {
+              const av = AVATAR_CHOICES.find((a) => a.id === id);
+              return (
+                <View key={`${id}_${i}`} style={styles.emoteMini}>
+                  {av ? <Image source={av.src} style={styles.heroMiniImg} resizeMode="contain" /> : null}
+                </View>
+              );
+            })}
           </View>
         </View>
 
@@ -400,7 +540,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <View style={styles.recordSection}>
             <OutlineText style={styles.recordTitle} strokeWidth={1.6}>BATTLE RECORD</OutlineText>
             <View style={styles.recordRow}>
-              <View style={styles.recIconWrap}><ResIcon name="swords" size={28} /></View>
+              <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.battles} style={styles.statIcon} resizeMode="contain" /></View>
               <View style={styles.recBody}>
                 <OutlineText style={styles.recLabel} strokeWidth={1.2}>TOTAL BATTLES</OutlineText>
                 <OutlineText style={styles.recVal} strokeWidth={1.4}>{totalBattles}</OutlineText>
@@ -408,14 +548,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </View>
             <View style={styles.recordSplit}>
               <View style={[styles.recordRow, { flex: 1 }]}>
-                <View style={styles.recIconWrap}><CrownSvg size={28} /></View>
+                <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.wins} style={styles.statIcon} resizeMode="contain" /></View>
                 <View style={styles.recBody}>
                   <OutlineText style={styles.recLabel} strokeWidth={1.2}>WINS</OutlineText>
                   <OutlineText style={styles.recVal} strokeWidth={1.4}>{wins}</OutlineText>
                 </View>
               </View>
               <View style={[styles.recordRow, { flex: 1 }]}>
-                <View style={styles.recIconWrap}><LossSvg size={28} /></View>
+                <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.losses} style={styles.statIcon} resizeMode="contain" /></View>
                 <View style={styles.recBody}>
                   <OutlineText style={styles.recLabel} strokeWidth={1.2}>LOSSES</OutlineText>
                   <OutlineText style={styles.recVal} strokeWidth={1.4}>{losses}</OutlineText>
@@ -423,17 +563,40 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </View>
             </View>
             <View style={styles.recordRow}>
-              <View style={styles.recIconWrap}><ShieldSvg size={28} /></View>
+              <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.winrate} style={styles.statIcon} resizeMode="contain" /></View>
               <View style={styles.recBody}>
                 <OutlineText style={styles.recLabel} strokeWidth={1.2}>WIN RATE</OutlineText>
                 <OutlineText style={styles.recVal} strokeWidth={1.4}>{winRate}%</OutlineText>
               </View>
             </View>
+            <View style={styles.recordSplit}>
+              <View style={[styles.recordRow, { flex: 1 }]}>
+                <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.streak} style={styles.statIcon} resizeMode="contain" /></View>
+                <View style={styles.recBody}>
+                  <OutlineText style={styles.recLabel} strokeWidth={1.2}>WIN STREAK</OutlineText>
+                  <OutlineText style={styles.recVal} strokeWidth={1.4}>{wins > 0 ? Math.min(wins, 2) : 0}</OutlineText>
+                </View>
+              </View>
+              <View style={[styles.recordRow, { flex: 1 }]}>
+                <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.beststreak} style={styles.statIcon} resizeMode="contain" /></View>
+                <View style={styles.recBody}>
+                  <OutlineText style={styles.recLabel} strokeWidth={1.2}>BEST STREAK</OutlineText>
+                  <OutlineText style={styles.recVal} strokeWidth={1.4}>{wins > 0 ? Math.min(wins, 3) : 0}</OutlineText>
+                </View>
+              </View>
+            </View>
             <View style={styles.recordRow}>
-              <View style={styles.recIconWrap}><TrophySvg size={28} /></View>
+              <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.trophy} style={styles.statIcon} resizeMode="contain" /></View>
               <View style={styles.recBody}>
                 <OutlineText style={styles.recLabel} strokeWidth={1.2}>HIGHEST TROPHIES</OutlineText>
                 <OutlineText style={styles.recVal} strokeWidth={1.4}>{trophies}</OutlineText>
+              </View>
+            </View>
+            <View style={styles.recordRow}>
+              <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.playtime} style={styles.statIcon} resizeMode="contain" /></View>
+              <View style={styles.recBody}>
+                <OutlineText style={styles.recLabel} strokeWidth={1.2}>PLAYTIME</OutlineText>
+                <OutlineText style={styles.recVal} strokeWidth={1.4}>{`${Math.floor((totalBattles * 3) / 60)}h ${String((totalBattles * 3) % 60).padStart(2, '0')}m`}</OutlineText>
               </View>
             </View>
           </View>
@@ -465,17 +628,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <View style={styles.recordSection}>
             <OutlineText style={styles.recordTitle} strokeWidth={1.6}>TOURNAMENT</OutlineText>
             <View style={styles.tourneyRow}>
-              <View style={styles.tourneyRankPill}>
-                <OutlineText style={styles.recVal} strokeWidth={1.3}>-</OutlineText>
+              <View style={styles.tourneyClip}>
+                <View style={styles.tourneyRankPill}>
+                  <OutlineText style={[styles.recVal, { transform: [{ skewX: '10deg' }] }]} strokeWidth={1.3}>-</OutlineText>
+                </View>
               </View>
               <View style={styles.recBody}>
                 <OutlineText style={[styles.recLabel, { color: '#FFD03B' }]} strokeWidth={1.2}>TREASURE HUNT</OutlineText>
                 <OutlineText style={styles.tourneyDate} strokeWidth={1.2}>25.12.2026</OutlineText>
               </View>
-              <SkullEmblemSvg size={30} />
+              <Image source={PROFILE_ICONS.treasureHunt} style={styles.tourneyEmblem} resizeMode="contain" />
             </View>
             <View style={styles.recordRow}>
-              <View style={styles.recIconWrap}><CalendarSvg size={28} /></View>
+              <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.history} style={styles.statIcon} resizeMode="contain" /></View>
               <View style={styles.recBody}>
                 <OutlineText style={styles.recLabel} strokeWidth={1.2}>HISTORY</OutlineText>
                 <OutlineText style={styles.recVal} strokeWidth={1.4}>Last 10</OutlineText>
@@ -538,12 +703,18 @@ const styles = StyleSheet.create({
   emoteMini: {
     width: 46, height: 42, borderRadius: 8, backgroundColor: '#F8FAFC',
     borderWidth: 1.5, borderColor: '#080B14',
-    justifyContent: 'center', alignItems: 'center',
+    justifyContent: 'center', alignItems: 'center', overflow: 'hidden',
+  },
+  heroMiniImg: { width: 40, height: 40 },
+  heroBadgeImg: { width: 46, height: 46 },
+  heroLockOverlay: {
+    position: 'absolute', right: 2, top: 2,
+    backgroundColor: 'rgba(15,23,42,0.75)', borderRadius: 6, padding: 2,
   },
   accountWrap: { gap: 4 },
   linkedTxt: { color: '#4ADE80', fontSize: 12 },
   idBox: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginLeft: 8,
+    flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginLeft: 8, marginRight: 20,
     backgroundColor: '#0A0E1B', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8,
     borderWidth: 1.5, borderColor: '#060810', transform: [{ skewX: '-4deg' }],
   },
@@ -588,6 +759,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(4, 16, 48, 0.78)', borderRadius: 6, paddingHorizontal: 10,
   },
   recIconWrap: { marginLeft: -18 },
+  statIcon: { width: 32, height: 32 },
   recBody: { flex: 1, justifyContent: 'center' },
   recordSplit: { flexDirection: 'row', gap: 18 },
   recLabel: { color: '#CBD5E1', fontSize: 12, letterSpacing: 0.4, marginTop: -14, marginBottom: 2 },
@@ -596,13 +768,17 @@ const styles = StyleSheet.create({
   bestUnitName: { flex: 1, color: '#FFFFFF', fontSize: 16 },
   bestUnitMvp: { color: '#FFD03B', fontSize: 13 },
   tourneyRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 10, height: 40,
-    backgroundColor: 'rgba(4, 16, 48, 0.78)', borderRadius: 6, paddingRight: 10, overflow: 'hidden',
+    flexDirection: 'row', alignItems: 'center', gap: 10, height: 42,
+    backgroundColor: 'rgba(4, 16, 48, 0.78)', borderRadius: 6, paddingRight: 10, overflow: 'visible',
+  },
+  tourneyClip: {
+    width: 72, height: '100%', borderTopLeftRadius: 6, borderBottomLeftRadius: 6, overflow: 'hidden',
   },
   tourneyRankPill: {
     width: 68, height: '100%', backgroundColor: '#1E88E5',
-    alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-12deg' }], marginLeft: -6, paddingLeft: 6,
+    alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-10deg' }], marginLeft: -6, paddingLeft: 6,
   },
+  tourneyEmblem: { width: 34, height: 34 },
   tourneyDate: { color: '#CBD5E1', fontSize: 17, lineHeight: 20 },
   dropArrow: { color: '#FFFFFF', fontSize: 12 },
   subHeader: {
@@ -614,15 +790,27 @@ const styles = StyleSheet.create({
     width: 46, height: 36, borderRadius: 8, backgroundColor: '#334155',
     justifyContent: 'center', alignItems: 'center', transform: [{ skewX: '-6deg' }],
   },
-  backIconTxt: { color: '#FFFFFF', fontSize: 18, fontWeight: '900' },
-  subBody: { flex: 1, flexDirection: 'row', paddingTop: 58, paddingHorizontal: 18, gap: 18 },
-  subLeft: { flex: 0.38, gap: 12 },
-  subRight: { flex: 0.62, gap: 10 },
-  changeNameBtn: {
-    alignSelf: 'flex-start', backgroundColor: '#334155', borderRadius: 8,
-    paddingHorizontal: 14, paddingVertical: 8, transform: [{ skewX: '-6deg' }],
+  custHeaderCenter: {
+    position: 'absolute', top: 7, left: 0, right: 0, alignItems: 'center', zIndex: 10,
   },
-  changeNameTxt: { color: '#FFFFFF', fontSize: 12 },
+  subBody: { flex: 1, flexDirection: 'row', paddingTop: 58, paddingHorizontal: 22, gap: 22 },
+  subLeft: { flex: 0.4, gap: 12 },
+  subRight: { flex: 0.6, gap: 12 },
+  previewShieldRow: {
+    flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingRight: 18, marginTop: -8,
+  },
+  previewShieldSlot: {
+    width: 24, height: 26, borderRadius: 6, backgroundColor: '#0A1E5E',
+    borderWidth: 1.5, borderColor: '#05070E', alignItems: 'center', justifyContent: 'center',
+  },
+  previewShieldPlus: { color: '#FFFFFF', fontSize: 13 },
+  changeNameBtn: {
+    alignSelf: 'flex-start', borderRadius: 7, borderWidth: 1.5, borderBottomWidth: 3,
+    borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderRightColor: '#090C12', borderBottomColor: '#090C12',
+    overflow: 'hidden', transform: [{ skewX: '-8deg' }],
+  },
+  changeNameGrad: { paddingHorizontal: 16, paddingVertical: 8 },
+  changeNameTxt: { color: '#FFFFFF', fontSize: 13, transform: [{ skewX: '8deg' }] },
   nameEditRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   nameInput: {
     flex: 1, backgroundColor: '#0F172A', color: '#FFFFFF', borderRadius: 8,
@@ -630,44 +818,90 @@ const styles = StyleSheet.create({
   },
   nameSaveBtn: { backgroundColor: '#22C55E', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
   nameSaveTxt: { color: '#FFFFFF', fontSize: 11 },
+  unlockWrap: { gap: 4, marginTop: 4 },
   unlockBox: {
-    backgroundColor: 'rgba(15, 23, 42, 0.55)', borderRadius: 10, padding: 12, gap: 4,
+    backgroundColor: 'rgba(4, 10, 32, 0.45)', borderRadius: 10, padding: 14, minHeight: 74,
   },
   unlockHint: { color: '#CBD5E1', fontSize: 12, fontWeight: '700' },
   tabRow: { flexDirection: 'row', gap: 10 },
   tabBtn: {
-    flex: 1, backgroundColor: '#1E293B', borderRadius: 8, paddingVertical: 8,
-    alignItems: 'center', transform: [{ skewX: '-6deg' }],
+    flex: 1, borderRadius: 7, borderWidth: 1.5, borderBottomWidth: 3.5,
+    borderColor: '#2563EB', borderBottomColor: '#090C12',
+    overflow: 'hidden', transform: [{ skewX: '-8deg' }],
   },
-  tabBtnActive: { backgroundColor: '#0284C7' },
-  tabTxt: { color: '#FFFFFF', fontSize: 12 },
-  gridWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingBottom: 20 },
+  tabBtnActive: { borderColor: '#7DD3FC', borderBottomColor: '#090C12' },
+  tabGrad: { paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+  tabTxt: { color: '#FFFFFF', fontSize: 13, letterSpacing: 0.4, transform: [{ skewX: '8deg' }] },
+  gridWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingTop: 6, paddingBottom: 20 },
   avItem: {
-    width: 68, height: 68, borderRadius: 10, backgroundColor: '#1E293B',
-    borderWidth: 2, borderColor: '#334155', justifyContent: 'center', alignItems: 'center',
+    width: 72, height: 72, borderRadius: 10, backgroundColor: '#1E293B',
+    borderWidth: 2, borderColor: '#090C12', justifyContent: 'center', alignItems: 'center',
   },
-  avItemActive: { borderColor: '#22C55E' },
+  avItemActive: { borderColor: '#22C55E', borderWidth: 2.5 },
+  avItemLocked: { opacity: 0.48, backgroundColor: '#0F172A' },
+  avCheckBadge: {
+    position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 10,
+    backgroundColor: '#22C55E', borderWidth: 2, borderColor: '#0A0D14',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  premDivider: {
+    width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 4,
+  },
+  premLine: { flex: 1, height: 1.5, backgroundColor: 'rgba(148, 163, 184, 0.3)' },
+  premTitle: { color: '#FFFFFF', fontSize: 12 },
   avImg: { width: 54, height: 54 },
   bannerPick: { width: '47%', height: 54, borderRadius: 10, borderWidth: 2, borderColor: '#334155', overflow: 'hidden' },
   bannerPickFill: { flex: 1 },
   badgeItem: {
     width: 72, height: 72, borderRadius: 10, backgroundColor: '#1E293B',
-    justifyContent: 'center', alignItems: 'center',
+    borderWidth: 2, borderColor: '#090C12',
+    justifyContent: 'center', alignItems: 'center', gap: 3,
   },
-  badgeTxt: { color: '#CBD5E1', fontSize: 13 },
-  emoteSub: { position: 'absolute', top: 52, alignSelf: 'center', color: '#CBD5E1', fontSize: 13, fontWeight: '700' },
-  emoteEquippedRow: {
-    position: 'absolute', top: 84, alignSelf: 'center', flexDirection: 'row', gap: 12,
+  badgeIconImg: { width: 34, height: 34 },
+  badgeTxt: { color: '#FFFFFF', fontSize: 13 },
+  heroPickerRoot: { flexDirection: 'column', paddingTop: 12, paddingHorizontal: 40, paddingBottom: 16, gap: 12, alignItems: 'center' },
+  heroTopSlantBar: {
+    position: 'absolute', top: -18, left: -20, right: -20, height: 32,
+    backgroundColor: '#05070E', transform: [{ rotate: '-0.8deg' }],
   },
+  heroPickerBackBtn: {
+    position: 'absolute', top: 6, right: -12, zIndex: 20,
+    width: 86, height: 38, borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
+    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 3,
+    borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderBottomColor: '#090C12',
+    overflow: 'hidden', transform: [{ skewX: '-10deg' }],
+  },
+  heroHeaderCenter: { alignItems: 'center', gap: 4, marginTop: 2 },
+  heroMainTitle: { color: '#FFFFFF', fontSize: 27, letterSpacing: 1.2 },
+  emoteSub: { color: '#E2E8F0', fontSize: 13 },
+  emoteEquippedRow: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 2 },
   emoteSlot: {
-    width: 54, height: 48, borderRadius: 10, backgroundColor: '#F8FAFC',
-    justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#334155',
+    width: 64, height: 52, borderRadius: 10, backgroundColor: '#FFFFFF',
+    justifyContent: 'center', alignItems: 'center', borderWidth: 2.5, borderColor: '#0A0D14',
+    transform: [{ skewX: '-6deg' }],
   },
-  emoteEmoji: { fontSize: 24 },
+  emoteSlotEmpty: {
+    backgroundColor: 'rgba(15, 23, 42, 0.55)', borderColor: 'rgba(148, 163, 184, 0.4)', borderStyle: 'dashed',
+  },
+  emoteEmptyPlus: { color: 'rgba(148, 163, 184, 0.55)', fontSize: 16, fontWeight: '900' },
   emotePoolBox: {
-    position: 'absolute', top: 150, left: 40, right: 40, bottom: 20,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)', borderRadius: 14, padding: 14, alignItems: 'center', gap: 10,
+    flex: 1, alignSelf: 'stretch', backgroundColor: 'rgba(4, 10, 32, 0.42)', borderRadius: 14,
+    paddingVertical: 14, paddingHorizontal: 20, alignItems: 'center', gap: 12,
   },
-  emotePoolTitle: { color: '#FFFFFF', fontSize: 13 },
-  emotePoolGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12 },
+  heroPoolTitle: { color: '#FFFFFF', fontSize: 15, letterSpacing: 0.4 },
+  emotePoolGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 14, paddingVertical: 6 },
+  heroPickTile: {
+    width: 68, height: 56, borderRadius: 10, backgroundColor: '#FFFFFF',
+    borderWidth: 2.5, borderColor: '#0A0D14', alignItems: 'center', justifyContent: 'center',
+    transform: [{ skewX: '-6deg' }],
+  },
+  heroPickTileLocked: { opacity: 0.48, backgroundColor: '#94A3B8', borderColor: '#1E293B' },
+  heroPickTileActive: { borderColor: '#22C55E', borderWidth: 3 },
+  heroPickImg: { width: 46, height: 46, transform: [{ skewX: '6deg' }] },
+  heroCheckBadge: {
+    position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 10,
+    backgroundColor: '#22C55E', borderWidth: 2, borderColor: '#0A0D14',
+    alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '6deg' }],
+  },
+  heroCheckTxt: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
 });

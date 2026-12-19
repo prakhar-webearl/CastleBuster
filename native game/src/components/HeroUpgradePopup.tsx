@@ -5,6 +5,7 @@ import Svg, { Path } from 'react-native-svg';
 import { TouchableOpacity } from './SoundTouchable';
 import { HudStrokeText as OutlineText } from './GameText';
 import { ResIcon } from './MenuIcons';
+import { TrainBar, TrainCardFx } from './HeroTrainFx';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { AmmoType } from '../types/game';
 import { HERO_ICONS } from '../features/units/heroIcons';
@@ -42,7 +43,7 @@ interface Props {
   onFinishTraining?: (gemCost: number) => void;
 }
 
-function Stopwatch({ size }: { size: number }) {
+export function Stopwatch({ size }: { size: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path d="M9.5 1.5h5v2.2h-5z" fill="#F2A900" />
@@ -192,6 +193,7 @@ export default function HeroUpgradePopup({ visible, unit, name, maxLevel, coins,
               <View style={styles.portrait}>
                 <LinearGradient colors={['#7BE04F', '#2E9A2A']} style={StyleSheet.absoluteFill} />
                 <Image source={HERO_ICONS[unit.defId as AmmoType]} style={styles.portraitImg} resizeMode="cover" />
+                {mine ? <TrainCardFx width={s(53)} height={s(53)} /> : null}
                 <View style={styles.lvlTag}>
                   <OutlineText style={styles.lvlTagText} strokeWidth={s(1.2)}>{`LVL ${unit.level}`}</OutlineText>
                 </View>
@@ -254,7 +256,7 @@ export default function HeroUpgradePopup({ visible, unit, name, maxLevel, coins,
                   <View style={styles.barRow}>
                     <UpArrow size={s(28)} />
                     <View style={styles.bar}>
-                      <LinearGradient colors={['#FFD23A', '#F2A900']} style={[styles.barFill, { width: `${Math.max(4, (1 - leftSec / totalSec) * 100)}%` }]} />
+                      <TrainBar progress={1 - leftSec / totalSec} />
                       <OutlineText style={styles.barText} strokeWidth={s(1.1)}>Training…</OutlineText>
                     </View>
                   </View>

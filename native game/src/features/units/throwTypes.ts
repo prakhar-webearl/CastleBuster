@@ -84,7 +84,7 @@ export const THROW_EXTRA = {
 
 export const THROW_INFO: Record<ThrowType, { icon: string; name: string; text: string }> = {
   lob: { icon: '⚫', name: 'Classic Arc', text: 'Flies in an arc and blasts where it lands.' },
-  bounce: { icon: '💣', name: 'Bounce Bomb', text: 'Bounces off the ground, skips over water, then hits 20% harder.' },
+  bounce: { icon: '💣', name: 'Bounce Bomb', text: 'Bounces off the ground, then hits 20% harder. In water it sinks, so aim straight at the castle.' },
   multi: { icon: '🏹', name: 'Multi Shot', text: 'Several shots in a fan, each hits its own spot.' },
   pierce: { icon: '🎯', name: 'Piercing Shot', text: 'Flies flat, breaks through the wall and hits what is behind it.' },
   sky: { icon: '☄️', name: 'Sky Drop', text: 'Move the mark: the shot drops on it from above.' },

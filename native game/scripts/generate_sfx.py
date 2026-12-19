@@ -1101,6 +1101,15 @@ def s_boat_go():                 # the castle pushes off
     return finish(mix(norm(surge), groan * 0.25, bubbles(0.8, 9, 300, 900) * 0.35), BATTLE - 4)
 
 
+def s_boat_wave():               # a big wave rolls in, breaks and runs off
+    d = 2.6
+    swell = np.sin(np.pi * np.linspace(0, 1, int(SR * d)) ** 0.75) ** 1.6
+    roar = norm(sweep_filter(noise(d), 260, 1500, 'band', 0.7, width=0.7)) * swell
+    hiss = norm(bp(noise(d), 1800, 5200)) * np.roll(swell, int(SR * 0.22)) * np.linspace(0.3, 1, int(SR * d))
+    under = norm(bp(noise(d), 60, 190)) * swell
+    return finish(mix(roar, hiss * 0.4, under * 0.55, bubbles(2.4, 7, 300, 900) * 0.2), BATTLE - 3)
+
+
 def s_boat_loop():
     """Seamless wash of water along a hull (2.4 s): wrapped noise, whole wave cycles."""
     n = int(SR * 2.4)

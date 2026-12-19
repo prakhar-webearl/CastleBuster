@@ -18,8 +18,6 @@ interface MatchResultModalProps {
   trophyReward: number;
   coinReward: number;
   woodReward: number;
-  /** Hero cards won; they are claimed on the home page. */
-  cardsWon?: number;
   /** Boss, bonus goal and win streak of this win. */
   bonus?: WinBonus | null;
   blocksDestroyed: number;
@@ -30,7 +28,6 @@ interface MatchResultModalProps {
   /** Victory: top edge of the MVP panel (hero included) as a share of the screen height,
    *  so the battle camera frames your castle in the space still open above it. */
   onMvpTop?: (fraction: number) => void;
-  /** Defeat only: pay gems to keep the trophies you would lose. */
 }
 
 const CHECKER_ROWS = 7;
@@ -42,7 +39,6 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
   trophyReward,
   coinReward,
   woodReward,
-  cardsWon = 0,
   bonus,
   blocksDestroyed,
   turns,
@@ -107,7 +103,10 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
   const shownTrophies = isVictory ? `+${trophyReward}` : `${trophyReward}`;
   const baseCoins = isVictory ? coinReward : 15;
   const baseWood = isVictory ? woodReward : 5;
-  const shownCoins = doubled ? baseCoins * 2 : baseCoins;
+  // goal and win streak coins are in the coin tile (they are paid once, also when doubled)
+  const extraCoins = isVictory && bonus ? bonus.coins : 0;
+  const bossGems = isVictory && bonus ? bonus.gems : 0;
+  const shownCoins = (doubled ? baseCoins * 2 : baseCoins) + extraCoins;
   const shownWood = doubled ? baseWood * 2 : baseWood;
 
   const handleDouble = () => {
@@ -140,27 +139,29 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
           >
             <LinearGradient colors={['#0C44A8', '#062463']} style={styles.fillAbs} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
             <View style={styles.mvpBannerEdge} />
-            <View style={styles.mvpHeaderRow}>
-              <View style={styles.mvpTag}>
-                <GameText style={styles.mvpWord}>MVP</GameText>
-              </View>
-              <GameText style={styles.mvpUnitName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-                {mvpCfg.name}
-              </GameText>
-            </View>
             <View style={styles.mvpBodyRow}>
               <View style={styles.mvpAvatarWrap}>
                 <View style={styles.mvpAvatarShadow} />
                 <Image source={HERO_ICONS[mvpAmmo]} style={styles.mvpAvatar} resizeMode="contain" />
               </View>
-              <View style={styles.mvpStatsCol}>
-                <View style={styles.mvpStatPill}>
-                  <GameText style={styles.mvpStatLabel}>Castle{'\n'}damage:</GameText>
-                  <GameText style={styles.mvpStatValue}>{Math.min(100, Math.max(35, blocksDestroyed * 14))}%</GameText>
+              <View style={styles.mvpInfo}>
+                <View style={styles.mvpHeaderRow}>
+                  <View style={styles.mvpTag}>
+                    <GameText style={styles.mvpWord}>MVP</GameText>
+                  </View>
+                  <GameText style={styles.mvpUnitName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                    {mvpCfg.name}
+                  </GameText>
                 </View>
-                <View style={styles.mvpStatPill}>
-                  <GameText style={styles.mvpStatLabel}>Blocks{'\n'}smashed:</GameText>
-                  <GameText style={styles.mvpStatValue}>{blocksDestroyed}</GameText>
+                <View style={styles.mvpStatsRow}>
+                  <View style={styles.mvpStatPill}>
+                    <GameText style={styles.mvpStatLabel}>Damage</GameText>
+                    <GameText style={styles.mvpStatValue}>{Math.min(100, Math.max(35, blocksDestroyed * 14))}%</GameText>
+                  </View>
+                  <View style={styles.mvpStatPill}>
+                    <GameText style={styles.mvpStatLabel}>Blocks</GameText>
+                    <GameText style={styles.mvpStatValue}>{blocksDestroyed}</GameText>
+                  </View>
                 </View>
               </View>
             </View>
@@ -182,13 +183,8 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
           },
         ]}
       >
-        {/* Slanted Black Divider Edge */}
-        <View style={styles.slantedEdge} pointerEvents="none" />
-
-        <View
-          style={[styles.rightPanel, isVictory ? styles.winBg : styles.loseBg]}
-          onLayout={(e) => setPanelH(e.nativeEvent.layout.height)}
-        >
+        {/* the panel's background, tilted: its left side is the thin slanted line */}
+        <View style={[styles.slantBg, isVictory ? styles.winBg : styles.loseBg]} pointerEvents="none">
           <LinearGradient
             colors={isVictory ? ['#005CE6', '#0041A8', '#002C7A'] : ['#9E1B1B', '#6E1010', '#420808']}
             style={styles.fillAbs}
@@ -215,7 +211,9 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
 
           {isVictory && <View style={styles.winGlow} pointerEvents="none" />}
           {isVictory && <View style={styles.winGlowCore} pointerEvents="none" />}
+        </View>
 
+        <View style={styles.rightPanel} onLayout={(e) => setPanelH(e.nativeEvent.layout.height)}>
           <View
             style={[styles.fitCol, { transform: [{ scale: fitScale }] }]}
             onLayout={(e) => setContentH(e.nativeEvent.layout.height)}
@@ -251,8 +249,9 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
                 ['trophy', shownTrophies, !isVictory],
                 ['coin', `${shownCoins}`, false],
                 ['wood', `${shownWood}`, false],
+                ...(bossGems > 0 ? ([['gem', `+${bossGems}`, false]] as const) : []),
               ] as const).map(([icon, val, bad]) => (
-                <View key={icon} style={styles.rewardSlot}>
+                <View key={icon} style={[styles.rewardSlot, bossGems > 0 && styles.rewardSlotNarrow]}>
                   <LinearGradient colors={['#0E347A', '#061A45']} style={styles.fillAbs} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
                   <View style={styles.rewardIconBox}>
                     <ResIcon name={icon} size={s(42)} />
@@ -263,33 +262,6 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
                 </View>
               ))}
             </View>
-            {isVictory && bonus && (bonus.gems > 0 || bonus.goal || bonus.streakCoins > 0) && (
-              <View style={styles.bonusCol}>
-                {bonus.gems > 0 && (
-                  <View style={[styles.bonusRow, styles.bonusBoss]}>
-                    <GameText style={styles.bonusText}>BOSS BEATEN</GameText>
-                    <GameText style={styles.bonusVal}>{`+${bonus.gems} 💎`}</GameText>
-                  </View>
-                )}
-                {bonus.goal && (
-                  <View style={[styles.bonusRow, bonus.goal.done ? styles.bonusDone : styles.bonusMissed]}>
-                    <GameText style={styles.bonusText} numberOfLines={1}>{`${bonus.goal.done ? '✓' : '✕'} ${bonus.goal.text}`}</GameText>
-                    <GameText style={styles.bonusVal}>{bonus.goal.done ? `+${bonus.goal.coins} 🪙` : 'MISSED'}</GameText>
-                  </View>
-                )}
-                {bonus.streakCoins > 0 && (
-                  <View style={[styles.bonusRow, styles.bonusStreak]}>
-                    <GameText style={styles.bonusText}>{`🔥 ${bonus.streak} WINS IN A ROW`}</GameText>
-                    <GameText style={styles.bonusVal}>{`+${bonus.streakCoins} 🪙`}</GameText>
-                  </View>
-                )}
-              </View>
-            )}
-            {isVictory && cardsWon > 0 && (
-              <View style={styles.cardsWon}>
-                <GameText style={styles.cardsWonText}>{`🃏 +${cardsWon} HERO CARD${cardsWon > 1 ? 'S' : ''}  •  CLAIM ON HOME`}</GameText>
-              </View>
-            )}
           </Animated.View>
 
           {/* Action Buttons */}
@@ -353,11 +325,11 @@ const RAW_STYLES = {
     backgroundColor: '#062463',
     borderTopWidth: 4,
     borderTopColor: '#0A0D14',
-    paddingTop: 6,
-    paddingBottom: 12,
-    paddingLeft: 10,
+    paddingTop: 2,
+    paddingBottom: 8,
+    paddingLeft: 8,
     // the result panel's slanted edge covers the right end: keep the boxes clear of it
-    paddingRight: 78,
+    paddingRight: 40,
   },
   mvpBannerEdge: {
     position: 'absolute',
@@ -370,85 +342,38 @@ const RAW_STYLES = {
     borderColor: '#0A0D14',
     transform: [{ rotate: '-3deg' }],
   },
-  mvpHeaderRow: {
-    alignItems: 'flex-start',
-    gap: 2,
-    // clear of the orange top edge of the panel
-    marginTop: -4,
-    marginBottom: 6,
-    marginLeft: 142,
-  },
-  // "MVP" on its own gold tag (upright letters: slanted ones lost the edge of the P)
+  mvpHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  // upright letters: slanted ones lost the edge of the P
   mvpTag: {
-    paddingHorizontal: 12, paddingTop: 1, paddingBottom: 2, borderRadius: 6, borderWidth: 2,
+    paddingHorizontal: 9, paddingBottom: 1, borderRadius: 6, borderWidth: 2,
     backgroundColor: '#0A0D14', borderColor: '#38B6FF', transform: [{ skewX: '-8deg' }],
   },
-  mvpWord: {
-    color: '#ffffff',
-    fontSize: 32,
-    lineHeight: 38,
-    letterSpacing: 2,
-  },
-  mvpUnitName: {
-    color: '#FFC21A',
-    fontSize: 28,
-    lineHeight: 34,
-    letterSpacing: 0.5,
-    alignSelf: 'stretch',
-  },
-  mvpBodyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  mvpAvatar: {
-    width: 136,
-    height: 164,
-  },
-  mvpAvatarWrap: { width: 132, alignItems: 'center', justifyContent: 'flex-end', marginTop: -96, marginBottom: -6 },
+  mvpWord: { color: '#ffffff', fontSize: 20, lineHeight: 25, letterSpacing: 1.5 },
+  mvpUnitName: { color: '#FFC21A', fontSize: 22, lineHeight: 28, letterSpacing: 0.5, flex: 1 },
+  mvpBodyRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  mvpInfo: { flex: 1, gap: 6 },
+  mvpAvatar: { width: 88, height: 98 },
+  mvpAvatarWrap: { width: 88, alignItems: 'center', justifyContent: 'flex-end', marginTop: -18 },
   mvpAvatarShadow: {
-    position: 'absolute', bottom: 2, width: 96, height: 16, borderRadius: 999,
+    position: 'absolute', bottom: 0, width: 66, height: 11, borderRadius: 999,
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
-  mvpStatsCol: {
-    flex: 1,
-    gap: 6,
-  },
+  mvpStatsRow: { flexDirection: 'row', gap: 6 },
   mvpStatPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#051A47',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: '#2D6CDF',
-    borderLeftWidth: 4,
-    borderLeftColor: '#38B6FF',
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    backgroundColor: '#051A47', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8,
+    borderWidth: 2, borderColor: '#2D6CDF',
   },
-  mvpStatLabel: {
-    color: '#ffffff',
-    fontSize: 14,
-    lineHeight: 16,
-  },
-  mvpStatValue: {
-    color: '#FFC21A',
-    fontSize: 22,
-  },
+  mvpStatLabel: { color: '#ffffff', fontSize: 12.5, lineHeight: 16 },
+  mvpStatValue: { color: '#FFC21A', fontSize: 17, lineHeight: 22 },
   rightPanelWrap: {
     flex: 1.08,
     position: 'relative',
   },
-  slantedEdge: {
-    position: 'absolute',
-    top: -40,
-    bottom: -40,
-    left: -24,
-    width: 44,
-    backgroundColor: '#090C12',
-    transform: [{ rotate: '6deg' }],
-    zIndex: 2,
+  slantBg: {
+    position: 'absolute', top: -90, bottom: -90, left: 0, right: -90,
+    borderLeftWidth: 5, borderLeftColor: '#090C12',
+    transform: [{ rotate: '6deg' }], overflow: 'hidden',
   },
   rightPanel: {
     flex: 1,
@@ -468,11 +393,11 @@ const RAW_STYLES = {
     backgroundColor: '#003894',
   },
   winGlow: {
-    position: 'absolute', top: -140, alignSelf: 'center', width: 380, height: 380, borderRadius: 999,
+    position: 'absolute', top: -50, alignSelf: 'center', width: 380, height: 380, borderRadius: 999,
     backgroundColor: 'rgba(0,212,255,0.22)',
   },
   winGlowCore: {
-    position: 'absolute', top: -60, alignSelf: 'center', width: 190, height: 220, borderRadius: 999,
+    position: 'absolute', top: 30, alignSelf: 'center', width: 190, height: 220, borderRadius: 999,
     backgroundColor: 'rgba(80,230,255,0.28)',
   },
   loseBg: {
@@ -567,19 +492,6 @@ const RAW_STYLES = {
     fontSize: 18,
     letterSpacing: 1,
   },
-  bonusCol: { alignSelf: 'stretch', gap: 5, marginTop: 8 },
-  bonusRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-    paddingHorizontal: 10, paddingVertical: 3, borderRadius: 8, borderWidth: 2,
-  },
-  bonusBoss: { backgroundColor: '#A3271F', borderColor: '#FFB9B0' },
-  bonusDone: { backgroundColor: '#2E8B3A', borderColor: '#B5F5A8' },
-  bonusMissed: { backgroundColor: '#3B525D', borderColor: '#8FA3B5' },
-  bonusStreak: { backgroundColor: '#C2621F', borderColor: '#FFD68A' },
-  bonusText: { color: '#FFFFFF', fontSize: 11.5, flexShrink: 1 },
-  bonusVal: { color: '#FFE27A', fontSize: 12 },
-  cardsWon: { marginTop: 8, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 8, backgroundColor: '#6630C4', borderWidth: 2, borderColor: '#DDB5FF' },
-  cardsWonText: { color: '#FFFFFF', fontSize: 12 },
   rewardsRow: {
     flexDirection: 'row',
     gap: 12,
@@ -594,6 +506,7 @@ const RAW_STYLES = {
     alignItems: 'center',
     overflow: 'hidden',
   },
+  rewardSlotNarrow: { width: 72 },
   rewardIconBox: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   rewardValStrip: {
     alignSelf: 'stretch', alignItems: 'center', paddingBottom: 3, paddingTop: 1,

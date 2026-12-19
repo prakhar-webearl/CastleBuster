@@ -26,10 +26,11 @@ import { AppText as Text, GameText, HudStrokeText as OutlineText } from './GameT
 import { CastleIcon, CogIcon, CoinIcon, GemIcon, GiftIcon, ICON_IMAGES, IconLabel, KnightIcon, LockIcon, MailIcon, SwordsIcon, TrophyIcon, TrophyPodiumIcon, WoodIcon } from './MenuIcons';
 import { NATIVE_DRIVER } from '../utils/animation';
 import HomeRewardFx, { HomeRewardDelta, RewardKey, RewardTargets } from './HomeRewardFx';
-import { GEM_PACKS, GemPack, POWER_PACKS, PowerPack } from '../features/economy/gemShop';
+import { BATTLE_POWERS_ON, GEM_PACKS, GemPack, POWER_PACKS, PowerPack } from '../features/economy/gemShop';
 import { PowerIcon } from './PowerIcons';
 import { GrantedCard } from '../features/units/heroCards';
 import { HeroCard, HeroCardBack } from './HeroCard';
+import { HeroSky, HeroTouch } from './HeroTouch';
 import { HeroCardsModal } from './HeroCardsModal';
 import { MailboxModal } from './MailboxModal';
 import { TasksIcon } from './QuestsScreen';
@@ -235,9 +236,7 @@ const SLICE_HIP = 0.63;
 const SLICE_BODY_END = 0.7;
 
 // ---- Hero walk timeline ----------------------------------------------------
-// A full loop is: pause at the left end -> walk across the whole screen to the
-// right end -> pause -> walk all the way back. Every hero has its own speed
-// and phase offset, so the crew spreads out instead of marching in lockstep.
+// A full loop is: in at one edge -> across the whole screen -> out at the other. Every hero has its own place in the line, so they never cover each other.
 // Everything is sampled into keyframes so the loop seam is invisible.
 const TAU = Math.PI * 2;
 
@@ -331,7 +330,7 @@ const StyleSheetAbs = { position: 'absolute' as const, left: 0, right: 0, top: 0
 
 /**
  * Lurefin Siren: swims in through the water, then leaps out with a flip and lands on a perch:
- * one visit on the dock where the crew walk, the next on the castle boat's rail. She sits there
+ * the castle boat's rail (not the dock: the crew walks there and would cover her). She sits there
  * a while, then dives back in head first and swims off. The clock runs 0 -> 2 (two visits).
  */
 const SIREN_VISIT_MS = 34000;
@@ -359,7 +358,7 @@ const visits = (spots: SirenSpot[], frames: (spot: SirenSpot) => Pt[]) => {
 // one shared clock, so the swimming and the perch layers stay exactly in step
 const sirenClock = new Animated.Value(0);
 const sirenBob = new Animated.Value(0);
-function SirenVisitor({ s, width, layer, deck, shift = 0, dockY }: { s: (n: number) => number; width: number; layer: 'sea' | 'dock'; deck: { x: number; y: number }; shift?: number; dockY?: number }) {
+function SirenVisitor({ s, width, layer, deck, shift = 0 }: { s: (n: number) => number; width: number; layer: 'sea' | 'dock'; deck: { x: number; y: number }; shift?: number }) {
   const clock = sirenClock;
   const bob = sirenBob;
   useEffect(() => {
@@ -380,9 +379,9 @@ function SirenVisitor({ s, width, layer, deck, shift = 0, dockY }: { s: (n: numb
   const H = s(66);
   const W = H * SIREN_AR;
   const seaY = s(SIREN_LINE) + shift; // water line (bottom offset)
-  // visit 1: the dock left of the castle, facing it; visit 2: the boat's rail, facing the middle
+  // both visits on the boat's rail, facing the middle (on the dock the crew would walk over her)
   const spots: SirenSpot[] = [
-    { x: width * 0.28 - W / 2, y: dockY ?? -s(3), face: 1 },
+    { x: deck.x - W / 2, y: deck.y, face: -1 },
     { x: deck.x - W / 2, y: deck.y, face: -1 },
   ];
 
@@ -529,17 +528,17 @@ const PHASE_STEPS = 481;
 const PHASE_RANGE = Array.from({ length: PHASE_STEPS }, (_, i) => i / (PHASE_STEPS - 1));
 
 const HERO_BODY_SCALE = [0.96, 1, 0.93, 0.99, 1.02, 0.95];
-// Each hero patrols the whole road on its own clock: different speed and start
-// point, so they spread out and pass each other instead of walking as one block.
-const HERO_MARCH_MS_EACH = [44000, 52000, 48000, 56000, 41000, 50000];
-const HERO_START = [0.05, 0.62, 0.31, 0.86, 0.47, 0.18];
+// Half the crew walks to the right in the front lane, the other half to the left in the back lane;
+// each goes out at one edge and comes in again at the other. All share one clock and each half
+// keeps equal gaps, so heroes only pass one another and never walk hidden behind somebody.
+// A little drift (slower, then faster) keeps it from looking like a drill.
+const HERO_MARCH_MS = 30000;
+/** Design px a hero drifts ahead of / behind its place in the line. */
+const HERO_DRIFT_PX = 12;
+/** Design px past the screen's edge where the walk wraps round, out of sight. */
+const HERO_WRAP_PX = 56;
 /** Stride length in design px, so the feet keep pace over the full road. */
 const HERO_STRIDE_PX = 30;
-/** Share of the loop each hero stands still at either end while turning round. */
-const MARCH_PAUSE = 0.07;
-
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-
 interface MainMenuProps {
   trophies: number;
   /** Main level shown on the home screen (Castle or Mad Max). */
@@ -764,9 +763,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     ? `${Math.floor(dailyLeftMs / 3600000)}H ${Math.floor((dailyLeftMs % 3600000) / 60000)}M`
     : `${Math.max(1, Math.ceil(dailyLeftMs / 60000))}M`;
 
-  // One walk clock per hero so cadence/duration never sync up. Kept in state
+  // One walk clock for the whole crew, so the gaps between them hold. Kept in state
   // (not a ref) because the values are read while rendering the interpolations.
-  const [heroClocks] = useState(() => CREW_ORDER.map(() => new Animated.Value(0)));
+  const [heroClock] = useState(() => new Animated.Value(0));
   const [badgePulse] = useState(() => new Animated.Value(1));
   const [battlePulse] = useState(() => new Animated.Value(1));
   const [hudEntrance] = useState(() => new Animated.Value(0));
@@ -781,15 +780,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       useNativeDriver: NATIVE_DRIVER,
     }).start();
 
-    const walkAnims = heroClocks.map((clock, i) =>
-      Animated.loop(
-        Animated.timing(clock, {
-          toValue: 1,
-          duration: HERO_MARCH_MS_EACH[i % HERO_MARCH_MS_EACH.length],
-          easing: Easing.linear,
-          useNativeDriver: NATIVE_DRIVER,
-        })
-      )
+    const walkAnim = Animated.loop(
+      Animated.timing(heroClock, { toValue: 1, duration: HERO_MARCH_MS, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER })
     );
     const pulseAnim = Animated.loop(
       Animated.sequence([
@@ -815,22 +807,23 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         Animated.timing(swell, { toValue: 0, duration: 3100, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
       ])
     );
-    // Restart each clock from 0: a loop restarted mid-way (e.g. after a level switch)
+    // Restart the clock from 0: a loop restarted mid-way (e.g. after a level switch)
     // would otherwise stretch the rest of its range over a full duration and walk slowly.
-    heroClocks.forEach((c) => { c.stopAnimation(); c.setValue(0); });
-    walkAnims.forEach((a) => a.start());
+    heroClock.stopAnimation();
+    heroClock.setValue(0);
+    walkAnim.start();
     pulseAnim.start();
     battlePulseAnim.start();
     glowAnim.start();
     swellAnim.start();
     return () => {
-      walkAnims.forEach((a) => a.stop());
+      walkAnim.stop();
       pulseAnim.stop();
       battlePulseAnim.stop();
       glowAnim.stop();
       swellAnim.stop();
     };
-  }, [badgePulse, battlePulse, glowPulse, heroClocks, hudEntrance, selectedRig, swell]);
+  }, [badgePulse, battlePulse, glowPulse, heroClock, hudEntrance, selectedRig, swell]);
 
   const heroH = s(64);
   const heroSlotW = s(56);
@@ -843,27 +836,26 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   // platform in one direction, evenly spaced, then wraps back to the left rim.
   // Feet lift and plant with the distance travelled, so the long walk reads as
   // walking instead of gliding.
-  const activePatrolOrder: AmmoType[] = useMemo(
-    () =>
-      selectedRig !== 'castle'
-        ? ['scrap_raider', 'crome_prophet', 'dune_stalker', 'water_keeper', 'magnet_scavenger', 'wardrum_bruiser']
-        : CREW_ORDER,
-    [selectedRig]
-  );
+  // Shuffled each time the home page opens: the place in this list decides who walks which way and where.
+  const [crewShuffle] = useState(() => CREW_ORDER.map(() => Math.random()));
+  const activePatrolOrder: AmmoType[] = useMemo(() => {
+    const crew: AmmoType[] = selectedRig !== 'castle'
+      ? ['scrap_raider', 'crome_prophet', 'dune_stalker', 'water_keeper', 'magnet_scavenger', 'wardrum_bruiser']
+      : CREW_ORDER;
+    return crew.map((id, i) => ({ id, at: crewShuffle[i] })).sort((a, b) => a.at - b.at).map((c) => c.id);
+  }, [crewShuffle, selectedRig]);
 
   // Jungle home (painted dock): the crew walk in one row on the planks, like the reference,
   // instead of three depth lanes (the back lanes would stand in the water behind the dock).
   const flatDock = selectedRig === 'castle' && !!HOME_PAINTED_DOCKS[arenaTheme ?? (ARENA_PRESETS.find((a) => a.id === selectedArenaId) ?? ARENA_PRESETS[0])?.theme ?? ''];
   const heroMotions = useMemo(() => {
     return activePatrolOrder.map((id, i) => {
-      const clock = heroClocks[i];
-      // Own start point on the loop, so the heroes are spread along the road.
-      const offset = HERO_START[i % HERO_START.length];
-      // Two lanes on the platform: the back lane sits higher and a touch smaller,
-      // so the march reads as a group walking in depth instead of a tight queue.
-      // Three depth lanes, so a faster hero passes a slower one in front or behind it.
-      const lane = i % 3;
-      const laneOffset = flatDock || lane === 0 ? 0 : lane === 1 ? -s(6) : -s(11);
+      // Every other hero walks to the left. Own place in its half: an equal share of the road each.
+      const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
+      const offset = Math.floor(i / 2) / Math.ceil(activePatrolOrder.length / 2);
+      // Front lane to the right, back lane (a bit higher and smaller) to the left, so both show
+      // when they pass. The painted dock's planks are narrow, so its lanes are closer together.
+      const laneOffset = dir === 1 ? (flatDock ? s(3) : 0) : -s(flatDock ? 7 : 13);
       const bobAmt = s(1.6);
       const liftAmt = s(2.6);
       // Short chibi legs (castle crew) swing less, or the feet slide out of the sprite.
@@ -871,43 +863,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       const swayDeg = 1.8;
       const sideLeanDeg = 2;
 
-      // Each hero walks the whole road, edge to edge: right, turn round, back.
-      const edge = s(40) + i * s(6); // slightly different turn points per hero
-      const leftC = -(width / 2) + edge;
-      const rightC = width / 2 - edge;
-      const slotX = 0;
-      const strides = Math.max(6, Math.round((rightC - leftC) / s(HERO_STRIDE_PX)));
-      const walkLen = 0.5 - MARCH_PAUSE;
+      const span = width + s(HERO_WRAP_PX) * 2;
+      const strides = Math.max(6, Math.round(span / s(HERO_STRIDE_PX)));
 
       const pose = (t: number) => {
-        const pp = (t + offset) % 1;
-        // u: 0 = left end, 1 = right end. dist: strides walked so far this loop.
-        let u = 0;
-        let dist = 0;
-        let dir = 1;
-        let amp = 0;
-        if (pp < MARCH_PAUSE) {
-          // Standing at the left end; turns to face right half way through.
-          dir = pp < MARCH_PAUSE / 2 ? -1 : 1;
-        } else if (pp < 0.5) {
-          const w = (pp - MARCH_PAUSE) / walkLen;
-          u = w;
-          dist = w;
-          amp = Math.min(1, w * 9, (1 - w) * 9);
-        } else if (pp < 0.5 + MARCH_PAUSE) {
-          u = 1;
-          dist = 1;
-          dir = pp < 0.5 + MARCH_PAUSE / 2 ? 1 : -1;
-        } else {
-          const w = (pp - 0.5 - MARCH_PAUSE) / walkLen;
-          u = 1 - w;
-          dist = 1 + w;
-          dir = -1;
-          amp = Math.min(1, w * 9, (1 - w) * 9);
-        }
-        const absX = lerp(leftC, rightC, u) + slotX;
+        const drift = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
+        const dist = (((t + offset + drift) % 1) + 1) % 1;
+        const amp = 1;
         // Heroes are absolutely placed at the lineup centre, so x is the absolute offset.
-        const pos = absX;
+        const pos = (dist - 0.5) * span * dir;
 
         // Gait is driven by distance walked, so the feet keep pace with the body.
         const stepPhase = dist * strides * TAU;
@@ -932,7 +896,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           dust: Math.pow(Math.abs(cosStep), 12),
           shadow: 1 - 0.07 * Math.abs(sinStep),
           facing: dir,
-          fade: 1,
+          // (hidden while it jumps from one end back to the other, off screen)
+          fade: Math.abs(pos) > width / 2 + s(HERO_WRAP_PX - 8) ? 0 : 1,
         };
       };
 
@@ -941,7 +906,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       const deg = (fn: (f: ReturnType<typeof pose>) => number) =>
         frames.map((f) => `${fn(f).toFixed(2)}deg`);
       const interp = (outputRange: any[]) =>
-        clock.interpolate({ inputRange: PHASE_RANGE, outputRange });
+        heroClock.interpolate({ inputRange: PHASE_RANGE, outputRange });
 
       return {
         id,
@@ -960,10 +925,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         dustScale: interp(num((f) => 0.6 + 0.6 * (1 - f.dust))),
         facing: interp(num((f) => f.facing)),
         depth: laneOffset,
-        bodyScale: HERO_BODY_SCALE[i] * (flatDock || lane === 0 ? 1 : lane === 1 ? 0.92 : 0.85),
+        dir,
+        bodyScale: HERO_BODY_SCALE[i] * (dir === 1 ? 1 : 0.94),
       };
     });
-  }, [activePatrolOrder, crewGap, crewReach, flatDock, heroClocks, heroSlotW, s, width]);
+  }, [activePatrolOrder, crewGap, crewReach, flatDock, heroClock, heroSlotW, s, width]);
 
 
   const topSlideY = hudEntrance.interpolate({ inputRange: [0, 1], outputRange: [-28, 0] });
@@ -1098,6 +1064,18 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const nextHeroId =
     ALL_HERO_IDS.find((id) => getHeroUnlockRequirement(id).unlockArena > currentArenaIndex) ??
     ALL_HERO_IDS[ALL_HERO_IDS.length - 1];
+
+  // Where the crew's shots may burst: the open sky between the cards / buttons and the castle or tank.
+  const standHalf = isRigMode
+    ? getWarRigFitWidth(shownRig, rigHeroBox.maxW, rigHeroBox.maxH) / 2 + s(8)
+    : s(110 * castleStackScale + 16);
+  const heroSky: HeroSky = {
+    left: [s(36) + topCardW, width / 2 - standHalf],
+    right: [width / 2 + standHalf, width - s(106)],
+    top: s(118),
+    bottom: s(172),
+  };
+  const heroPace = ((width + s(HERO_WRAP_PX) * 2) * 1000) / HERO_MARCH_MS;
 
   return (
     <View
@@ -1341,8 +1319,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         </Animated.View>
 
 {/* ==================== CENTER FORTRESS STAGE ==================== */}
-        <Animated.View pointerEvents="none" style={[styles.castleStage, { opacity: hudEntrance }]}>
+        <Animated.View pointerEvents="box-none" style={[styles.castleStage, { opacity: hudEntrance }]}>
           <Animated.View
+            pointerEvents="none"
             style={[
               styles.castleGlow,
               { opacity: glowOpacity, transform: [{ scale: glowScale }] },
@@ -1358,6 +1337,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           )}
 
           <Animated.View
+            pointerEvents="none"
             style={[
               styles.castleStack,
               // Scale from the bottom so the castle stays planted on the ground.
@@ -1371,7 +1351,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               // Tracks sit on the road (the art has a little room under the tracks).
               <HomeRig boxes={warRigBoxes} jobs={rigBuild} maxW={rigHeroBox.maxW} maxH={rigHeroBox.maxH} style={{ marginBottom: -s(14) }} />
             ) : (
-              <HomeCastle castle={playerCastle} k={s(220) / CASTLE_ART.hullW} s={s} />
+              <HomeCastle castle={playerCastle} k={s(220) / CASTLE_ART.hullW} />
             )}
           </Animated.View>
 
@@ -1388,15 +1368,16 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 </View>
               <Image
                 source={HULL_FOAM}
-                style={[styles.homeHullFoam, { bottom: s(paintedUp(PAINTED.water) - 13 - HOME_WATER.stageBottom), width: s(220 * castleStackScale + 34), tintColor: FOAM_TINT[homeTheme] }]}
+                style={[styles.homeHullFoam, { pointerEvents: 'none', bottom: s(paintedUp(PAINTED.water) - 13 - HOME_WATER.stageBottom), width: s(220 * castleStackScale + 34), tintColor: FOAM_TINT[homeTheme] }]}
                 resizeMode="stretch"
               />
-              <SirenVisitor s={s} width={width} layer="dock" deck={sirenDeck} dockY={crewBottom !== null ? crewBottom + s(1) : undefined} />
+              <SirenVisitor s={s} width={width} layer="dock" deck={sirenDeck} />
             </>
           )}
 
           {/* Heroes in the fortress courtyard */}
-          <View key={selectedRig} style={[styles.crewLineup, crewBottom !== null && { bottom: crewBottom }]}>
+          {/* (has a height of its own: Android only looks for touches inside it) */}
+          <View key={selectedRig} pointerEvents="box-none" style={[styles.crewLineup, { height: heroH * 1.35 }, crewBottom !== null && { bottom: crewBottom }]}>
             {[...heroMotions].sort((a, b) => a.depth - b.depth).map((motion) => {
               const rig = HERO_RIGS[motion.id];
               const parts = HERO_RIG_PARTS[motion.id];
@@ -1435,6 +1416,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 return (
                   <Animated.View
                     key={motion.id}
+                    pointerEvents="box-none"
                     style={{
                       position: 'absolute', bottom: 0, left: '50%', marginLeft: -(Math.max(heroSlotW, dW)) / 2,
                       width: Math.max(heroSlotW, dW),
@@ -1449,6 +1431,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       // soft shadow on the planks under the feet
                       <View pointerEvents="none" style={{ position: 'absolute', bottom: -s(2), width: dW * 0.62, height: s(7), borderRadius: s(7), backgroundColor: 'rgba(60,30,8,0.28)' }} />
                     )}
+                    <HeroTouch id={motion.id} h={heroH} s={s} sky={heroSky} pace={heroPace} dir={motion.dir}>
                     <Animated.View
                       style={{
                         width: dW,
@@ -1475,6 +1458,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                         {fullImg(0, 0)}
                       </Animated.View>
                     </Animated.View>
+                    </HeroTouch>
                   </Animated.View>
                 );
               }
@@ -1483,6 +1467,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 return (
                   <Animated.View
                     key={motion.id}
+                    pointerEvents="box-none"
                     style={{
                       position: 'absolute', bottom: 0, left: '50%', marginLeft: -(heroSlotW) / 2,
                       width: heroSlotW,
@@ -1493,6 +1478,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       transform: [{ translateX: motion.patrolX }, { translateY: motion.patrolY }],
                     }}
                   >
+                    <HeroTouch id={motion.id} h={heroH} s={s} sky={heroSky} pace={heroPace} dir={motion.dir}>
                     <Animated.View
                       style={{
                         width: heroSlotW,
@@ -1503,6 +1489,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     >
                       <Image source={CREW_SPRITES[motion.id]} style={{ width: heroSlotW, height: heroH }} resizeMode="contain" />
                     </Animated.View>
+                    </HeroTouch>
                   </Animated.View>
                 );
               }
@@ -1522,6 +1509,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               return (
                 <Animated.View
                   key={motion.id}
+                  pointerEvents="box-none"
                   style={{
                     position: 'absolute', bottom: 0, left: '50%', marginLeft: -(heroSlotW) / 2,
                     width: heroSlotW,
@@ -1532,6 +1520,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     transform: [{ translateX: motion.patrolX }, { translateY: motion.patrolY }],
                   }}
                 >
+                  <HeroTouch id={motion.id} h={heroH} s={s} sky={heroSky} pace={heroPace} dir={motion.dir}>
                   <Animated.View
                     style={{
                       width: drawW,
@@ -1594,6 +1583,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       />
                     </Animated.View>
                   </Animated.View>
+                  </HeroTouch>
 
                 </Animated.View>
               );
@@ -1675,9 +1665,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         </Animated.View>
 
         {/* ==================== BOTTOM DOCK ==================== */}
-        <Animated.View style={[styles.bottomBar, { opacity: hudEntrance, transform: [{ translateY: bottomSlideY }] }]}>
-          <View style={styles.bottomLeft}>
-            <View>
+        <Animated.View pointerEvents="box-none" style={[styles.bottomBar, { opacity: hudEntrance, transform: [{ translateY: bottomSlideY }] }]}>
+          <View pointerEvents="box-none" style={styles.bottomLeft}>
+            <View pointerEvents="box-none">
               {castleBadgeCount > 0 && (
                 <Pressable style={styles.newBubble} onPress={onOpenBuilder} accessibilityLabel="Something new to build">
                   <View style={styles.newBubbleCard}>
@@ -1758,15 +1748,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </TouchableOpacity>
           </View>
 
-          <View style={styles.battleDock}>
-            <View style={styles.extraRow}>
+          <View pointerEvents="box-none" style={styles.battleDock}>
+            <View pointerEvents="none" style={styles.extraRow}>
               {winStreak > 0 && nextStreakPct > 0 && (
                 <View style={[styles.extraPill, styles.extraStreak]}>
                   <OutlineText style={styles.extraText}>{`🔥 ${winStreak} WIN${winStreak > 1 ? 'S' : ''}  NEXT +${nextStreakPct}%`}</OutlineText>
                 </View>
               )}
             </View>
-            <View style={styles.winGroup}>
+            <View pointerEvents="none" style={styles.winGroup}>
               <View style={[styles.bossTab, battlesToBoss === 0 && styles.extraBossNow]}>
                 <OutlineText style={styles.bossTabText} strokeWidth={s(1.2)}>{battlesToBoss === 0 ? 'BOSS BATTLE!' : `BOSS IN ${battlesToBoss}`}</OutlineText>
               </View>
@@ -1888,7 +1878,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   { id: 'coins', label: 'COINS' },
                   { id: 'wood', label: 'WOOD' },
                   { id: 'powers', label: 'POWERS' },
-                ] as const).map((t) => {
+                ] as const).filter((t) => t.id !== 'powers' || BATTLE_POWERS_ON).map((t) => {
                   const on = shopTab === t.id;
                   return (
                     <TouchableOpacity
@@ -2027,7 +2017,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             <Text style={styles.settingsInfoBody}>
               • Drag anywhere on the battlefield to aim your cannon and release to fire.{"\n"}
               • Tap any crew member inside your castle or on the HUD dock to switch ammo.{"\n"}
-              • Use Shield 🛡️ and Hull Cannon 🧨 gadgets at the right moment to win!{"\n"}
+              {BATTLE_POWERS_ON ? '• Use Shield 🛡️ and Hull Cannon 🧨 gadgets at the right moment to win!\n' : ''}
               • Upgrade your fortress walls in the Forge using Wood earned from battles.
             </Text>
           }
@@ -2309,7 +2299,7 @@ const RAW_STYLES = {
   cardDock: { position: 'absolute', left: 30, top: 116, zIndex: 25 },
   cardDockBtn: { alignItems: 'center', gap: 9, transform: [{ rotate: '-3deg' }] },
   cardDockBadge: {
-    position: 'absolute', top: -8, left: -8, minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 4,
+    position: 'absolute', top: 4, left: -10, minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 4,
     backgroundColor: '#E5352B', borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center',
   },
   cardDockLabel: {

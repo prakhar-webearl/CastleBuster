@@ -7,7 +7,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import unitsConfigJson from './src/features/units/unitsConfig.json';
 import { buildSeconds, BUILD_WEIGHT } from './src/features/castle/buildTimes';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
-import { GADGET_REFILL_GEMS, GEMS_PER_CARD, STARTING_POWERS } from './src/features/economy/gemShop';
+import { BATTLE_POWERS_ON, GADGET_REFILL_GEMS, GEMS_PER_CARD, STARTING_POWERS } from './src/features/economy/gemShop';
 import { AppText as Text, OutlineText } from './src/components/GameText';
 import { BattleHUD } from './src/components/BattleHUD';
 import { CastleBuilder } from './src/components/CastleBuilder';
@@ -412,7 +412,6 @@ function GameApp() {
   const [claimedRewardIds, setClaimedRewardIds] = useState<string[]>([]);
   // Cards won in battle wait here until the player claims them on the home page.
   const [pendingCards, setPendingCards] = useState<PendingCards>({});
-  const [lastCardsWon, setLastCardsWon] = useState(0);
   // Always the latest values, so a fast double tap can never claim the same card twice.
   const pendingCardsRef = useRef<PendingCards>(pendingCards);
   pendingCardsRef.current = pendingCards;
@@ -435,7 +434,7 @@ function GameApp() {
   const [weeklyQuests, setWeeklyQuests] = useState<DailyTasksState>(EMPTY_DAILY_TASKS);
   const questCtx = useCallback((): QuestContext => ({
     trophies: trophiesRef.current,
-    hasPowers: powerInvRef.current.shield + powerInvRef.current.bomb > 0,
+    hasPowers: BATTLE_POWERS_ON && powerInvRef.current.shield + powerInvRef.current.bomb > 0,
     madMaxOpen: trophiesRef.current >= MADMAX_UNLOCK_TROPHIES,
     // (owned heroes only)
     upgradesLeft: ALL_HERO_IDS
@@ -706,7 +705,7 @@ function GameApp() {
     const def = getTaskDef(taskId);
     if (!t || !def || t.claimed || t.have < def.target) {
       if (cur !== dailyTasks) setDailyTasks(cur);
-      return;
+      return false;
     }
     const r = getTaskReward(def, trophiesRef.current);
     if (r.coins) setCoins((c) => c + r.coins);
@@ -715,6 +714,7 @@ function GameApp() {
     playSfx('claim');
     buzz('reward');
     setDailyTasks({ ...cur, tasks: cur.tasks.map((x) => (x.id === taskId ? { ...x, claimed: true } : x)) });
+    return true;
   }, [dailyTasks, questCtx]);
 
   const handleClaimWeekly = useCallback((taskId: string) => {
@@ -723,7 +723,7 @@ function GameApp() {
     const def = getTaskDef(taskId);
     if (!t || !def || t.claimed || t.have < def.target) {
       if (cur !== weeklyQuests) setWeeklyQuests(cur);
-      return;
+      return false;
     }
     const r = getTaskReward(def, trophiesRef.current);
     if (r.coins) setCoins((c) => c + r.coins);
@@ -732,26 +732,30 @@ function GameApp() {
     playSfx('claim');
     buzz('reward');
     setWeeklyQuests({ ...cur, tasks: cur.tasks.map((x) => (x.id === taskId ? { ...x, claimed: true } : x)) });
+    return true;
   }, [weeklyQuests, questCtx]);
 
   const handleClaimTaskBonus = useCallback(() => {
     const cur = rollDailyTasks(dailyTasks, questCtx());
     if (cur.bonusClaimed || !cur.tasks.every((x) => x.claimed)) {
       if (cur !== dailyTasks) setDailyTasks(cur);
-      return;
+      return false;
     }
     const bonus = getDailyBonus(cur);
     const coinsWon = bonus.coins;
     setCoins((c) => c + coinsWon);
     setGems((g) => g + bonus.gems);
-    setPowerInv((inv) => ({ ...inv, [bonus.power]: inv[bonus.power] + 1 }));
+    const { power } = bonus;
+    if (power) setPowerInv((inv) => ({ ...inv, [power]: inv[power] + 1 }));
     playSfx('claim');
     buzz('reward');
     setDailyTasks({ ...cur, bonusClaimed: true });
-    showCustomNotice(
+    // (after the rewards have flown to the counters: the notice would hide them)
+    setTimeout(() => showCustomNotice(
       '🏆 ALL QUESTS DONE!',
-      `+${coinsWon} Coins, +${bonus.gems} Gems & +1 Shield! New quests tomorrow.`
-    );
+      `+${coinsWon} Coins${power ? `, +${bonus.gems} Gems & +1 Shield` : ` & +${bonus.gems} Gems`}! New quests tomorrow.`
+    ), 1500);
+    return true;
   }, [dailyTasks, showCustomNotice, questCtx]);
   const [battleState, setBattleState] = useState<BattleState>(INITIAL_BATTLE_STATE);
 
@@ -843,7 +847,7 @@ function GameApp() {
             crewSize: activeCrew.length,
             mode: gameMode,
             coinReward: arena.coinReward,
-            powers: powerInvRef.current.shield + powerInvRef.current.bomb,
+            powers: BATTLE_POWERS_ON ? powerInvRef.current.shield + powerInvRef.current.bomb : 0,
             played: battlesPlayed,
             lastKind: lastGoalKindRef.current,
           });
@@ -1151,9 +1155,7 @@ function GameApp() {
             setCoins((c) => c + fx.coins);
             setWood((w) => w + fx.wood);
             setPendingCards((prev) => mergeCards(prev, won));
-            setLastCardsWon(dealt);
           } else {
-            setLastCardsWon(0);
             setWinBonus(null);
             setWinStreak(0);
             const lost = Math.min(trophiesRef.current, Math.round(10 * lossMult));
@@ -2082,6 +2084,7 @@ function GameApp() {
             : undefined
         }
         playerTrophies={trophies}
+        battlesPlayed={battlesPlayed}
         enemyName={activeMatchArena.enemyName}
         enemyTrophies={activeMatchArena.enemyTrophies}
         unitLevels={Object.fromEntries(ownedUnits.map((u) => [u.defId, u.level]))}
@@ -2137,7 +2140,6 @@ function GameApp() {
           }
           coinReward={Math.round(activeMatchArena.coinReward * (matchedOpponent?.bucket.rewardMultiplier ?? 1))}
           woodReward={Math.round(activeMatchArena.woodReward * (matchedOpponent?.bucket.rewardMultiplier ?? 1))}
-          cardsWon={lastCardsWon}
           bonus={winBonus}
           blocksDestroyed={battleState.blocksDestroyed}
           turns={battleState.round}
