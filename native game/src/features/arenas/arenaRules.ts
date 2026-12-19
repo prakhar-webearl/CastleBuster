@@ -1,11 +1,12 @@
 import { AmmoType } from '../../types/game';
 import arenasConfig from './arenasConfig.json';
 import unitsConfig from '../units/unitsConfig.json';
+import { RIG_STARTER_HEROES } from '../castle/warRigsConfig';
 
 export interface ArenaReward {
   id: string;
   trophies: number;
-  type: 'wood' | 'coins' | 'gems' | 'unit_card' | 'chest' | 'power' | 'hero';
+  type: 'wood' | 'coins' | 'gems' | 'unit_card' | 'chest' | 'hero';
   amount: number;
   label: string;
   /** For `hero`: the hero whose card this is (claiming it unlocks the hero). */
@@ -27,34 +28,41 @@ export interface ArenaNode {
   rewards: ArenaReward[];
 }
 
+type RawArena = Omit<ArenaNode, 'rewards'> & { rewards: (Omit<ArenaReward, 'type'> & { type: string })[] };
+
 /**
  * Each new hero's card waits on the road at the start of its arena (the arena where
  * the hero opens, unitsConfig unlockArena + 1), before that arena's other rewards.
  * Its id is the hero's card id, so a claim on the road or on the home page is the same claim.
  */
-function withHeroCards(arena: ArenaNode): ArenaNode {
+function withHeroCards(raw: RawArena): ArenaNode {
+  // "power" rewards have always paid coins (5 per point): shown as the coins they are.
+  const arena: ArenaNode = {
+    ...raw,
+    rewards: raw.rewards.map((r) => (r.type === 'power' ? { ...r, type: 'coins', amount: r.amount * 5, label: `+${r.amount * 5}` } : r)) as ArenaReward[],
+  };
   const heroes = Object.entries(unitsConfig.units as Record<string, { unlockArena?: number; name?: string }>)
     .filter(([, u]) => (u.unlockArena ?? 0) > 0 && (u.unlockArena ?? 0) + 1 === arena.id)
-    .map(([id, u]) => ({ id: id as AmmoType, name: u.name ?? id }));
+    .map(([id, u]) => ({ id: id as AmmoType, name: u.name ?? id, price: (u as { unlockCoins?: number }).unlockCoins ?? 0 }));
   if (!heroes.length) return { ...arena, heroUnlocks: undefined };
-  const cards: ArenaReward[] = heroes.map((h) => ({
-    id: `hero_${h.id}`,
-    trophies: 0,
-    type: 'hero',
-    amount: 1,
-    label: h.name,
-    heroId: h.id,
-  }));
+  // The War Rig's two starter heroes come free with the rig: their place pays the hero's price in coins.
+  const isStarter = (id: AmmoType) => (RIG_STARTER_HEROES as readonly AmmoType[]).includes(id);
+  const cards: ArenaReward[] = heroes.map((h) =>
+    isStarter(h.id)
+      ? { id: `starter_${h.id}`, trophies: 0, type: 'coins', amount: h.price, label: `+${h.price}` }
+      : { id: `hero_${h.id}`, trophies: 0, type: 'hero', amount: 1, label: h.name, heroId: h.id }
+  );
+  const fresh = heroes.filter((h) => !isStarter(h.id)).map((h) => h.id);
   // Hero cards first, then the arena's own rewards, spread evenly over the arena so none
   // bunch up (the last one stays on the arena's end). Only trophy numbers move; ids stay,
   // so claimed rewards stay claimed.
   const all = [...cards, ...arena.rewards];
   const span = arena.trophyEnd - arena.trophyStart;
   const rewards = all.map((r, k) => ({ ...r, trophies: arena.trophyStart + Math.round((span * (k + 1)) / all.length) }));
-  return { ...arena, heroUnlocks: heroes.map((h) => h.id), rewards };
+  return { ...arena, heroUnlocks: fresh.length ? fresh : undefined, rewards };
 }
 
-export const ALL_ARENAS: ArenaNode[] = (arenasConfig.arenas as ArenaNode[]).map(withHeroCards);
+export const ALL_ARENAS: ArenaNode[] = (arenasConfig.arenas as RawArena[]).map(withHeroCards);
 export const BUSTER_HARBOR = arenasConfig.harbor;
 
 // ---- Two main levels -------------------------------------------------------
@@ -142,7 +150,7 @@ export function getMatchRewards(arenaId: number): MatchRewards {
       trophies: 32 + Math.floor(k / 5) * 2,
       coins: round5(120 + 10 * k),
       wood: round5(70 + 5 * k),
-      cards: 2 + Math.floor(k / 10),
+      cards: 1 + Math.min(1, Math.floor(k / 10)),
     };
   }
   const n = Math.max(0, arenaId - 1); // 0..27
@@ -150,6 +158,6 @@ export function getMatchRewards(arenaId: number): MatchRewards {
     trophies: 30 + Math.floor(n / 4) * 2,
     coins: round5(60 + 12 * n),
     wood: round5(35 + 7 * n),
-    cards: 2 + Math.floor(n / 10),
+    cards: 1,
   };
 }

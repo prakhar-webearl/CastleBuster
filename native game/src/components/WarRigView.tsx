@@ -2,7 +2,8 @@ import React from 'react';
 import RimImage from './RimImage';
 import { Image, ImageSourcePropType, StyleProp, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { RIG_GEOM, RIG_PART_SPRITES } from '../features/castle/warRigParts';
-import { getRigLayout, getRigSlot, isRigTowerTopCell, RigBoxes, WAR_RIG_PLAYER_FLIP } from '../features/castle/warRigsConfig';
+import { RigBuildView } from '../features/castle/inProgress';
+import { getRigLayout, isRigTowerTopCell, RigBoxes, WAR_RIG_PLAYER_FLIP } from '../features/castle/warRigsConfig';
 import { RIG_BIG_TOWERS, RIG_CAP_ART_H, RIG_CAP_GEOM } from '../features/castle/rigCaps';
 
 const BRICK_TILE = require('../../assets/cars/rig_brick_tile.png');
@@ -26,7 +27,7 @@ interface Props {
   /** Crew portraits seated inside boxes, keyed by box index. */
   occupants?: Record<number, ImageSourcePropType | undefined>;
   /** Boxes under construction (cell index -> progress 0..1 and seconds left): shows the builder at work. */
-  building?: Record<number, { progress: number; remSec: number }>;
+  building?: Record<number, RigBuildView>;
   /** Crew seating screen: the boxes open up into one dark brick room (same look as your
    *  turn in battle) and every hero stands on a ledge, even empty seats get a ledge. */
   showSeats?: boolean;
@@ -65,12 +66,6 @@ function Seat({ k, hero }: { k: number; hero?: ImageSourcePropType }) {
       {hero && <Image source={hero} style={{ width: '130%', height: '118%', marginBottom: -4 }} resizeMode="contain" />}
     </View>
   );
-}
-
-/** Height a WarRigView will take for a given width (without the builder's ghost slot). */
-export function getWarRigViewHeight(boxes: RigBoxes, width: number) {
-  const layout = getRigLayout(boxes);
-  return (layout.height * width) / layout.width;
 }
 
 /**
@@ -112,6 +107,8 @@ function Ledge({ cx, top, w, selected }: { cx: number; top: number; w: number; s
 export default function WarRigView({ boxes, width, onPressBox, selectedIndex, ghostCells, onPressGhost, lockedGhosts, style, occupants, showSeats, emptySeats, ledgeSeats, building, onLongPressBox, onPressOutBox, registerSeat }: Props) {
   const layout = getRigLayout(boxes, onPressGhost ? ghostCells ?? [] : []);
   const extraTop = 0;
+  // a new piece is faded while it is built; an upgraded one stays solid in its old look
+  const isNew = (i: number) => !!building?.[i] && !building[i].upgrade;
   const k = width / layout.width;
   const height = layout.height * k;
   const flip = WAR_RIG_PLAYER_FLIP ? { transform: [{ scaleX: -1 }] } : null;
@@ -235,7 +232,7 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
           key={`wing_${wg.side}`}
           source={RIG_PART_SPRITES[wg.key]}
           pointerEvents="none"
-          style={[abs(wg), { opacity: building?.[wg.index] ? 0.4 : 1 }]}
+          style={[abs(wg), { opacity: isNew(wg.index) ? 0.4 : 1 }]}
           resizeMode="stretch"
         />
       ))}
@@ -252,7 +249,7 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
             key={`${top ? 'par' : 'box'}_${p.index}`}
             source={RIG_PART_SPRITES[p.key]}
             pointerEvents="none"
-            style={[abs(p), { opacity: building?.[p.index] ? 0.4 : 1 }]}
+            style={[abs(p), { opacity: isNew(p.index) ? 0.4 : 1 }]}
             resizeMode="stretch"
           />
         ))}
@@ -269,7 +266,7 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
           the whole tower shows faded over the solid base. */}
       {layout.caps.map((cap) => {
         const topBuilding = !cap.topBuilt && !!building?.[cap.topCell];
-        const fade = !!building?.[cap.index];
+        const fade = isNew(cap.index);
         const boxH = RIG_GEOM.boxH;
         // one slice of the art: rows [srcY, srcY + h) drawn with its top at dstY (hull px)
         const slice = (id: string, sprite: string, srcY: number, h: number, dstY: number, extra?: object) => (
@@ -282,7 +279,7 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
         const pieces: [string, number, number, number, boolean][] =
           cap.roofH > 0 && !topBuilding
             ? [[cap.key, cap.h - boxH, boxH, baseY, fade], [cap.key, 0, cap.roofH, baseY - cap.roofH, fade]]
-            : [[cap.key, cap.h - boxH, boxH, baseY, fade], [cap.topKey, 0, cap.h - boxH, cap.y, fade || topBuilding || !!building?.[cap.topCell]]];
+            : [[cap.key, cap.h - boxH, boxH, baseY, fade], [cap.topKey, 0, cap.h - boxH, cap.y, fade || topBuilding || isNew(cap.topCell)]];
         return (
           <View key={`cap_${cap.index}`} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
             {pieces.map(([sp, sy, h, dy, f], i) => slice(`p${i}`, sp, sy, h, dy, { opacity: f ? 0.4 : 1 }))}
@@ -345,7 +342,7 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
             )}
             {b && (
               <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, top: 0 }}>
-                <BuildingFx width={seat.w * k} height={seat.h * k} progress={b.progress} remSec={b.remSec} compact={seat.h * k < 40} />
+                <BuildingFx width={seat.w * k} height={seat.h * k} progress={b.progress} remSec={b.remSec} upgrade={b.upgrade} compact={seat.h * k < 40} />
               </View>
             )}
             {/* (a tower's top shows its pick over its whole art: drawn with the tower below) */}
@@ -382,7 +379,7 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
         const q = { x: cap.x + RIG_CAP_GEOM.padX, y: cap.y + cap.h - artH, w: RIG_GEOM.boxW, h: artH - RIG_GEOM.boxH };
         const inner = (
           <>
-            {b && <BuildingFx width={q.w * k} height={q.h * k} progress={b.progress} remSec={b.remSec} compact={q.w * k < 40} />}
+            {b && <BuildingFx width={q.w * k} height={q.h * k} progress={b.progress} remSec={b.remSec} upgrade={b.upgrade} compact={q.w * k < 40} />}
             {selectedIndex === cap.topCell && (
               <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderWidth: 3, borderColor: '#ffd23f', borderRadius: 6 }} />
             )}

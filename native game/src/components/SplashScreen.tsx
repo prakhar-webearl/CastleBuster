@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Image, StyleSheet, View } from 'react-native';
+import { Animated, Image, View } from 'react-native';
 import { AppText as Text } from './GameText';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { NATIVE_DRIVER } from '../utils/animation';

@@ -9,7 +9,6 @@ import { getThrowInfo } from '../features/units/throwTypes';
 import { isHeroCardClaimed } from '../features/units/heroCards';
 import { TouchableOpacity } from './SoundTouchable';
 import { HeroCardsModal } from './HeroCardsModal';
-import { HeroCard } from './HeroCard';
 import HeroTryModal from './HeroTryModal';
 import RimImage from './RimImage';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -192,9 +191,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   onOpenCastle,
   onBack,
 }) => {
-  const { s, fs, height } = useResponsive();
+  const { s, fs } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
-  const upgradeModalMaxHeight = Math.max(s(200), height - s(32));
 
   const [selectedUnitId, setSelectedUnitId] = useState<AmmoType | null>(null);
   // TRY: practice match with the hero shown in the detail panel

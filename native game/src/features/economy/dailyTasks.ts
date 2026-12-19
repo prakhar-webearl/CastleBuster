@@ -152,6 +152,10 @@ export interface QuestContext {
   hasPowers: boolean;
   /** Mad Max is open: one or two quests of the list are Mad Max ones. */
   madMaxOpen?: boolean;
+  /** Hero levels still to gain (missing = plenty): no upgrade quest that cannot be finished. */
+  upgradesLeft?: number;
+  /** Hero cards can still be won (missing = yes). */
+  cardsLeft?: boolean;
 }
 
 /** Local calendar day, e.g. 2026-12-18 (quests change at local midnight). */
@@ -182,7 +186,9 @@ export function pickTasksForDay(day: string, ctx: QuestContext): { tier: QuestTi
   const rnd = seeded('ironfort-' + day);
   const kinds = Object.keys(KINDS) as TaskKind[];
   // no "use a power" quest for someone with no power to use
-  const easy = kinds.filter((k) => KINDS[k].band === 'easy' && (k !== 'powers' || ctx.hasPowers));
+  const easy = kinds.filter((k) => KINDS[k].band === 'easy' && (k !== 'powers' || ctx.hasPowers)
+    && (k !== 'upgrade_hero' || KINDS[k].target[tier - 1] <= (ctx.upgradesLeft ?? Infinity))
+    && (k !== 'claim_cards' || ctx.cardsLeft !== false));
   const hard = kinds.filter((k) => KINDS[k].band === 'hard');
   const take = (list: TaskKind[], n: number) => {
     const pool = [...list];
@@ -223,6 +229,7 @@ export function rollDailyTasks(state: DailyTasksState | null | undefined, ctx: Q
     const fresh = freshDailyTasks(ctx, now);
     const haveKinds = new Set(state.tasks.map((t) => getTaskDef(t.id)?.kind));
     const extra = fresh.tasks.filter((t) => !haveKinds.has(getTaskDef(t.id)?.kind)).slice(0, DAILY_COUNT - state.tasks.length);
+    if (!extra.length) return state; // (a short day: no more quests this player can do)
     return { ...state, tier: state.tier ?? fresh.tier, tasks: [...state.tasks, ...extra] };
   }
   return state;
@@ -297,7 +304,12 @@ export function freshWeeklyQuests(ctx: QuestContext, now = Date.now()): DailyTas
     day: weekKey(now),
     tier,
     bonusClaimed: false,
-    tasks: (ctx.madMaxOpen ? WEEKLY_MADMAX : WEEKLY_PLAIN).map((kind) => ({ id: `wk_${kind}_t${tier}`, have: 0, claimed: false })),
+    // (heroes nearly all at the top level: a battle quest takes the upgrade quest's place)
+    tasks: (ctx.madMaxOpen ? WEEKLY_MADMAX : WEEKLY_PLAIN).map((kind) =>
+      kind === 'upgrade_hero' && (WEEKLY.find((w) => w.kind === kind)?.target[tier - 1] ?? 0) > (ctx.upgradesLeft ?? Infinity)
+        ? (ctx.madMaxOpen ? 'heroes_down' : null)
+        : kind
+    ).filter((kind): kind is TaskKind => kind !== null).map((kind) => ({ id: `wk_${kind}_t${tier}`, have: 0, claimed: false })),
   };
 }
 

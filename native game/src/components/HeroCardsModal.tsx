@@ -8,7 +8,6 @@ import { GrantedCard, isHeroCardClaimed } from '../features/units/heroCards';
 import { ALL_HERO_IDS, getHeroUnlockRequirement, getHeroWorld, getUpgradeCost, OwnedUnit } from '../features/units/unitsRules';
 import unitsConfig from '../features/units/unitsConfig.json';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
-import { FlatFill } from './FlatFill';
 import { AppText as Text, GameText } from './GameText';
 import { CardFlip, HeroCard } from './HeroCard';
 import { TouchableOpacity } from './SoundTouchable';

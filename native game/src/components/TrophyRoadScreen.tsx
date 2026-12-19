@@ -11,9 +11,7 @@ import {
   BUSTER_HARBOR,
   GameMode,
   arenasForMode,
-  getArenaForTrophies,
   getClaimableRewards,
-  getNextMilestone,
 } from '../features/arenas/arenaRules';
 import { getRigLevel, getRigLevelArena, getRigMaxPieces, rigMaterialUnlockAt } from '../features/castle/warRigsConfig';
 import { getCastleLevel, getCastleLevelArena, getCastleMaxBlocks } from '../features/castle/castleRules';
@@ -21,9 +19,6 @@ import { getHeroUnlockRequirement } from '../features/units/unitsRules';
 import unitsConfig from '../features/units/unitsConfig.json';
 import { TROPHY_ROAD_HTML } from '../features/arenas/trophyRoadHtml';
 import { ROAD_HERO_ICON_URIS } from '../features/arenas/roadHeroIcons';
-import { ARENA_BACKGROUND_URIS } from '../game/arenaBackgrounds';
-import { PAINTED_BG_URIS } from '../features/arenas/roadJungleBg';
-import { MADMAX_PAINTED_BG_URIS } from '../features/arenas/roadMadmaxBg';
 import { MADMAX_MAP } from '../features/arenas/roadMadmaxMap';
 import { ARENA_MAP } from '../features/arenas/roadArenaMap';
 
@@ -39,7 +34,7 @@ import { AppText as Text, GameText } from './GameText';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { IconLabel, ResIcon } from './MenuIcons';
 import { CREW_PORTRAITS } from './VsMatchupBanner';
-import { GrantedCard } from '../features/units/heroCards';
+import { GrantedCard, RoadGrant } from '../features/units/heroCards';
 import { CardFlip, HeroCard } from './HeroCard';
 
 const NativeWebView = WebView as unknown as React.ComponentType<any>;
@@ -55,21 +50,11 @@ interface TrophyRoadScreenProps {
   /** Heroes the player already has: their road card shows as claimed. */
   ownedHeroIds?: string[];
   /** Both return the hero cards that were in the rewards. */
-  onClaimReward: (reward: ArenaReward) => GrantedCard[];
-  onClaimAll: (rewards: ArenaReward[]) => GrantedCard[];
+  onClaimReward: (reward: ArenaReward) => RoadGrant;
+  onClaimAll: (rewards: ArenaReward[]) => RoadGrant;
   onDebugTrophies: (delta: number) => void;
   onBack: () => void;
 }
-
-const REWARD_LABEL: Record<ArenaReward['type'], string> = {
-  wood: '🪵',
-  coins: '🪙',
-  gems: '💎',
-  unit_card: '🃏',
-  chest: '📦',
-  power: '⚔️',
-  hero: '🦸',
-};
 
 type ArenaResourceType = 'coins' | 'wood' | 'gems';
 
@@ -118,8 +103,6 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
   const [infoArena, setInfoArena] = useState<ArenaNode | null>(null);
   const [showDebug, setShowDebug] = useState(false);
 
-  const currentArena = getArenaForTrophies(trophies, mode);
-  const nextMilestone = getNextMilestone(trophies, mode);
   // an owned hero's road card counts as claimed (starter heroes, old saves)
   const claimedIds = useMemo(
     () => (ownedHeroIds?.length ? [...savedClaimedIds, ...ownedHeroIds.map((id) => `hero_${id}`)] : savedClaimedIds),
@@ -141,9 +124,8 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
         arenas: arenasForMode(mode).map((a) => ({ ...a, rigLevelUp: rigLevelUpAt(a.id), blockUnlock: rigMaterialUnlockAt(a.id) })),
         harbor: { ...BUSTER_HARBOR, trophyStart: arenasForMode(mode)[arenasForMode(mode).length - 1].trophyEnd },
         glide,
-        // jungle, desert, snow, lava and crystal arenas show the same lake + dock pictures as the home page
-        bgUris: { ...ARENA_BACKGROUND_URIS, ...PAINTED_BG_URIS, ...MADMAX_PAINTED_BG_URIS, ...(mode === 'madmax' ? MADMAX_MAP_URIS : ARENA_MAP_URIS) },
-        // Mad Max map: painted pictures per theme, the road follows their painted line
+        bgUris: mode === 'madmax' ? MADMAX_MAP_URIS : ARENA_MAP_URIS,
+        // painted pictures per theme; the road follows their painted line
         arenaMap: mode === 'madmax' ? null : { aspect: ARENA_MAP.aspect, edgeY: ARENA_MAP.edgeY, paths: ARENA_MAP.paths },
         madmaxMap: mode === 'madmax' ? { aspect: MADMAX_MAP.aspect, path: MADMAX_MAP.path, skyPeriod: MADMAX_MAP.skyPeriod, skyHeight: MADMAX_MAP.skyHeight } : null,
         // faces for the new-hero cards on the road
@@ -171,9 +153,9 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
   const popAnim = useRef(new Animated.Value(0)).current;
 
   const showClaimSummary = useCallback(
-    (rewards: ArenaReward[], cards: GrantedCard[]) => {
+    (rewards: ArenaReward[], { cards, spareCoins }: RoadGrant) => {
       if (rewards.length === 0) return;
-      let c = 0;
+      let c = spareCoins;
       let w = 0;
       let g = 0;
       for (const rw of rewards) {
@@ -182,8 +164,6 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
         else if (rw.type === 'gems') g += rw.amount;
         else if (rw.type === 'chest') {
           c += 150;
-        } else if (rw.type === 'power') {
-          c += rw.amount * 5;
         }
       }
       if (c === 0 && w === 0 && g === 0 && cards.length === 0) return;
@@ -224,10 +204,6 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
   }, [handleMessage]);
-
-  const topBarPct = nextMilestone
-    ? Math.max(5, Math.min(100, (trophies / nextMilestone.trophies) * 100))
-    : 100;
 
   return (
     <View style={styles.root}>

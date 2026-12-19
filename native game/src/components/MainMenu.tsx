@@ -13,15 +13,17 @@ import { FlatFill } from './FlatFill';
 import Svg, { Defs, LinearGradient as SvgGrad, Path, Polygon, Stop } from 'react-native-svg';
 import { arenasForMode, GameMode, getArenaForTrophies, getNextMilestone } from '../features/arenas/arenaRules';
 import { ALL_HERO_IDS, getHeroUnlockRequirement, getHeroWorld, getUnitStatsForLevel, getUpgradeCost, isCastleOnlyHero, OwnedUnit } from '../features/units/unitsRules';
-import { CASTLE_MAX_LEVEL, computeCastleStats, getCastleLevelArena, getColumnHeights, MAX_CASTLE_BLOCKS } from '../features/castle/castleRules';
-import CastleView, { CASTLE_ART } from './CastleView';
+import { CASTLE_MAX_LEVEL, computeCastleStats, getCastleLevelArena, getColumnHeights } from '../features/castle/castleRules';
+import { CASTLE_ART } from './CastleView';
 import { DEFAULT_RIG_BOXES, getRigBoxLevel, getRigLevel, getRigLevelArena, getRigMaxPieces, RIG_LEVELS, RIG_MAX_LEVEL, rigPieceCount, RigBoxes, WarRigId } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigFitWidth } from './WarRigView';
+import { HomeCastle, HomeRig } from './HomeBuildView';
+import { currentCastle, currentRig, RigBuildJob } from '../features/castle/inProgress';
 import { AMMO_CONFIGS, ARENA_PRESETS, DEFAULT_PLAYER_CASTLE } from '../game/castleLayouts';
 import { AmmoType, ArenaPreset, CastleCell } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { AppText as Text, GameText, HudStrokeText as OutlineText } from './GameText';
-import { AnvilIcon, CastleIcon, ChestIcon, CogIcon, CoinIcon, CrewIcon, GearIcon, GemIcon, GiftIcon, HammerIcon, ICON_IMAGES, IconLabel, KnightIcon, LockIcon, MailIcon, MapIcon, SwordsIcon, TrophyIcon, TrophyPodiumIcon, WoodIcon } from './MenuIcons';
+import { CastleIcon, CogIcon, CoinIcon, GemIcon, GiftIcon, ICON_IMAGES, IconLabel, KnightIcon, LockIcon, MailIcon, SwordsIcon, TrophyIcon, TrophyPodiumIcon, WoodIcon } from './MenuIcons';
 import { NATIVE_DRIVER } from '../utils/animation';
 import HomeRewardFx, { HomeRewardDelta, RewardKey, RewardTargets } from './HomeRewardFx';
 import { GEM_PACKS, GemPack, POWER_PACKS, PowerPack } from '../features/economy/gemShop';
@@ -29,6 +31,7 @@ import { PowerIcon } from './PowerIcons';
 import { GrantedCard } from '../features/units/heroCards';
 import { HeroCard, HeroCardBack } from './HeroCard';
 import { HeroCardsModal } from './HeroCardsModal';
+import { MailboxModal } from './MailboxModal';
 import { TasksIcon } from './QuestsScreen';
 import SettingsPanel from './SettingsPanel';
 import { PAINTED_DOCK_BGS, PAINTED_ROAD_BGS } from '../features/arenas/paintedBackgrounds';
@@ -300,7 +303,6 @@ function SwimmingHeroes({ s, width, shift = 0 }: { s: (n: number) => number; wid
         const flip = clocks[i].interpolate({ inputRange: [0, 0.995, 1.005, 1.995, 2], outputRange: [1, 1, -1, -1, 1] });
         const rise = bob[i].interpolate({ inputRange: [0, 1], outputRange: [s(3), -s(2)] });
         const tilt = bob[i].interpolate({ inputRange: [0, 1], outputRange: ['-5deg', '5deg'] });
-        const ring = bob[i].interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.15] });
         const ringFade = bob[i].interpolate({ inputRange: [0, 1], outputRange: [0.75, 0.4] });
         return (
           <Animated.View
@@ -392,8 +394,6 @@ function SirenVisitor({ s, width, layer, deck, shift = 0, dockY }: { s: (n: numb
     const dip = clock.interpolate(visits(spots, () => [[0, 0], [SP.inEnd - SP.dip, 0], [SP.inEnd, s(12)], [SP.inEnd + 0.001, 0], [1, 0]]));
     const rise = bob.interpolate({ inputRange: [0, 1], outputRange: [s(3), -s(2)] });
     const tilt = bob.interpolate({ inputRange: [0, 1], outputRange: ['-5deg', '5deg'] });
-    const ringFade = bob.interpolate({ inputRange: [0, 1], outputRange: [0.75, 0.4] });
-    const ring = bob.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.15] });
     // the splash where she bursts out and where she dives back in
     const at = clock.interpolate(visits(spots, (p) => [[0, p.x], [1, p.x]]));
     const burst = (t0: number) => ({
@@ -529,7 +529,6 @@ const PHASE_STEPS = 481;
 const PHASE_RANGE = Array.from({ length: PHASE_STEPS }, (_, i) => i / (PHASE_STEPS - 1));
 
 const HERO_BODY_SCALE = [0.96, 1, 0.93, 0.99, 1.02, 0.95];
-const HERO_STEP_COUNT = [18, 20, 17, 19, 21, 18];
 // Each hero patrols the whole road on its own clock: different speed and start
 // point, so they spread out and pass each other instead of walking as one block.
 const HERO_MARCH_MS_EACH = [44000, 52000, 48000, 56000, 41000, 50000];
@@ -539,17 +538,7 @@ const HERO_STRIDE_PX = 30;
 /** Share of the loop each hero stands still at either end while turning round. */
 const MARCH_PAUSE = 0.07;
 
-// Fade window at either rim of the platform, as a share of the loop.
-const MARCH_FADE = 0.08;
-
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const smooth01 = (t: number) => {
-  const x = clamp01(t);
-  return x * x * (3 - 2 * x);
-};
-const seg = (p: number, a: number, b: number) => clamp01((p - a) / (b - a));
-
 
 interface MainMenuProps {
   trophies: number;
@@ -581,6 +570,8 @@ interface MainMenuProps {
   playerCastle?: CastleCell[];
   selectedRig?: WarRigId;
   warRigBoxes?: RigBoxes;
+  /** War Rig pieces being built or upgraded. */
+  rigBuild?: Record<number, RigBuildJob>;
   selectedArenaId: string;
   arenaTheme?: ArenaPreset['theme'];
   sfxMuted: boolean;
@@ -638,6 +629,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   playerCastle = DEFAULT_PLAYER_CASTLE,
   selectedRig = 'castle',
   warRigBoxes = DEFAULT_RIG_BOXES,
+  rigBuild = {},
   selectedArenaId,
   arenaTheme,
   sfxMuted,
@@ -755,6 +747,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const tasksReady = questsReady;
   const [shopTab, setShopTab] = useState<'coins' | 'wood' | 'powers'>('coins');
   const [infoModalOpen, setInfoModalOpen] = useState(false);
+  const [mailOpen, setMailOpen] = useState(false);
 
   // Clock for the Daily Reward countdown; a coarse tick is enough for "5H 12M".
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -866,10 +859,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       const clock = heroClocks[i];
       // Own start point on the loop, so the heroes are spread along the road.
       const offset = HERO_START[i % HERO_START.length];
-      const baseX = (i - (CREW_ORDER.length - 1) / 2) * (heroSlotW + crewGap);
-      const leftLimit = -crewReach - baseX;
-      const rightLimit = crewReach - baseX;
-      const stepCount = HERO_STEP_COUNT[i];
       // Two lanes on the platform: the back lane sits higher and a touch smaller,
       // so the march reads as a group walking in depth instead of a tight queue.
       // Three depth lanes, so a faster hero passes a slower one in front or behind it.
@@ -993,6 +982,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const nextMilestone = nextRoadMilestone ? nextRoadMilestone.trophies : roadArena.trophyEnd;
   // Same numbers as the "0/66" label, so the bar and the text always agree.
   const progressPct = Math.max(0, Math.min(100, (trophies / Math.max(1, nextMilestone)) * 100));
+  // upgrades still running do not count (or show) yet
+  const shownRig = currentRig(warRigBoxes, rigBuild);
   const castleStats = computeCastleStats(playerCastle, getArenaForTrophies(trophies, 'castle').id);
   // Forge box: the castle (or, in Mad Max, the tank) being built now.
   //  - level box + "Lvl" bar: this level and the trophies still needed for the next one
@@ -1012,8 +1003,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     const levelPct = lvlTo > lvlFrom ? Math.min(1, Math.max(0, (trophies - lvlFrom) / (lvlTo - lvlFrom))) : 1;
     // upgrade steps done / possible over the blocks that are built
     const steps = mad
-      ? warRigBoxes.reduce((n, m) => n + (m ? getRigBoxLevel(m) - 1 : 0), 0)
-      : playerCastle.reduce((n, c) => n + (c.material === 'reinforced' ? 2 : c.material === 'stone' ? 1 : 0), 0);
+      ? shownRig.reduce((n, m) => n + (m ? getRigBoxLevel(m) - 1 : 0), 0)
+      : currentCastle(playerCastle).reduce((n, c) => n + (c.material === 'reinforced' ? 2 : c.material === 'stone' ? 1 : 0), 0);
     const stepsMax = built * (mad ? RIG_LEVELS.length - 1 : 2);
     const full = built >= max;
     const barPct = !full ? built / Math.max(1, max) : stepsMax ? steps / stepsMax : 1;
@@ -1089,14 +1080,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   ];
   // Home car: wide enough to read on a phone, but capped in height so the towers of
   // later levels stay below the top bar. (The castle floor scale doesn't apply to it.)
-  const rigHeroBox = (() => {
-    // (the castle rig is tall: its towers may rise up to just under the arena banner)
-    const maxW = s(430);
-    const maxH = s(232);
-    const width = Math.round(getWarRigFitWidth(warRigBoxes, maxW, maxH));
-    // Tracks sit on the road (the art has a little room under the tracks).
-    return { width, marginBottom: -s(14) };
-  })();
+  // (the castle rig is tall: its towers may rise up to just under the arena banner)
+  const rigHeroBox = { maxW: s(430), maxH: s(232) };
   const leadHeroSprite = isRigMode ? CREW_SPRITES.scrap_raider : CREW_SPRITES.iron_ball;
   // Card stack on the left: the waiting cards first, else the hero closest to an upgrade.
   // Adapt top offset and width on shorter screens so it never touches the Forge NEW bubble.
@@ -1304,7 +1289,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 )}
                 {nextType === 'hero' && nextRoadMilestone?.heroId && CREW_SPRITES[nextRoadMilestone.heroId] ? (
                   <Image source={CREW_SPRITES[nextRoadMilestone.heroId]} style={styles.arenaRewardImg} resizeMode="contain" />
-                ) : nextType === 'unit_card' || nextType === 'power' ? (
+                ) : nextType === 'unit_card' ? (
                   <Image source={CREW_SPRITES[nextHeroId]} style={styles.arenaRewardImg} resizeMode="contain" />
                 ) : (
                   nextRewardIcon
@@ -1326,13 +1311,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               <View style={styles.rankIcon}><TrophyPodiumIcon size={s(34)} /></View>
               <OutlineText style={styles.rankBtnLabel} strokeWidth={s(1.3)}>RANKING</OutlineText>
             </TouchableOpacity>
-            {/* Mail: the daily reward (red badge when it can be claimed) */}
+            {/* Mail: opens Mailbox modal (red badge when daily reward can be claimed) */}
             <TouchableOpacity
               style={styles.utilBtnIcon}
-              onPress={() => dailyReady && onClaimDaily?.()}
+              onPress={() => setMailOpen(true)}
               activeOpacity={0.88}
               accessibilityRole="button"
-              accessibilityLabel={dailyReady ? 'Claim daily reward' : `Daily reward in ${dailyLabel}`}
+              accessibilityLabel={dailyReady ? 'Open mailbox (1 new reward)' : `Open mailbox (${dailyLabel})`}
             >
               <TileFill colors={TILE.settings} style={styles.fillR7} />
               {dailyReady && (
@@ -1383,9 +1368,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             ]}
           >
             {selectedRig !== 'castle' ? (
-              <WarRigView boxes={warRigBoxes} width={rigHeroBox.width} style={{ marginBottom: rigHeroBox.marginBottom }} />
+              // Tracks sit on the road (the art has a little room under the tracks).
+              <HomeRig boxes={warRigBoxes} jobs={rigBuild} maxW={rigHeroBox.maxW} maxH={rigHeroBox.maxH} style={{ marginBottom: -s(14) }} />
             ) : (
-              <CastleView castle={playerCastle} k={s(220) / CASTLE_ART.hullW} litWindows />
+              <HomeCastle castle={playerCastle} k={s(220) / CASTLE_ART.hullW} s={s} />
             )}
           </Animated.View>
 
@@ -1663,8 +1649,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               {isRigMode ? (
                 <View style={[styles.sideRigIcon, { alignItems: 'center', justifyContent: 'flex-end' }]}>
                   <WarRigView
-                    boxes={warRigBoxes}
-                    width={getWarRigFitWidth(warRigBoxes, 78, 46)}
+                    boxes={shownRig}
+                    width={getWarRigFitWidth(shownRig, 78, 46)}
                   />
                 </View>
               ) : (
@@ -1819,7 +1805,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     {gameMode === 'madmax' ? (
                       <Image source={PLAYER_CASTLE_SPRITE} style={styles.levelBtnCastle} resizeMode="contain" />
                     ) : (
-                      <WarRigView boxes={warRigBoxes} width={getWarRigFitWidth(warRigBoxes, s(58), s(28))} />
+                      <WarRigView boxes={shownRig} width={getWarRigFitWidth(shownRig, s(58), s(28))} />
                     )}
                   </View>
                   <View style={styles.levelBtnSwap} pointerEvents="none">
@@ -1971,6 +1957,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           onClose={() => setCardsOpen(false)}
         />
 
+        <MailboxModal
+          visible={mailOpen}
+          dailyReady={dailyReady}
+          dailyLabel={dailyLabel}
+          onClaimDaily={onClaimDaily}
+          onClose={() => setMailOpen(false)}
+        />
+
 {/* ==================== CREW ROSTER MODAL ==================== */}
         <Modal visible={crewModalOpen} transparent statusBarTranslucent navigationBarTranslucent animationType="fade">
           <View style={styles.modalBackdrop}>
@@ -2095,7 +2089,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 // rewards, red only for badges, and BATTLE the one bright gold button.
 // Home HUD: dark navy tiles with a light slate-blue edge (never a black border).
 const NAVY = ['#252934', '#12151C'] as const;
-const EDGE = '#6C7587';
 const PLAYER_NAVY = ['#175073', '#0D314B'] as const;
 const PLAYER_EDGE = '#3B82AA';
 const RES_BG = ['#154763', '#0D2D42'] as const;

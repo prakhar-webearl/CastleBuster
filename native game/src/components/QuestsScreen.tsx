@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, G, LinearGradient as SvgGrad, Path, Polygon, Rect, Stop } from 'react-native-svg';
 import { TouchableOpacity } from './SoundTouchable';
 import { AppText as Text, HudStrokeText as OutlineText } from './GameText';
-import { CastleIcon, ChestIcon, CoinIcon, GemIcon, GiftIcon, ICON_IMAGES, KnightIcon, SwordsIcon, TrophyIcon, WoodIcon } from './MenuIcons';
+import { CastleIcon, ChestIcon, CoinIcon, GemIcon, ICON_IMAGES, KnightIcon, SwordsIcon, TrophyIcon, WoodIcon } from './MenuIcons';
 import { PowerIcon } from './PowerIcons';
 import { HeroCardBack } from './HeroCard';
 import WarRigView, { getWarRigFitWidth } from './WarRigView';

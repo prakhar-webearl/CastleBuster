@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, PanResponder, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Animated, Image, View, useWindowDimensions } from 'react-native';
 import { paintedBgFor, PAINTED_DOCK_BGS, PAINTED_ROAD_BGS } from '../features/arenas/paintedBackgrounds';
 
 /** Rows of every painted lake + dock picture (picture pixels): its height and the waterline. */
@@ -31,9 +31,7 @@ import {
 } from '../features/castle/castleRules';
 import {
   DEFAULT_RIG_BOXES,
-  getAddBoxCost,
   getRigBuildOptions,
-  getRigSlot,
   rigBoxCount,
   getRigArmorPct,
   getRigLevel,
@@ -58,6 +56,7 @@ import {
   WarRigId,
 } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigFitWidth } from './WarRigView';
+import { currentRig, RigBuildJob, rigBuildViews } from '../features/castle/inProgress';
 import CastleView, { CASTLE_ART } from './CastleView';
 import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { NATIVE_DRIVER } from '../utils/animation';
@@ -98,13 +97,12 @@ interface CastleBuilderProps {
   /** Upgrade one deck box to its next material. */
   onUpgradeRigBox?: (index: number) => void;
   /** Boxes being built / upgraded (cell index -> start/end ms). */
-  rigBuild?: Record<number, { start: number; end: number }>;
+  rigBuild?: Record<number, RigBuildJob>;
   /** Finish a box's build right away for gems. */
   onFinishRigWithGems?: (index: number, gemCost: number) => void;
   onBuildBlock: (col: number, row: number, defId: string) => void;
   onFinishWithGems: (col: number, row: number, gemCost: number) => void;
   onUpgradeCell: (col: number, row: number) => void;
-  onDebugAction: (action: 'add_res' | 'finish_all' | 'max_castle' | 'reset_castle') => void;
   onBack: () => void;
 }
 
@@ -238,7 +236,6 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   onBuildBlock,
   onFinishWithGems,
   onUpgradeCell,
-  onDebugAction,
   onBack,
   rigBuild = {},
   onFinishRigWithGems,
@@ -327,13 +324,9 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   // Slots the base is still too weak for: shown locked, a tap says what to do first.
   const weakCells = buildOpts.blocked.map((b) => b.cell);
   const weakReason = (cell: number) => buildOpts.blocked.find((b) => b.cell === cell)?.reason ?? '';
-  const rigBuilding: Record<number, { progress: number; remSec: number }> = {};
-  for (const key of Object.keys(rigBuild)) {
-    const i = Number(key);
-    const b = rigBuild[i];
-    if (!b || b.end <= nowMs) continue;
-    rigBuilding[i] = { progress: Math.max(0, Math.min(1, (nowMs - b.start) / Math.max(1, b.end - b.start))), remSec: Math.max(1, Math.ceil((b.end - nowMs) / 1000)) };
-  }
+  const rigBuilding = rigBuildViews(rigBuild, nowMs);
+  // the art keeps a piece's old level until its upgrade is done
+  const shownRig = currentRig(warRigBoxes, rigBuild, nowMs);
   const castleDone = getRigBuildCells(warRigBoxes).length === 0;
   const addArena: number | null = castleDone ? null : ghostCells.length ? rigArenaId : buildOpts.lockedArena;
   const baseTooWeak = !castleDone && !ghostCells.length && !buildOpts.levelCap && weakCells.length > 0;
@@ -728,7 +721,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                     <View style={[styles.rigFooterCard, { flexDirection: 'column', alignItems: 'stretch', gap: 8 }, selectedRig === 'war_rig' && styles.rigCardEquipped]}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                         <View style={[{ width: 92, height: 60, alignItems: 'center', justifyContent: 'flex-end' }, !rigUnlocked && { opacity: 0.5 }]}>
-                          <WarRigView boxes={warRigBoxes} width={getWarRigFitWidth(warRigBoxes, 92, 60)} />
+                          <WarRigView boxes={shownRig} width={getWarRigFitWidth(shownRig, 92, 60)} />
                         </View>
                         <View style={{ flex: 1 }}>
                           <GameText style={styles.rigName} numberOfLines={1}>
@@ -1028,7 +1021,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         >
           <Animated.View style={{ transform: [{ scale: popScale }] }}>
             <WarRigView
-              boxes={warRigBoxes}
+              boxes={shownRig}
               width={rigFitW}
               selectedIndex={rigBoxSel}
               onPressBox={(i) => setRigBoxSel((cur) => (cur === getRigSeatOwnerCell(i) ? null : getRigSeatOwnerCell(i)))}

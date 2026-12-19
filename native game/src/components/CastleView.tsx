@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Image, ImageSourcePropType, StyleProp, View, ViewStyle } from 'react-native';
 import { CASTLE_COL_NAMES, getCastleCell, getColumnHeights } from '../features/castle/castleRules';
+import { currentCastle, isUpgrading } from '../features/castle/inProgress';
 import { BlockMaterial, CastleCell } from '../types/game';
 import BuildingFx from './BuildingFx';
 import { TouchableOpacity } from './SoundTouchable';
@@ -164,6 +165,8 @@ export default function CastleView({
     position: 'absolute', left: (x - A.hullX) * k, top: y * k, width: w * k, height: h * k,
   });
   const isBuilding = (c: CastleCell) => nowMs !== undefined && !!c.buildEndsAt && c.buildEndsAt > nowMs;
+  // what is drawn: a block being upgraded keeps its old look (and roof, hull) until it is done
+  const art = nowMs === undefined ? castle : currentCastle(castle, nowMs);
   const cells = DRAW_ORDER.flatMap((col) =>
     Array.from({ length: heights[col] }, (_, row) => getCastleCell(castle, col, row)!)
   );
@@ -171,15 +174,15 @@ export default function CastleView({
   return (
     <View style={[{ width: A.hullW * k, height: height * k }, style]} pointerEvents={onPressBlock || onPressGhost ? 'box-none' : 'none'}>
       {DRAW_ORDER.map((col) => {
-        const top = getCastleCell(castle, col, heights[col] - 1);
+        const top = getCastleCell(art, col, heights[col] - 1);
         if (!top) return null;
         return (
           <React.Fragment key={`col_${col}`}>
             {cells.filter((c) => c.col === col).map((c) => (
               <Image
                 key={c.row}
-                source={BLOCK_SPRITES[c.material][col]}
-                style={[at(A.blockX[col], blockY(c.row), A.blockW[col], A.blockH) as any, isBuilding(c) && { opacity: 0.4 }]}
+                source={BLOCK_SPRITES[getCastleCell(art, c.col, c.row)!.material][col]}
+                style={[at(A.blockX[col], blockY(c.row), A.blockW[col], A.blockH) as any, isBuilding(c) && !isUpgrading(c, nowMs) && { opacity: 0.4 }]}
                 resizeMode="stretch"
               />
             ))}
@@ -205,7 +208,7 @@ export default function CastleView({
         );
       })}
       <Image
-        source={HULL_SPRITES[getCastleCell(castle, 1, 0)?.material ?? 'wood']}
+        source={HULL_SPRITES[getCastleCell(art, 1, 0)?.material ?? 'wood']}
         style={at(A.hullX, height - A.hullH, A.hullW, A.hullH) as any}
         resizeMode="stretch"
       />
@@ -220,7 +223,7 @@ export default function CastleView({
           const total = c.buildStartedAt ? c.buildEndsAt! - c.buildStartedAt : left;
           return (
             <TouchableOpacity key={key} style={[box, { zIndex: 4 }]} activeOpacity={0.85} onPress={() => onPressBuilding?.(c, remSec)} accessibilityLabel={`${name}, building`}>
-              <BuildingFx width={box.width as number} height={box.height as number} progress={total > 0 ? 1 - left / total : 0} remSec={remSec} compact />
+              <BuildingFx width={box.width as number} height={box.height as number} progress={total > 0 ? 1 - left / total : 0} remSec={remSec} compact upgrade={isUpgrading(c, nowMs)} />
               {renderBuilding?.(c, remSec)}
             </TouchableOpacity>
           );

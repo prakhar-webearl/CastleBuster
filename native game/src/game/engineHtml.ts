@@ -8,8 +8,8 @@ import { RIG_GEAR_URIS } from './rigGearSprites';
 import { RIG_PARAPET_URIS } from './rigParapetSprites';
 import { RIG_GEAR, RIG_HULL_EXTRA } from '../features/castle/rigGear';
 import { RIG_CAP_GEOM, RIG_CAP_URIS, RIG_WING_GEOM } from './rigCapSprites';
-import { RIG_BIG_TOWERS, RIG_CAP_ART_H, RIG_CAP_LAYOUT, RIG_CAP_ROOF_H } from '../features/castle/rigCaps';
-import { RIG_KIND_LAYOUT, RIG_LEVELS, RIG_SUNK_SEAT_ROW, RIG_SUNK_TOWERS, RIG_TOWER_BY_COL } from '../features/castle/warRigsConfig';
+import { RIG_BIG_TOWERS, RIG_CAP_ROOF_H } from '../features/castle/rigCaps';
+import { RIG_KIND_LAYOUT, RIG_LEVELS, RIG_TOWER_BY_COL } from '../features/castle/warRigsConfig';
 import { MADMAX_HELD_URIS, MADMAX_SHOOT_URIS } from './madmaxWeaponSprites';
 import { CASTLE_SHOOT_URIS } from './castleShootSprites';
 import { HERO_PERK_KIND } from '../features/units/heroPerks';
@@ -262,13 +262,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const RIG_GEOM = ${JSON.stringify(RIG_GEOM)};
       const RIG_WING_GEOM = ${JSON.stringify(RIG_WING_GEOM)};
       const RIG_KIND_LAYOUT = ${JSON.stringify(RIG_KIND_LAYOUT)};
-      const RIG_CAP_LAYOUT = ${JSON.stringify(RIG_CAP_LAYOUT)};
-      const RIG_CAP_ART_H = ${JSON.stringify(RIG_CAP_ART_H)};
       const RIG_BIG_TOWERS = ${JSON.stringify(RIG_BIG_TOWERS)};
-      const RIG_SUNK_TOWERS = ${JSON.stringify(RIG_SUNK_TOWERS)};
       const RIG_TOWER_BY_COL = ${JSON.stringify(RIG_TOWER_BY_COL)};
       const RIG_CAP_ROOF_H = ${JSON.stringify(RIG_CAP_ROOF_H)};
-      const RIG_SUNK_SEAT_ROW = ${RIG_SUNK_SEAT_ROW};
       const RIG_LEVELS = ${JSON.stringify(RIG_LEVELS)};
       const rigPartImgs = {};
       let rigPartsPending = 0;
@@ -293,7 +289,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // Tall rigs (many box rows) shrink as a whole so the full stack fits on screen
       // between the road and the top HUD.
       const RIG_MAX_H = 500; // towers included
-      const RIG_MAX_W = 600; // comp layers are 640 wide
       // Rig block level -> block tier (hit effects) and HP.
       const RIG_MAT_TIER = { wood: 'wood', iron: 'wood', steel: 'stone', brickwood: 'stone', brick: 'stone', stone: 'reinforced' };
       const RIG_MAT_HP = { wood: 52, iron: 66, steel: 82, brickwood: 100, brick: 122, stone: 150 };
@@ -493,7 +488,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
       // One box of a rig in its own space (x from the middle, y up from the road): top-left corner.
       function rigBoxLocal(team, col, row) {
-        const { G, top, k, rigH, rigW, minCol } = getRigDims(team);
+        const { G, top, k, rigH, rigW } = getRigDims(team);
         const w = G.boxW * k, h = G.boxH * k;
         const x = (G.col0X + rigVC(team, col, row) * G.colStep) * k - rigW / 2;
         return { x: team === 'enemy' ? -x - w : x, y: 6 - rigH + (top + G.deckY - row * G.rowStep - G.boxH) * k, w, h };
@@ -630,9 +625,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // Tank running gear, drawn every frame under the hull body: the track shoes travel
       // round the belt and the wheels spin as the rig drives. 'roll' is the team's wheelSpin.
       function drawRigRunningGear(team, moveBob, roll) {
-        const G = RIG_GEOM;
         const { k, rigW, cols, hullW, hullH, baseMat, gear: gr } = getRigDims(team);
-        const gearImg = rigPartImgs['bay_' + cols + '_' + baseMat] || rigPartImgs['gear_' + cols];
+        const gearImg = rigPartImgs['bay_' + cols + '_' + baseMat];
         if (!gr || !gearImg) return false;
         // wheelSpin advances 8/s at full speed while the rig moves ~155 px/s: distance driven.
         const travel = ((team === 'enemy' ? -roll : roll) * (155 / 8)) / k;
@@ -699,7 +693,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.restore();
         };
         const wAng = travel / gr.wheelR;
-        const lvImg = (name) => rigPartImgs[name + '_' + baseMat] || rigPartImgs[name];
+        const lvImg = (name) => rigPartImgs[name + '_' + baseMat];
         for (const [wx, wy] of gr.wheels) spin(lvImg('wheel'), wx, wy, wAng);
         spin(lvImg('sprocket'), gr.sprocket[0], gr.sprocket[1], travel / gr.rr);
         spin(lvImg('idler'), gr.idler[0], gr.idler[1], travel / gr.rr);
@@ -801,7 +795,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const G_BOXH_K = (team) => RIG_GEOM.boxH * getRigDims(team).k;
       const RIG_WIN = { x0: 0.2, x1: 0.8, y0: 0.1, y1: 0.8 }; // of the box body (bottom boxH of a part)
       function getRigBoxPlace(team, col, row, moveBob) {
-        const { G, top, k, rigH, rigW, minCol } = getRigDims(team);
+        const { G, top, k, rigH, rigW } = getRigDims(team);
         let topRow = -1;
         for (const b of blocks) if (b.alive && b.owner === team && b.col === col) topRow = Math.max(topRow, b.row);
         const box = blocks.find((b) => b.alive && b.owner === team && b.col === col && b.row === row);
@@ -1000,7 +994,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const CAMERA_FOCUS_Y = GROUND_Y - 255;
       const HULL_H = 56;
       const TREAD_H = 44;
-      const HULL_TOP_Y = GROUND_Y - TREAD_H - HULL_H + 10;
       const CELL_SIZE = 92;
       const PLAYER_CX = 255;
       const ENEMY_CX = 955;
@@ -1071,7 +1064,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const r = currentArena ? Number(currentArena.terrainRough) || 0 : 0;
         if (r <= 0) return base;
         const seed = Number(currentArena.terrainSeed) || 0;
-        const W = WORLD_W;
         const bump = (cx, w, h) => h * Math.exp(-Math.pow((x - cx) / w, 2));
         const ramp = (a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
         const roll = (amp) => amp * r * (0.5 + 0.5 * Math.sin(x * 0.0092 + seed)) * (0.55 + 0.45 * Math.sin(x * 0.0033 + seed * 1.7));
@@ -1231,87 +1223,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           y: (vy - CAMERA_FOCUS_Y) / camZoom + camY,
         };
       }
-
-      // --- Cached Offscreen Sprite Generators (Image-based 2D Rendering!) ---
-      function createSprite(w, h, drawFn) {
-        const c = document.createElement('canvas');
-        c.width = w; c.height = h;
-        drawFn(c.getContext('2d'), w, h);
-        return c;
-      }
-
-      const SPRITES = {
-        wood: createSprite(128, 128, (g, w, h) => {
-          g.fillStyle = '#92400e';
-          g.fillRect(0, 0, w, h);
-          g.fillStyle = '#b45309';
-          for (let y = 4; y < h; y += 30) g.fillRect(4, y, w - 8, 24);
-          g.strokeStyle = '#78350f';
-          g.lineWidth = 14;
-          g.beginPath(); g.moveTo(0, h); g.lineTo(w, 0); g.stroke();
-          g.strokeStyle = '#1e293b'; g.lineWidth = 6; g.strokeRect(2, 2, w - 4, h - 4);
-        }),
-        stone: createSprite(128, 128, (g, w, h) => {
-          g.fillStyle = '#94a3b8'; g.fillRect(0, 0, w, h);
-          g.fillStyle = '#cbd5e1';
-          g.fillRect(6, 6, 54, 34); g.fillRect(66, 6, 56, 34);
-          g.fillRect(6, 46, 80, 34); g.fillRect(92, 46, 30, 34);
-          g.fillRect(6, 86, 44, 36); g.fillRect(56, 86, 66, 36);
-          g.strokeStyle = '#78350f'; g.lineWidth = 11;
-          g.beginPath(); g.moveTo(0, 120); g.lineTo(w, 8); g.stroke();
-          g.strokeStyle = '#1e293b'; g.lineWidth = 6; g.strokeRect(2, 2, w - 4, h - 4);
-        }),
-        stone_win: createSprite(128, 128, (g, w, h) => {
-          g.fillStyle = '#94a3b8'; g.fillRect(0, 0, w, h);
-          g.fillStyle = '#cbd5e1';
-          g.fillRect(6, 6, 54, 34); g.fillRect(66, 6, 56, 34);
-          g.fillRect(6, 46, 80, 34); g.fillRect(92, 46, 30, 34);
-          g.fillRect(6, 86, 44, 36); g.fillRect(56, 86, 66, 36);
-          g.fillStyle = '#1e293b';
-          g.beginPath(); g.arc(64, 58, 22, Math.PI, 0); g.lineTo(86, 98); g.lineTo(42, 98); g.closePath(); g.fill();
-          g.strokeStyle = '#475569'; g.lineWidth = 5; g.stroke();
-          g.strokeStyle = '#1e293b'; g.lineWidth = 6; g.strokeRect(2, 2, w - 4, h - 4);
-        }),
-        reinforced: createSprite(128, 128, (g, w, h) => {
-          g.fillStyle = '#334155'; g.fillRect(0, 0, w, h);
-          g.fillStyle = '#475569'; g.fillRect(10, 10, w - 20, h - 20);
-          g.fillStyle = '#94a3b8';
-          for (const [rx, ry] of [[20,20],[108,20],[20,108],[108,108]]) {
-            g.beginPath(); g.arc(rx, ry, 7, 0, Math.PI * 2); g.fill();
-          }
-          g.strokeStyle = '#0f172a'; g.lineWidth = 8; g.strokeRect(2, 2, w - 4, h - 4);
-        }),
-        roof_player: createSprite(128, 128, (g, w, h) => {
-          // Pointed blue shingled cone roof
-          g.fillStyle = '#2563eb';
-          g.beginPath(); g.moveTo(w / 2, 4); g.lineTo(w - 10, h - 26); g.lineTo(10, h - 26); g.closePath(); g.fill();
-          g.fillStyle = '#1d4ed8';
-          g.beginPath(); g.moveTo(w / 2, 4); g.lineTo(w - 10, h - 26); g.lineTo(w / 2, h - 26); g.closePath(); g.fill();
-          g.strokeStyle = '#0f172a'; g.lineWidth = 5;
-          g.beginPath(); g.moveTo(w / 2, 4); g.lineTo(w - 10, h - 26); g.lineTo(10, h - 26); g.closePath(); g.stroke();
-          // Stone crenellation collar
-          g.fillStyle = '#cbd5e1';
-          g.fillRect(6, h - 28, w - 12, 24);
-          g.strokeRect(6, h - 28, w - 12, 24);
-          g.fillStyle = '#94a3b8';
-          for (let bx = 12; bx < w - 18; bx += 28) g.fillRect(bx, h - 34, 16, 10);
-        }),
-        roof_enemy: createSprite(128, 128, (g, w, h) => {
-          // Pointed red shingled cone roof
-          g.fillStyle = '#dc2626';
-          g.beginPath(); g.moveTo(w / 2, 4); g.lineTo(w - 10, h - 26); g.lineTo(10, h - 26); g.closePath(); g.fill();
-          g.fillStyle = '#991b1b';
-          g.beginPath(); g.moveTo(w / 2, 4); g.lineTo(w - 10, h - 26); g.lineTo(w / 2, h - 26); g.closePath(); g.fill();
-          g.strokeStyle = '#0f172a'; g.lineWidth = 5;
-          g.beginPath(); g.moveTo(w / 2, 4); g.lineTo(w - 10, h - 26); g.lineTo(10, h - 26); g.closePath(); g.stroke();
-          // Stone crenellation collar
-          g.fillStyle = '#cbd5e1';
-          g.fillRect(6, h - 28, w - 12, 24);
-          g.strokeRect(6, h - 28, w - 12, 24);
-          g.fillStyle = '#94a3b8';
-          for (let bx = 12; bx < w - 18; bx += 28) g.fillRect(bx, h - 34, 16, 10);
-        }),
-      };
 
       // --- Cached Scenic Background Image ---
       const bgCanvas = document.createElement('canvas');
@@ -1535,8 +1446,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const RESOLVE_MAX_SECS = 12;
       const getMoveBonusFor = (target) => (target === 'enemy' ? getMoveBonus() : 1.0);
       let floatingTexts = [];
-      let playerDecals = [];
-      let enemyDecals = [];
       let playerCraters = [];
       let enemyCraters = [];
       let textureShards = [];
@@ -1806,7 +1715,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           return { x0, x1: x0 + aw * k, y0, y1: y0 + ah * k, push: 1.5 };
         }
         if (isTeamWarRig(b.owner)) {
-          const { G, top, k, rigH, rigW, minCol } = getRigDims(b.owner);
+          const { G, top, k, rigH, rigW } = getRigDims(b.owner);
           const w = G.boxW * k;
           let x0 = (W - rigW) / 2 + (G.col0X + rigVC(b.owner, b.col, b.row) * G.colStep) * k;
           if (b.owner === 'enemy') x0 = W - x0 - w;
@@ -2356,7 +2265,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const sheet = boxShards(b, 6);
         if (!sheet) return;
         for (let i = 0; i < n; i++) {
-          throwPiece(b, sheet, sheet.parts[(i * 2 + b.col) % sheet.parts.length], { x: x + (Math.random() - 0.5) * 14, y: y + (Math.random() - 0.5) * 14, size: 0.3 + Math.random() * 0.2, move: {
+          throwPiece(b, sheet, sheet.parts[(i * 2 + b.col + 1) % sheet.parts.length], { x: x + (Math.random() - 0.5) * 14, y: y + (Math.random() - 0.5) * 14, size: 0.3 + Math.random() * 0.2, move: {
             vx: -dirX * (70 + Math.random() * 170) + (Math.random() - 0.5) * 120, vy: -130 - Math.random() * 170,
             vr: (Math.random() - 0.5) * 14, life: 1.1,
           } });
@@ -2676,9 +2585,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           // Most of the room's front is blown away.
           b.hiddenByHole = holes >= 7;
         }
-        if (targetOwner === 'enemy') {
+        {
           for (const u of crewUnits) {
-            if (!u.alive || u.owner !== 'enemy') continue;
+            if (!u.alive || u.owner !== targetOwner) continue;
             const fx = (comp.width / 2 + (u.x - ox)) * 0.25;
             const fy = (comp.height - 6 + (u.y - 10 - gy)) * 0.25;
             // Head, chest and both sides of the hero must be open, not just a chip near it.
@@ -3000,8 +2909,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let camPunch = 0; // brief zoom-in kick on impacts
       let currentArena = null;
       let ammoConfigs = null;
-      let playerAmmoCounts = { iron_ball: 99, goblin_bomber: 4, archer: 4, wizard: 3 };
-      let enemyAmmoCounts = { iron_ball: 99, goblin_bomber: 4, archer: 4, wizard: 3 };
 
       // Frost Golem's freeze: a frozen hero cannot throw on its side's next turn.
       function canThrowAmmo(owner, ammoId) {
@@ -3365,7 +3272,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         let ly;
         if (isTeamWarRig(team)) {
           // Centre of deck box (col, row); the enemy rig is mirrored.
-          const { G, top, k, rigH, rigW, minCol } = getRigDims(team);
+          const { G, top, k, rigH, rigW } = getRigDims(team);
           const xc = (G.col0X + rigVC(team, col, row) * G.colStep + G.boxW / 2) * k - rigW / 2;
           lx = team === 'enemy' ? -xc : xc;
           ly = 6 - rigH + (top + G.deckY - row * G.rowStep - G.boxH / 2) * k;
@@ -3387,7 +3294,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // drawing uses (feet at uy + 15). Inside a box the hero stands in its hatch; with no box
       // left there (blown away) it stands on whatever is below.
       function getRigSeatLocal(team, col, row) {
-        const { G, top, k, rigH, rigW, minCol } = getRigDims(team);
+        const { G, top, k, rigH, rigW } = getRigDims(team);
         const xc = (G.col0X + rigVC(team, col, row) * G.colStep + G.boxW / 2) * k - rigW / 2;
         const floorY = 6 - rigH + (top + G.deckY - row * G.rowStep) * k;
         const box = blockAt(team, col, row);
@@ -3464,8 +3371,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         sway.player = { t: 9, amp: 0 };
         sway.enemy = { t: 9, amp: 0 };
         floatingTexts = [];
-        playerDecals = [];
-        enemyDecals = [];
         playerCraters = [];
         enemyCraters = [];
         playerDamageVersion = 0;
@@ -3526,18 +3431,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           activeBgImg.src = arenaBgUri;
         }
         ammoConfigs = ammos;
-        playerAmmoCounts = {
-          iron_ball: 99,
-          goblin_bomber: ammos?.goblin_bomber?.count ?? 4,
-          archer: ammos?.archer?.count ?? 4,
-          wizard: ammos?.wizard?.count ?? 3,
-        };
-        enemyAmmoCounts = {
-          iron_ball: ammos.iron_ball ? ammos.iron_ball.count : 99,
-          goblin_bomber: ammos.goblin_bomber ? ammos.goblin_bomber.count : 4,
-          archer: ammos.archer ? ammos.archer.count : 4,
-          wizard: ammos.wizard ? ammos.wizard.count : 3,
-        };
         playerCastleSpec = toBlockSpec(playerCastle);
         enemyCastleSpec = toBlockSpec(arena && arena.enemyCastle);
         castleSpeedMult = Math.max(0.45, Math.min(1.0, Number(speedMult) || 1.0));
@@ -5746,7 +5639,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
           powerText(shooter, healed > 0 ? '💧 HEALING SPRAY' : '💧 CREW AT FULL HP', '#7dd3fc');
           for (let i = 0; i < 12; i++) spawnDebris(hitX, hitY, '#38bdf8', 1, (Math.random() - 0.5) * 2, -1);
-        } else if (cfg.id === 'wardrum_bruiser') {
+        } else if (cfg.id === 'wardrum_bruiser' && castleHit) {
           // shockwave rattles every enemy hero, and the drummer's crew fires harder next turn
           screenShake = Math.max(screenShake, 14);
           trails.push({ x: hitX, y: hitY, r: 20, maxR: 260, color: 'rgba(251,146,60,0.9)', life: 0.55, maxLife: 0.55, isRing: true });
@@ -6407,7 +6300,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const cw = blocks.find((b) => b.owner === targetOwner && b.col === u.col && b.row === u.row);
           const rigT = isTeamWarRig(targetOwner);
           const sheltered = rigT && cw && cw.alive;
-          if (!rigT && cw && cw.alive && !cw.hiddenByHole && !u.exposedByHole && targetOwner === 'enemy') return -1;
+          if (!rigT && cw && cw.alive && !cw.hiddenByHole && !u.exposedByHole) return -1;
           return sheltered ? RIG_GEOM.boxW * getRigDims(targetOwner).k * 0.55 : blastPx * 0.95;
         };
         let primaryCrew = null;
@@ -6428,7 +6321,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           // box sends shrapnel inside (both sides alike). Castle crew keep the old rule.
           // A piercing shot that came through the wall is inside: no shelter from it.
           const shelteredInBox = !cfg.through && rigTarget && coverWall && coverWall.alive;
-          if (!cfg.through && !rigTarget && coverWall && coverWall.alive && !coverWall.hiddenByHole && !u.exposedByHole && targetOwner === 'enemy') continue;
+          if (!cfg.through && !rigTarget && coverWall && coverWall.alive && !coverWall.hiddenByHole && !u.exposedByHole) continue;
 
           const dist = Math.hypot(u.x - hitX, u.y - hitY);
           // Sheltered heroes are only hurt by a hit on their own box, not by the whole blast.
@@ -7647,7 +7540,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         lastMoveDir = moveDir;
 
         // Smooth acceleration/deceleration (~250ms spring feel)
-        const prevVel = smoothVelocity;
         smoothVelocity += (targetVel - smoothVelocity) * Math.min(1, dt * 11);
         if (Math.abs(smoothVelocity) < 0.004 && targetVel === 0) smoothVelocity = 0;
 
@@ -8464,36 +8356,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.restore();
         }
 
-        // 2. High-Detail Wheeled Castle PNG Sprites with Jagged Black Destruction (Image 4 style)
-        function drawJaggedBlastMask(c, dx, dy, cw, ch, seed) {
-          const pad = 10;
-          const x0 = dx - pad;
-          const y0 = dy - pad;
-          const w = cw + pad * 2;
-          const h = ch + pad * 2;
-          c.beginPath();
-          const steps = 6;
-          c.moveTo(x0, y0);
-          for (let i = 1; i <= steps; i++) {
-            const j = ((seed * 31 + i * 17) % 13) - 6;
-            c.lineTo(x0 + (w * i) / steps, y0 + j);
-          }
-          for (let i = 1; i <= steps; i++) {
-            const j = ((seed * 19 + i * 23) % 13) - 6;
-            c.lineTo(x0 + w + j, y0 + (h * i) / steps);
-          }
-          for (let i = steps - 1; i >= 0; i--) {
-            const j = ((seed * 41 + i * 11) % 15) - 7;
-            c.lineTo(x0 + (w * i) / steps, y0 + h + j);
-          }
-          for (let i = steps - 1; i >= 1; i--) {
-            const j = ((seed * 29 + i * 13) % 13) - 6;
-            c.lineTo(x0 + j, y0 + (h * i) / steps);
-          }
-          c.closePath();
-          c.fill();
-        }
-
         // Draws everything drawFn paints into an offscreen layer, then puts that layer
         // on screen with one filtered drawImage. Brightness/saturate are linear colour
         // ops, so the result matches filtering each shape, at a fraction of the cost.
@@ -8555,7 +8417,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           // castle art never flashes in its place at match start.
           const rigStillLoading = isRigKey(team === 'player' ? playerRig : enemyRig) && rigPartsPending > 0;
           if (atlasReady && !rigStillLoading) {
-            const { drawW, drawH, upperH, hullH, floorH, topH, cellW, cellH } = getCastleDrawSize(team);
+            const { drawW, drawH, upperH, hullH, floorH } = getCastleDrawSize(team);
             const floors = getCastleFloors(team);
             const ox = (comp.width - drawW) / 2;
             const oy = comp.height - drawH;
@@ -8604,7 +8466,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 cctx.clearRect(0, 0, comp.width, comp.height);
                 cctx.globalCompositeOperation = 'source-over';
 
-                const { G, top, k, rigH, rigW, cols, minCol, hullH: rigHullH, baseMat: rigBase } = getRigDims(team);
+                const { G, top, k, rigH, rigW, cols, hullH: rigHullH, baseMat: rigBase } = getRigDims(team);
                 const rx = (comp.width - rigW) / 2;
                 const ry = comp.height - rigH;
                 const flipX = (team === 'player' && RIG_PLAYER_FLIP[activeRig]) || (team === 'enemy' && !RIG_PLAYER_FLIP[activeRig]);
@@ -8616,7 +8478,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 }
                 // Hull body only: the track and wheels are drawn live under it (they move).
                 // (the level's body comes with its armour skirt and is as tall as its running gear)
-                cctx.drawImage(rigPartImgs['hullbody_' + cols + '_' + rigBase] || rigPartImgs['body_' + cols + '_' + rigBase] || rigPartImgs['body_' + cols + '_wood'], rx, ry + top * k, rigW, rigHullH * k);
+                cctx.drawImage(rigPartImgs['hullbody_' + cols + '_' + rigBase], rx, ry + top * k, rigW, rigHullH * k);
                 // Boxes still standing.
                 const standing = teamBlocks.filter((b) => (b.alive || b.carving) && b.rigMat).sort((a, b) => a.row - b.row);
                 const colTop = {};
@@ -8762,7 +8624,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 // The box's dark inner wall shows through torn holes, and stays where a box broke
                 // (a blown-off top box leaves a ragged wall), like a castle room's back wall.
                 {
-                  const { G, top, k, rigH, rigW, minCol } = getRigDims(team);
+                  const { G, top, k, rigH, rigW } = getRigDims(team);
                   const rx = (comp.width - rigW) / 2;
                   const ry = comp.height - rigH;
                   const flipX = (team === 'player' && RIG_PLAYER_FLIP[activeRig]) || (team === 'enemy' && !RIG_PLAYER_FLIP[activeRig]);
@@ -10595,7 +10457,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ex.life = Math.max(0, 1 - ex.age / 0.9);
           if (ex.life <= 0) { explosions.splice(i, 1); continue; }
           const prog = ex.age / 0.9;
-          const r = (0.4 + prog * 0.8) * ex.maxR;
 
           ctx.save();
           // Smoke: rolls out of the fire, rises and thins.

@@ -28,6 +28,8 @@ const rotateAt = (joint: { x: number; y: number }, w: number, h: number, rotate:
 };
 
 interface Props {
+  /** An upgrade: the old piece stays visible behind the scaffolding. */
+  upgrade?: boolean;
   width: number;
   height: number;
   /** 0..1 how far the build is */
@@ -51,7 +53,7 @@ const fmt = (sec: number) => formatBuildTime(sec);
  * builder (the Forge Hammer hero) heaving his own hammer with his whole body onto a stack
  * of planks, sparks and dust on every blow, a progress bar and the time left.
  */
-export default function BuildingFx({ width, height, progress, remSec, compact, builderHeight, builderAt = 0.5 }: Props) {
+export default function BuildingFx({ width, height, progress, remSec, compact, upgrade, builderHeight, builderAt = 0.5 }: Props) {
   // 0 = hammer down on the planks, 1 = raised over the shoulder
   const swing = useRef(new Animated.Value(0)).current;
   // jumps to 1 on every blow and fades: sparks, dust, planks shaking
@@ -102,9 +104,9 @@ export default function BuildingFx({ width, height, progress, remSec, compact, b
       {/* only the scaffolding is clipped to the slot; the builder may rise above it */}
       <View style={[StyleSheet.absoluteFill, styles.frame]}>
       {/* half-built shell behind the scaffolding */}
-      <View style={[StyleSheet.absoluteFill, styles.shell]} />
+      <View style={[StyleSheet.absoluteFill, styles.shell, upgrade && styles.shellUpgrade]} />
       {/* rising "built" part, grows with progress */}
-      <View style={[styles.built, { height: height * (0.12 + 0.88 * p) }]} />
+      <View style={[styles.built, { height: height * (0.12 + 0.88 * p) }, upgrade && styles.builtUpgrade]} />
       {/* scaffolding: two poles, three boards and a cross brace */}
       <View style={[styles.pole, { left: width * 0.06, width: plank, height }]} />
       <View style={[styles.pole, { right: width * 0.06, width: plank, height }]} />
@@ -201,6 +203,8 @@ export default function BuildingFx({ width, height, progress, remSec, compact, b
 const styles = StyleSheet.create({
   frame: { overflow: 'hidden', borderRadius: 6 },
   shell: { backgroundColor: 'rgba(150, 200, 216, 0.88)', borderWidth: 2, borderColor: '#FFC93C', borderStyle: 'dashed', borderRadius: 6 },
+  shellUpgrade: { backgroundColor: 'rgba(150, 200, 216, 0.18)' },
+  builtUpgrade: { backgroundColor: 'rgba(255, 201, 60, 0.22)' },
   built: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(120, 82, 40, 0.55)' },
   pole: { position: 'absolute', top: 0, backgroundColor: '#8A5A2B', borderWidth: 1, borderColor: '#6B3F17' },
   board: { position: 'absolute', left: 0, right: 0, backgroundColor: '#B07A3E', borderWidth: 1, borderColor: '#6B3F17' },

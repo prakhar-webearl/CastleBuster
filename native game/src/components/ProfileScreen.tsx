@@ -58,12 +58,6 @@ const TrophySvg = ({ size = 14 }: { size?: number }) => (
     <Path d="M12 15v4M8 19h8" stroke="#FACC15" strokeWidth={2} strokeLinecap="round" />
   </Svg>
 );
-const SwordSvg = ({ size = 24 }: { size?: number }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path d="M4 20l5-5m0 0L19 5l-2-2-10 10m2 2l2 2" stroke="#93C5FD" strokeWidth={2.4} strokeLinecap="round" />
-    <Path d="M20 20l-5-5m0 0L5 5l2-2 10 10m-2 2l-2 2" stroke="#FACC15" strokeWidth={2.2} strokeLinecap="round" />
-  </Svg>
-);
 const CrownSvg = ({ size = 24 }: { size?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Path d="M3 18h18l-2-10-4.5 4L12 6l-2.5 6L5 8l-2 10z" fill="#FACC15" stroke="#78350F" strokeWidth={1.6} />
@@ -319,6 +313,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <Polygon points="480,0 1000,0 1000,1000 430,1000" fill="url(#profR)" />
         <Polygon points="477,0 482,0 432,1000 427,1000" fill="#060812" />
       </Svg>
+      <View style={styles.bgChecker} pointerEvents="none">
+        {Array.from({ length: 48 }).map((_, i) => (
+          <View key={i} style={[styles.bgCheckCell, (Math.floor(i / 8) + i) % 2 === 0 && styles.bgCheckOn]} />
+        ))}
+      </View>
 
       <View style={styles.leftCol}>
         <OutlineText style={styles.secLabel} strokeWidth={1.6}>PROFILE</OutlineText>
@@ -492,6 +491,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
 const styles = StyleSheet.create({
   root: { flex: 1, flexDirection: 'row' },
+  bgChecker: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row', flexWrap: 'wrap' },
+  bgCheckCell: { width: '12.5%', height: '16.67%' },
+  bgCheckOn: { backgroundColor: 'rgba(255,255,255,0.028)' },
   leftCol: { flex: 0.45, padding: 16, justifyContent: 'space-between' },
   rightCol: { flex: 0.55, paddingHorizontal: 18, paddingVertical: 10 },
   secLabel: { color: '#FFFFFF', fontSize: 16, letterSpacing: 0.6, marginBottom: 4 },
@@ -528,12 +530,13 @@ const styles = StyleSheet.create({
   bannerRank: { color: '#E2E8F0', fontSize: 11.5 },
   bannerTrophy: { color: '#FFD23F', fontSize: 13 },
   emotesCard: {
-    backgroundColor: 'rgba(13, 17, 32, 0.85)', borderRadius: 10, padding: 12,
-    borderWidth: 2, borderColor: '#080B14', transform: [{ skewX: '-3deg' }],
+    alignSelf: 'flex-start', width: '82%',
+    backgroundColor: 'rgba(10, 14, 30, 0.72)', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14,
+    borderWidth: 1.5, borderColor: '#080B14', transform: [{ skewX: '-3deg' }],
   },
-  emotesRow: { flexDirection: 'row', justifyContent: 'space-around', flexWrap: 'wrap', gap: 8, transform: [{ skewX: '3deg' }] },
+  emotesRow: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 10, transform: [{ skewX: '3deg' }] },
   emoteMini: {
-    width: 44, height: 40, borderRadius: 8, backgroundColor: '#F8FAFC',
+    width: 46, height: 42, borderRadius: 8, backgroundColor: '#F8FAFC',
     borderWidth: 1.5, borderColor: '#080B14',
     justifyContent: 'center', alignItems: 'center',
   },
@@ -594,11 +597,11 @@ const styles = StyleSheet.create({
   bestUnitMvp: { color: '#FFD03B', fontSize: 13 },
   tourneyRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10, height: 40,
-    backgroundColor: 'rgba(4, 16, 48, 0.78)', borderRadius: 6, paddingRight: 10,
+    backgroundColor: 'rgba(4, 16, 48, 0.78)', borderRadius: 6, paddingRight: 10, overflow: 'hidden',
   },
   tourneyRankPill: {
-    width: 68, height: '100%', backgroundColor: '#1E88E5', borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
-    alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-12deg' }], marginLeft: -2,
+    width: 68, height: '100%', backgroundColor: '#1E88E5',
+    alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-12deg' }], marginLeft: -6, paddingLeft: 6,
   },
   tourneyDate: { color: '#CBD5E1', fontSize: 17, lineHeight: 20 },
   dropArrow: { color: '#FFFFFF', fontSize: 12 },

@@ -66,7 +66,6 @@ export function isRigWingCell(cell: number): boolean {
 export const RIG_TOWER_CELL0 = MAX_RIG_BOXES + 2;
 export const RIG_TOWER_TOP_CELL0 = RIG_TOWER_CELL0 + RIG_COLS;
 export const RIG_BELFRY_COL = 2;
-export const RIG_BELFRY_CELL = (RIG_ROWS - 1) * RIG_COLS + RIG_BELFRY_COL;
 /** Stored cells: 15 blocks, 2 wings, 5 tower bases, 5 tower tops. */
 export const RIG_STORED_CELLS = RIG_TOWER_TOP_CELL0 + RIG_COLS;
 export function isRigTowerCell(cell: number): boolean {
@@ -162,10 +161,6 @@ export function getRigTowerKind(boxes: RigBoxes, col: number): RigCapKind | null
   if (!boxes[RIG_TOWER_CELL0 + col]) return null;
   return RIG_TOWER_BY_COL[col] ?? null;
 }
-/** Is the middle 3rd-floor piece still the belfry (no block drawn under it)? */
-export function isRigBelfry(boxes: RigBoxes): boolean {
-  return !!boxes[RIG_BELFRY_CELL] && !boxes[RIG_TOWER_CELL0 + RIG_BELFRY_COL];
-}
 
 /** Is the tower on column c whole: a big tower with its top built, any other built tower? */
 export function isRigTowerFull(boxes: RigBoxes, col: number): boolean {
@@ -233,14 +228,6 @@ export function addRigBoxAt(boxes: RigBoxes, cell: number): RigBoxes {
   return out;
 }
 
-/** Floors stacked on each column (counted up from the base). */
-export function getRigColHeights(boxes: RigBoxes): number[] {
-  return Array.from({ length: RIG_COLS }, (_, c) => {
-    let h = 0;
-    while (h < RIG_ROWS && boxes[h * RIG_COLS + c]) h++;
-    return h;
-  });
-}
 /** Mad Max heroes every War Rig crew starts with (given free, seated in the first two boxes). */
 export const RIG_STARTER_HEROES = ['scrap_raider', 'ice_pickaxer'] as const;
 
@@ -308,8 +295,6 @@ function padRigBoxes(boxes: RigBoxes): RigBoxes {
 export const RIG_ROW_UNLOCK_ARENA = [29, 29, 29];
 /** Towers that replace their block: the lone belfry stands straight on the 2nd floor. */
 export const RIG_SUNK_TOWERS: RigCapKind[] = ['belfry'];
-/** Seat row of a sunk tower's hero (between floors: the belfry's window, a bit above its block). */
-export const RIG_SUNK_SEAT_ROW = RIG_ROWS - 0.7;
 
 export const RIG_MATERIAL_LABEL: Record<RigBoxMaterial, string> = {
   wood: 'Wood',
@@ -586,12 +571,6 @@ export function getRigCellPlaces(boxes: RigBoxes): Record<number, { vc: number; 
   return out;
 }
 
-/** The rig's top floor (towers stand on it) and whether its side wings are up (the 2nd floor is full). */
-export function getRigTopRow(boxes: RigBoxes): number {
-  let top = 0;
-  for (let row = 0; row < RIG_ROWS; row++) if (rowCols(boxes, row).length) top = row;
-  return top;
-}
 /** Wings hang off the ends of the full 3rd floor (-1: that floor isn't full yet). */
 export function getRigWingRow(boxes: RigBoxes): number {
   return rowCols(boxes, RIG_ROWS - 1).length >= RIG_COLS ? RIG_ROWS - 1 : -1;

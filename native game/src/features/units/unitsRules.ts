@@ -219,20 +219,9 @@ export function canBuyHero(
   return cardClaimed && coins >= getHeroUnlockRequirement(defId).unlockCoins;
 }
 
-export function countUpgradableUnits(owned: OwnedUnit[], coins: number): number {
-  return owned.filter((u) => canUpgradeUnit(u, coins)).length;
-}
-
-export function computeUnitPower(owned: OwnedUnit[], equippedIds: (AmmoType | null)[]): number {
-  let power = 0;
-  for (const id of equippedIds) {
-    if (!id) continue;
-    const u = owned.find((o) => o.defId === id);
-    const lvl = u ? u.level : 1;
-    const st = getUnitStatsForLevel(id, lvl);
-    power += st.hp * 0.6 + st.damage * 1.4;
-  }
-  return Math.round(power);
+/** Heroes of this world that can be upgraded right now. */
+export function countUpgradableUnits(owned: OwnedUnit[], coins: number, world: HeroWorld): number {
+  return owned.filter((u) => getHeroWorld(u.defId) === world && canUpgradeUnit(u, coins)).length;
 }
 
 /** Where heroes sit in a castle, in order: two per floor, left and right, from the ground up. */

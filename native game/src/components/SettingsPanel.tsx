@@ -13,8 +13,6 @@ import { scaleStyleSheet, useResponsive } from '../utils/responsive';
  */
 
 const NATIVE = Platform.OS !== 'web';
-const OPEN_MS = 260;
-const CLOSE_MS = 200;
 
 interface Props {
   open: boolean;
@@ -130,12 +128,11 @@ export default function SettingsPanel({
 }: Props) {
   const { s, fs } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
-  const { width: winW, height: winH } = useWindowDimensions();
+  const { width: winW } = useWindowDimensions();
   const panelW = Math.min(winW * 0.42, s(284));
   const slant = s(34); // the panel is this much wider at the bottom than at the top
   const totalW = panelW + slant;
   const edge = s(3);
-  const [panelH, setPanelH] = useState(winH);
   const [infoOpen, setInfoOpen] = useState(false);
 
   // stays mounted while it slides out
@@ -200,7 +197,6 @@ export default function SettingsPanel({
 
       <Animated.View
         style={[styles.panel, { width: totalW, transform: [{ translateX: slideX }] }]}
-        onLayout={(e) => setPanelH(e.nativeEvent.layout.height)}
       >
         <Svg style={StyleSheet.absoluteFill} viewBox={`0 0 ${totalW} 1000`} preserveAspectRatio="none" pointerEvents="none">
           <Defs>

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { getGameSettings } from '../utils/gameSettings';
-import { Modal, Platform, StyleSheet, View } from 'react-native';
+import { Modal, Platform, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { TouchableOpacity } from './SoundTouchable';
 import { GameText } from './GameText';
@@ -22,6 +22,7 @@ import {
 } from '../features/castle/warRigsConfig';
 import { DEFAULT_PLAYER_CASTLE } from '../game/castleLayouts';
 import { playSfx, prepareSfx, stopEngineLoop } from '../audio/sfx';
+import { buzzForBattle } from '../utils/haptics';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import type { AmmoType, ArenaPreset, CastleCell } from '../types/game';
 
@@ -102,6 +103,7 @@ export const HeroTryModal: React.FC<HeroTryModalProps> = ({ visible, heroId, her
       } catch {
         return;
       }
+      buzzForBattle(msg);
       if (msg.type === 'SFX') playSfx(msg.name);
       else if (msg.type === 'SFX_PREPARE') prepareSfx(msg.names);
       else if (msg.type === 'PRACTICE_DONE') {

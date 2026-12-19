@@ -22,7 +22,7 @@ export interface PersistedGameProgress {
   warRigBoxes?: string;
   rigCrewBoxes?: number[];
   /** War rig boxes still being built / upgraded: cell index -> start/end time (ms). */
-  rigBuild?: Record<string, { start: number; end: number }>;
+  rigBuild?: Record<string, { start: number; end: number; from?: string }>;
   ownedUnits: OwnedUnit[];
   /** Hero being trained (upgrade waits for its timer). */
   heroTraining?: { id: string; levels: number; start: number; end: number } | null;

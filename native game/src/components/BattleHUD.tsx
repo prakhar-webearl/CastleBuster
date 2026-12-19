@@ -3,7 +3,7 @@ import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, useWindowDi
 import { TouchableOpacity } from './SoundTouchable';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
-import { IconLabel, ResIcon } from './MenuIcons';
+import { IconLabel } from './MenuIcons';
 import { AppText as Text, GameText } from './GameText';
 import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Rect, Stop } from 'react-native-svg';
 import { FlatFill } from './FlatFill';
@@ -118,43 +118,6 @@ const CastleGlyph: React.FC<{ size: number; roof: string }> = ({ size, roof }) =
   </Svg>
 );
 
-const CREW_PORTRAITS: Record<AmmoType, any> = {
-  iron_ball: require('../../assets/heroes/castle/crew_iron_ball.webp'),
-  goblin_bomber: require('../../assets/heroes/castle/crew_goblin_bomber.webp'),
-  archer: require('../../assets/heroes/castle/crew_archer.webp'),
-  wizard: require('../../assets/heroes/castle/crew_wizard.webp'),
-  frost_golem: require('../../assets/heroes/castle/crew_frost_golem.webp'),
-  pyro_drake: require('../../assets/heroes/castle/crew_pyro_drake.webp'),
-  venomfin_reaver: require('../../assets/heroes/castle/crew_venomfin_reaver.webp'),
-  kraken_corsair: require('../../assets/heroes/castle/crew_kraken_corsair.webp'),
-  lurefin_siren: require('../../assets/heroes/castle/crew_lurefin_siren.webp'),
-  scrap_raider: require('../../assets/heroes/madmax/crew_scrap_raider.webp'),
-  frost_wastelander: require('../../assets/heroes/madmax/crew_frost_wastelander.webp'),
-  crystal_breaker: require('../../assets/heroes/madmax/crew_crystal_breaker.webp'),
-  lava_forged: require('../../assets/heroes/madmax/crew_lava_forged.webp'),
-  wasteland_chief: require('../../assets/heroes/madmax/crew_wasteland_chief.webp'),
-  ice_pickaxer: require('../../assets/heroes/madmax/crew_ice_pickaxer.webp'),
-  arctic_harpooner: require('../../assets/heroes/madmax/crew_arctic_harpooner.webp'),
-  frost_brawler: require('../../assets/heroes/madmax/crew_frost_brawler.webp'),
-  steam_juggernaut: require('../../assets/heroes/madmax/crew_steam_juggernaut.webp'),
-  drill_miner: require('../../assets/heroes/madmax/crew_drill_miner.webp'),
-  crystal_miner: require('../../assets/heroes/madmax/crew_crystal_miner.webp'),
-  sonic_striker: require('../../assets/heroes/madmax/crew_sonic_striker.webp'),
-  iron_bastion: require('../../assets/heroes/madmax/crew_iron_bastion.webp'),
-  plasma_gunner: require('../../assets/heroes/madmax/crew_plasma_gunner.webp'),
-  amethyst_mage: require('../../assets/heroes/madmax/crew_amethyst_mage.webp'),
-  scrap_cleaver: require('../../assets/heroes/madmax/crew_scrap_cleaver.webp'),
-  chain_hooker: require('../../assets/heroes/madmax/crew_chain_hooker.webp'),
-  magma_blaster: require('../../assets/heroes/madmax/crew_magma_blaster.webp'),
-  forge_hammer: require('../../assets/heroes/madmax/crew_forge_hammer.webp'),
-  molten_caster: require('../../assets/heroes/madmax/crew_molten_caster.webp'),
-  crome_prophet: require('../../assets/heroes/madmax/crew_crome_prophet.webp'),
-  dune_stalker: require('../../assets/heroes/madmax/crew_dune_stalker.webp'),
-  water_keeper: require('../../assets/heroes/madmax/crew_water_keeper.webp'),
-  magnet_scavenger: require('../../assets/heroes/madmax/crew_magnet_scavenger.webp'),
-  wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.webp'),
-};
-
 interface BattleHUDProps {
   state: BattleState;
   /** Bonus goal of this battle; `ok` = still met. */
@@ -170,9 +133,6 @@ interface BattleHUDProps {
   onBuyGadget?: (gadget: GadgetType) => void;
   onMoveBoat: (dir: -1 | 0 | 1) => void;
   onToggleZoom: () => void;
-  onQuit: () => void;
-  sfxMuted?: boolean;
-  onToggleSfx?: () => void;
 }
 
 /** Shown only until the engine reports the crew that is really in the battle. */
@@ -398,9 +358,6 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
   onBuyGadget,
   onMoveBoat,
   onToggleZoom,
-  onQuit,
-  sfxMuted = false,
-  onToggleSfx,
 }) => {
   const { s, styles } = useHudStyles();
   const isPlayerTurn = state.turn === 'player' && !state.isResolvingShot && !state.winner;

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Image, StyleProp, TextStyle, View, ViewStyle } from 'react-native';
 import { AppText as Text } from './GameText';
-import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Polygon, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 /**
  * Cartoon menu icons drawn in SVG, so they look the same on every phone
@@ -21,15 +21,6 @@ export const HammerIcon: React.FC<IconProps> = ({ size }) => (
       <Path d="M9 5.5 13.5 2l2.2 2.2 1.3-.5 3.3 3.3-.5 1.3 1.2 1.2-3.2 3.2-1.2-1.2-1.4.4L11 8.2l.4-1.4z" fill="#9AA6B8" />
     </G>
     <Path d="M13.6 3.6l1.5 1.5" stroke="#E2E8F0" strokeWidth={1.3} strokeLinecap="round" />
-  </Svg>
-);
-
-export const MapIcon: React.FC<IconProps> = ({ size }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24">
-    <Path d="M2.5 5.5 8.5 3l7 2.5 6-2.5v15.5l-6 2.5-7-2.5-6 2.5z" fill="#F4E1B0" stroke={INK} strokeWidth={1.5} strokeLinejoin="round" />
-    <Path d="M8.5 3v15.5M15.5 5.5V21" stroke="#C9AE72" strokeWidth={1.2} />
-    <Path d="M5 15.5c2-1 3.5-4 6.5-3s3.5-4 6-5" stroke="#E53935" strokeWidth={1.5} strokeDasharray="1.6 1.6" fill="none" strokeLinecap="round" />
-    <Path d="M16.8 5.3l2.4 2.4M19.2 5.3l-2.4 2.4" stroke="#E53935" strokeWidth={1.7} strokeLinecap="round" />
   </Svg>
 );
 
@@ -77,10 +68,8 @@ export const ResIcon: React.FC<{ name: ResourceIconName; size: number; style?: S
 
 export const CoinIcon: React.FC<IconProps> = ({ size }) => <ResIcon name="coin" size={size} />;
 export const GemIcon: React.FC<IconProps> = ({ size }) => <ResIcon name="gem" size={size} />;
-export const GearIcon: React.FC<IconProps> = ({ size }) => <ResIcon name="settings" size={size} />;
 export const TrophyIcon: React.FC<IconProps> = ({ size }) => <ResIcon name="trophy" size={size} />;
 export const WoodIcon: React.FC<IconProps> = ({ size }) => <ResIcon name="wood" size={size} />;
-export const CrewIcon: React.FC<IconProps> = ({ size }) => <ResIcon name="crew" size={size} />;
 
 /**
  * "Upgrade [coin] 120" style label: optional text before the icon, the icon,
@@ -186,11 +175,3 @@ export const ChestIcon: React.FC<IconProps> = ({ size }) => (
 
 export const SwordsIcon: React.FC<IconProps> = ({ size }) => <ResIcon name="swords" size={size} />;
 
-export const AnvilIcon: React.FC<IconProps> = ({ size }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24">
-    <Path d="M2 8.4h15.4c0 2.6 2 3.6 4.6 3.6v1.4h-6.6l-1.8 2.4h-6L5.8 13.4C3.4 13.4 2 11.4 2 8.4z" fill="#8C96A6" stroke="#C3CAD5" strokeWidth={0.9} strokeLinejoin="round" />
-    <Path d="M8.4 15.8h7l1.4 4.6H7z" fill="#6C7686" stroke="#C3CAD5" strokeWidth={0.9} strokeLinejoin="round" />
-    <Path d="M15 2.4 10.2 7.2" stroke="#8A5A1E" strokeWidth={1.8} strokeLinecap="round" />
-    <Rect x={13.6} y={0.6} width={6} height={3.2} rx={0.8} transform="rotate(45 16.6 2.2)" fill="#A9B2C0" />
-  </Svg>
-);

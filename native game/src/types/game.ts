@@ -32,6 +32,8 @@ export interface CastleCell {
   defId?: string;
   buildStartedAt?: number;
   buildEndsAt?: number;
+  /** While an upgrade is being built: the material the block still fights with. */
+  fromMaterial?: BlockMaterial;
 }
 
 export interface CrewMemberSpec {

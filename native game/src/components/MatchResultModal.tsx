@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
@@ -11,43 +11,6 @@ import { NATIVE_DRIVER } from '../utils/animation';
 import { ResIcon } from './MenuIcons';
 import { HERO_ICONS } from '../features/units/heroIcons';
 import { AppText as Text, GameText } from './GameText';
-
-const CREW_PORTRAITS: Record<AmmoType, any> = {
-  iron_ball: require('../../assets/heroes/castle/crew_iron_ball.webp'),
-  goblin_bomber: require('../../assets/heroes/castle/crew_goblin_bomber.webp'),
-  archer: require('../../assets/heroes/castle/crew_archer.webp'),
-  wizard: require('../../assets/heroes/castle/crew_wizard.webp'),
-  frost_golem: require('../../assets/heroes/castle/crew_frost_golem.webp'),
-  pyro_drake: require('../../assets/heroes/castle/crew_pyro_drake.webp'),
-  venomfin_reaver: require('../../assets/heroes/castle/crew_venomfin_reaver.webp'),
-  kraken_corsair: require('../../assets/heroes/castle/crew_kraken_corsair.webp'),
-  lurefin_siren: require('../../assets/heroes/castle/crew_lurefin_siren.webp'),
-  scrap_raider: require('../../assets/heroes/madmax/crew_scrap_raider.webp'),
-  frost_wastelander: require('../../assets/heroes/madmax/crew_frost_wastelander.webp'),
-  crystal_breaker: require('../../assets/heroes/madmax/crew_crystal_breaker.webp'),
-  lava_forged: require('../../assets/heroes/madmax/crew_lava_forged.webp'),
-  wasteland_chief: require('../../assets/heroes/madmax/crew_wasteland_chief.webp'),
-  ice_pickaxer: require('../../assets/heroes/madmax/crew_ice_pickaxer.webp'),
-  arctic_harpooner: require('../../assets/heroes/madmax/crew_arctic_harpooner.webp'),
-  frost_brawler: require('../../assets/heroes/madmax/crew_frost_brawler.webp'),
-  steam_juggernaut: require('../../assets/heroes/madmax/crew_steam_juggernaut.webp'),
-  drill_miner: require('../../assets/heroes/madmax/crew_drill_miner.webp'),
-  crystal_miner: require('../../assets/heroes/madmax/crew_crystal_miner.webp'),
-  sonic_striker: require('../../assets/heroes/madmax/crew_sonic_striker.webp'),
-  iron_bastion: require('../../assets/heroes/madmax/crew_iron_bastion.webp'),
-  plasma_gunner: require('../../assets/heroes/madmax/crew_plasma_gunner.webp'),
-  amethyst_mage: require('../../assets/heroes/madmax/crew_amethyst_mage.webp'),
-  scrap_cleaver: require('../../assets/heroes/madmax/crew_scrap_cleaver.webp'),
-  chain_hooker: require('../../assets/heroes/madmax/crew_chain_hooker.webp'),
-  magma_blaster: require('../../assets/heroes/madmax/crew_magma_blaster.webp'),
-  forge_hammer: require('../../assets/heroes/madmax/crew_forge_hammer.webp'),
-  molten_caster: require('../../assets/heroes/madmax/crew_molten_caster.webp'),
-  crome_prophet: require('../../assets/heroes/madmax/crew_crome_prophet.webp'),
-  dune_stalker: require('../../assets/heroes/madmax/crew_dune_stalker.webp'),
-  water_keeper: require('../../assets/heroes/madmax/crew_water_keeper.webp'),
-  magnet_scavenger: require('../../assets/heroes/madmax/crew_magnet_scavenger.webp'),
-  wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.webp'),
-};
 
 interface MatchResultModalProps {
   winner: TurnOwner;
@@ -62,7 +25,7 @@ interface MatchResultModalProps {
   blocksDestroyed: number;
   turns: number;
   onDoubleRewards: () => void;
-  onRematch: () => void;
+  onRematch?: () => void;
   onMenu: () => void;
   /** Victory: top edge of the MVP panel (hero included) as a share of the screen height,
    *  so the battle camera frames your castle in the space still open above it. */
@@ -84,7 +47,7 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
   blocksDestroyed,
   turns,
   onDoubleRewards,
-  onRematch,
+  onRematch: _onRematch,
   onMenu,
   onMvpTop,
 }) => {
@@ -175,7 +138,7 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
               },
             ]}
           >
-            <LinearGradient colors={['#2F6A80', '#173848']} style={styles.fillAbs} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
+            <LinearGradient colors={['#0C44A8', '#062463']} style={styles.fillAbs} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
             <View style={styles.mvpBannerEdge} />
             <View style={styles.mvpHeaderRow}>
               <View style={styles.mvpTag}>
@@ -227,12 +190,11 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
           onLayout={(e) => setPanelH(e.nativeEvent.layout.height)}
         >
           <LinearGradient
-            colors={isVictory ? ['#2F6A80', '#1D4A5C', '#173848'] : ['#9A3324', '#5E1C14', '#2E0E0A']}
+            colors={isVictory ? ['#005CE6', '#0041A8', '#002C7A'] : ['#9E1B1B', '#6E1010', '#420808']}
             style={styles.fillAbs}
             start={{ x: 0, y: 0 }}
             end={{ x: 0.3, y: 1 }}
           />
-          <View style={[styles.topStripe, { backgroundColor: isVictory ? '#FFC21A' : '#E07A2E' }]} pointerEvents="none" />
           {/* Subtle Checkered Background Pattern */}
           <View style={styles.checkerOverlay} pointerEvents="none">
             {Array.from({ length: CHECKER_ROWS }).map((_, r) => (
@@ -260,12 +222,11 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
           >
           {/* Header Banner: Tilted Black BATTLE Ribbon + FAILED / SUCCESSFUL */}
           <Animated.View style={[styles.titleWrap, { transform: [{ scale: titlePop }] }]}>
-            {/* small tag "BATTLE", then the result big in its own colour on a coloured band */}
-            <View style={[styles.battleTag, { backgroundColor: isVictory ? '#E08A0B' : '#B8322A', borderColor: isVictory ? '#FFD87A' : '#FF9A8F' }]}>
-              <GameText style={styles.battleWord}>BATTLE</GameText>
+            <View style={styles.battleTag}>
+              <GameText style={[styles.battleWord, { color: isVictory ? '#38B6FF' : '#FF6B5B' }]}>BATTLE</GameText>
             </View>
-            <View style={[styles.battleBanner, { backgroundColor: isVictory ? '#1F5B2E' : '#5A1A17', borderColor: isVictory ? '#7BEE6A' : '#FF6B4A' }]}>
-              <GameText style={[styles.statusWord, { color: isVictory ? '#FFD03B' : '#FFFFFF' }]}>{isVictory ? 'SUCCESSFUL' : 'FAILED'}</GameText>
+            <View style={styles.battleBanner}>
+              <GameText style={styles.statusWord}>{isVictory ? 'SUCCESSFUL' : 'FAILED'}</GameText>
             </View>
           </Animated.View>
 
@@ -288,13 +249,13 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
             <View style={styles.rewardsRow}>
               {([
                 ['trophy', shownTrophies, !isVictory],
-                ['coin', `+${shownCoins}`, false],
-                ['wood', `+${shownWood}`, false],
+                ['coin', `${shownCoins}`, false],
+                ['wood', `${shownWood}`, false],
               ] as const).map(([icon, val, bad]) => (
                 <View key={icon} style={styles.rewardSlot}>
-                  <LinearGradient colors={['#2B5F73', '#143644']} style={styles.fillAbs} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
+                  <LinearGradient colors={['#0E347A', '#061A45']} style={styles.fillAbs} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
                   <View style={styles.rewardIconBox}>
-                    <ResIcon name={icon} size={s(40)} />
+                    <ResIcon name={icon} size={s(42)} />
                   </View>
                   <View style={[styles.rewardValStrip, bad ? styles.rewardValStripBad : null]}>
                     <GameText style={bad ? [styles.rewardVal, styles.lossTrophyText] : styles.rewardVal}>{val}</GameText>
@@ -341,9 +302,15 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
                 activeOpacity={0.85}
               >
                 <FlatFill
-                  colors={doubled ? ['#4ADE80', '#22A34A', '#167A36'] : ['#4E9BB5', '#2F6A80', '#1E4B5D']}
+                  colors={doubled ? ['#4ADE80', '#22A34A', '#167A36'] : ['#B84DFF', '#8B2BE2', '#6814B8']}
                   style={styles.fillAbs}
                 />
+                {!doubled && (
+                  <>
+                    <View style={styles.doubleGlossWide} pointerEvents="none" />
+                    <View style={styles.doubleGlossThin} pointerEvents="none" />
+                  </>
+                )}
                 <View style={styles.doubleRow}>
                   <View style={styles.clapBox}>
                     <Text style={styles.clapIcon}>{doubled ? '✨' : '🎬'}</Text>
@@ -353,16 +320,9 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
               </TouchableOpacity>
             </Animated.View>
 
-            <View style={styles.btnRow}>
-              <TouchableOpacity style={styles.rematchBtn} onPress={onRematch} activeOpacity={0.85}>
-                <FlatFill colors={['#E07A2E', '#9A3D12']} style={styles.fillAbs} />
-                <GameText style={styles.rematchText}>REMATCH</GameText>
-              </TouchableOpacity>
-              <TouchableOpacity sound="back" style={styles.continueBtn} onPress={onMenu} activeOpacity={0.85}>
-                <FlatFill colors={['#FFD84A', '#FFC21A', '#E09A00']} style={styles.fillAbs} />
-                <GameText style={styles.continueText}>CONTINUE</GameText>
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity sound="back" style={styles.continueBtn} onPress={onMenu} activeOpacity={0.75}>
+              <GameText style={styles.continueText}>Continue</GameText>
+            </TouchableOpacity>
           </View>
           </View>
         </View>
@@ -390,9 +350,9 @@ const RAW_STYLES = {
   fillAbs: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   topStripe: { position: 'absolute', top: 0, left: 0, right: 0, height: 5, zIndex: 2 },
   mvpPanel: {
-    backgroundColor: '#173848',
+    backgroundColor: '#062463',
     borderTopWidth: 4,
-    borderTopColor: '#E07A2E',
+    borderTopColor: '#0A0D14',
     paddingTop: 6,
     paddingBottom: 12,
     paddingLeft: 10,
@@ -405,9 +365,9 @@ const RAW_STYLES = {
     left: -10,
     right: -10,
     height: 40,
-    backgroundColor: '#2F6A80',
+    backgroundColor: '#0C44A8',
     borderTopWidth: 4,
-    borderColor: '#E07A2E',
+    borderColor: '#0A0D14',
     transform: [{ rotate: '-3deg' }],
   },
   mvpHeaderRow: {
@@ -420,8 +380,8 @@ const RAW_STYLES = {
   },
   // "MVP" on its own gold tag (upright letters: slanted ones lost the edge of the P)
   mvpTag: {
-    paddingHorizontal: 12, paddingTop: 1, paddingBottom: 2, borderRadius: 9, borderWidth: 2,
-    backgroundColor: '#E08A0B', borderColor: '#FFD87A', transform: [{ skewX: '-8deg' }],
+    paddingHorizontal: 12, paddingTop: 1, paddingBottom: 2, borderRadius: 6, borderWidth: 2,
+    backgroundColor: '#0A0D14', borderColor: '#38B6FF', transform: [{ skewX: '-8deg' }],
   },
   mvpWord: {
     color: '#ffffff',
@@ -458,14 +418,14 @@ const RAW_STYLES = {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#143644',
+    backgroundColor: '#051A47',
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: '#6FBAD2',
+    borderColor: '#2D6CDF',
     borderLeftWidth: 4,
-    borderLeftColor: '#E07A2E',
+    borderLeftColor: '#38B6FF',
   },
   mvpStatLabel: {
     color: '#ffffff',
@@ -485,10 +445,8 @@ const RAW_STYLES = {
     top: -40,
     bottom: -40,
     left: -24,
-    width: 48,
-    backgroundColor: '#140C07',
-    borderRightWidth: 5,
-    borderRightColor: '#E07A2E',
+    width: 44,
+    backgroundColor: '#090C12',
     transform: [{ rotate: '6deg' }],
     zIndex: 2,
   },
@@ -507,18 +465,18 @@ const RAW_STYLES = {
     paddingBottom: 4,
   },
   winBg: {
-    backgroundColor: '#173848',
+    backgroundColor: '#003894',
   },
   winGlow: {
-    position: 'absolute', top: -140, alignSelf: 'center', width: 360, height: 360, borderRadius: 999,
-    backgroundColor: 'rgba(255,194,26,0.10)',
+    position: 'absolute', top: -140, alignSelf: 'center', width: 380, height: 380, borderRadius: 999,
+    backgroundColor: 'rgba(0,212,255,0.22)',
   },
   winGlowCore: {
-    position: 'absolute', top: -60, alignSelf: 'center', width: 170, height: 200, borderRadius: 999,
-    backgroundColor: 'rgba(255,214,90,0.14)',
+    position: 'absolute', top: -60, alignSelf: 'center', width: 190, height: 220, borderRadius: 999,
+    backgroundColor: 'rgba(80,230,255,0.28)',
   },
   loseBg: {
-    backgroundColor: '#3A1210',
+    backgroundColor: '#420808',
   },
   checkerOverlay: {
     position: 'absolute',
@@ -544,65 +502,69 @@ const RAW_STYLES = {
   },
   titleWrap: {
     alignItems: 'center',
-    marginBottom: 10,
-    paddingHorizontal: 30,
+    marginBottom: 12,
+    paddingHorizontal: 24,
     zIndex: 3,
   },
   battleTag: {
-    paddingHorizontal: 16, paddingVertical: 2, borderRadius: 8, borderWidth: 2,
-    marginBottom: -6, zIndex: 2,
-    transform: [{ rotate: '-3deg' }, { skewX: '-8deg' }],
+    backgroundColor: '#0A0D14',
+    paddingHorizontal: 22,
+    paddingVertical: 3,
+    marginBottom: -4,
+    zIndex: 2,
+    transform: [{ rotate: '-2.5deg' }, { skewX: '-8deg' }],
   },
   battleBanner: {
-    paddingHorizontal: 34, paddingTop: 8, paddingBottom: 6,
-    borderTopWidth: 3, borderBottomWidth: 3,
-    transform: [{ rotate: '-3deg' }, { skewX: '-8deg' }],
+    backgroundColor: '#0A0D14',
+    paddingHorizontal: 30,
+    paddingTop: 5,
+    paddingBottom: 6,
+    transform: [{ rotate: '-2.5deg' }, { skewX: '-8deg' }],
   },
   battleWord: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    lineHeight: 24,
-    letterSpacing: 3,
+    color: '#38B6FF',
+    fontSize: 34,
+    lineHeight: 38,
+    letterSpacing: 2,
   },
   statusWord: {
-    fontSize: 46,
-    lineHeight: 52,
-    letterSpacing: 2,
+    color: '#FFFFFF',
+    fontSize: 38,
+    lineHeight: 44,
+    letterSpacing: 1.5,
   },
   statsRow: { flexDirection: 'row', gap: 10, marginBottom: 18, zIndex: 3 },
   statChip: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingHorizontal: 12, paddingVertical: 3, borderRadius: 999,
-    backgroundColor: 'rgba(10,6,4,0.45)', borderWidth: 1.5, borderColor: 'rgba(255,194,26,0.35)',
+    backgroundColor: 'rgba(0,18,56,0.55)', borderWidth: 1.5, borderColor: 'rgba(120,190,255,0.35)',
   },
-  statChipLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 10, fontWeight: '900', letterSpacing: 0.8 },
-  statChipVal: { color: '#FFC21A', fontSize: 15 },
+  statChipLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 10, fontWeight: '900', letterSpacing: 0.8 },
+  statChipVal: { color: '#38B6FF', fontSize: 15 },
   rewardsCard: {
     width: '88%',
-    backgroundColor: 'rgba(10,6,4,0.35)',
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.35)',
-    borderRadius: 12,
-    paddingTop: 22,
-    paddingBottom: 14,
+    backgroundColor: 'rgba(0,22,72,0.52)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.14)',
+    borderRadius: 14,
+    paddingTop: 24,
+    paddingBottom: 16,
     paddingHorizontal: 14,
     alignItems: 'center',
-    marginBottom: 14,
+    marginBottom: 16,
     zIndex: 3,
   },
   rewardsHeader: {
     position: 'absolute',
-    top: -14,
-    backgroundColor: '#E07A2E',
-    borderWidth: 2,
-    borderColor: '#FFB27A',
+    top: -15,
+    backgroundColor: '#0A0D14',
     paddingHorizontal: 18,
     paddingVertical: 3,
-    transform: [{ rotate: '-1.5deg' }, { skewX: '-6deg' }],
+    transform: [{ rotate: '-2deg' }, { skewX: '-6deg' }],
   },
   rewardsHeaderText: {
-    color: '#ffffff',
-    fontSize: 17,
+    color: '#FFFFFF',
+    fontSize: 18,
     letterSpacing: 1,
   },
   bonusCol: { alignSelf: 'stretch', gap: 5, marginTop: 8 },
@@ -624,26 +586,26 @@ const RAW_STYLES = {
     justifyContent: 'center',
   },
   rewardSlot: {
-    width: 80,
-    height: 86,
+    width: 82,
+    height: 88,
     borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#6FBAD2',
+    borderWidth: 2.5,
+    borderColor: '#0A0D14',
     alignItems: 'center',
     overflow: 'hidden',
   },
   rewardIconBox: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   rewardValStrip: {
-    alignSelf: 'stretch', alignItems: 'center', paddingVertical: 2,
-    backgroundColor: 'rgba(10,6,4,0.55)', borderTopWidth: 1.5, borderTopColor: 'rgba(255,194,26,0.4)',
+    alignSelf: 'stretch', alignItems: 'center', paddingBottom: 3, paddingTop: 1,
+    backgroundColor: 'rgba(4,12,34,0.5)',
   },
   rewardValStripBad: { borderTopColor: 'rgba(255,90,74,0.6)' },
   rewardIcon: {
     fontSize: 24,
   },
   rewardVal: {
-    color: '#7CFF6B',
-    fontSize: 19,
+    color: '#FFFFFF',
+    fontSize: 20,
   },
   lossTrophyText: {
     color: '#FF5A4A',
@@ -655,60 +617,59 @@ const RAW_STYLES = {
     zIndex: 3,
   },
   doubleBtn: {
-    width: 230,
+    width: 220,
     paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#6FBAD2',
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 2.5,
+    borderColor: '#0A0D14',
     alignItems: 'center',
     overflow: 'hidden',
   },
+  doubleGlossWide: {
+    position: 'absolute',
+    top: -12,
+    right: 18,
+    width: 26,
+    height: 90,
+    backgroundColor: 'rgba(255,255,255,0.28)',
+    transform: [{ skewX: '-28deg' }],
+  },
+  doubleGlossThin: {
+    position: 'absolute',
+    top: -12,
+    right: 52,
+    width: 10,
+    height: 90,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    transform: [{ skewX: '-28deg' }],
+  },
   doubleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   clapBox: {
-    width: 42, height: 38, borderRadius: 8, backgroundColor: 'rgba(14,42,52,0.45)',
+    width: 40, height: 38, borderRadius: 8, backgroundColor: 'rgba(15,6,30,0.45)',
     justifyContent: 'center', alignItems: 'center',
   },
   clapIcon: { fontSize: 22 },
   doubleDoneBtn: {
     backgroundColor: '#16a34a',
-    borderColor: '#86EFAC',
+    borderColor: '#0A0D14',
   },
   doubleBtnText: {
     color: '#ffffff',
     fontSize: 18,
-    lineHeight: 21,
+    lineHeight: 20,
     textAlign: 'center',
   },
-  btnRow: { flexDirection: 'row', gap: 10, marginTop: 2 },
   continueBtn: {
-    width: 130,
-    height: 46,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#B87A00',
+    marginTop: 6,
+    paddingHorizontal: 28,
+    paddingVertical: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
   },
   continueText: {
-    color: '#3A2206',
-    fontSize: 19,
+    color: '#FFFFFF',
+    fontSize: 23,
     letterSpacing: 0.6,
-  },
-  rematchBtn: {
-    width: 100,
-    height: 46,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#FFB27A',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  rematchText: {
-    color: '#ffffff',
-    fontSize: 15,
-    letterSpacing: 0.4,
   },
 } as const;

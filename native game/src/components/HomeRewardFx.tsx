@@ -3,6 +3,7 @@ import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { GameText, OutlineText } from './GameText';
 import { CoinIcon, TrophyIcon, WoodIcon } from './MenuIcons';
 import { NATIVE_DRIVER } from '../utils/animation';
+import { buzz } from '../utils/haptics';
 
 /** What the last battle gave (or took): shown on the home screen when the player returns. */
 export interface HomeRewardDelta {
@@ -79,7 +80,10 @@ export default function HomeRewardFx({ delta, targets, onLand, onDone, s, width,
     // 2) icons fly to their counters
     gains.forEach((key, gi) => {
       const start = FLY_AT + gi * 180;
-      timers.push(setTimeout(() => landRef.current(key, FLY_MS * 0.5 + STAGGER * FLY_COUNT + 500), start + FLY_MS * 0.95));
+      timers.push(setTimeout(() => {
+        landRef.current(key, FLY_MS * 0.5 + STAGGER * FLY_COUNT + 500);
+        buzz('coins'); // they drop into the counter
+      }, start + FLY_MS * 0.95));
       flyers
         .filter((f) => f.key === key)
         .forEach((f) => {

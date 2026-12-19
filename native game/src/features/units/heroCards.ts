@@ -1,5 +1,5 @@
 import { AmmoType } from '../../types/game';
-import { ALL_HERO_IDS, getHeroUnlockRequirement, getHeroWorld, HeroWorld, OwnedUnit } from './unitsRules';
+import { ALL_HERO_IDS, getUpgradeCostForSteps, getHeroUnlockRequirement, getHeroWorld, HeroWorld, OwnedUnit } from './unitsRules';
 import unitsConfig from './unitsConfig.json';
 
 /**
@@ -14,6 +14,12 @@ export interface GrantedCard {
   heroId: AmmoType;
   count: number;
   isNew: boolean;
+}
+
+/** What claiming on the Trophy Road gave: cards, plus coins for cards no hero could use. */
+export interface RoadGrant {
+  cards: GrantedCard[];
+  spareCoins: number;
 }
 
 /** Key of a hero's own card in the save's list of claimed rewards. */
@@ -34,15 +40,25 @@ export function getReadyHeroCards(owned: OwnedUnit[], claimedIds: string[], aren
   );
 }
 
-/** Deals `count` random cards among the owned heroes of one world. */
+/** Coins paid for a card no hero can use any more. */
+export const SPARE_CARD_COINS = 25;
+
+/** Cards this hero can still use on its way to the top level. */
+export function cardsStillNeeded(u: OwnedUnit): number {
+  const maxLvl = (unitsConfig as { maxLevel?: number }).maxLevel ?? 5;
+  return Math.max(0, getUpgradeCostForSteps(u.level, Math.max(0, maxLvl - u.level)).cards - u.cards);
+}
+
+/**
+ * Deals up to `count` random cards among the owned heroes of one world, never more than a
+ * hero can still use. Fewer come back once the heroes have enough: pay SPARE_CARD_COINS for the rest.
+ */
 export function dealCards(owned: OwnedUnit[], world: HeroWorld, count: number): PendingCards {
   const inWorld = owned.filter((u) => getHeroWorld(u.defId) === world);
-  // Max-level heroes can't use cards; give them to the others (unless every hero is maxed).
-  const maxLvl = (unitsConfig as { maxLevel?: number }).maxLevel ?? 5;
-  const growing = inWorld.filter((u) => u.level < maxLvl);
-  const pool = growing.length ? growing : inWorld;
   const out: PendingCards = {};
-  for (let i = 0; i < count && pool.length > 0; i++) {
+  for (let i = 0; i < count; i++) {
+    const pool = inWorld.filter((u) => cardsStillNeeded(u) > (out[u.defId] ?? 0));
+    if (!pool.length) break;
     const id = pool[Math.floor(Math.random() * pool.length)].defId;
     out[id] = (out[id] ?? 0) + 1;
   }
