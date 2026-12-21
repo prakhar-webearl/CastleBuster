@@ -1,5 +1,6 @@
 import arenasConfig from './arenasConfig.json';
-import { ROAD_CARDS_ICON_DATA_URI, ROAD_CASTLE_ICON_DATA_URI, ROAD_CHEST_ICON_DATA_URI, ROAD_COINS_ICON_DATA_URI, ROAD_FONT_DATA_URI, ROAD_GEM_ICON_DATA_URI, ROAD_LOCK_ICON_DATA_URI, ROAD_TROPHY_ICON_DATA_URI, ROAD_WOOD_ICON_DATA_URI } from './roadMapIcons';
+import { CHEST_TIER } from './chestTiers';
+import { ROAD_CARDS_ICON_DATA_URI, ROAD_CASTLE_ICON_DATA_URI, ROAD_CHEST_ICON_DATA_URI, ROAD_CHEST_TIER_URIS, ROAD_COINS_ICON_DATA_URI, ROAD_FONT_DATA_URI, ROAD_GEM_ICON_DATA_URI, ROAD_LOCK_ICON_DATA_URI, ROAD_TROPHY_ICON_DATA_URI, ROAD_WOOD_ICON_DATA_URI } from './roadMapIcons';
 
 const ARENAS_JSON = JSON.stringify(arenasConfig.arenas);
 const HARBOR_JSON = JSON.stringify(arenasConfig.harbor);
@@ -487,6 +488,9 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
       ICON_IMGS.lock.src = '${ROAD_LOCK_ICON_DATA_URI}';
       ICON_IMGS.chest.src = '${ROAD_CHEST_ICON_DATA_URI}';
       ICON_IMGS.unit_card.src = '${ROAD_CARDS_ICON_DATA_URI}';
+      // road chests by level (wood, iron, gold, pink, blue), and which one each chest reward is
+      const CHEST_TIER = ${JSON.stringify(CHEST_TIER)};
+      const CHEST_TIER_IMGS = ${JSON.stringify(ROAD_CHEST_TIER_URIS)}.map((u) => { const im = new Image(); im.src = u; return im; });
 
       // ---------- Reward cards ----------
       // body colours per reward type (top -> bottom) and the frame around it
@@ -667,7 +671,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           const sz = 60;
           if (im) ctx.drawImage(im, cx - sz / 2, stripY - sz + 5, sz, sz);
         } else {
-          const im = ICON_IMGS[rw.type];
+          const im = rw.type === 'chest' && CHEST_TIER[rw.id] != null ? CHEST_TIER_IMGS[CHEST_TIER[rw.id]] : ICON_IMGS[rw.type];
           if (im && im.complete && im.naturalWidth > 0) {
             // fits the space over the strip, its head rising a little over the plate
             const maxH = 45, maxW = rw.type === 'unit_card' ? 62 : 54;

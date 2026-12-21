@@ -208,6 +208,9 @@
           "amount": 1,
           "label": "Unlock Card"
         }
+      ],
+      "heroUnlocks": [
+        "cactus_gunslinger"
       ]
     },
     {
@@ -281,6 +284,9 @@
           "amount": 40,
           "label": "+40"
         }
+      ],
+      "heroUnlocks": [
+        "harpy_warrior"
       ]
     },
     {
@@ -389,6 +395,9 @@
           "amount": 27,
           "label": "+27"
         }
+      ],
+      "heroUnlocks": [
+        "lava_golem"
       ]
     },
     {
@@ -497,6 +506,9 @@
           "amount": 70,
           "label": "+70"
         }
+      ],
+      "heroUnlocks": [
+        "mantis_blade"
       ]
     },
     {
@@ -567,6 +579,9 @@
           "amount": 1600,
           "label": "+1600"
         }
+      ],
+      "heroUnlocks": [
+        "mummy_pharaoh"
       ]
     },
     {
@@ -602,6 +617,9 @@
           "amount": 39,
           "label": "+39"
         }
+      ],
+      "heroUnlocks": [
+        "pumpkin_scarecrow"
       ]
     },
     {
@@ -672,6 +690,9 @@
           "amount": 1,
           "label": "Arena Chest"
         }
+      ],
+      "heroUnlocks": [
+        "scorpion_queen"
       ]
     },
     {
@@ -742,6 +763,9 @@
           "amount": 1050,
           "label": "+1050"
         }
+      ],
+      "heroUnlocks": [
+        "sea_queen"
       ]
     },
     {
@@ -812,6 +836,9 @@
           "amount": 51,
           "label": "+51"
         }
+      ],
+      "heroUnlocks": [
+        "sea_witch"
       ]
     },
     {
@@ -882,6 +909,9 @@
           "amount": 1,
           "label": "Arena Chest"
         }
+      ],
+      "heroUnlocks": [
+        "serpent_harpy"
       ]
     },
     {
@@ -952,6 +982,9 @@
           "amount": 1350,
           "label": "+1350"
         }
+      ],
+      "heroUnlocks": [
+        "snail_warrior"
       ]
     },
     {

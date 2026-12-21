@@ -410,6 +410,138 @@
       "dmgPerLevel": 11,
       "unlockArena": 41,
       "unlockCoins": 1250
+    },
+    "cactus_gunslinger": {
+      "id": "cactus_gunslinger",
+      "name": "Cactus Gunslinger",
+      "role": "ranged",
+      "rarity": "common",
+      "baseHp": 105,
+      "baseDamage": 52,
+      "hpPerLevel": 19,
+      "dmgPerLevel": 9,
+      "unlockArena": 5,
+      "unlockCoins": 700
+    },
+    "harpy_warrior": {
+      "id": "harpy_warrior",
+      "name": "Storm Harpy",
+      "role": "ranged",
+      "rarity": "rare",
+      "baseHp": 100,
+      "baseDamage": 58,
+      "hpPerLevel": 18,
+      "dmgPerLevel": 10,
+      "unlockArena": 7,
+      "unlockCoins": 900
+    },
+    "lava_golem": {
+      "id": "lava_golem",
+      "name": "Lava Golem",
+      "role": "tank",
+      "rarity": "rare",
+      "baseHp": 150,
+      "baseDamage": 56,
+      "hpPerLevel": 27,
+      "dmgPerLevel": 10,
+      "unlockArena": 10,
+      "unlockCoins": 1100
+    },
+    "mantis_blade": {
+      "id": "mantis_blade",
+      "name": "Mantis Blade",
+      "role": "melee",
+      "rarity": "rare",
+      "baseHp": 110,
+      "baseDamage": 60,
+      "hpPerLevel": 20,
+      "dmgPerLevel": 10,
+      "unlockArena": 13,
+      "unlockCoins": 1400
+    },
+    "mummy_pharaoh": {
+      "id": "mummy_pharaoh",
+      "name": "Mummy Pharaoh",
+      "role": "melee",
+      "rarity": "epic",
+      "baseHp": 125,
+      "baseDamage": 62,
+      "hpPerLevel": 22,
+      "dmgPerLevel": 11,
+      "unlockArena": 15,
+      "unlockCoins": 1700
+    },
+    "pumpkin_scarecrow": {
+      "id": "pumpkin_scarecrow",
+      "name": "Pumpkin Scarecrow",
+      "role": "tank",
+      "rarity": "rare",
+      "baseHp": 140,
+      "baseDamage": 58,
+      "hpPerLevel": 25,
+      "dmgPerLevel": 10,
+      "unlockArena": 16,
+      "unlockCoins": 1800
+    },
+    "scorpion_queen": {
+      "id": "scorpion_queen",
+      "name": "Scorpion Queen",
+      "role": "melee",
+      "rarity": "epic",
+      "baseHp": 115,
+      "baseDamage": 66,
+      "hpPerLevel": 21,
+      "dmgPerLevel": 11,
+      "unlockArena": 18,
+      "unlockCoins": 2000
+    },
+    "sea_queen": {
+      "id": "sea_queen",
+      "name": "Pearl Sea Queen",
+      "role": "mage",
+      "rarity": "epic",
+      "baseHp": 115,
+      "baseDamage": 64,
+      "hpPerLevel": 21,
+      "dmgPerLevel": 11,
+      "unlockArena": 20,
+      "unlockCoins": 2300
+    },
+    "sea_witch": {
+      "id": "sea_witch",
+      "name": "Jelly Sea Witch",
+      "role": "mage",
+      "rarity": "epic",
+      "baseHp": 110,
+      "baseDamage": 66,
+      "hpPerLevel": 20,
+      "dmgPerLevel": 11,
+      "unlockArena": 22,
+      "unlockCoins": 2600
+    },
+    "serpent_harpy": {
+      "id": "serpent_harpy",
+      "name": "Serpent Harpy",
+      "role": "mage",
+      "rarity": "legendary",
+      "baseHp": 120,
+      "baseDamage": 70,
+      "hpPerLevel": 22,
+      "dmgPerLevel": 12,
+      "unlockArena": 24,
+      "unlockCoins": 3000
+    },
+    "snail_warrior": {
+      "id": "snail_warrior",
+      "name": "Snail Warlock",
+      "role": "tank",
+      "rarity": "legendary",
+      "baseHp": 160,
+      "baseDamage": 68,
+      "hpPerLevel": 29,
+      "dmgPerLevel": 12,
+      "unlockArena": 26,
+      "unlockCoins": 3400
     }
   }
 }

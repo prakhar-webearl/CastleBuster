@@ -101,6 +101,17 @@ const AVATAR_CHOICES: { id: AmmoType; name: string; src: any }[] = [
   { id: 'venomfin_reaver', name: 'Venomfin Reaver', src: require('../../assets/heroes/castle/crew_venomfin_reaver.webp') },
   { id: 'kraken_corsair', name: 'Kraken Corsair', src: require('../../assets/heroes/castle/crew_kraken_corsair.webp') },
   { id: 'lurefin_siren', name: 'Lurefin Siren', src: require('../../assets/heroes/castle/crew_lurefin_siren.webp') },
+  { id: 'cactus_gunslinger', name: 'Cactus Gunslinger', src: require('../../assets/heroes/castle/crew_cactus_gunslinger.webp') },
+  { id: 'harpy_warrior', name: 'Storm Harpy', src: require('../../assets/heroes/castle/crew_harpy_warrior.webp') },
+  { id: 'lava_golem', name: 'Lava Golem', src: require('../../assets/heroes/castle/crew_lava_golem.webp') },
+  { id: 'mantis_blade', name: 'Mantis Blade', src: require('../../assets/heroes/castle/crew_mantis_blade.webp') },
+  { id: 'mummy_pharaoh', name: 'Mummy Pharaoh', src: require('../../assets/heroes/castle/crew_mummy_pharaoh.webp') },
+  { id: 'pumpkin_scarecrow', name: 'Pumpkin Scarecrow', src: require('../../assets/heroes/castle/crew_pumpkin_scarecrow.webp') },
+  { id: 'scorpion_queen', name: 'Scorpion Queen', src: require('../../assets/heroes/castle/crew_scorpion_queen.webp') },
+  { id: 'sea_queen', name: 'Pearl Sea Queen', src: require('../../assets/heroes/castle/crew_sea_queen.webp') },
+  { id: 'sea_witch', name: 'Jelly Sea Witch', src: require('../../assets/heroes/castle/crew_sea_witch.webp') },
+  { id: 'serpent_harpy', name: 'Serpent Harpy', src: require('../../assets/heroes/castle/crew_serpent_harpy.webp') },
+  { id: 'snail_warrior', name: 'Snail Warlock', src: require('../../assets/heroes/castle/crew_snail_warrior.webp') },
 ];
 
 const BANNER_COLORS = [

@@ -11,8 +11,21 @@ import { buzz } from '../utils/haptics';
 import { useResponsive } from '../utils/responsive';
 import { playSfx } from '../audio/sfx';
 
-const BODY = require('../../assets/common/chest/chest_body.webp');
-const LID = require('../../assets/common/chest/chest_lid.webp');
+// by chest level: wood, iron, gold, pink crystal, blue crystal (all in one frame)
+const BODIES = [
+  require('../../assets/common/chest/wood_body.webp'),
+  require('../../assets/common/chest/steel_body.webp'),
+  require('../../assets/common/chest/gold_body.webp'),
+  require('../../assets/common/chest/pink_body.webp'),
+  require('../../assets/common/chest/chest_body.webp'),
+];
+const LIDS = [
+  require('../../assets/common/chest/wood_lid.webp'),
+  require('../../assets/common/chest/steel_lid.webp'),
+  require('../../assets/common/chest/gold_lid.webp'),
+  require('../../assets/common/chest/pink_lid.webp'),
+  require('../../assets/common/chest/chest_lid.webp'),
+];
 const INSIDE = require('../../assets/common/chest/chest_inside.webp');
 const COINS = require('../../assets/common/icons/road_coins.webp');
 const RATIO = 364 / 412; // all three pictures share one frame
@@ -41,6 +54,8 @@ export interface RewardLook {
 interface RewardPopupProps {
   /** Rewards come out of a chest the player opens; without it they show at once. */
   chest: boolean;
+  /** Which chest: 0 wood, 1 iron, 2 gold, 3 pink crystal, 4 blue crystal (the default). */
+  tier?: number;
   look: RewardLook;
   coins: number;
   wood: number;
@@ -50,7 +65,9 @@ interface RewardPopupProps {
 }
 
 /** Claimed rewards, full screen. A chest drops in and opens on a tap. Everything is already saved when this shows. */
-export const RewardPopup: React.FC<RewardPopupProps> = ({ chest, look, coins, wood, gems, cards, onDone }) => {
+export const RewardPopup: React.FC<RewardPopupProps> = ({ chest, tier = BODIES.length - 1, look, coins, wood, gems, cards, onDone }) => {
+  const LID = LIDS[Math.max(0, Math.min(LIDS.length - 1, tier))];
+  const BODY = BODIES[Math.max(0, Math.min(BODIES.length - 1, tier))];
   const { s, fs } = useResponsive();
   const win = useWindowDimensions();
   const [step, setStep] = useState<'closed' | 'shaking' | 'open'>(chest ? 'closed' : 'open');

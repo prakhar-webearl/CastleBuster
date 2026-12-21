@@ -47,6 +47,18 @@ const POWERS: Partial<Record<AmmoType, Power>> = {
   water_keeper: { how: 'lob', color: '#5CC8FF', fx: 'water', hit: 'hit_water', size: 27, ar: 64 / 68, spin: true, heal: true },
   magnet_scavenger: { how: 'lob', color: '#7FB8FF', fx: 'volt', hit: 'hit_magnet', size: 27, ar: 64 / 75, spin: true },
   wardrum_bruiser: { how: 'smash', color: '#FF9466', fx: 'fire', hit: 'hit_drum', size: 31, ar: 64 / 69, spin: true },
+  // New arena crew
+  cactus_gunslinger: { how: 'bounce', color: '#bef264', fx: 'gold', hit: 'hit_explosion', size: 52, ar: 1.489 },
+  harpy_warrior: { how: 'multi', color: '#93c5fd', fx: 'volt', hit: 'hit_arrow', size: 52, ar: 2.026 },
+  lava_golem: { how: 'lob', color: '#fb923c', fx: 'fire', hit: 'hit_fire', size: 52, ar: 1.603 },
+  mantis_blade: { how: 'multi', color: '#86efac', fx: 'shine', hit: 'hit_blade', size: 52, ar: 1.519 },
+  mummy_pharaoh: { how: 'multi', color: '#4ade80', fx: 'magic', hit: 'hit_blade', size: 52, ar: 2.083 },
+  pumpkin_scarecrow: { how: 'bounce', color: '#a855f7', fx: 'fire', hit: 'hit_explosion', size: 52, ar: 1.475 },
+  scorpion_queen: { how: 'multi', color: '#c084fc', fx: 'magic', hit: 'hit_blade', size: 52, ar: 2.193 },
+  sea_queen: { how: 'lob', color: '#67e8f9', fx: 'water', hit: 'hit_water', size: 52, ar: 1.241 },
+  sea_witch: { how: 'sky', color: '#e879f9', fx: 'magic', hit: 'hit_magic', size: 52, ar: 0.990 },
+  serpent_harpy: { how: 'sky', color: '#a78bfa', fx: 'magic', hit: 'hit_crystal', size: 52, ar: 1.542 },
+  snail_warrior: { how: 'fire', color: '#f0abfc', fx: 'fire', hit: 'hit_fire', size: 34, ar: 0.828, spin: true },
 };
 
 /** Film strips, one row of square frames each. */

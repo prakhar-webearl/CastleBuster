@@ -11,6 +11,8 @@ import { BATTLE_POWERS_ON, GADGET_REFILL_GEMS } from '../features/economy/gemSho
 import { HERO_ICONS } from '../features/units/heroIcons';
 import { useAim } from '../utils/aimStore';
 
+const FUEL_PUMP_IMG = require('../../assets/battle/fuel_pump.webp');
+
 /**
  * Hold-to-drive pedal: a flat rounded-square key with a chevron arrow; it shrinks a little
  * while held.
@@ -544,12 +546,18 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
                   styles.fuelFill,
                   {
                     height: `${fuelPct}%`,
-                    backgroundColor: fuelPct > 25 ? '#22c55e' : '#ef4444',
+                    backgroundColor: fuelPct > 50 ? '#22c55e' : fuelPct > 25 ? '#facc15' : '#ef4444',
                   },
                 ]}
-              />
+              >
+                <View style={styles.fuelShine} />
+              </View>
+              {/* quarter marks */}
+              <View style={[styles.fuelTick, { bottom: '25%' }]} />
+              <View style={[styles.fuelTick, { bottom: '50%' }]} />
+              <View style={[styles.fuelTick, { bottom: '75%' }]} />
             </View>
-            <Text style={styles.fuelIcon}>⛽</Text>
+            <Image source={FUEL_PUMP_IMG} style={styles.fuelIcon} resizeMode="contain" />
           </View>
 
           <View style={styles.thumbCluster} pointerEvents="box-none">
@@ -961,21 +969,39 @@ const RAW_STYLES = {
     gap: 4,
   },
   fuelTrack: {
-    width: 9,
-    height: 72,
-    borderRadius: 5,
-    backgroundColor: 'rgba(15, 23, 42, 0.8)',
-    borderWidth: 1.5,
-    borderColor: '#9DB5FF',
+    width: 14,
+    height: 74,
+    borderRadius: 7,
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    borderWidth: 2,
+    borderColor: '#e9573f',
     justifyContent: 'flex-end',
     overflow: 'hidden',
   },
   fuelFill: {
     width: '100%',
-    borderRadius: 4,
+    borderRadius: 5,
+    overflow: 'hidden',
+  },
+  fuelShine: {
+    position: 'absolute',
+    left: 2,
+    top: 2,
+    bottom: 2,
+    width: 3,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.45)',
+  },
+  fuelTick: {
+    position: 'absolute',
+    right: 0,
+    width: 5,
+    height: 1.5,
+    backgroundColor: 'rgba(255,255,255,0.55)',
   },
   fuelIcon: {
-    fontSize: 12,
+    width: 26,
+    height: 34,
   },
   thumbCluster: {
     alignItems: 'center',

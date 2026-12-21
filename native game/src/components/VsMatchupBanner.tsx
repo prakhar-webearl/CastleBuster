@@ -43,6 +43,17 @@ export const CREW_PORTRAITS: Record<AmmoType, any> = {
   water_keeper: require('../../assets/heroes/madmax/crew_water_keeper.webp'),
   magnet_scavenger: require('../../assets/heroes/madmax/crew_magnet_scavenger.webp'),
   wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.webp'),
+  cactus_gunslinger: require('../../assets/heroes/castle/crew_cactus_gunslinger.webp'),
+  harpy_warrior: require('../../assets/heroes/castle/crew_harpy_warrior.webp'),
+  lava_golem: require('../../assets/heroes/castle/crew_lava_golem.webp'),
+  mantis_blade: require('../../assets/heroes/castle/crew_mantis_blade.webp'),
+  mummy_pharaoh: require('../../assets/heroes/castle/crew_mummy_pharaoh.webp'),
+  pumpkin_scarecrow: require('../../assets/heroes/castle/crew_pumpkin_scarecrow.webp'),
+  scorpion_queen: require('../../assets/heroes/castle/crew_scorpion_queen.webp'),
+  sea_queen: require('../../assets/heroes/castle/crew_sea_queen.webp'),
+  sea_witch: require('../../assets/heroes/castle/crew_sea_witch.webp'),
+  serpent_harpy: require('../../assets/heroes/castle/crew_serpent_harpy.webp'),
+  snail_warrior: require('../../assets/heroes/castle/crew_snail_warrior.webp'),
 };
 
 

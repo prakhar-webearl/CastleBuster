@@ -81,6 +81,17 @@ const CREW_PORTRAITS: Record<AmmoType, any> = {
   water_keeper: require('../../assets/heroes/madmax/crew_water_keeper.webp'),
   magnet_scavenger: require('../../assets/heroes/madmax/crew_magnet_scavenger.webp'),
   wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.webp'),
+  cactus_gunslinger: require('../../assets/heroes/castle/crew_cactus_gunslinger.webp'),
+  harpy_warrior: require('../../assets/heroes/castle/crew_harpy_warrior.webp'),
+  lava_golem: require('../../assets/heroes/castle/crew_lava_golem.webp'),
+  mantis_blade: require('../../assets/heroes/castle/crew_mantis_blade.webp'),
+  mummy_pharaoh: require('../../assets/heroes/castle/crew_mummy_pharaoh.webp'),
+  pumpkin_scarecrow: require('../../assets/heroes/castle/crew_pumpkin_scarecrow.webp'),
+  scorpion_queen: require('../../assets/heroes/castle/crew_scorpion_queen.webp'),
+  sea_queen: require('../../assets/heroes/castle/crew_sea_queen.webp'),
+  sea_witch: require('../../assets/heroes/castle/crew_sea_witch.webp'),
+  serpent_harpy: require('../../assets/heroes/castle/crew_serpent_harpy.webp'),
+  snail_warrior: require('../../assets/heroes/castle/crew_snail_warrior.webp'),
 };
 
 const HULL_SPRITES: Record<BlockMaterial, any> = {
@@ -542,7 +553,6 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 
   // Two hero teasers keep the second card row visually filled, exactly like the
   // arena-locked placeholders in the reference layout.
-  const teaserHeroes = worldHeroes.filter((id) => !ownedUnits.some((u) => u.defId === id)).slice(0, 2);
 
   // One hero in the collection: equipped (green foot), owned, locked, or greyed out (other world).
   const renderHeroTile = (heroId: AmmoType) => {
@@ -1281,29 +1291,6 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
               );
             })}
 
-            {teaserHeroes.map((heroId) => {
-              const { unlockArena } = getHeroUnlockRequirement(heroId);
-              return (
-                <TouchableOpacity
-                  key={`teaser-${heroId}`}
-                  style={[styles.lockTile, { borderColor: `${RARITY_STYLE[rarityKey(heroId)].color}66` }]}
-                  onPress={() => selectUnit(heroId)}
-                  activeOpacity={0.82}
-                >
-                  <LinearGradient colors={LOCKED_GRAD} style={styles.tileFill} pointerEvents="none" />
-                  <Image source={HERO_ICONS[heroId]} style={styles.teaserImg} resizeMode="contain" />
-                  <View style={styles.lockChip}>
-                    <WhiteLockIcon size={s(18)} />
-                  </View>
-                  <GameText style={styles.lockReason}>
-                    {cardReady(heroId) ? 'Claim card' : isHeroCardClaimed(heroId, claimedIds) ? 'Buy' : 'Reach'}{'\n'}
-                    {cardReady(heroId) || isHeroCardClaimed(heroId, claimedIds)
-                      ? unitDef(heroId)?.name
-                      : unlockArena >= 28 ? `Mad Max ${unlockArena - 27}` : `Arena ${unlockArena + 1}`}
-                  </GameText>
-                </TouchableOpacity>
-              );
-            })}
           </View>
 
           <LinearGradient
@@ -1322,7 +1309,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
           </LinearGradient>
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.collRow, { flexDirection: 'row', flexWrap: 'wrap', paddingBottom: 14 }]}>
-            {ALL_HERO_IDS.filter(fitsWorld).map(renderHeroTile)}
+            {/* (heroes already in the crew show up top in EQUIPPED CREW, not here again) */}
+            {ALL_HERO_IDS.filter((id) => fitsWorld(id) && !inBattle(id)).map(renderHeroTile)}
           </ScrollView>
 
           {/* Heroes of the other world: shown, but they cannot be used here. */}
@@ -1660,12 +1648,6 @@ const RAW_STYLES = {
   },
   lockReason: { color: '#FFFFFF', fontSize: 10, textAlign: 'center', lineHeight: 12 },
   lockHint: { color: '#FFD24A', fontSize: 7.5, letterSpacing: 0.4 },
-  lockChip: {
-    width: 32, height: 32, borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)',
-    justifyContent: 'center', alignItems: 'center',
-  },
-  teaserImg: { position: 'absolute', width: 74, height: 74, opacity: 0.22 },
   emptyTile: {
     width: 84, height: 112, borderRadius: 8, backgroundColor: 'rgba(15, 20, 38, 0.72)',
     borderWidth: 2, borderColor: '#4A6294', borderStyle: 'dashed',

@@ -88,6 +88,17 @@ const CREW_SPRITES: Record<AmmoType, any> = {
   water_keeper: require('../../assets/heroes/madmax/crew_water_keeper.webp'),
   magnet_scavenger: require('../../assets/heroes/madmax/crew_magnet_scavenger.webp'),
   wardrum_bruiser: require('../../assets/heroes/madmax/crew_wardrum_bruiser.webp'),
+  cactus_gunslinger: require('../../assets/heroes/castle/crew_cactus_gunslinger.webp'),
+  harpy_warrior: require('../../assets/heroes/castle/crew_harpy_warrior.webp'),
+  lava_golem: require('../../assets/heroes/castle/crew_lava_golem.webp'),
+  mantis_blade: require('../../assets/heroes/castle/crew_mantis_blade.webp'),
+  mummy_pharaoh: require('../../assets/heroes/castle/crew_mummy_pharaoh.webp'),
+  pumpkin_scarecrow: require('../../assets/heroes/castle/crew_pumpkin_scarecrow.webp'),
+  scorpion_queen: require('../../assets/heroes/castle/crew_scorpion_queen.webp'),
+  sea_queen: require('../../assets/heroes/castle/crew_sea_queen.webp'),
+  sea_witch: require('../../assets/heroes/castle/crew_sea_witch.webp'),
+  serpent_harpy: require('../../assets/heroes/castle/crew_serpent_harpy.webp'),
+  snail_warrior: require('../../assets/heroes/castle/crew_snail_warrior.webp'),
 };
 
 const CREW_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard', 'frost_golem', 'pyro_drake'];
@@ -198,12 +209,12 @@ const HERO_RIG_PARTS: Record<string, HeroRigParts> = {
 // mirrors it when walking left.
 const SLICE_RIGS: Record<string, { src: any; ar: number; split: number; hip?: number }> = {
   // Castle crew: 3/4 art already facing right; short chibi legs, so a lower hip.
-  iron_ball: { src: require('../../assets/heroes/castle/crew_iron_ball.webp'), ar: 0.7630, split: 0.566, hip: 0.758 },
-  goblin_bomber: { src: require('../../assets/heroes/castle/crew_goblin_bomber.webp'), ar: 0.8382, split: 0.455, hip: 0.746 },
-  archer: { src: require('../../assets/heroes/castle/crew_archer.webp'), ar: 0.8902, split: 0.485, hip: 0.758 },
-  wizard: { src: require('../../assets/heroes/castle/crew_wizard.webp'), ar: 0.8728, split: 0.440, hip: 0.778 },
-  frost_golem: { src: require('../../assets/heroes/castle/crew_frost_golem.webp'), ar: 0.7630, split: 0.570, hip: 0.752 },
-  pyro_drake: { src: require('../../assets/heroes/castle/crew_pyro_drake.webp'), ar: 0.7630, split: 0.536, hip: 0.789 },
+  iron_ball: { src: require('../../assets/heroes/castle/crew_iron_ball.webp'), ar: 0.7654, split: 0.566, hip: 0.758 },
+  goblin_bomber: { src: require('../../assets/heroes/castle/crew_goblin_bomber.webp'), ar: 0.8023, split: 0.455, hip: 0.746 },
+  archer: { src: require('../../assets/heroes/castle/crew_archer.webp'), ar: 0.8543, split: 0.485, hip: 0.758 },
+  wizard: { src: require('../../assets/heroes/castle/crew_wizard.webp'), ar: 0.809, split: 0.440, hip: 0.778 },
+  frost_golem: { src: require('../../assets/heroes/castle/crew_frost_golem.webp'), ar: 0.7534, split: 0.570, hip: 0.752 },
+  pyro_drake: { src: require('../../assets/heroes/castle/crew_pyro_drake.webp'), ar: 0.9041, split: 0.536, hip: 0.789 },
   amethyst_mage: { src: require('../../assets/heroes/madmax/home_side/crew_amethyst_mage.webp'), ar: 0.4922, split: 0.45 },
   arctic_harpooner: { src: require('../../assets/heroes/madmax/home_side/crew_arctic_harpooner.webp'), ar: 0.6289, split: 0.326 },
   chain_hooker: { src: require('../../assets/heroes/madmax/home_side/crew_chain_hooker.webp'), ar: 0.4648, split: 0.416 },
@@ -229,6 +240,17 @@ const SLICE_RIGS: Record<string, { src: any; ar: number; split: number; hip?: nu
   wardrum_bruiser: { src: require('../../assets/heroes/madmax/home_side/crew_wardrum_bruiser.webp'), ar: 0.5625, split: 0.462 },
   wasteland_chief: { src: require('../../assets/heroes/madmax/home_side/crew_wasteland_chief.webp'), ar: 0.5195, split: 0.312 },
   water_keeper: { src: require('../../assets/heroes/madmax/home_side/crew_water_keeper.webp'), ar: 0.7188, split: 0.356 },
+  cactus_gunslinger: { src: require('../../assets/heroes/castle/crew_cactus_gunslinger.webp'), ar: 0.9538, split: 0.473, hip: 0.76 },
+  harpy_warrior: { src: require('../../assets/heroes/castle/crew_harpy_warrior.webp'), ar: 0.7827, split: 0.368, hip: 0.76 },
+  lava_golem: { src: require('../../assets/heroes/castle/crew_lava_golem.webp'), ar: 0.8635, split: 0.472, hip: 0.76 },
+  mantis_blade: { src: require('../../assets/heroes/castle/crew_mantis_blade.webp'), ar: 0.7769, split: 0.479, hip: 0.76 },
+  mummy_pharaoh: { src: require('../../assets/heroes/castle/crew_mummy_pharaoh.webp'), ar: 0.7519, split: 0.416, hip: 0.76 },
+  pumpkin_scarecrow: { src: require('../../assets/heroes/castle/crew_pumpkin_scarecrow.webp'), ar: 0.8212, split: 0.427, hip: 0.76 },
+  scorpion_queen: { src: require('../../assets/heroes/castle/crew_scorpion_queen.webp'), ar: 0.7827, split: 0.516, hip: 0.76 },
+  sea_queen: { src: require('../../assets/heroes/castle/crew_sea_queen.webp'), ar: 0.7827, split: 0.440, hip: 0.76 },
+  sea_witch: { src: require('../../assets/heroes/castle/crew_sea_witch.webp'), ar: 0.7923, split: 0.498, hip: 0.76 },
+  serpent_harpy: { src: require('../../assets/heroes/castle/crew_serpent_harpy.webp'), ar: 0.7962, split: 0.486, hip: 0.76 },
+  snail_warrior: { src: require('../../assets/heroes/castle/crew_snail_warrior.webp'), ar: 0.8481, split: 0.446, hip: 0.76 },
 };
 /** Hip line the legs swing from, as a share of the sprite height. */
 const SLICE_HIP = 0.63;

@@ -111,6 +111,7 @@ import {
 import { ENGINE_HTML } from './src/game/engineHtml';
 import { ARENA_BACKGROUND_URIS } from './src/game/arenaBackgrounds';
 import { PAINTED_BG_URIS } from './src/features/arenas/roadJungleBg';
+import { chestLoot } from './src/features/arenas/chestTiers';
 import { setAim } from './src/utils/aimStore';
 import { loadGameProgress, saveGameProgress } from './src/utils/storage';
 import {
@@ -205,6 +206,17 @@ const INITIAL_BATTLE_STATE: BattleState = {
     water_keeper: AMMO_CONFIGS.water_keeper.count,
     magnet_scavenger: AMMO_CONFIGS.magnet_scavenger.count,
     wardrum_bruiser: AMMO_CONFIGS.wardrum_bruiser.count,
+    cactus_gunslinger: AMMO_CONFIGS.cactus_gunslinger.count,
+    harpy_warrior: AMMO_CONFIGS.harpy_warrior.count,
+    lava_golem: AMMO_CONFIGS.lava_golem.count,
+    mantis_blade: AMMO_CONFIGS.mantis_blade.count,
+    mummy_pharaoh: AMMO_CONFIGS.mummy_pharaoh.count,
+    pumpkin_scarecrow: AMMO_CONFIGS.pumpkin_scarecrow.count,
+    scorpion_queen: AMMO_CONFIGS.scorpion_queen.count,
+    sea_queen: AMMO_CONFIGS.sea_queen.count,
+    sea_witch: AMMO_CONFIGS.sea_witch.count,
+    serpent_harpy: AMMO_CONFIGS.serpent_harpy.count,
+    snail_warrior: AMMO_CONFIGS.snail_warrior.count,
   },
   aimAngleDeg: 26,
   aimPowerPct: 72,
@@ -926,6 +938,17 @@ function GameApp() {
           water_keeper: AMMO_CONFIGS.water_keeper.count,
           magnet_scavenger: AMMO_CONFIGS.magnet_scavenger.count,
           wardrum_bruiser: AMMO_CONFIGS.wardrum_bruiser.count,
+          cactus_gunslinger: AMMO_CONFIGS.cactus_gunslinger.count,
+          harpy_warrior: AMMO_CONFIGS.harpy_warrior.count,
+          lava_golem: AMMO_CONFIGS.lava_golem.count,
+          mantis_blade: AMMO_CONFIGS.mantis_blade.count,
+          mummy_pharaoh: AMMO_CONFIGS.mummy_pharaoh.count,
+          pumpkin_scarecrow: AMMO_CONFIGS.pumpkin_scarecrow.count,
+          scorpion_queen: AMMO_CONFIGS.scorpion_queen.count,
+          sea_queen: AMMO_CONFIGS.sea_queen.count,
+          sea_witch: AMMO_CONFIGS.sea_witch.count,
+          serpent_harpy: AMMO_CONFIGS.serpent_harpy.count,
+          snail_warrior: AMMO_CONFIGS.snail_warrior.count,
         },
       });
       // Matchmaking screen first; the battle loads once it says "Opponent Found!".
@@ -1068,6 +1091,17 @@ function GameApp() {
               water_keeper: 99,
               magnet_scavenger: 99,
               wardrum_bruiser: 99,
+              cactus_gunslinger: 99,
+              harpy_warrior: 99,
+              lava_golem: 99,
+              mantis_blade: 99,
+              mummy_pharaoh: 99,
+              pumpkin_scarecrow: 99,
+              scorpion_queen: 99,
+              sea_queen: 99,
+              sea_witch: 99,
+              serpent_harpy: 99,
+              snail_warrior: 99,
             },
           }));
         }
@@ -1382,10 +1416,15 @@ function GameApp() {
       else if (rw.type === 'unit_card' || rw.type === 'chest') {
         // One hero gets the whole stack.
         const hero = Object.keys(dealCards(addCardsToUnits(ownedUnitsRef.current, mergeCards(pendingCardsRef.current, cards)), gameModeRef.current, 1))[0] as AmmoType | undefined;
-        const count = rw.type === 'chest' ? 3 : 2;
+        // a chest gives more the better it is (wood .. blue crystal)
+        const loot = rw.type === 'chest' ? chestLoot(rw.id) : null;
+        const count = loot ? loot.cards : 2;
         if (hero) cards = mergeCards(cards, { [hero]: count });
         else spareCoins += count * SPARE_CARD_COINS; // every hero has all the cards it needs
-        if (rw.type === 'chest') setCoins((c) => c + 150);
+        if (loot) {
+          setCoins((c) => c + loot.coins);
+          if (loot.gems) setGems((g) => g + loot.gems);
+        }
       }
     }
     if (spareCoins) setCoins((c) => c + spareCoins);

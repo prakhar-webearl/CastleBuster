@@ -46,6 +46,19 @@ export const HERO_THROW: Record<string, ThrowType> = {
   lava_forged: 'fire',
   magma_blaster: 'fire',
   molten_caster: 'fire',
+
+  // arena heroes (new)
+  cactus_gunslinger: 'bounce',
+  harpy_warrior: 'pierce',
+  lava_golem: 'lob',
+  mantis_blade: 'pierce',
+  mummy_pharaoh: 'multi',
+  pumpkin_scarecrow: 'bounce',
+  scorpion_queen: 'multi',
+  sea_queen: 'lob',
+  sea_witch: 'sky',
+  serpent_harpy: 'split',
+  snail_warrior: 'fire',
 };
 
 export interface ThrowRule {

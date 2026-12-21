@@ -160,6 +160,17 @@ export const ALL_HERO_IDS: AmmoType[] = [
   'water_keeper',
   'magnet_scavenger',
   'wardrum_bruiser',
+  'cactus_gunslinger',
+  'harpy_warrior',
+  'lava_golem',
+  'mantis_blade',
+  'mummy_pharaoh',
+  'pumpkin_scarecrow',
+  'scorpion_queen',
+  'sea_queen',
+  'sea_witch',
+  'serpent_harpy',
+  'snail_warrior',
 ];
 
 export function getHeroUnlockRequirement(defId: AmmoType): { unlockArena: number; unlockCoins: number } {

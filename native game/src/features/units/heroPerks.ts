@@ -39,6 +39,17 @@ export const HERO_PERK_KIND: Record<string, HeroPerkKind> = {
   water_keeper: 'power',
   magnet_scavenger: 'power',
   wardrum_bruiser: 'power',
+  cactus_gunslinger: 'blast',
+  harpy_warrior: 'speed',
+  lava_golem: 'wood',
+  mantis_blade: 'armor',
+  mummy_pharaoh: 'crew',
+  pumpkin_scarecrow: 'blast',
+  scorpion_queen: 'crew',
+  sea_queen: 'power',
+  sea_witch: 'crew',
+  serpent_harpy: 'speed',
+  snail_warrior: 'blast',
 };
 
 const up = (level: number) => Math.max(0, level - 1);

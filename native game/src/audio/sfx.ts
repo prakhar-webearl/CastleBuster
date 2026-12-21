@@ -63,6 +63,17 @@ export type SfxName =
   | 'shot_sonic_striker'
   | 'shot_steam_juggernaut'
   | 'shot_wardrum_bruiser'
+  | 'shot_cactus_gunslinger'
+  | 'shot_harpy_warrior'
+  | 'shot_lava_golem'
+  | 'shot_mantis_blade'
+  | 'shot_mummy_pharaoh'
+  | 'shot_pumpkin_scarecrow'
+  | 'shot_scorpion_queen'
+  | 'shot_sea_queen'
+  | 'shot_sea_witch'
+  | 'shot_serpent_harpy'
+  | 'shot_snail_warrior'
   | 'shot_wasteland_chief'
   | 'shot_water_keeper'
   | 'shot_wizard'
@@ -177,6 +188,17 @@ const SOURCES: Record<SfxName, number> = {
   shot_sonic_striker: require('../../assets/audio/shot_sonic_striker.wav'),
   shot_steam_juggernaut: require('../../assets/audio/shot_steam_juggernaut.wav'),
   shot_wardrum_bruiser: require('../../assets/audio/shot_wardrum_bruiser.wav'),
+  shot_cactus_gunslinger: require('../../assets/audio/shot_goblin_bomber.wav'),
+  shot_harpy_warrior: require('../../assets/audio/shot_arctic_harpooner.wav'),
+  shot_lava_golem: require('../../assets/audio/shot_magma_blaster.wav'),
+  shot_mantis_blade: require('../../assets/audio/shot_scrap_cleaver.wav'),
+  shot_mummy_pharaoh: require('../../assets/audio/shot_ice_pickaxer.wav'),
+  shot_pumpkin_scarecrow: require('../../assets/audio/shot_goblin_bomber.wav'),
+  shot_scorpion_queen: require('../../assets/audio/shot_crystal_miner.wav'),
+  shot_sea_queen: require('../../assets/audio/shot_water_keeper.wav'),
+  shot_sea_witch: require('../../assets/audio/shot_amethyst_mage.wav'),
+  shot_serpent_harpy: require('../../assets/audio/shot_wizard.wav'),
+  shot_snail_warrior: require('../../assets/audio/shot_molten_caster.wav'),
   shot_wasteland_chief: require('../../assets/audio/shot_wasteland_chief.wav'),
   shot_water_keeper: require('../../assets/audio/shot_water_keeper.wav'),
   shot_wizard: require('../../assets/audio/shot_wizard.wav'),

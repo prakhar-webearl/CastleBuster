@@ -36,6 +36,7 @@ import { HeroCard } from './HeroCard';
 import type { AmmoType } from '../types/game';
 import { GrantedCard, RoadGrant } from '../features/units/heroCards';
 import { RewardLook, RewardPopup } from './RewardPopup';
+import { CHEST_TIER, chestLoot } from '../features/arenas/chestTiers';
 import { RewardFlyLayer, useRewardFly, ViewNode } from './RewardFly';
 
 const HERO_RARITY = Object.fromEntries(Object.entries(unitsConfig.units as Record<string, { rarity?: string }>).map(([id, u]) => [id, u.rarity ?? 'common']));
@@ -60,7 +61,7 @@ const CASTLE_THEMES = ['jungle', 'desert', 'snow', 'lava', 'jungle', 'crystal', 
 const MADMAX_THEMES = ['madmax_jungle', 'madmax_snow', 'madmax_crystal', 'madmax_lava'];
 const roadThemeKey = (id: number) => (id >= 29 ? MADMAX_THEMES[Math.min(3, Math.floor((id - 29) / 10))] : CASTLE_THEMES[(id - 1) % 8]);
 
-function lookOf(arenaId: number): RewardLook {
+export function lookOf(arenaId: number): RewardLook {
   const mad = arenaId >= 29;
   const key = roadThemeKey(arenaId);
   const theme = key.replace('madmax_', '').replace('_start', '');
@@ -171,6 +172,8 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
     cards: GrantedCard[];
     /** A chest was claimed: everything comes out of it. */
     chest: boolean;
+    /** the best chest claimed: 0 wood .. 4 blue crystal */
+    tier?: number;
     look: RewardLook;
   } | null>(null);
   // claimed money flies to its counter after COLLECT; until then the counter keeps the old number
@@ -195,11 +198,14 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
         else if (rw.type === 'wood') w += rw.amount;
         else if (rw.type === 'gems') g += rw.amount;
         else if (rw.type === 'chest') {
-          c += 150;
+          const loot = chestLoot(rw.id);
+          c += loot.coins;
+          g += loot.gems;
         }
       }
       if (c === 0 && w === 0 && g === 0 && cards.length === 0) return;
-      setClaimPopup({ coins: c, wood: w, gems: g, cards, chest: rewards.some((rw) => rw.type === 'chest'),
+      const tiers = rewards.filter((rw) => rw.type === 'chest').map((rw) => CHEST_TIER[rw.id] ?? 4);
+      setClaimPopup({ coins: c, wood: w, gems: g, cards, chest: tiers.length > 0, tier: tiers.length ? Math.max(...tiers) : undefined,
         look: lookOf((arenasForMode(mode).find((a) => a.rewards.some((rw) => rw.id === rewards[rewards.length - 1].id)) ?? arenasForMode(mode)[0]).id) });
     },
     [mode]

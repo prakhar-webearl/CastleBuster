@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, G, LinearGradient as SvgGrad, Path, Polygon, Rect, Stop } from 'react-native-svg';
@@ -9,6 +9,9 @@ import { CastleIcon, ChestIcon, CoinIcon, GemIcon, ICON_IMAGES, KnightIcon, Swor
 import { PowerIcon } from './PowerIcons';
 import { BATTLE_POWERS_ON } from '../features/economy/gemShop';
 import { ClaimStamp, FlyKey, RewardFlyLayer, useRewardFly, ViewNode } from './RewardFly';
+import { RewardPopup } from './RewardPopup';
+import { lookOf } from './TrophyRoadScreen';
+import { arenasForMode } from '../features/arenas/arenaRules';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import {
   DailyTasksState,
@@ -225,6 +228,21 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
 
   const reward = useRewardFly();
   const rewardRefs = useRef<Record<string, ViewNode | null>>({}); // reward icons on the cards
+  // A claimed reward comes out of a chest the player taps open (as on the trophy road); then it
+  // flies to the counters from the card it was claimed on.
+  const [chest, setChest] = useState<{ coins: number; wood: number; gems: number; from: ViewNode | null } | null>(null);
+  const openChest = (r: { coins?: number; wood?: number; gems?: number }, from: ViewNode | null) =>
+    setChest({ coins: r.coins ?? 0, wood: r.wood ?? 0, gems: r.gems ?? 0, from });
+  const collectChest = () => {
+    if (!chest) return;
+    const { coins: c, wood: w, gems: g, from } = chest;
+    setChest(null);
+    reward.fly({ coins: c, wood: w, gems: g }, from);
+  };
+  const chestLook = useMemo(() => {
+    const list = arenasForMode('castle');
+    return lookOf((list.find((a) => trophies < a.trophyEnd) ?? list[list.length - 1]).id);
+  }, [trophies]);
   const justClaimed = useRef(new Set<string>());
 
   const tier = daily.tier ?? 1;
@@ -254,7 +272,7 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
         onPress={() => {
           if (!(weeklyTile ? onClaimWeekly(t.id) : onClaimDaily(t.id))) return;
           justClaimed.current.add(t.id);
-          reward.fly(r, rewardRefs.current[t.id] ?? null);
+          openChest(r, rewardRefs.current[t.id] ?? null);
         }}
         style={[styles.tile, weeklyTile && styles.tileWeekly, ready && styles.tileReady, t.claimed && styles.tileClaimed]}
         accessibilityRole="button"
@@ -328,7 +346,7 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
         {icon}
         <View style={styles.resPlus}><Text style={styles.resPlusText}>+</Text></View>
       </View>
-      <OutlineText style={styles.resText} strokeWidth={s(1.4)}>{Math.max(0, n - reward.pending[key]).toLocaleString()}</OutlineText>
+      <OutlineText style={styles.resText} strokeWidth={s(1.4)}>{Math.max(0, n - reward.pending[key] - (chest?.[key] ?? 0)).toLocaleString()}</OutlineText>
     </Animated.View>
   );
 
@@ -373,7 +391,7 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
               {!daily.bonusClaimed && <OutlineText style={styles.bonusSub2} strokeWidth={s(1.4)}>DAILY QUESTS</OutlineText>}
               {bonusReady ? (
                 <Animated.View style={{ width: '82%', transform: [{ scale: btnScale }] }}>
-                  <TouchableOpacity style={styles.bonusClaim} onPress={() => { if (onClaimBonus()) reward.fly({ coins: bonus.coins, gems: bonus.gems }, rewardRefs.current.bonus ?? null); }} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Claim bonus">
+                  <TouchableOpacity style={styles.bonusClaim} onPress={() => { if (onClaimBonus()) openChest({ coins: bonus.coins, gems: bonus.gems }, rewardRefs.current.bonus ?? null); }} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Claim bonus">
                     <ClaimButton height={s(36)} shine={shine} />
                   </TouchableOpacity>
                 </Animated.View>
@@ -402,6 +420,9 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
         </View>
       </ScrollView>
 
+      <Modal visible={!!chest} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={collectChest}>
+        {chest && <RewardPopup chest look={chestLook} coins={chest.coins} wood={chest.wood} gems={chest.gems} cards={[]} onDone={collectChest} />}
+      </Modal>
       <RewardFlyLayer flights={reward.flights} size={s(26)} onEnd={reward.endFlight} />
     </View>
   );
