@@ -1,5 +1,6 @@
 import { GAME_ATLAS_FRAMES, GAME_ATLAS_URI } from './gameAtlas';
 import { EXTRA_CREW_URIS } from './extraCrewSprites';
+import { HERO_PART_RIGS } from './heroPartSprites';
 import { EXTRA_ROOF_URIS } from './extraRoofSprites';
 import { EXTRA_HULL_URIS } from './extraHullSprites';
 import { EXTRA_RIG_URIS, RIG_GEOM } from './extraRigSprites';
@@ -168,6 +169,22 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       // Single cached WebP Sprite Atlas (2048x2048 max) for all castle & crew sprites
       const ATLAS_FRAMES = ${JSON.stringify(GAME_ATLAS_FRAMES)};
+      // Heroes whose wings / tail move on their own: the body without them, and each part
+      // (drawn behind, turned about its pivot). See heroPartSprites.ts.
+      const HERO_PART_DATA = ${JSON.stringify(HERO_PART_RIGS)};
+      const heroPartImgs = {};
+      for (const k in HERO_PART_DATA) {
+        const mk = (src) => { const im = new Image(); im.src = src; return im; };
+        heroPartImgs[k] = { body: mk(HERO_PART_DATA[k].body), parts: HERO_PART_DATA[k].parts.map((p) => ({ ...p, img: mk(p.src) })) };
+      }
+      // How far a part is turned now (rad): insect wings beat in a blur, bird wings flap,
+      // a scorpion's tail sways and now and then twitches.
+      function heroPartAngle(kind, side, phase) {
+        const t = nowSec + phase;
+        if (kind === 'flutter') return side * (0.03 + 0.2 * Math.sin(t * Math.PI * 2 * 11));
+        if (kind === 'flap') return side * (0.06 + 0.22 * Math.sin(t * Math.PI * 2 * 1.7));
+        return 0.08 * Math.sin(t * 2.4) + 0.05 * Math.pow(Math.sin(t * 1.3), 15);
+      }
       const EXTRA_CREW_DATA = ${JSON.stringify(EXTRA_CREW_URIS)};
       const extraCrewImgs = {};
       for (const k in EXTRA_CREW_DATA) {
@@ -5027,7 +5044,24 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const dw = isAtlas ? spriteSize : spriteSize * aspect;
         const x0 = -dw / 2;
         const y0 = -spriteSize;
+        const rig = heroPartImgs[crewKey];
+        const rigReady = rig && rig.body.complete && rig.body.naturalWidth > 0 && rig.parts.every((p) => p.img.complete && p.img.naturalWidth > 0);
         const draw = () => {
+          if (rigReady) {
+            // wings / tail behind, each turned about its pivot, then the body over them
+            const phase = (x0 * 0.013) % 1;
+            for (const p of rig.parts) {
+              const px = x0 + dw * p.px, py = y0 + spriteSize * p.py;
+              ctx.save();
+              ctx.translate(px, py);
+              ctx.rotate(heroPartAngle(p.kind, p.side, phase));
+              ctx.translate(-px, -py);
+              ctx.drawImage(p.img, x0, y0, dw, spriteSize);
+              ctx.restore();
+            }
+            ctx.drawImage(rig.body, x0, y0, dw, spriteSize);
+            return;
+          }
           if (small) ctx.drawImage(small.c, x0, y0, dw, spriteSize);
           else if (isAtlas) drawAtlas(ctx, crewKey, x0, y0, dw, spriteSize);
           else ctx.drawImage(img, x0, y0, dw, spriteSize);

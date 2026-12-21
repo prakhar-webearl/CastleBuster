@@ -102,6 +102,37 @@ const CREW_SPRITES: Record<AmmoType, any> = {
 };
 
 const CREW_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard', 'frost_golem', 'pyro_drake'];
+// Every castle hero who can walk the home page; a few of them, picked anew each visit, are out at a time.
+const CASTLE_HOME_CREW: AmmoType[] = [
+  ...CREW_ORDER,
+  'cactus_gunslinger', 'harpy_warrior', 'lava_golem', 'mantis_blade', 'mummy_pharaoh', 'pumpkin_scarecrow',
+  'scorpion_queen', 'sea_queen', 'sea_witch', 'serpent_harpy', 'snail_warrior',
+];
+const CASTLE_HOME_WALKERS = 12;
+/** Always out on the home page (the rest of the walkers are picked at random). */
+const CASTLE_HOME_ALWAYS: AmmoType[] = ['sea_queen', 'snail_warrior', 'harpy_warrior', 'serpent_harpy', 'sea_witch', 'mummy_pharaoh', 'scorpion_queen', 'mantis_blade'];
+/**
+ * How a hero gets about on the home page: walk = legs swing (the default); hop = no legs (a tail
+ * or tentacles), so it bounces along in hops, squashing as it lands; crawl = the snail: it creeps
+ * slowly to and fro over a short stretch instead of crossing the screen; fly = wings: it flies
+ * along above the ground, rising and dipping with each wing beat; glide = a tail: it moves along
+ * at the walkers' pace in one piece (no legs to swing), swaying gently as it goes; float = drifts
+ * through the air a little above the ground like a jellyfish, rising softly with each slow pulse;
+ * scuttle = the scorpion: many quick little steps (its legs skitter), its body low and steady,
+ * its raised tail swaying and twitching over its back.
+ */
+type HomeGait = 'walk' | 'hop' | 'crawl' | 'fly' | 'glide' | 'float' | 'scuttle';
+const HOME_GAIT: Partial<Record<AmmoType, HomeGait>> = {
+  sea_queen: 'crawl',
+  sea_witch: 'float',
+  scorpion_queen: 'scuttle',
+  serpent_harpy: 'fly',
+  harpy_warrior: 'fly',
+  snail_warrior: 'crawl',
+};
+/** Share of the road a crawler creeps out over (and back) in one CRAWL_MS loop: very slow. */
+const CRAWL_RANGE = 0.2;
+const CRAWL_MS = 160000;
 
 // ---- Hero cutout rig -------------------------------------------------------
 // The crew sprites are flat, front-facing images. To get any believable motion
@@ -243,15 +274,52 @@ const SLICE_RIGS: Record<string, { src: any; ar: number; split: number; hip?: nu
   cactus_gunslinger: { src: require('../../assets/heroes/castle/crew_cactus_gunslinger.webp'), ar: 0.9538, split: 0.473, hip: 0.76 },
   harpy_warrior: { src: require('../../assets/heroes/castle/crew_harpy_warrior.webp'), ar: 0.7827, split: 0.368, hip: 0.76 },
   lava_golem: { src: require('../../assets/heroes/castle/crew_lava_golem.webp'), ar: 0.8635, split: 0.472, hip: 0.76 },
-  mantis_blade: { src: require('../../assets/heroes/castle/crew_mantis_blade.webp'), ar: 0.7769, split: 0.479, hip: 0.76 },
-  mummy_pharaoh: { src: require('../../assets/heroes/castle/crew_mummy_pharaoh.webp'), ar: 0.7519, split: 0.416, hip: 0.76 },
+  mantis_blade: { src: require('../../assets/heroes/castle/rig/mantis_blade_body.webp'), ar: 0.7769, split: 0.479, hip: 0.76 },
+  mummy_pharaoh: { src: require('../../assets/heroes/castle/crew_mummy_pharaoh.webp'), ar: 0.7519, split: 0.46, hip: 0.68 },
   pumpkin_scarecrow: { src: require('../../assets/heroes/castle/crew_pumpkin_scarecrow.webp'), ar: 0.8212, split: 0.427, hip: 0.76 },
-  scorpion_queen: { src: require('../../assets/heroes/castle/crew_scorpion_queen.webp'), ar: 0.7827, split: 0.516, hip: 0.76 },
+  scorpion_queen: { src: require('../../assets/heroes/castle/rig/scorpion_queen_body.webp'), ar: 0.7827, split: 0.5, hip: 0.72 },
   sea_queen: { src: require('../../assets/heroes/castle/crew_sea_queen.webp'), ar: 0.7827, split: 0.440, hip: 0.76 },
   sea_witch: { src: require('../../assets/heroes/castle/crew_sea_witch.webp'), ar: 0.7923, split: 0.498, hip: 0.76 },
-  serpent_harpy: { src: require('../../assets/heroes/castle/crew_serpent_harpy.webp'), ar: 0.7962, split: 0.486, hip: 0.76 },
+  serpent_harpy: { src: require('../../assets/heroes/castle/crew_serpent_harpy.webp'), ar: 0.6981, split: 0.486, hip: 0.76 },
   snail_warrior: { src: require('../../assets/heroes/castle/crew_snail_warrior.webp'), ar: 0.8481, split: 0.446, hip: 0.76 },
 };
+/**
+ * Winged heroes on the home page: the art split into its wings (drawn behind) and the rest, so the
+ * wings can beat while it flies. pivot = the shoulder a wing turns at (share of width / height);
+ * side = which way is up for it (-1: a right-hand wing, which turns the other way).
+ */
+type WingPart = { src: any; pivot: [number, number]; side: 1 | -1 };
+const WING_RIGS: Partial<Record<AmmoType, { body: any; wings: WingPart[] }>> = {
+  harpy_warrior: {
+    body: require('../../assets/heroes/castle/rig/harpy_warrior_body.webp'),
+    wings: [{ src: require('../../assets/heroes/castle/rig/harpy_warrior_wing.webp'), pivot: [0.389, 0.324], side: 1 }],
+  },
+  serpent_harpy: {
+    body: require('../../assets/heroes/castle/rig/serpent_harpy_body.webp'),
+    wings: [
+      { src: require('../../assets/heroes/castle/rig/serpent_harpy_wl.webp'), pivot: [0.347, 0.371], side: 1 },
+      { src: require('../../assets/heroes/castle/rig/serpent_harpy_wr.webp'), pivot: [0.65, 0.371], side: -1 },
+    ],
+  },
+};
+/**
+ * Parts of a walking hero drawn on their own, behind the body, so they can move while it walks:
+ * the scorpion's tail (sways), the mantis's wings (flutter). pivot = where the part is fixed
+ * (share of width / height); side -1 turns the other way (the mantis's two wings beat apart).
+ */
+const BACK_PARTS: Partial<Record<AmmoType, { src: any; pivot: [number, number]; side: 1 | -1 }[]>> = {
+  scorpion_queen: [{ src: require('../../assets/heroes/castle/rig/scorpion_queen_tail.webp'), pivot: [0.206, 0.626], side: 1 }],
+  mantis_blade: [
+    { src: require('../../assets/heroes/castle/rig/mantis_blade_wu.webp'), pivot: [0.277, 0.33], side: 1 },
+    { src: require('../../assets/heroes/castle/rig/mantis_blade_wd.webp'), pivot: [0.322, 0.45], side: -1 },
+  ],
+};
+/** One beat of an insect's wings (ms): very fast, a blur of wings. */
+const FLUTTER_MS = 90;
+/** Heroes whose back parts beat on the fast insect clock (the others move with their walk). */
+const FLUTTER_HEROES: Partial<Record<AmmoType, true>> = { mantis_blade: true };
+/** Wing beats in one walk loop (HERO_MARCH_MS): about two a second. */
+const WING_BEATS = 54;
 /** Hip line the legs swing from, as a share of the sprite height. */
 const SLICE_HIP = 0.63;
 /** The upper body window ends a bit below the hip and covers the leg tops. */
@@ -788,6 +856,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   // One walk clock for the whole crew, so the gaps between them hold. Kept in state
   // (not a ref) because the values are read while rendering the interpolations.
   const [heroClock] = useState(() => new Animated.Value(0));
+  // the crawlers' own, much slower clock
+  const [crawlClock] = useState(() => new Animated.Value(0));
+  // a very fast clock for insect wings (one beat every FLUTTER_MS): too fast for the walk clock
+  const [flutterClock] = useState(() => new Animated.Value(0));
+  const flutterUp = useMemo(() => flutterClock.interpolate({ inputRange: [0, 0.5, 1], outputRange: ['-11deg', '13deg', '-11deg'] }), [flutterClock]);
+  const flutterDown = useMemo(() => flutterClock.interpolate({ inputRange: [0, 0.5, 1], outputRange: ['12deg', '-10deg', '12deg'] }), [flutterClock]);
   const [badgePulse] = useState(() => new Animated.Value(1));
   const [battlePulse] = useState(() => new Animated.Value(1));
   const [hudEntrance] = useState(() => new Animated.Value(0));
@@ -834,18 +908,31 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     heroClock.stopAnimation();
     heroClock.setValue(0);
     walkAnim.start();
+    const crawlAnim = Animated.loop(
+      Animated.timing(crawlClock, { toValue: 1, duration: CRAWL_MS, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER })
+    );
+    crawlClock.stopAnimation();
+    crawlClock.setValue(0);
+    crawlAnim.start();
+    const flutterAnim = Animated.loop(
+      Animated.timing(flutterClock, { toValue: 1, duration: FLUTTER_MS, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER })
+    );
+    flutterClock.setValue(0);
+    flutterAnim.start();
     pulseAnim.start();
     battlePulseAnim.start();
     glowAnim.start();
     swellAnim.start();
     return () => {
       walkAnim.stop();
+      crawlAnim.stop();
+      flutterAnim.stop();
       pulseAnim.stop();
       battlePulseAnim.stop();
       glowAnim.stop();
       swellAnim.stop();
     };
-  }, [badgePulse, battlePulse, glowPulse, heroClock, hudEntrance, selectedRig, swell]);
+  }, [badgePulse, battlePulse, crawlClock, flutterClock, glowPulse, heroClock, hudEntrance, selectedRig, swell]);
 
   const heroH = s(64);
   const heroSlotW = s(56);
@@ -859,12 +946,18 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   // Feet lift and plant with the distance travelled, so the long walk reads as
   // walking instead of gliding.
   // Shuffled each time the home page opens: the place in this list decides who walks which way and where.
-  const [crewShuffle] = useState(() => CREW_ORDER.map(() => Math.random()));
+  const [crewShuffle] = useState(() => CASTLE_HOME_CREW.map(() => Math.random()));
   const activePatrolOrder: AmmoType[] = useMemo(() => {
     const crew: AmmoType[] = selectedRig !== 'castle'
       ? ['scrap_raider', 'crome_prophet', 'dune_stalker', 'water_keeper', 'magnet_scavenger', 'wardrum_bruiser']
-      : CREW_ORDER;
-    return crew.map((id, i) => ({ id, at: crewShuffle[i] })).sort((a, b) => a.at - b.at).map((c) => c.id);
+      : CASTLE_HOME_CREW;
+    const picked = crew.map((id, i) => ({ id, at: crewShuffle[i] })).sort((a, b) => a.at - b.at).map((c) => c.id);
+    if (selectedRig !== 'castle') return picked;
+    const rest = picked.filter((id) => !CASTLE_HOME_ALWAYS.includes(id)).slice(0, CASTLE_HOME_WALKERS - CASTLE_HOME_ALWAYS.length);
+    // the sure ones take a random place in the line
+    const out = [...rest];
+    CASTLE_HOME_ALWAYS.forEach((id, k) => out.splice(Math.floor(crewShuffle[k] * (out.length + 1)), 0, id));
+    return out;
   }, [crewShuffle, selectedRig]);
 
   // Jungle home (painted dock): the crew walk in one row on the planks, like the reference,
@@ -878,17 +971,136 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       // Front lane to the right, back lane (a bit higher and smaller) to the left, so both show
       // when they pass. The painted dock's planks are narrow, so its lanes are closer together.
       const laneOffset = dir === 1 ? (flatDock ? s(3) : 0) : -s(flatDock ? 7 : 13);
-      const bobAmt = s(1.6);
-      const liftAmt = s(2.6);
+      const scuttle = HOME_GAIT[id] === 'scuttle';
+      const bobAmt = scuttle ? s(0.7) : s(1.6);
+      const gliding = HOME_GAIT[id] === 'glide';
+      const liftAmt = gliding ? 0 : scuttle ? s(1.4) : s(2.6);
       // Short chibi legs (castle crew) swing less, or the feet slide out of the sprite.
-      const swingDeg = SLICE_RIGS[id]?.hip ? 11 : 15;
-      const swayDeg = 1.8;
-      const sideLeanDeg = 2;
+      const swingDeg = gliding ? 0 : scuttle ? 7 : SLICE_RIGS[id]?.hip ? 11 : 15;
+      // (a glider is one piece: turning its upper half alone would tear it from the tail)
+      const swayDeg = gliding ? 0 : scuttle ? 0.6 : 1.8;
+      const sideLeanDeg = gliding ? 0 : scuttle ? 0.5 : 2;
 
       const span = width + s(HERO_WRAP_PX) * 2;
       const strides = Math.max(6, Math.round(span / s(HERO_STRIDE_PX)));
+      const gait: HomeGait = HOME_GAIT[id] ?? 'walk';
+      const hops = Math.max(6, Math.round(span / s(46)));
+      const hopH = s(10);
+      // the snail keeps to the edge of the walk (front lane, near the screen's side), on land:
+      // the back lane sits by the water's edge, so it never goes there
+      const crawlers = activePatrolOrder.filter((h) => HOME_GAIT[h] === 'crawl');
+      const crawlSide: 1 | -1 = crawlers.indexOf(id) % 2 === 0 ? 1 : -1;
+      const crawlHome = crawlSide * (width / 2 - s(48));
+      const crawlLane = flatDock ? s(3) : 0;
 
       const pose = (t: number) => {
+        if (gait === 'crawl') {
+          // creeps to and fro (smooth turns at the ends), its shell pulsing slowly as it slides
+          // (t runs on the crawlers' own slow clock)
+          const u = (t + offset * 0.5) * TAU;
+          const pulse = Math.sin(u * 40);
+          return {
+            pos: crawlHome - crawlSide * (1 - Math.cos(u)) * span * CRAWL_RANGE * 0.5,
+            arc: crawlLane,
+            bodyBob: 0,
+            bodyLean: 0,
+            bodySway: 0,
+            legLAngle: 0,
+            legLLift: 0,
+            legRAngle: 0,
+            legRLift: 0,
+            dust: 0,
+            shadow: 1,
+            facing: (Math.sin(u) >= 0 ? -1 : 1) * crawlSide,
+            fade: 1,
+            squash: 1 - 0.035 * pulse,
+            wing: 0,
+          };
+        }
+        if (gait === 'fly') {
+          // flies along above the road: wing beats lift it (a quick rise, a slower sink), it
+          // leans into the flight and its shadow stays on the ground, small and faint
+          const drift0 = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
+          const d0 = (((t + offset + drift0) % 1) + 1) % 1;
+          const pos = (d0 - 0.5) * span * dir;
+          // wing beats: each downstroke lifts the body a little
+          const beat = (t * WING_BEATS + i * 0.3) * TAU;
+          const flap = Math.sin(beat);
+          const glide = Math.sin((t * 3 + i * 0.21) * TAU);
+          return {
+            pos,
+            arc: laneOffset,
+            bodyBob: -s(32) - s(5) * glide - s(3) * Math.sin(beat - Math.PI / 2),
+            wing: 4 + 16 * flap,
+            bodyLean: 0,
+            bodySway: 0,
+            legLAngle: 0,
+            legLLift: 0,
+            legRAngle: 0,
+            legRLift: 0,
+            dust: 0,
+            shadow: 0.55 + 0.05 * glide,
+            facing: dir,
+            fade: Math.abs(pos) > width / 2 + s(HERO_WRAP_PX - 8) ? 0 : 1,
+            squash: 1 + 0.02 * Math.cos(beat),
+          };
+        }
+        if (gait === 'float') {
+          // hovers along like a jellyfish: no hops, a smooth drift with a slow pulse (it
+          // squeezes, rises a little, then eases down) and a gentle sway
+          const drift0 = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
+          const d0 = (((t + offset + drift0) % 1) + 1) % 1;
+          const pos = (d0 - 0.5) * span * dir;
+          const pulseA = (t * 20 + i * 0.4) * TAU;
+          const pulse = Math.sin(pulseA);
+          return {
+            pos,
+            arc: laneOffset,
+            bodyBob: -s(18) - s(4) * pulse - s(2) * Math.sin((t * 3 + i * 0.2) * TAU),
+            bodyLean: 0,
+            bodySway: 0,
+            legLAngle: 0,
+            legLLift: 0,
+            legRAngle: 0,
+            legRLift: 0,
+            dust: 0,
+            shadow: 0.6,
+            facing: dir,
+            fade: Math.abs(pos) > width / 2 + s(HERO_WRAP_PX - 8) ? 0 : 1,
+            squash: 1 + 0.035 * Math.cos(pulseA),
+            wing: 0,
+          };
+        }
+        if (gait === 'hop') {
+          // bounces along: crouch, spring up and forward, land; no legs to swing
+          const drift0 = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
+          const d0 = (((t + offset + drift0) % 1) + 1) % 1;
+          const hp = d0 * hops;
+          const k = Math.floor(hp);
+          const f = hp - k;
+          const CROUCH = 0.28;
+          const airK = f < CROUCH ? 0 : (f - CROUCH) / (1 - CROUCH);
+          const ease = airK * airK * (3 - 2 * airK);
+          const pos = ((k + ease) / hops - 0.5) * span * dir;
+          const air = Math.sin(Math.PI * airK);
+          return {
+            pos,
+            arc: laneOffset,
+            bodyBob: -hopH * air,
+            bodyLean: 0,
+            bodySway: 0,
+            legLAngle: 0,
+            legLLift: 0,
+            legRAngle: 0,
+            legRLift: 0,
+            dust: f < CROUCH ? Math.sin((Math.PI * f) / CROUCH) : 0,
+            shadow: 1 - 0.3 * air,
+            facing: dir,
+            fade: Math.abs(pos) > width / 2 + s(HERO_WRAP_PX - 8) ? 0 : 1,
+            squash: f < CROUCH ? 1 - 0.13 * Math.sin((Math.PI * f) / CROUCH) : 1 + 0.06 * air,
+            wing: 0,
+          };
+        }
         const drift = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
         const dist = (((t + offset + drift) % 1) + 1) % 1;
         const amp = 1;
@@ -896,7 +1108,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         const pos = (dist - 0.5) * span * dir;
 
         // Gait is driven by distance walked, so the feet keep pace with the body.
-        const stepPhase = dist * strides * TAU;
+        // (a scorpion takes twice the steps: short quick skitters)
+        const stepPhase = dist * strides * (scuttle ? 2 : 1) * TAU;
         const sinStep = Math.sin(stepPhase) * amp;
         const cosStep = Math.cos(stepPhase) * amp;
         const rise = bobAmt * Math.abs(sinStep);
@@ -920,6 +1133,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           facing: dir,
           // (hidden while it jumps from one end back to the other, off screen)
           fade: Math.abs(pos) > width / 2 + s(HERO_WRAP_PX - 8) ? 0 : 1,
+          squash: 1,
+          // the scorpion's tail: a slow sway with a quick twitch now and then
+          wing: scuttle
+            ? 5 * Math.sin((t * 7 + i * 0.3) * TAU) + 3 * Math.pow(Math.sin((t * 4 + i * 0.5) * TAU), 9)
+            : 0,
         };
       };
 
@@ -928,7 +1146,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       const deg = (fn: (f: ReturnType<typeof pose>) => number) =>
         frames.map((f) => `${fn(f).toFixed(2)}deg`);
       const interp = (outputRange: any[]) =>
-        heroClock.interpolate({ inputRange: PHASE_RANGE, outputRange });
+        (gait === 'crawl' ? crawlClock : heroClock).interpolate({ inputRange: PHASE_RANGE, outputRange });
 
       return {
         id,
@@ -946,12 +1164,34 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         dust: interp(num((f) => f.dust)),
         dustScale: interp(num((f) => 0.6 + 0.6 * (1 - f.dust))),
         facing: interp(num((f) => f.facing)),
-        depth: laneOffset,
+        squash: interp(num((f) => f.squash)),
+        wing: interp(deg((f) => f.wing)),
+        wingR: interp(deg((f) => -f.wing)),
+        depth: gait === 'crawl' ? (flatDock ? s(3) : 0) : laneOffset,
         dir,
-        bodyScale: HERO_BODY_SCALE[i] * (dir === 1 ? 1 : 0.94),
+        // the snail creeps: its power follows it at its own slow pace
+        paceK: gait === 'crawl' ? 0 : 1,
+        // the wet trail it leaves: from its home at the edge out to the furthest it has crept
+        // (grows on the way out, stays on the way back, then dries off before the next trip)
+        trail: gait === 'crawl'
+          ? {
+              home: crawlHome,
+              side: crawlSide,
+              len: span * CRAWL_RANGE,
+              grow: interp(PHASE_RANGE.map((t) => {
+                const u = (((t + offset * 0.5) % 1) + 1) % 1;
+                return u < 0.5 ? Math.max(0.001, (1 - Math.cos(u * TAU)) / 2) : 1;
+              })),
+              wet: interp(PHASE_RANGE.map((t) => {
+                const u = (((t + offset * 0.5) % 1) + 1) % 1;
+                return u < 0.85 ? 0.85 : 0.85 * (1 - (u - 0.85) / 0.15);
+              })),
+            }
+          : null,
+        bodyScale: HERO_BODY_SCALE[i % HERO_BODY_SCALE.length] * (dir === 1 ? 1 : 0.94),
       };
     });
-  }, [activePatrolOrder, crewGap, crewReach, flatDock, heroClock, heroSlotW, s, width]);
+  }, [activePatrolOrder, crawlClock, crewGap, crewReach, flatDock, heroClock, heroSlotW, s, width]);
 
 
   const topSlideY = hudEntrance.interpolate({ inputRange: [0, 1], outputRange: [-28, 0] });
@@ -1400,6 +1640,31 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           {/* Heroes in the fortress courtyard */}
           {/* (has a height of its own: Android only looks for touches inside it) */}
           <View key={selectedRig} pointerEvents="box-none" style={[styles.crewLineup, { height: heroH * 1.35 }, crewBottom !== null && { bottom: crewBottom }]}>
+            {/* the crawlers' wet, glistening slime trails on the ground (under every hero) */}
+            {heroMotions.map((motion) => {
+              const tr = motion.trail;
+              if (!tr) return null;
+              // the strip runs from the crawler's home (at the screen edge) inwards
+              const left = width / 2 + (tr.side === 1 ? tr.home - tr.len : tr.home);
+              return (
+                <Animated.View
+                  key={'trail_' + motion.id}
+                  pointerEvents="none"
+                  style={{
+                    position: 'absolute', bottom: s(1) + (flatDock ? s(3) : 0), left, width: tr.len, height: s(5),
+                    opacity: tr.wet,
+                    transformOrigin: tr.side === 1 ? '100% 50%' : '0% 50%',
+                    transform: [{ scaleX: tr.grow }],
+                  }}
+                >
+                  <View style={{ flex: 1, borderRadius: s(3), backgroundColor: 'rgba(186,230,253,0.42)', borderWidth: 1, borderColor: 'rgba(240,249,255,0.55)' }} />
+                  {/* glints of light on the wet line */}
+                  <View style={{ position: 'absolute', left: '18%', top: s(1), width: s(7), height: s(1.5), borderRadius: s(1), backgroundColor: 'rgba(255,255,255,0.9)' }} />
+                  <View style={{ position: 'absolute', left: '55%', top: s(1.5), width: s(5), height: s(1.5), borderRadius: s(1), backgroundColor: 'rgba(255,255,255,0.8)' }} />
+                  <View style={{ position: 'absolute', left: '82%', top: s(1), width: s(4), height: s(1.5), borderRadius: s(1), backgroundColor: 'rgba(255,255,255,0.7)' }} />
+                </Animated.View>
+              );
+            })}
             {[...heroMotions].sort((a, b) => a.depth - b.depth).map((motion) => {
               const rig = HERO_RIGS[motion.id];
               const parts = HERO_RIG_PARTS[motion.id];
@@ -1453,15 +1718,47 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       // soft shadow on the planks under the feet
                       <View pointerEvents="none" style={{ position: 'absolute', bottom: -s(2), width: dW * 0.62, height: s(7), borderRadius: s(7), backgroundColor: 'rgba(60,30,8,0.28)' }} />
                     )}
-                    <HeroTouch id={motion.id} h={heroH} s={s} sky={heroSky} pace={heroPace} dir={motion.dir}>
+                    <HeroTouch id={motion.id} h={heroH} s={s} sky={heroSky} pace={heroPace * motion.paceK} dir={motion.dir}>
                     <Animated.View
                       style={{
                         width: dW,
                         height: dH,
                         transformOrigin: '50% 100%',
-                        transform: [{ translateY: motion.bodyBob }, { scale: motion.bodyScale }, { scaleX: motion.facing }],
+                        transform: [{ translateY: motion.bodyBob }, { scale: motion.bodyScale }, { scaleX: motion.facing }, { scaleY: motion.squash }],
                       }}
                     >
+                      {WING_RIGS[motion.id] ? (
+                        <>
+                          {/* the wing beats behind the body, turning at the shoulder */}
+                          {WING_RIGS[motion.id]!.wings.map((w, k) => (
+                            <Animated.Image
+                              key={k}
+                              source={w.src}
+                              resizeMode="stretch"
+                              style={{
+                                position: 'absolute', left: 0, top: 0, width: dW, height: dH,
+                                transformOrigin: `${dW * w.pivot[0]}px ${dH * w.pivot[1]}px`,
+                                transform: [{ rotate: w.side === 1 ? motion.wing : motion.wingR }],
+                              }}
+                            />
+                          ))}
+                          <Image source={WING_RIGS[motion.id]!.body} resizeMode="stretch" style={{ position: 'absolute', left: 0, top: 0, width: dW, height: dH }} />
+                        </>
+                      ) : (
+                      <>
+                      {(BACK_PARTS[motion.id] ?? []).map((part, k) => (
+                        // tail / wings, behind everything, moving from where they are fixed
+                        <Animated.Image
+                          key={'part' + k}
+                          source={part.src}
+                          resizeMode="stretch"
+                          style={{
+                            position: 'absolute', left: 0, top: 0, width: dW, height: dH,
+                            transformOrigin: `${dW * part.pivot[0]}px ${dH * part.pivot[1]}px`,
+                            transform: [{ rotate: FLUTTER_HEROES[motion.id] ? (part.side === 1 ? flutterUp : flutterDown) : part.side === 1 ? motion.wing : motion.wingR }],
+                          }}
+                        />
+                      ))}
                       {/* legs first, the upper body covers their tops */}
                       {legWin(0, splitX, splitX * 0.6, motion.legLRotate, motion.legLLift)}
                       {legWin(splitX, dW - splitX, (dW - splitX) * 0.4, motion.legRRotate, motion.legRLift)}
@@ -1479,6 +1776,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       >
                         {fullImg(0, 0)}
                       </Animated.View>
+                      </>
+                      )}
                     </Animated.View>
                     </HeroTouch>
                   </Animated.View>
