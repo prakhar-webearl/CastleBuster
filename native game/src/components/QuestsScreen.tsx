@@ -23,6 +23,7 @@ import {
   TaskProgress,
   TIER_NAMES,
 } from '../features/economy/dailyTasks';
+import { formatAmount } from '../utils/formatAmount';
 
 /** Clipboard with tick: the QUESTS button icon on the home page. */
 export function TasksIcon({ size }: { size: number }) {
@@ -346,7 +347,7 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
         {icon}
         <View style={styles.resPlus}><Text style={styles.resPlusText}>+</Text></View>
       </View>
-      <OutlineText style={styles.resText} strokeWidth={s(1.4)}>{Math.max(0, n - reward.pending[key] - (chest?.[key] ?? 0)).toLocaleString()}</OutlineText>
+      <OutlineText style={styles.resText} strokeWidth={s(1.4)}>{formatAmount(n - reward.pending[key] - (chest?.[key] ?? 0))}</OutlineText>
     </Animated.View>
   );
 

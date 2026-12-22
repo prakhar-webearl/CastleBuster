@@ -57,9 +57,9 @@ export const BUILD_WEIGHT = {
   rigUpgrade: { iron: 2, steel: 2.25, brickwood: 2.5, brick: 2.75, stone: 3 } as Record<string, number>,
 };
 
-/** Gems to finish a build right now: 1 gem per 2 minutes left (at least 1). 2 hours = 60 gems. */
+/** Gems to finish a build right now: 1 gem per minute left (part of a minute = 1 more, at least 1). */
 export function buildFinishGems(secondsLeft: number): number {
-  return Math.max(1, Math.ceil(secondsLeft / 120));
+  return Math.max(1, Math.ceil(secondsLeft / 60));
 }
 
 /** "45s", "12m", "1h 05m" */

@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { TouchableOpacity } from './SoundTouchable';
 import { HudStrokeText as OutlineText } from './GameText';
-import { GiftIcon, ResIcon } from './MenuIcons';
+import { ResIcon } from './MenuIcons';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
+
+const MAILBOX_GIFT_ICON = require('../../assets/common/icons/mailbox_gift.png');
 
 type FilterKey = 'all' | 'unread' | 'important' | 'event' | 'vote';
 
@@ -155,7 +157,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                       style={styles.msgCard}
                     >
                       <View style={styles.msgIconWrap}>
-                        <GiftIcon size={s(38)} />
+                        <Image source={MAILBOX_GIFT_ICON} style={{ width: s(42), height: s(42) }} resizeMode="contain" />
                       </View>
                       <View style={styles.msgBody}>
                         <OutlineText style={styles.msgTitle} strokeWidth={s(1.3)} numberOfLines={1}>{msg.title}</OutlineText>

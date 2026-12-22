@@ -44,6 +44,7 @@ import { GameText, HudStrokeText as OutlineText } from './GameText';
 import { AMMO_CONFIGS } from '../game/castleLayouts';
 import { HERO_ICONS } from '../features/units/heroIcons';
 import { IconLabel, ResIcon, ResourceIconName } from './MenuIcons';
+import { formatAmount } from '../utils/formatAmount';
 
 
 const CREW_PORTRAITS: Record<AmmoType, any> = {
@@ -283,7 +284,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   // On the War Rig crew seats are the castle's blocks, tower windows and wings (one hero each).
   const rigBoxTotal = rigSeatCount(warRigBoxes);
   const rigBoxCount = isRig ? rigBoxTotal : undefined;
-  const battleCrew = equippedIds.slice(0, isRig ? rigBoxTotal : 6);
+  // (the castle has CASTLE_HERO_SLOTS crew rooms: every one of them counts, not just the first 6)
+  const battleCrew = equippedIds.slice(0, isRig ? rigBoxTotal : CASTLE_HERO_SLOTS);
   const inBattle = (id: AmmoType) => battleCrew.includes(id);
   const rigSeats = normalizeRigCrewBoxes(rigCrewBoxes, warRigBoxes);
   const rigOccupants: Record<number, any> = {};
@@ -690,7 +692,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
               <View style={styles.heroPill}>
                 <View style={styles.heroPillBg} />
                 <ResIcon name="coin" size={s(30)} />
-                <OutlineText style={styles.heroPillText} strokeWidth={s(1.3)}>{coins.toLocaleString()}</OutlineText>
+                <OutlineText style={styles.heroPillText} strokeWidth={s(1.3)}>{formatAmount(coins)}</OutlineText>
               </View>
               <TouchableOpacity activeOpacity={0.85} onPress={() => setShowCardsModal(true)} style={styles.heroPill} accessibilityRole="button" accessibilityLabel="Hero cards">
                 <View style={styles.heroPillBg} />
@@ -1034,7 +1036,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
               <View style={styles.heroPill}>
                 <View style={styles.heroPillBg} />
                 <ResIcon name="coin" size={s(30)} />
-                <OutlineText style={styles.heroPillText} strokeWidth={s(1.3)}>{coins.toLocaleString()}</OutlineText>
+                <OutlineText style={styles.heroPillText} strokeWidth={s(1.3)}>{formatAmount(coins)}</OutlineText>
               </View>
               <TouchableOpacity activeOpacity={0.85} onPress={() => setShowCardsModal(true)} style={styles.heroPill} accessibilityRole="button" accessibilityLabel="Hero cards">
                 <View style={styles.heroPillBg} />

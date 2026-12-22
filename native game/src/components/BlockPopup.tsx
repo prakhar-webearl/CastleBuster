@@ -34,14 +34,25 @@ export interface BlockPopupProps {
   timeText: string;
   coins?: number;
   wood?: number;
+  /** gems needed (finish a build now) */
+  gems?: number;
   haveCoins: number;
   haveWood: number;
+  haveGems?: number;
+  /** a gem price on the button (finish now): shown with a gem in front of the label */
+  buttonGems?: number;
   /** null = no button (max level) */
   buttonLabel: string | null;
   buttonEnabled: boolean;
   onPress: () => void;
   /** a line under everything (hint or lock reason) */
   note?: string;
+  /** show the tile pictures whole (e.g. a builder) instead of filling the tile */
+  tileContain?: boolean;
+  /** no time chip (e.g. hiring a builder), only the price */
+  hideTime?: boolean;
+  /** over the stat box, e.g. "Block level" (default) / "Builders" */
+  levelTitle?: string;
 }
 
 function Stopwatch({ size }: { size: number }) {
@@ -117,7 +128,7 @@ export default function BlockPopup(p: BlockPopupProps) {
               </View>
               <LinearGradient colors={['#35B5FF', '#0D6BE8']} style={styles.levelBox}>
                 <View style={{ alignItems: 'center', transform: [{ skewX: '4deg' }] }}>
-                  <OutlineText style={styles.levelTitle} strokeWidth={s(1.1)}>Block level</OutlineText>
+                  <OutlineText style={styles.levelTitle} strokeWidth={s(1.1)}>{p.levelTitle ?? 'Block level'}</OutlineText>
                   <OutlineText style={styles.levelText} strokeWidth={s(1.4)}>{p.levelText}</OutlineText>
                 </View>
               </LinearGradient>
@@ -126,13 +137,13 @@ export default function BlockPopup(p: BlockPopupProps) {
             {/* block now → block after */}
             <View style={styles.blocks}>
               <View style={styles.tile}>
-                {p.fromImg ? <Image source={p.fromImg} style={styles.tileImg} resizeMode="cover" /> : <Plus size={s(30)} />}
+                {p.fromImg ? <Image source={p.fromImg} style={p.tileContain ? styles.tileImgWhole : styles.tileImg} resizeMode={p.tileContain ? 'contain' : 'cover'} /> : <Plus size={s(30)} />}
               </View>
               {p.toImg ? (
                 <>
                   <Arrow size={s(24)} />
                   <View style={[styles.tile, styles.tileNext]}>
-                    <Image source={p.toImg} style={styles.tileImg} resizeMode="cover" />
+                    <Image source={p.toImg} style={p.tileContain ? styles.tileImgWhole : styles.tileImg} resizeMode={p.tileContain ? 'contain' : 'cover'} />
                   </View>
                 </>
               ) : null}
@@ -141,6 +152,7 @@ export default function BlockPopup(p: BlockPopupProps) {
             {/* time + resources */}
             {p.buttonLabel !== null && (
               <View style={styles.costs}>
+                {!p.hideTime && (
                 <View style={styles.costCol}>
                   <OutlineText style={styles.costTitle} strokeWidth={s(1.1)}>{`Time to ${p.title.toLowerCase()}:`}</OutlineText>
                   <View style={styles.chip}>
@@ -148,6 +160,7 @@ export default function BlockPopup(p: BlockPopupProps) {
                     <OutlineText style={styles.chipText} strokeWidth={s(1.2)}>{p.timeText}</OutlineText>
                   </View>
                 </View>
+                )}
                 <View style={styles.costCol}>
                   <OutlineText style={styles.costTitle} strokeWidth={s(1.1)}>Resources needed:</OutlineText>
                   <View style={styles.chipRow}>
@@ -155,6 +168,12 @@ export default function BlockPopup(p: BlockPopupProps) {
                       <View style={styles.chip}>
                         <ResIcon name="coin" size={s(19)} />
                         <OutlineText style={[styles.chipText, short(p.coins, p.haveCoins) && styles.bad]} strokeWidth={s(1.2)}>{String(p.coins)}</OutlineText>
+                      </View>
+                    ) : null}
+                    {p.gems ? (
+                      <View style={styles.chip}>
+                        <ResIcon name="gem" size={s(19)} />
+                        <OutlineText style={[styles.chipText, short(p.gems, p.haveGems ?? 0) && styles.bad]} strokeWidth={s(1.2)}>{String(p.gems)}</OutlineText>
                       </View>
                     ) : null}
                     {p.wood ? (
@@ -190,8 +209,9 @@ export default function BlockPopup(p: BlockPopupProps) {
               accessibilityRole="button"
             >
               <LinearGradient colors={p.buttonEnabled ? ['#A6F038', '#52C41A'] : ['#8A93A8', '#5E667A']} style={styles.btnFill}>
-                <View style={{ transform: [{ skewX: '6deg' }] }}>
-                  <OutlineText style={styles.btnText} strokeWidth={s(1.6)}>{p.buttonLabel}</OutlineText>
+                <View style={{ transform: [{ skewX: '6deg' }], flexDirection: 'row', alignItems: 'center', gap: s(6) }}>
+                  {p.buttonGems ? <ResIcon name="gem" size={s(22)} /> : null}
+                  <OutlineText style={styles.btnText} strokeWidth={s(1.6)}>{p.buttonGems ? `${p.buttonGems}  ${p.buttonLabel}` : p.buttonLabel}</OutlineText>
                 </View>
               </LinearGradient>
             </TouchableOpacity>
@@ -250,6 +270,7 @@ const RAW_STYLES = StyleSheet.create({
   },
   tileNext: { borderColor: '#080B14' },
   tileImg: { width: '100%', height: '100%' },
+  tileImgWhole: { width: '94%', height: '94%' },
   costs: { flexDirection: 'row', justifyContent: 'space-around', gap: 10 },
   costCol: { alignItems: 'center', gap: 4 },
   costTitle: { fontSize: 11, color: '#FFFFFF' },

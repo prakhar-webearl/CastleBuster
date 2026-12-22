@@ -60,7 +60,9 @@ import { currentRig, RigBuildJob, rigBuildViews } from '../features/castle/inPro
 import CastleView, { CASTLE_ART } from './CastleView';
 import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { NATIVE_DRIVER } from '../utils/animation';
+import { ARENA_BUILDER_COUNT, ARENA_BUILDER_GEMS, ARENA_BUILDER_NAMES, castleJobs, freeArenaBuilder } from '../features/castle/arenaBuilders';
 import { IconLabel, ResIcon } from './MenuIcons';
+import { formatAmount } from '../utils/formatAmount';
 
 const CASTLE_UI_ICONS = {
   castleUp: require('../../assets/castle_icons/castle_up.png'),
@@ -72,7 +74,12 @@ const CASTLE_UI_ICONS = {
 /** Dark charcoal-slate fill matching the Home Page HUD panels. */
 const STEEL = ['#252934', '#12151C'] as const;
 
-const BUILDER_PORTRAIT = require('../../assets/heroes/castle/crew_goblin_bomber.webp');
+/** The three arena builders (the castle); Mad Max has the Forge Hammer. */
+const ARENA_BUILDER_PORTRAITS = [
+  require('../../assets/heroes/builder/arena/builder1_portrait.webp'),
+  require('../../assets/heroes/builder/arena/builder2_portrait.webp'),
+  require('../../assets/heroes/builder/arena/builder3_portrait.webp'),
+];
 const BUILDER_PORTRAIT_MADMAX = require('../../assets/heroes/madmax/crew_forge_hammer.webp');
 
 const HULL_SPRITES: Record<BlockMaterial, any> = {
@@ -109,6 +116,9 @@ interface CastleBuilderProps {
   onFinishRigWithGems?: (index: number, gemCost: number) => void;
   onBuildBlock: (col: number, row: number, defId: string) => void;
   onFinishWithGems: (col: number, row: number, gemCost: number) => void;
+  /** Arena builders hired (1..3) and hiring the next one with gems. */
+  arenaBuilders?: number;
+  onHireBuilder?: (slot: number) => void;
   onUpgradeCell: (col: number, row: number) => void;
   onBack: () => void;
 }
@@ -246,6 +256,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   onBack,
   rigBuild = {},
   onFinishRigWithGems,
+  arenaBuilders = 1,
+  onHireBuilder,
 }) => {
   const { s, fs, height } = useResponsive();
   const compact = height < 420;
@@ -297,15 +309,36 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     return () => clearInterval(id);
   }, [hasBuilding]);
 
-  // One builder: busy while any castle block or rig box is being built.
-  const builderLeftSec = Math.max(
-    0,
-    ...castle.map((c) => (c.buildEndsAt && c.buildEndsAt > nowMs ? Math.ceil((c.buildEndsAt - nowMs) / 1000) : 0)),
-    ...Object.values(rigBuild).map((b) => (b.end > nowMs ? Math.ceil((b.end - nowMs) / 1000) : 0))
-  );
-  const builderBusy = builderLeftSec > 0;
+  // War rig (Mad Max): one builder, busy while any rig box is being built.
+  const rigLeftSec = Math.max(0, ...Object.values(rigBuild).map((b) => (b.end > nowMs ? Math.ceil((b.end - nowMs) / 1000) : 0)));
+  const rigBuilderBusy = rigLeftSec > 0;
+  const rigBusyTime = formatBuildTime(rigLeftSec);
+  const rigBusyMsg = `🔨 Builder is busy (${rigBusyTime}). Wait, or finish the build with gems.`;
+  // Castle (arena): up to three builders, one block each. Busy = every hired builder has a job;
+  // the time shown is until the first of them is free.
+  const jobs = castleJobs(castle, nowMs);
+  const freeSlot = freeArenaBuilder(castle, arenaBuilders, nowMs);
+  const builderBusy = freeSlot < 0;
+  const builderLeftSec = builderBusy ? Math.min(...jobs.map((c) => Math.ceil((c.buildEndsAt! - nowMs) / 1000))) : 0;
   const busyTime = formatBuildTime(builderLeftSec);
-  const busyMsg = `🔨 Builder is busy (${busyTime}). Wait, or finish the build with gems.`;
+  const busyMsg =
+    arenaBuilders < ARENA_BUILDER_COUNT
+      ? `🔨 All builders are busy (${busyTime}). Hire another builder with gems, or finish a build.`
+      : `🔨 All 3 builders are busy (${busyTime}). Wait, or finish a build with gems.`;
+  /** Portrait for the build / upgrade popup: the builder who would take the job. */
+  const nextBuilderImg = ARENA_BUILDER_PORTRAITS[Math.max(0, freeSlot)];
+  const jobOf = (slot: number) => jobs.find((c) => (c.builderSlot ?? 0) === slot);
+  // all builders busy: the job that ends first, and its finish-now price (frees a builder)
+  const soonestJob = builderBusy ? jobs.reduce((a, c) => (c.buildEndsAt! < a.buildEndsAt! ? c : a), jobs[0]) : undefined;
+  const soonestGems = soonestJob ? buildFinishGems(builderLeftSec) : 0;
+  const finishSoonest = () => {
+    if (!soonestJob || gems < soonestGems) return;
+    onFinishWithGems(soonestJob.col, soonestJob.row, soonestGems);
+    showToast('Builder is free!');
+  };
+  const [hireSlot, setHireSlot] = useState<number | null>(null);
+  // "Finish now" popup for a job in progress: a castle block or a war-rig box
+  const [finishJob, setFinishJob] = useState<{ kind: 'castle'; col: number; row: number } | { kind: 'rig'; index: number } | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -381,8 +414,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     }
     const target = cell ?? ghostCells[0];
     const cost = getRigBuildCost(warRigBoxes, target);
-    if (builderBusy) {
-      showToast(busyMsg);
+    if (rigBuilderBusy) {
+      showToast(rigBusyMsg);
       return;
     }
     if (coins < cost.coins || wood < cost.wood) {
@@ -401,12 +434,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const selGemCost = selBuild ? buildFinishGems(selBuild.remSec) : 0;
   const finishSelBox = () => {
     if (rigBoxSel === null || !selBuild) return;
-    if (gems < selGemCost) {
-      showToast(`Need ${selGemCost} gems.`);
-      return;
-    }
-    onFinishRigWithGems?.(rigBoxSel, selGemCost);
-    showToast(`${boxLabel(rigBoxSel)} finished!`);
+    setFinishJob({ kind: 'rig', index: rigBoxSel });
   };
   const upgradeSelBox = () => {
     if (rigBoxSel === null || !selMat || !selUp) return;
@@ -414,8 +442,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
       showToast(`LV ${getRigBoxLevel(selUp.next)} ${RIG_MATERIAL_LABEL[selUp.next]} unlocks at ${mmLabel(selUpLockArena)}`);
       return;
     }
-    if (builderBusy) {
-      showToast(busyMsg);
+    if (rigBuilderBusy) {
+      showToast(rigBusyMsg);
       return;
     }
     if (coins < selUp.coins || wood < selUp.wood) {
@@ -459,13 +487,13 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={upgradeSelBox}
-            style={[styles.rigUpgradeButton, row && styles.rigBtnCompact, !builderBusy && coins >= selUp.coins && wood >= selUp.wood && styles.rigUpgradeButtonReady]}
+            style={[styles.rigUpgradeButton, row && styles.rigBtnCompact, !rigBuilderBusy && coins >= selUp.coins && wood >= selUp.wood && styles.rigUpgradeButtonReady]}
           >
-            <GameText style={!builderBusy && coins >= selUp.coins && wood >= selUp.wood ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
+            <GameText style={!rigBuilderBusy && coins >= selUp.coins && wood >= selUp.wood ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
               {`${boxLabel(rigBoxSel!)}: LV ${getRigBoxLevel(selMat)} → LV ${getRigBoxLevel(selUp.next)} ${RIG_MATERIAL_LABEL[selUp.next].toUpperCase()}`}
             </GameText>
-            {builderBusy ? (
-              <Text style={styles.rigUpgradeSub}>{`BUILDER BUSY  •  ${busyTime}`}</Text>
+            {rigBuilderBusy ? (
+              <Text style={styles.rigUpgradeSub}>{`BUILDER BUSY  •  ${rigBusyTime}`}</Text>
             ) : (
             <View style={styles.rigCostRow}>
               <IconLabel icon="coin" size={s(13)} textStyle={styles.rigUpgradeSub}>{selUp.coins}</IconLabel>
@@ -487,13 +515,13 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={() => addRigBox()}
-          style={[styles.rigUpgradeButton, { transform: [{ skewX: '-6deg' }] }, row && styles.rigBtnCompact, addArenaOk && canAffordAdd && !builderBusy && styles.rigUpgradeButtonReady]}
+          style={[styles.rigUpgradeButton, { transform: [{ skewX: '-6deg' }] }, row && styles.rigBtnCompact, addArenaOk && canAffordAdd && !rigBuilderBusy && styles.rigUpgradeButtonReady]}
         >
-          <GameText style={addArenaOk && canAffordAdd && !builderBusy ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
+          <GameText style={addArenaOk && canAffordAdd && !rigBuilderBusy ? [styles.rigUpgradeTitle, styles.rigUpgradeTitleReady] : styles.rigUpgradeTitle} numberOfLines={1}>
             {baseTooWeak ? `BASE TOO WEAK` : !addArenaOk ? (levelCapped ? `LEVEL ${rigLevel} FULL  ${rigPieces}/${rigMaxPieces}` : `NEXT FLOOR LOCKED`) : addWhat === 'wing' ? `ADD SIDE WING` : addWhat === 'tower' ? `ADD TOWER` : addWhat === 'towerTop' ? `ADD TOWER TOP` : `ADD BLOCK ${boxCount + 1} / ${MAX_RIG_BOXES}`}
           </GameText>
-          {addArenaOk && builderBusy ? (
-            <Text style={styles.rigUpgradeSub}>{`BUILDER BUSY  •  ${busyTime}`}</Text>
+          {addArenaOk && rigBuilderBusy ? (
+            <Text style={styles.rigUpgradeSub}>{`BUILDER BUSY  •  ${rigBusyTime}`}</Text>
           ) : addArenaOk ? (
             <View style={styles.rigCostRow}>
               <IconLabel icon="coin" size={s(13)} textStyle={styles.rigUpgradeSub}>{addCost.coins}</IconLabel>
@@ -586,7 +614,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                   <Text style={styles.resPlusText}>+</Text>
                 </View>
               </View>
-              <GameText style={styles.resValue}>{coins}</GameText>
+              <GameText style={styles.resValue}>{formatAmount(coins)}</GameText>
             </View>
             <View style={styles.resPill}>
               <View style={styles.resIconWrap}>
@@ -595,7 +623,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                   <Text style={styles.resPlusText}>+</Text>
                 </View>
               </View>
-              <GameText style={styles.resValue}>{wood}</GameText>
+              <GameText style={styles.resValue}>{formatAmount(wood)}</GameText>
             </View>
             <View style={styles.resPill}>
               <View style={styles.resIconWrap}>
@@ -604,7 +632,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                   <Text style={styles.resPlusText}>+</Text>
                 </View>
               </View>
-              <GameText style={styles.resValue}>{gems}</GameText>
+              <GameText style={styles.resValue}>{formatAmount(gems)}</GameText>
             </View>
           </View>
 
@@ -776,7 +804,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                   onPressBlock={setInspectTarget}
                   ghosts={castleGhosts}
                   onPressGhost={pressCastleGhost}
-                  onPressBuilding={(cell, remSec) => onFinishWithGems(cell.col, cell.row, buildFinishGems(remSec))}
+                  onPressBuilding={(cell) => setFinishJob({ kind: 'castle', col: cell.col, row: cell.row })}
                   renderBuilding={(_, remSec) => (
                     <View style={styles.gemFinishPill} pointerEvents="none">
                       <IconLabel icon="gem" size={s(10)} textStyle={styles.gemFinishText}>{buildFinishGems(remSec)}</IconLabel>
@@ -830,22 +858,50 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
 
           {/* Right: builder card + arena milestones (reference style) */}
           <View style={styles.rightCol}>
+            {selectedRig === 'war_rig' ? (
             <View style={styles.workerCard}>
               <FlatFill colors={['#6BD34A', '#2E9A2A']} style={styles.workerAvatar}>
-                <Image
-                  source={arenaIndex >= 29 ? BUILDER_PORTRAIT_MADMAX : BUILDER_PORTRAIT}
-                  style={styles.workerAvatarImg}
-                  resizeMode="contain"
-                />
+                <Image source={BUILDER_PORTRAIT_MADMAX} style={styles.workerAvatarImg} resizeMode="contain" />
               </FlatFill>
               <FlatFill colors={['#FF9A3D', '#E25A12']} style={styles.workerHammer}>
                 <Image source={CASTLE_UI_ICONS.hammer} style={{ width: s(28), height: s(28) }} resizeMode="contain" />
-                <GameText style={styles.workerLvl}>{builderBusy ? busyTime : 'FREE'}</GameText>
+                <GameText style={styles.workerLvl}>{rigBuilderBusy ? rigBusyTime : 'FREE'}</GameText>
               </FlatFill>
               <View style={styles.workerInfoDot}>
                 <GameText style={styles.workerInfoDotText}>i</GameText>
               </View>
             </View>
+            ) : (
+            // the three arena builders: hired ones show FREE or their job's time, the others a gem price
+            <View style={styles.crewRow}>
+              {ARENA_BUILDER_PORTRAITS.map((img, slot) => {
+                const hired = slot < arenaBuilders;
+                const job = hired ? jobOf(slot) : undefined;
+                const left = job ? Math.ceil((job.buildEndsAt! - nowMs) / 1000) : 0;
+                return (
+                  <TouchableOpacity
+                    key={slot}
+                    activeOpacity={0.85}
+                    accessibilityLabel={hired ? `Builder ${slot + 1}` : `Hire builder ${slot + 1}`}
+                    onPress={() => {
+                      if (hired) showToast(job ? `🔨 ${ARENA_BUILDER_NAMES[slot]} is building (${formatBuildTime(left)})` : `🔨 ${ARENA_BUILDER_NAMES[slot]} is free`);
+                      else if (slot > arenaBuilders) showToast(`Hire builder ${arenaBuilders + 1} first`);
+                      else setHireSlot(slot);
+                    }}
+                  >
+                    <FlatFill colors={hired ? ['#6BD34A', '#2E9A2A'] : ['#8C8F99', '#5B5E68']} style={styles.crewTile}>
+                      <Image source={img} style={[styles.crewImg, !hired && { opacity: 0.55 }]} resizeMode="contain" />
+                      <View style={[styles.crewTag, job ? styles.crewTagBusy : hired ? styles.crewTagFree : styles.crewTagLocked]}>
+                        <GameText style={styles.crewTagText} numberOfLines={1}>
+                          {hired ? (job ? formatBuildTime(left) : 'FREE') : `💎${ARENA_BUILDER_GEMS[slot]}`}
+                        </GameText>
+                      </View>
+                    </FlatFill>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            )}
 
             {(() => {
               // What the next arenas give: castle = more blocks / Stone / Iron; war rig = new block levels.
@@ -935,18 +991,133 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           </View>
         )}
 
+        {/* Finish a build now with gems (same popup as build / upgrade): 1 gem per minute left */}
+        {(() => {
+          if (!finishJob) return null;
+          const tiers = castleConfig.tierStats as Record<string, { hp: number }>;
+          const lv = (m: BlockMaterial) => (m === 'reinforced' ? 3 : m === 'stone' ? 2 : 1);
+          let endsAt = 0;
+          let name = '';
+          let portrait = BUILDER_PORTRAIT_MADMAX;
+          let statValue: string | number = '';
+          let statGain: string | undefined;
+          let levelText = '';
+          let fromImg: any = null;
+          let toImg: any = null;
+          let note = '';
+          if (finishJob.kind === 'castle') {
+            const c = castle.find((x) => x.col === finishJob.col && x.row === finishJob.row);
+            endsAt = c?.buildEndsAt ?? 0;
+            if (c) {
+              name = `${MAT_LABEL[c.material]} Block`;
+              portrait = ARENA_BUILDER_PORTRAITS[(c.builderSlot ?? 0) % ARENA_BUILDER_PORTRAITS.length];
+              const hpTo = tiers[c.material]?.hp ?? 0;
+              const hpFrom = c.fromMaterial ? tiers[c.fromMaterial]?.hp ?? 0 : 0;
+              statValue = c.fromMaterial ? hpFrom : 0;
+              statGain = `+${hpTo - hpFrom}`;
+              levelText = c.fromMaterial ? `LV ${lv(c.fromMaterial)} → ${lv(c.material)}` : `LV ${lv(c.material)}`;
+              fromImg = c.fromMaterial ? blockArt(c.fromMaterial, c.col) : null;
+              toImg = blockArt(c.material, c.col);
+              note = `${CASTLE_COL_NAMES[c.col]} • Floor ${c.row + 1}  •  1 gem per minute left`;
+            }
+          } else {
+            endsAt = rigBuild[finishJob.index]?.end ?? 0;
+            name = boxLabel(finishJob.index);
+            statValue = '-';
+            levelText = 'Building';
+            note = '1 gem per minute left';
+          }
+          const left = Math.ceil((endsAt - nowMs) / 1000);
+          if (left <= 0) {
+            // done (or finished) while the popup was open
+            setTimeout(() => setFinishJob(null), 0);
+            return null;
+          }
+          const cost = buildFinishGems(left);
+          return (
+            <BlockPopup
+              visible
+              title="Finish"
+              onClose={() => setFinishJob(null)}
+              builderImg={portrait}
+              builderTag={formatBuildTime(left)}
+              name={name}
+              statLabel="HP"
+              statValue={statValue}
+              statGain={statGain}
+              levelText={levelText}
+              fromImg={fromImg}
+              toImg={toImg}
+              timeText={formatBuildTime(left)}
+              gems={cost}
+              haveGems={gems}
+              haveCoins={coins}
+              haveWood={wood}
+              buttonLabel="Finish Now"
+              buttonGems={cost}
+              buttonEnabled={gems >= cost}
+              onPress={() => {
+                if (finishJob.kind === 'castle') onFinishWithGems(finishJob.col, finishJob.row, cost);
+                else onFinishRigWithGems?.(finishJob.index, cost);
+                showToast('Build finished!');
+                setFinishJob(null);
+              }}
+              note={gems >= cost ? note : `Need ${cost} gems (you have ${gems})`}
+            />
+          );
+        })()}
+
+        {/* Hire the next arena builder with gems (same popup as build / upgrade) */}
+        {hireSlot !== null && (
+          <BlockPopup
+            visible
+            title="Hire"
+            onClose={() => setHireSlot(null)}
+            builderImg={ARENA_BUILDER_PORTRAITS[hireSlot]}
+            builderTag="NEW"
+            name={ARENA_BUILDER_NAMES[hireSlot]}
+            statLabel="BUILD AT ONCE"
+            statValue={arenaBuilders}
+            statGain="+1"
+            levelTitle="Builders"
+            levelText={`${arenaBuilders} → ${arenaBuilders + 1}`}
+            fromImg={ARENA_BUILDER_PORTRAITS[hireSlot - 1]}
+            toImg={ARENA_BUILDER_PORTRAITS[hireSlot]}
+            tileContain
+            hideTime
+            timeText=""
+            gems={ARENA_BUILDER_GEMS[hireSlot]}
+            haveGems={gems}
+            haveCoins={coins}
+            haveWood={wood}
+            buttonLabel="Hire"
+            buttonGems={ARENA_BUILDER_GEMS[hireSlot]}
+            buttonEnabled={gems >= ARENA_BUILDER_GEMS[hireSlot]}
+            onPress={() => {
+              onHireBuilder?.(hireSlot);
+              showToast(`${ARENA_BUILDER_NAMES[hireSlot]} joined your crew!`);
+              setHireSlot(null);
+            }}
+            note={
+              gems >= ARENA_BUILDER_GEMS[hireSlot]
+                ? `Build ${hireSlot + 1} blocks at the same time`
+                : `Need ${ARENA_BUILDER_GEMS[hireSlot]} gems (you have ${gems})`
+            }
+          />
+        )}
+
         {/* Build: every new block is a Timber Wall (stone and iron come from upgrading it) */}
         {(() => {
           const def = allDefs[0];
           const wCost = def?.cost?.wood ?? 0;
           const cCost = def?.cost?.coins ?? 0;
-          const ok = !!def && wood >= wCost && coins >= cCost && !builderBusy;
+          const ok = builderBusy ? gems >= soonestGems : !!def && wood >= wCost && coins >= cCost;
           return (
             <BlockPopup
               visible={!!buildTarget}
               title="Build"
               onClose={() => setBuildTarget(null)}
-              builderImg={arenaIndex >= 29 ? BUILDER_PORTRAIT_MADMAX : BUILDER_PORTRAIT}
+              builderImg={nextBuilderImg}
               builderTag={builderBusy ? busyTime : 'FREE'}
               name={def?.name ?? 'Timber Wall'}
               statLabel="HP"
@@ -960,15 +1131,24 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               wood={wCost}
               haveCoins={coins}
               haveWood={wood}
-              buttonLabel={builderBusy ? `Busy ${busyTime}` : 'Build'}
+              buttonLabel={builderBusy ? 'Finish Now' : 'Build'}
+              buttonGems={builderBusy ? soonestGems : undefined}
               buttonEnabled={ok}
               onPress={() => {
+                if (builderBusy) {
+                  finishSoonest();
+                  return;
+                }
                 if (buildTarget && def) {
                   onBuildBlock(buildTarget.col, buildTarget.row, def.id);
                   setBuildTarget(null);
                 }
               }}
-              note={buildTarget ? `${CASTLE_COL_NAMES[buildTarget.col]} • Floor ${buildTarget.row + 1}  •  Upgrade later: Wood → Stone → Iron` : undefined}
+              note={
+                builderBusy
+                  ? `All builders busy (${busyTime}) • finish a build now to free one`
+                  : buildTarget ? `${CASTLE_COL_NAMES[buildTarget.col]} • Floor ${buildTarget.row + 1}  •  Upgrade later: Wood → Stone → Iron` : undefined
+              }
             />
           );
         })()}
@@ -983,13 +1163,13 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           const lvOf = (m: BlockMaterial) => (m === 'reinforced' ? 3 : m === 'stone' ? 2 : 1);
           const hpNow = cell ? tiers[cell.material]?.hp ?? 0 : 0;
           const hpNext = upg ? tiers[upg.next]?.hp ?? 0 : 0;
-          const canUp = !!upg && coins >= upg.cost && !tierLocked && !builderBusy;
+          const canUp = !!upg && !tierLocked && (builderBusy ? gems >= soonestGems : coins >= upg.cost);
           return (
             <BlockPopup
               visible={!!cell}
               title="Upgrade"
               onClose={() => setInspectTarget(null)}
-              builderImg={arenaIndex >= 29 ? BUILDER_PORTRAIT_MADMAX : BUILDER_PORTRAIT}
+              builderImg={nextBuilderImg}
               builderTag={builderBusy ? busyTime : 'FREE'}
               name={cell ? `${MAT_LABEL[cell.material]} Block` : ''}
               statLabel="HP"
@@ -1002,9 +1182,14 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               coins={upg?.cost}
               haveCoins={coins}
               haveWood={wood}
-              buttonLabel={!upg ? null : builderBusy ? `Busy ${busyTime}` : tierLocked ? `🔒 Arena ${reqArena}` : 'Upgrade'}
+              buttonLabel={!upg ? null : tierLocked ? `🔒 Arena ${reqArena}` : builderBusy ? 'Finish Now' : 'Upgrade'}
+              buttonGems={upg && !tierLocked && builderBusy ? soonestGems : undefined}
               buttonEnabled={canUp}
               onPress={() => {
+                if (builderBusy) {
+                  finishSoonest();
+                  return;
+                }
                 if (cell) {
                   onUpgradeCell(cell.col, cell.row);
                   setInspectTarget(null);
@@ -1014,6 +1199,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 !cell ? undefined
                   : !upg ? 'This block is at its strongest level.'
                   : tierLocked ? `${upg.label} blocks open at Arena ${reqArena}.`
+                  : builderBusy ? `All builders busy (${busyTime}) • finish a build now to free one`
                   : `${CASTLE_COL_NAMES[cell.col]} • Floor ${cell.row + 1}`
               }
             />
@@ -1362,6 +1548,17 @@ const RAW_STYLES = {
     borderColor: '#FFC93C',
   },
   toastText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  crewRow: { flexDirection: 'row', gap: 4, transform: [{ skewX: '-6deg' }] },
+  crewTile: {
+    width: 38, height: 50, borderRadius: 7, overflow: 'hidden', alignItems: 'center',
+    borderWidth: 1.5, borderColor: '#1F7A2C',
+  },
+  crewImg: { width: 40, height: 40, marginTop: 1 },
+  crewTag: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 13, alignItems: 'center', justifyContent: 'center' },
+  crewTagFree: { backgroundColor: '#2E9A2A' },
+  crewTagBusy: { backgroundColor: '#E25A12' },
+  crewTagLocked: { backgroundColor: '#3E6FD8' },
+  crewTagText: { color: '#FFFFFF', fontSize: 8.5, lineHeight: 11 },
 
   /* Modals */
 } as const;

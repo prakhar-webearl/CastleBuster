@@ -38,6 +38,7 @@ import { GrantedCard, RoadGrant } from '../features/units/heroCards';
 import { RewardLook, RewardPopup } from './RewardPopup';
 import { CHEST_TIER, chestLoot } from '../features/arenas/chestTiers';
 import { RewardFlyLayer, useRewardFly, ViewNode } from './RewardFly';
+import { formatAmount } from '../utils/formatAmount';
 
 const HERO_RARITY = Object.fromEntries(Object.entries(unitsConfig.units as Record<string, { rarity?: string }>).map(([id, u]) => [id, u.rarity ?? 'common']));
 
@@ -293,7 +294,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                 <View ref={reward.counters[key]} collapsable={false} style={styles.resIconWrap}>
                   <ResIcon name={icon} size={s(34)} />
                 </View>
-                <OutlineText style={[styles.resText, flying > 0 && { color: '#7CFF6B' }]} strokeWidth={s(1.2)}>{shown.toLocaleString()}</OutlineText>
+                <OutlineText style={[styles.resText, flying > 0 && { color: '#7CFF6B' }]} strokeWidth={s(1.2)}>{formatAmount(shown)}</OutlineText>
               </Animated.View>
             );
           })}

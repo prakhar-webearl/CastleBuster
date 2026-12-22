@@ -10,6 +10,7 @@ import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { BATTLE_POWERS_ON, GADGET_REFILL_GEMS, GEMS_PER_CARD, STARTING_POWERS } from './src/features/economy/gemShop';
 import { AppText as Text, OutlineText } from './src/components/GameText';
 import { BattleHUD } from './src/components/BattleHUD';
+import { ARENA_BUILDER_COUNT, ARENA_BUILDER_GEMS, freeArenaBuilder } from './src/features/castle/arenaBuilders';
 import { CastleBuilder } from './src/components/CastleBuilder';
 import { LeaderboardScreen } from './src/components/LeaderboardScreen';
 import { ProfileScreen } from './src/components/ProfileScreen';
@@ -337,6 +338,8 @@ function GameApp() {
   const [rigBuild, setRigBuild] = useState<Record<number, RigBuildJob>>({});
   // Hero upgrade = training: cards and coins are paid at the start, the level goes up when the timer ends.
   const [heroTraining, setHeroTraining] = useState<HeroTraining | null>(null);
+  // arena builders hired (the first is free; 2nd and 3rd cost gems): castle blocks built at once
+  const [arenaBuilders, setArenaBuilders] = useState(1);
   // Which deck box each equipped crew slot rides in (War Rig only).
   const [rigCrewBoxes, setRigCrewBoxes] = useState<number[]>(DEFAULT_RIG_CREW_BOXES);
   const [ownedUnits, setOwnedUnits] = useState<OwnedUnit[]>([
@@ -517,6 +520,7 @@ function GameApp() {
         if (Array.isArray(saved.ownedUnits) && saved.ownedUnits.length > 0) {
           setOwnedUnits(saved.ownedUnits);
         }
+        if (typeof saved.arenaBuilders === 'number') setArenaBuilders(Math.max(1, Math.min(ARENA_BUILDER_COUNT, Math.floor(saved.arenaBuilders))));
         const tr = saved.heroTraining;
         if (tr && typeof tr.id === 'string' && typeof tr.end === 'number' && tr.levels >= 1) {
           setHeroTraining({ id: tr.id as AmmoType, levels: Math.floor(tr.levels), start: Number(tr.start) || tr.end, end: tr.end });
@@ -590,6 +594,7 @@ function GameApp() {
       rigBuild,
       ownedUnits,
       heroTraining,
+      arenaBuilders,
       equippedIds,
       claimedRewardIds,
       pendingCards,
@@ -618,6 +623,7 @@ function GameApp() {
     rigBuild,
     ownedUnits,
     heroTraining,
+    arenaBuilders,
     equippedIds,
     claimedRewardIds,
     pendingCards,
@@ -1291,12 +1297,22 @@ function GameApp() {
     setMusicEnabledState(next);
   }, []);
 
-  // One builder for the castle and the war rig together: while anything is being built,
-  // nothing new can be built or upgraded (finish it with gems to free him at once).
-  const builderBusy = useCallback(
-    (now = Date.now()) =>
-      playerCastle.some((c) => !!c.buildEndsAt && c.buildEndsAt > now) || Object.values(rigBuild).some((b) => b.end > now),
-    [playerCastle, rigBuild]
+  // Builders: the arena (castle) has up to three, each building one block at a time; Mad Max's
+  // war rig has its own single builder. Busy = no free builder for that side.
+  const castleBuildersBusy = useCallback(
+    (now = Date.now()) => freeArenaBuilder(playerCastle, arenaBuilders, now) < 0,
+    [playerCastle, arenaBuilders]
+  );
+  const rigBuilderBusy = useCallback((now = Date.now()) => Object.values(rigBuild).some((b) => b.end > now), [rigBuild]);
+  const handleHireBuilder = useCallback(
+    (slot: number) => {
+      const cost = ARENA_BUILDER_GEMS[slot] ?? 0;
+      if (slot !== arenaBuilders || slot >= ARENA_BUILDER_COUNT || gems < cost) return;
+      playSfx('gem');
+      setGems((g) => g - cost);
+      setArenaBuilders(slot + 1);
+    },
+    [arenaBuilders, gems]
   );
 
   // Home "NEW" bubble / red badge on CASTLE: only when something can really be built or
@@ -1310,8 +1326,8 @@ function GameApp() {
   const canBuildNow = useMemo(() => {
     void buildTick;
     const now = Date.now();
-    if (builderBusy(now)) return false;
     if (gameMode === 'madmax') {
+      if (rigBuilderBusy(now)) return false;
       const arenaId = getArenaForTrophies(trophies, 'madmax').id;
       const canAdd = getRigBuildOptions(warRigBoxes, arenaId).open.some((cell) => {
         const cost = getRigBuildCost(warRigBoxes, cell);
@@ -1323,6 +1339,7 @@ function GameApp() {
         return !!up && coins >= up.coins && wood >= up.wood && arenaId >= RIG_MATERIAL_UNLOCK_ARENA[up.next];
       });
     }
+    if (castleBuildersBusy(now)) return false;
     const arenaId = getArenaForTrophies(trophies, 'castle').id;
     const tierOpen = (tier: string) => arenaId >= ((castleConfig.tierUnlockArenas as Record<string, number>)[tier] ?? 1);
     const maxBlocks = computeCastleStats(playerCastle, arenaId).maxBlocks;
@@ -1339,7 +1356,7 @@ function GameApp() {
       const up = BLOCK_UPGRADES[c.material];
       return !!up && coins >= up.cost && tierOpen(up.next);
     });
-  }, [buildTick, builderBusy, gameMode, trophies, warRigBoxes, coins, wood, playerCastle]);
+  }, [buildTick, castleBuildersBusy, rigBuilderBusy, gameMode, trophies, warRigBoxes, coins, wood, playerCastle]);
 
   const handleBuildBlock = useCallback(
     (col: number, row: number, defId: string) => {
@@ -1355,7 +1372,8 @@ function GameApp() {
       const costWood = def.cost?.wood ?? 0;
       const costCoins = def.cost?.coins ?? 0;
       if (wood < costWood || coins < costCoins) return;
-      if (builderBusy()) return;
+      const slot = freeArenaBuilder(playerCastle, arenaBuilders);
+      if (slot < 0) return;
       playSfx('coin');
       bumpTask('build');
 
@@ -1372,10 +1390,11 @@ function GameApp() {
           hasWindow: def.tier === 'stone',
           buildStartedAt: now,
           buildEndsAt: now + buildSeconds(getArenaForTrophies(trophies, gameMode).id, BUILD_WEIGHT.castleBlock) * 1000,
+          builderSlot: slot,
         },
       ]);
     },
-    [coins, playerCastle, trophies, wood, gameMode, builderBusy, bumpTask]
+    [coins, playerCastle, trophies, wood, gameMode, arenaBuilders, bumpTask]
   );
 
   const handleFinishBuildWithGems = useCallback(
@@ -1565,7 +1584,8 @@ function GameApp() {
       if (!up || coins < up.cost) return;
       const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>)[up.next] ?? 1;
       if (getArenaForTrophies(trophies, gameMode).id < reqArena) return;
-      if (builderBusy()) return;
+      const slot = freeArenaBuilder(playerCastle, arenaBuilders);
+      if (slot < 0) return;
       setCoins((c) => c - up.cost);
       bumpTask('build');
       // the builder works on it for a while (20s at the first arena, up to 2h at the top)
@@ -1574,12 +1594,12 @@ function GameApp() {
       setPlayerCastle((prev) =>
         prev.map((c) =>
           c.col === col && c.row === row
-            ? { ...c, fromMaterial: c.material, material: up.next, hasWindow: up.next === 'stone', buildStartedAt: now, buildEndsAt: now + sec * 1000 }
+            ? { ...c, fromMaterial: c.material, material: up.next, hasWindow: up.next === 'stone', buildStartedAt: now, buildEndsAt: now + sec * 1000, builderSlot: slot }
             : c
         )
       );
     },
-    [coins, playerCastle, trophies, gameMode, builderBusy, bumpTask]
+    [coins, playerCastle, trophies, gameMode, arenaBuilders, bumpTask]
   );
 
   const leaveLoss = Math.round(10 * (matchedOpponent?.bucket.trophyLossMultiplier ?? 1));
@@ -1999,6 +2019,8 @@ function GameApp() {
           coins={coins}
           wood={wood}
           gems={gems}
+          arenaBuilders={arenaBuilders}
+          onHireBuilder={handleHireBuilder}
           arenaTheme={selectedArena.theme}
           arenaIndex={getArenaForTrophies(trophies, gameMode).id}
           castleArenaId={getArenaForTrophies(trophies, 'castle').id}
@@ -2012,7 +2034,7 @@ function GameApp() {
             const cost = getRigBuildCost(warRigBoxes, cell);
             if (coins < cost.coins || wood < cost.wood) return;
             // nothing goes on top of a box that is still being built
-            if (builderBusy()) return;
+            if (rigBuilderBusy()) return;
             setCoins((c) => c - cost.coins);
             setWood((w) => w - cost.wood);
             setWarRigBoxes((b) => (b[cell] ? b : addRigBoxAt(b, cell)));
@@ -2033,7 +2055,7 @@ function GameApp() {
             // each block level opens at its own Mad Max arena (shown on the Trophy Road)
             if (getArenaForTrophies(trophies, gameMode).id < RIG_MATERIAL_UNLOCK_ARENA[up.next]) return;
             if (coins < up.coins || wood < up.wood) return;
-            if (builderBusy()) return;
+            if (rigBuilderBusy()) return;
             setCoins((c) => c - up.coins);
             setWood((w) => w - up.wood);
             setWarRigBoxes((b) => b.map((m, i) => (i === index ? up.next : m)));

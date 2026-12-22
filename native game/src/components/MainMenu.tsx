@@ -36,6 +36,7 @@ import { MailboxModal } from './MailboxModal';
 import { TasksIcon } from './QuestsScreen';
 import SettingsPanel from './SettingsPanel';
 import { PAINTED_DOCK_BGS, PAINTED_ROAD_BGS } from '../features/arenas/paintedBackgrounds';
+import { formatAmount } from '../utils/formatAmount';
 
 const PLAYER_CASTLE_SPRITE = require('../../assets/sprites/player_castle.webp');
 /**
@@ -351,7 +352,7 @@ const CASTLE_STACKS = {
  */
 const SWIMMERS: { id: AmmoType; h: number; ms: number; start: number; line: number; ar: number }[] = [
   { id: 'venomfin_reaver', h: 64, ms: 23000, start: 0.15, line: 58, ar: 264 / 346 },
-  { id: 'kraken_corsair', h: 60, ms: 29000, start: 0.62, line: 66, ar: 485 / 524 },
+  { id: 'kraken_corsair', h: 60, ms: 29000, start: 0.62, line: 66, ar: 464 / 524 },
 ];
 const SWIM_SHOW = 0.5; // how much of the hero shows above the water
 
@@ -1431,7 +1432,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       <Icon size={key === 'gems' ? s(31) : s(36)} />
                     </View>
                     <OutlineText style={counting ? [styles.resVal, { color: '#7CFF6B' }] : styles.resVal} strokeWidth={s(1.4)}>
-                      {value}
+                      {formatAmount(value)}
                     </OutlineText>
                     <View style={styles.resPlus} pointerEvents="none">
                       <Text style={styles.resPlusText}>+</Text>
@@ -2187,7 +2188,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 <GameText style={styles.shopTitle}>GEM SHOP</GameText>
                 <View style={styles.shopGemPill}>
                   <GemIcon size={s(18)} />
-                  <Text style={styles.shopGemText}>{gems}</Text>
+                  <Text style={styles.shopGemText}>{formatAmount(gems)}</Text>
                 </View>
                 <TouchableOpacity style={styles.modalClose} onPress={() => setShopOpen(false)}>
                   <Text style={styles.modalCloseText}>✕</Text>

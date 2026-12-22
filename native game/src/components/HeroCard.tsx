@@ -30,7 +30,7 @@ const HERO_BOX: Partial<Record<AmmoType, readonly [number, number, number, numbe
   frost_golem: [264, 346, 5, 16, 259, 346],
   pyro_drake: [264, 346, 5, 75, 259, 346],
   venomfin_reaver: [264, 346, 4, 101, 260, 341], // top = his fin: the axe he shoulders rises over the others' heads
-  kraken_corsair: [485, 524, 1, 1, 484, 523],
+  kraken_corsair: [464, 524, 1, 1, 463, 523],
   lurefin_siren: [347, 430, 0, 0, 347, 429],
 };
 

@@ -14,7 +14,7 @@ import { MADMAX_HELD_URIS, MADMAX_SHOOT_URIS } from './madmaxWeaponSprites';
 import { CASTLE_SHOOT_URIS } from './castleShootSprites';
 import { METEOR_CRATE_URI } from './powerCrateSprite';
 import { HERO_PERK_KIND } from '../features/units/heroPerks';
-import { HERO_THROW, THROW_EXTRA, THROW_RULES } from '../features/units/throwTypes';
+import { HERO_BURST, HERO_MULTI_N, HERO_SKY_N, HERO_STICKY, HERO_THROW, THROW_EXTRA, THROW_RULES } from '../features/units/throwTypes';
 
 export const ENGINE_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -208,19 +208,19 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         pyro_drake: { fly: 58, ax: 0.7, hand: 0.55 },
         // a ball of acid spat out of the shark's jaws; the kraken's barnacle mine flies fuse first
         venomfin_reaver: { fly: 48, ax: 0.5, hand: 0.42, spin: true },
-        kraken_corsair: { fly: 56, ax: 0.62, hand: 0.46 },
+        kraken_corsair: { fly: 66, ax: 0.67, hand: 0.46 },
         // the siren's water bubble (a fish caught inside): floats upright, wobbling, and bursts on the castle
         lurefin_siren: { fly: 58, ax: 0.5, hand: 0.5, float: true },
         // new arena heroes: the art is turned to fly nose first (its trail behind it)
-        cactus_gunslinger: { fly: 72, ax: 0.72, hand: 0.5 },
+        cactus_gunslinger: { fly: 50, ax: 0.72, hand: 0.5 }, // (4 spikes a throw: each smaller)
         harpy_warrior: { fly: 84, ax: 0.8, hand: 0.8 },
         lava_golem: { fly: 74, ax: 0.7, hand: 0.6 },
         mantis_blade: { fly: 76, ax: 0.7, hand: 0.65 },
         mummy_pharaoh: { fly: 70, ax: 0.75, hand: 0.6 },
         pumpkin_scarecrow: { fly: 66, ax: 0.7, hand: 0.55 },
         scorpion_queen: { fly: 70, ax: 0.8, hand: 0.6 },
-        sea_queen: { fly: 66, ax: 0.68, hand: 0.5 },
-        sea_witch: { fly: 54, ax: 0.5, hand: 0.5, float: true },
+        sea_queen: { fly: 30, ax: 0.68, hand: 0.5 }, // (little pearls, 8 a throw)
+        sea_witch: { fly: 46, ax: 0.5, hand: 0.5, float: true },
         serpent_harpy: { fly: 74, ax: 0.78, hand: 0.6 },
         snail_warrior: { fly: 48, ax: 0.5, hand: 0.42, spin: true },
         // Mad Max heroes. spin: tumbles end over end (tools, bombs, rocks); otherwise it flies
@@ -3648,6 +3648,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         meltDowns = [];
         tryTarget = null;
         stickyBombs = [];
+        burstQueue = [];
         zaps = [];
         droppingDrums = [];
         tidalSurges = [];
@@ -5030,7 +5031,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       // Per-hero body centre (fraction of sprite width) where the upper body pivots at the
       // waist; measured from each sprite's legs. Waist sits at 55% of sprite height.
-      const HERO_RIG_PX = { crew_lurefin_siren: 0.55, crew_venomfin_reaver: 0.429, crew_kraken_corsair: 0.55, crew_frost_golem: 0.545, crew_pyro_drake: 0.477, crew_scrap_raider: 0.507, crew_frost_wastelander: 0.411, crew_crystal_breaker: 0.401, crew_lava_forged: 0.306, crew_wasteland_chief: 0.367, crew_ice_pickaxer: 0.368, crew_arctic_harpooner: 0.352, crew_frost_brawler: 0.47, crew_steam_juggernaut: 0.438, crew_drill_miner: 0.394, crew_crystal_miner: 0.441, crew_sonic_striker: 0.392, crew_iron_bastion: 0.521, crew_plasma_gunner: 0.367, crew_amethyst_mage: 0.452, crew_scrap_cleaver: 0.375, crew_chain_hooker: 0.414, crew_magma_blaster: 0.441, crew_forge_hammer: 0.435, crew_molten_caster: 0.481, crew_crome_prophet: 0.459, crew_dune_stalker: 0.442, crew_water_keeper: 0.391, crew_magnet_scavenger: 0.471, crew_wardrum_bruiser: 0.516, crew_cactus_gunslinger: 0.473, crew_harpy_warrior: 0.368, crew_lava_golem: 0.472, crew_mantis_blade: 0.479, crew_mummy_pharaoh: 0.416, crew_pumpkin_scarecrow: 0.427, crew_scorpion_queen: 0.516, crew_sea_queen: 0.44, crew_sea_witch: 0.498, crew_serpent_harpy: 0.486, crew_snail_warrior: 0.446 };
+      const HERO_RIG_PX = { crew_lurefin_siren: 0.55, crew_venomfin_reaver: 0.429, crew_kraken_corsair: 0.52, crew_frost_golem: 0.545, crew_pyro_drake: 0.477, crew_scrap_raider: 0.507, crew_frost_wastelander: 0.411, crew_crystal_breaker: 0.401, crew_lava_forged: 0.306, crew_wasteland_chief: 0.367, crew_ice_pickaxer: 0.368, crew_arctic_harpooner: 0.352, crew_frost_brawler: 0.47, crew_steam_juggernaut: 0.438, crew_drill_miner: 0.394, crew_crystal_miner: 0.441, crew_sonic_striker: 0.392, crew_iron_bastion: 0.521, crew_plasma_gunner: 0.367, crew_amethyst_mage: 0.452, crew_scrap_cleaver: 0.375, crew_chain_hooker: 0.414, crew_magma_blaster: 0.441, crew_forge_hammer: 0.435, crew_molten_caster: 0.481, crew_crome_prophet: 0.459, crew_dune_stalker: 0.442, crew_water_keeper: 0.391, crew_magnet_scavenger: 0.471, crew_wardrum_bruiser: 0.516, crew_cactus_gunslinger: 0.473, crew_harpy_warrior: 0.368, crew_lava_golem: 0.472, crew_mantis_blade: 0.479, crew_mummy_pharaoh: 0.416, crew_pumpkin_scarecrow: 0.427, crew_scorpion_queen: 0.516, crew_sea_queen: 0.44, crew_sea_witch: 0.498, crew_serpent_harpy: 0.486, crew_snail_warrior: 0.446 };
       const HERO_WAIST = 0.55;
       // Draws a hero sprite split at the waist: legs stay put, the upper body (head, arms,
       // weapon) rotates by upperAng around the hip. Returns the pivot (hero-local space).
@@ -5537,11 +5538,19 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const CHAIN_SHOT = { frost_brawler: true, chain_hooker: true };
       const ruleOf = (ammoId) => (HERO_GRAVITY[ammoId] != null ? { ...THROW_RULES[throwOf(ammoId)], gravity: HERO_GRAVITY[ammoId] } : THROW_RULES[throwOf(ammoId)]);
       // Archer: 3 arrows, a 4th at Lvl.3 and a 5th at Lvl.5 (each with its full damage).
-      const multiCount = (ammoId, lvl) => ammoId === 'archer' ? 3 + (lvl >= 3 ? 1 : 0) + (lvl >= 5 ? 1 : 0) : 3;
+      const HERO_BURST = ${JSON.stringify(HERO_BURST)};
+      const HERO_MULTI_N = ${JSON.stringify(HERO_MULTI_N)};
+      const HERO_STICKY = ${JSON.stringify(HERO_STICKY)};
+      const HERO_SKY_N = ${JSON.stringify(HERO_SKY_N)};
+      const multiCount = (ammoId, lvl) => ammoId === 'archer' ? 3 + (lvl >= 3 ? 1 : 0) + (lvl >= 5 ? 1 : 0) : HERO_BURST[ammoId] ? HERO_BURST[ammoId].n : HERO_MULTI_N[ammoId] || 3;
+      // Burst heroes: the later shots of a throw wait here, then leave the hand one by one.
+      let burstQueue = [];
       const MULTI_SPREAD = 0.08;
       const ZONE_FAN = 0.55; // 2X zone: gaps in the doubled fan, of the normal ones
       const ZONE_PAIR = 28; // 2X zone: px between the two objects of a single throw
-      const throwDmg = (ammoId) => ammoId === 'archer' ? 1 : THROW_RULES[throwOf(ammoId)].dmg;
+      const throwDmg = (ammoId) => ammoId === 'archer' ? 1 : HERO_BURST[ammoId] ? HERO_BURST[ammoId].dmg : HERO_SKY_N[ammoId] ? HERO_SKY_N[ammoId].dmg : THROW_RULES[throwOf(ammoId)].dmg;
+      // shots in one throw (fan, burst or several sky drops)
+      const shotsPerThrow = (ammoId, lvl) => throwOf(ammoId) === 'multi' ? multiCount(ammoId, lvl) : HERO_SKY_N[ammoId] ? HERO_SKY_N[ammoId].n : 1;
       // A split shot breaks just past the top of its arc.
       const splitTime = (vy) => Math.max(0.32, -vy / GRAVITY + 0.06);
       const SHARDS = [[0.86, -120], [1, 10], [1.13, 120]]; // [speed share, extra vy] of each piece
@@ -6261,10 +6270,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (kind === 'sky') {
           // a short arrow straight up from the hero, and the mark over there
           aimCone({ x: origin.x, y: origin.y - 14 }, Math.PI / 2, 70 + 30 * aimPower, 5, 13, col[2]);
-          for (const off of doubleZone('player') ? [-ZONE_PAIR, ZONE_PAIR] : [0]) drawSkyMark(skyTargetX('player', aimPower) + sway * SKY_SWAY + off, 'enemy', col, 1);
+          const sn = HERO_SKY_N[selectedAmmo];
+          for (const off of doubleZone('player') ? [-ZONE_PAIR, ZONE_PAIR] : [0])
+            for (let j = 0; j < (sn ? sn.n : 1); j++)
+              drawSkyMark(skyTargetX('player', aimPower) + sway * SKY_SWAY + off + (sn ? (j - (sn.n - 1) / 2) * sn.spread : 0), 'enemy', col, 1);
         } else if (kind === 'multi') {
           const twice = doubleZone('player');
-          const n = multiCount(selectedAmmo, lvl) * (twice ? 2 : 1);
+          // (a burst flies along one line: one guide)
+          const n = HERO_BURST[selectedAmmo] ? (twice ? 2 : 1) : multiCount(selectedAmmo, lvl) * (twice ? 2 : 1);
           for (let i = 0; i < n; i++) {
             const a = angle + (i - (n - 1) / 2) * MULTI_SPREAD * (twice ? ZONE_FAN : 1);
             aimCone(origin, a, len * 0.8, 2, 5, col[2]);
@@ -7373,15 +7386,23 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const kind = cfg.throwType;
         // Thrown from the 2X zone: twice the objects. A fan gets twice as many in it; one object
         // becomes two flying side by side along the same aim.
-        const fan = kind === 'multi' ? multiCount(ammoId, cfg.lvl || 1) : 1;
-        const count = fan * (twice ? 2 : 1);
+        // A burst hero throws its shots one after another along the same aim, not in a fan.
+        const burst = HERO_BURST[ammoId] || null;
+        // several sky drops (jellies): their marks side by side, dropping one after another
+        const skyN = kind === 'sky' ? HERO_SKY_N[ammoId] || null : null;
+        const seq = burst || skyN;
+        const seqGap = burst ? burst.gap : 0.16;
+        const fan = kind === 'multi' && !burst ? multiCount(ammoId, cfg.lvl || 1) : 1;
+        const count = (burst ? burst.n : skyN ? skyN.n : fan) * (twice ? 2 : 1);
         const step = MULTI_SPREAD * (twice ? ZONE_FAN : 1);
         rollHome(owner);
         if (zone && zone.team === owner) zone.done = true;
         if (twice) powerText(owner, '2X!', '#a3ff4d');
         for (let i = 0; i < count; i++) {
+          // (a burst: every shot on the aim, the 2X zone's second row a little beside it)
           const a = angleRad + (fan > 1 ? (i - (count - 1) / 2) * step : 0);
-          const beside = twice && fan === 1 ? (i - 0.5) * ZONE_PAIR : 0;
+          const beside = seq ? (twice ? ((i % 2) - 0.5) * ZONE_PAIR : 0) : twice && fan === 1 ? (i - 0.5) * ZONE_PAIR : 0;
+          const j = seq ? Math.floor(i / (twice ? 2 : 1)) : 0; // place in the sequence
           const p = {
             owner,
             targetOwner: owner === 'player' ? 'enemy' : 'player',
@@ -7408,11 +7429,19 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           else if (kind === 'split') p.splitAt = splitTime(p.vy);
           else if (kind === 'pierce') p.pierce = 1;
           else if (kind === 'sky') {
-            p.skyX = skyX + beside * 2;
+            p.skyX = skyX + beside * 2 + (skyN ? (j - (skyN.n - 1) / 2) * skyN.spread : 0);
             p.rising = true;
             p.vx = dirX * 130;
             p.vy = -1350;
             p.gk = 0.3;
+          }
+          if (seq && j > 0) {
+            // later pearls / jellies: they leave the hand one after another
+            delete p.relDx;
+            delete p.relDy;
+            delete p.relS;
+            burstQueue.push({ t: j * seqGap, p, ammoId, angleRad, dirX });
+            continue;
           }
           projectiles.push(p);
         }
@@ -8240,6 +8269,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let frameDt = 0.0167;
       let camModeWas = '';
       let camEase = 1;
+      // After a hit has played out: seconds the whole side stays in view before the camera
+      // eases into the next turn's close-up (no sudden zoom right after a hit).
+      const TURN_SETTLE_SECS = 0.7;
+      let turnSettle = 0;
+      // how long (s) the camera takes to ease into the current view
+      let camEaseSecs = 0.4;
       function animate(now) {
         requestAnimationFrame(animate);
         // Screens tick a little unevenly; moving by the averaged frame time keeps flight smooth.
@@ -8290,6 +8325,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         updateCarves(dt);
         updateBurns(dt);
         updateMelts(dt);
+        for (let i = burstQueue.length - 1; i >= 0; i--) {
+          const q = burstQueue[i];
+          q.t -= dt;
+          if (q.t <= 0) {
+            burstQueue.splice(i, 1);
+            projectiles.push(q.p);
+            spawnMuzzleBlast(q.p.x, q.p.y, q.dirX, q.angleRad, q.ammoId);
+            sfx(shotSound(q.ammoId));
+          }
+        }
         for (let i = stickyBombs.length - 1; i >= 0; i--) {
           const q = stickyBombs[i];
           q.t += dt;
@@ -8666,8 +8711,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           } else if (p.splitAt && p.age >= p.splitAt) {
             const piece = { ...p.cfg, damage: Math.round(p.cfg.damage * THROW_X.shard), blastPx: Math.max(58, p.cfg.blastRadius * 52 * 0.7) };
             for (const [kx, vy] of SHARDS) projectiles.push({ ...p, cfg: piece, splitAt: 0, size: 0.68, vx: p.vx * kx, vy: p.vy + vy, trailTimer: 0 });
-            trails.push({ x: p.x, y: p.y, r: 8, maxR: 54, color: 'rgba(244,114,182,0.95)', life: 0.35, maxLife: 0.35, isRing: true });
-            for (let k = 0; k < 8; k++) sparks.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 460, vy: (Math.random() - 0.5) * 460, life: 0.3, maxLife: 0.3, color: '#fbcfe8' });
+            const pumpkin = p.cfg.id === 'pumpkin_scarecrow';
+            trails.push({ x: p.x, y: p.y, r: 8, maxR: pumpkin ? 64 : 54, color: pumpkin ? 'rgba(251,146,60,0.95)' : 'rgba(244,114,182,0.95)', life: 0.35, maxLife: 0.35, isRing: true });
+            for (let k = 0; k < (pumpkin ? 14 : 8); k++) sparks.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 460, vy: (Math.random() - 0.5) * 460, life: 0.3, maxLife: 0.3, color: pumpkin ? (k % 3 === 0 ? '#fde68a' : k % 3 === 1 ? '#f97316' : '#fef3c7') : '#fbcfe8' });
+            if (pumpkin) {
+              // the shell cracks open: orange rind bits, seeds and a puff of eerie green smoke
+              spawnDebris(p.x, p.y, '#ea580c', 6, Math.sign(p.vx) || 1, -1);
+              trails.push({ x: p.x, y: p.y, vx: 0, vy: -30, r: 10, maxR: 40, life: 0.55, maxLife: 0.55, isSmoke: true, color: 'rgba(134,239,172,0.55)' });
+              sfx('hit_ground');
+            }
             projectiles.splice(i, 1);
             continue;
           } else if (p.bounces > 0 && p.vy > 0 && p.y >= getSurfaceY(p.x) - 10) {
@@ -8845,7 +8897,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               spawnDebris(p.x, p.y, '#78350f', 4, away, -1);
               screenShake = Math.max(screenShake, 4);
               sfx('hit_ground');
-            } else if (hit && p.cfg.id === 'plasma_gunner' && !shielded) {
+            } else if (hit && HERO_STICKY[p.cfg.id] && !shielded) {
               const sx = p.x, sy = Math.min(groundAtP - 12, p.y);
               stickyBombs.push({ x: sx, y: sy, owner: p.targetOwner, cfg: p.cfg, vx: p.vx, vy: p.vy, t: 0, fuse: STICKY_FUSE + stickyBombs.length * STICKY_STEP, ang: Math.atan2(p.vy, p.vx), on: struckBox });
               spawnDebris(sx, sy, '#a5f3fc', 3, 0, -1);
@@ -8885,9 +8937,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (projectiles.length === 0 && !pendingShot) {
             postImpactTimer += dt;
           }
-          if (projectiles.length === 0 && !pendingShot && explosions.length === 0 && carves.length === 0 && !anyBurning() && fishLeaps.length === 0 && lavaFuses.length === 0 && stickyBombs.length === 0 && droppingDrums.length === 0 && tidalSurges.length === 0 && krakenHits.length === 0 && shoves.length === 0 && flungHeroes.length === 0 && sway.player.t > 1.4 && sway.enemy.t > 1.4 && !pinnedShots.some((q) => !q.landed || q.t - q.landT < 1.1) && carveClock - lastCarveAt > 0.7 && postImpactTimer >= resolveHold && resolveTimer > 1.0 || resolveTimer > RESOLVE_MAX_SECS) {
+          if (projectiles.length === 0 && burstQueue.length === 0 && !pendingShot && explosions.length === 0 && carves.length === 0 && !anyBurning() && fishLeaps.length === 0 && lavaFuses.length === 0 && stickyBombs.length === 0 && droppingDrums.length === 0 && tidalSurges.length === 0 && krakenHits.length === 0 && shoves.length === 0 && flungHeroes.length === 0 && sway.player.t > 1.4 && sway.enemy.t > 1.4 && !pinnedShots.some((q) => !q.landed || q.t - q.landT < 1.1) && carveClock - lastCarveAt > 0.7 && postImpactTimer >= resolveHold && resolveTimer > 1.0 || resolveTimer > RESOLVE_MAX_SECS) {
             resolveHold = 0.9;
             isResolvingShot = false;
+            // the view stays on the whole side for a moment before it closes in on the next turn
+            turnSettle = TURN_SETTLE_SECS;
             burnTick();
             syncStateToRN();
             if (practiceMode) {
@@ -9027,21 +9081,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             // (all of them: following only the first one made the view jump when it landed)
             targetCamX = projectiles.reduce((a, q) => a + q.x + q.vx * 0.1, 0) / projectiles.length;
             targetCamZoom = 1.1;
-          } else if (isResolvingShot) {
-            // Stay on the castle / tank that was hit until it has finished coming apart: the same
-            // close-up as a turn on that side, a little wider for the blast and the pieces flying.
-            const hitTeam = turn === 'player' ? 'enemy' : 'player';
-            const c = closeUp(hitTeam);
+          } else if (isResolvingShot || (turnSettle > 0 && turn === 'player' && !isAiming && !heroFocus && moveDir === 0)) {
+            // Stay on the castle / tank that was hit, WHOLE, until it has finished coming apart
+            // (and a moment after): no close-up while the blast and the pieces are still flying.
+            const hitTeam = isResolvingShot ? (turn === 'player' ? 'enemy' : 'player') : 'player';
             camFocus = hitTeam;
-            targetCamX = c.x;
-            targetCamZoom = c.zoom * 0.88;
-            rigFocusCam = c.rig;
-            if (hitTeam === 'enemy') {
-              // (the enemy's whole castle / tank, as on its turn, which comes next)
-              teamFrame = getOverviewFrame('enemy');
-              targetCamX = teamFrame.x;
-              targetCamZoom = teamFrame.zoom;
-            }
+            teamFrame = getOverviewFrame(hitTeam);
+            targetCamX = teamFrame.x;
+            targetCamZoom = teamFrame.zoom;
+            rigFocusCam = isTeamWarRig(hitTeam);
           } else if (turn === 'player' && moveDir !== 0) {
             // look slightly ahead of the direction of travel
             targetCamX = WORLD_W * 0.5 + smoothVelocity * 40;
@@ -9074,8 +9122,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             targetCamX = teamFrame.x;
             targetCamZoom = teamFrame.zoom;
             rigFocusCam = isTeamWarRig('enemy');
-            // its 2X zone is on: that comes into view too
-            if (zone && zone.team === 'enemy' && !zone.done) {
+            // While it drives (into its zone, or a short step), the view rides along with it:
+            // the frame above is its whole castle / tank where it is now.
+            const enemyDriving = Math.abs(enemyTargetX - enemyX) > 0.5 || Math.abs(enemyVel) > 0.05;
+            // its 2X zone is on (and it is not driving): that comes into view too
+            if (zone && zone.team === 'enemy' && !zone.done && !enemyDriving) {
               const half = getHalfW('enemy');
               const zl = Math.min(enemyX - half, zone.x - zone.half) - 45, zr = Math.max(enemyX + half, zone.x + zone.half) + 20;
               targetCamZoom = Math.min(targetCamZoom, WORLD_W / (zr - zl));
@@ -9089,10 +9140,17 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         targetCamZoom += camPunch;
         // Every change of view starts gently instead of with a jerk.
-        const camMode = introFrame ? 'in' : overview ? 'all' : pendingShot ? 'throw' : projectiles.length > 0 ? 'shot' : isResolvingShot ? 'hit' : moveDir !== 0 ? 'move' : isAiming ? 'aim' : heroCam ? 'hero' : turn;
-        if (camMode !== camModeWas) { camModeWas = camMode; camEase = 0; }
-        camEase = Math.min(1, camEase + dt / 0.4);
-        const camRate = 0.3 + 0.7 * camEase * camEase * (3 - 2 * camEase);
+        if (!isResolvingShot && turnSettle > 0) turnSettle = Math.max(0, turnSettle - dt);
+        const settling = !isResolvingShot && turnSettle > 0 && turn === 'player' && !isAiming && !heroFocus && moveDir === 0;
+        const camMode = introFrame ? 'in' : overview ? 'all' : pendingShot ? 'throw' : projectiles.length > 0 ? 'shot' : isResolvingShot || settling ? 'hit' : moveDir !== 0 ? 'move' : isAiming ? 'aim' : heroCam ? 'hero' : turn;
+        if (camMode !== camModeWas) {
+          // from the whole side after a hit into a turn's close-up: a slow, soft glide
+          camEaseSecs = camModeWas === 'hit' && camMode === turn ? 1.1 : 0.4;
+          camModeWas = camMode;
+          camEase = 0;
+        }
+        camEase = Math.min(1, camEase + dt / camEaseSecs);
+        const camRate = (camEaseSecs > 0.5 ? 0.12 : 0.3) + (camEaseSecs > 0.5 ? 0.88 : 0.7) * camEase * camEase * (3 - 2 * camEase);
         const resultMode = !!winner && !forceOverview && introTimer <= 0 && !(winner === 'enemy' && lossShow > 0);
         if (resultMode) {
           if (!resultTween) resultTween = { t: 0, k: 0, x0: camX, y0: camY, z0: camZoom };
@@ -9109,7 +9167,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // run past the world edge and frame the enemy wreck in the left half.
         // The zoom-out view may use the painted backdrop past both world edges.
         const wide = (BG_EDGE - 20) * Math.max(overviewK, introK);
-        const camMaxX = WORLD_W - halfVisW + (winner === 'player' ? halfVisW : Math.max(wide, rigFocusCam && camFocus === 'enemy' ? BG_EDGE - 20 : 0));
+        // (the enemy's own view may also look past the right edge, so it stays centred as it drives)
+        const camMaxX = WORLD_W - halfVisW + (winner === 'player' ? halfVisW : Math.max(wide, (rigFocusCam || turn === 'enemy') && camFocus === 'enemy' ? BG_EDGE - 20 : 0));
         // The own-tank close-up may look a little past the world's left edge (the backdrop is
         // drawn 120px wider) so a tank parked at the edge can still be centred.
         // A rig reversed past the left edge stays in view (backdrop is drawn BG_EDGE px wider).
@@ -10535,7 +10594,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               // (hidden when zoomed out: too small to read, and the bigger heroes need the room)
               if (team === 'player' && overviewK < 0.4 && ammoConfigs && ammoConfigs[u.ammo]) {
                 const pwr = u.damage || ammoConfigs[u.ammo].damage;
-                const pwrLabel = throwOf(u.ammo) === 'multi' ? multiCount(u.ammo, u.level || 1) + 'x' + Math.round(pwr * throwDmg(u.ammo)) : String(pwr);
+                const pwrLabel = shotsPerThrow(u.ammo, u.level || 1) > 1 ? shotsPerThrow(u.ammo, u.level || 1) + 'x' + Math.round(pwr * throwDmg(u.ammo)) : String(pwr);
                 const label = powerLabel('\u2694' + pwrLabel, isSelected && isWarRig && !roomOpen ? '#fef08a' : isSelected && isWarRig ? '#431407' : '#f8fafc');
                 // Castle: beside the ledge, on the brick wall, clear of the hero on the floor below.
                 if (isWarRig) putSprite(ctx, label, ux, uy + 20.5);
@@ -11051,8 +11110,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
           ctx.restore();
         }
-        const stickImg = madmaxShootImgs.plasma_gunner;
         for (const q of stickyBombs) {
+          const stickImg = madmaxShootImgs[q.cfg.id] || madmaxShootImgs.plasma_gunner;
           const left = q.fuse - q.t;
           const rate = left < 0.35 ? 18 : left < 0.7 ? 10 : 5;
           const blink = Math.sin(q.t * rate * Math.PI) > 0;
@@ -11061,7 +11120,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.translate(q.x, q.y);
           ctx.scale(pulse, pulse);
           if (stickImg && stickImg.complete && stickImg.naturalWidth > 0) {
-            const sw = (SHOOT_FIT.plasma_gunner || { fly: 46 }).fly * 0.8;
+            const sw = (SHOOT_FIT[q.cfg.id] || SHOOT_FIT.plasma_gunner || { fly: 46 }).fly * 0.8;
             const sh = sw * (stickImg.naturalHeight / stickImg.naturalWidth);
             ctx.save();
             ctx.rotate(q.ang);

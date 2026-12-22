@@ -34,6 +34,8 @@ export interface CastleCell {
   buildEndsAt?: number;
   /** While an upgrade is being built: the material the block still fights with. */
   fromMaterial?: BlockMaterial;
+  /** Which arena builder (0, 1, 2) is working on it while it is being built. */
+  builderSlot?: number;
 }
 
 export interface CrewMemberSpec {

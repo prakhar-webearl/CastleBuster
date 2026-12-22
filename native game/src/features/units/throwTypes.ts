@@ -48,15 +48,15 @@ export const HERO_THROW: Record<string, ThrowType> = {
   molten_caster: 'fire',
 
   // arena heroes (new)
-  cactus_gunslinger: 'bounce',
+  cactus_gunslinger: 'multi', // a spray of cactus spikes
   harpy_warrior: 'pierce',
   lava_golem: 'lob',
   mantis_blade: 'pierce',
   mummy_pharaoh: 'multi',
-  pumpkin_scarecrow: 'bounce',
+  pumpkin_scarecrow: 'split', // the pumpkin bursts open into little pumpkins
   scorpion_queen: 'multi',
-  sea_queen: 'lob',
-  sea_witch: 'sky',
+  sea_queen: 'multi', // pearls one after another (a burst, see HERO_BURST)
+  sea_witch: 'sky', // sticky jellies drop from above, cling, then pop (see HERO_SKY_N)
   serpent_harpy: 'split',
   snail_warrior: 'fire',
 };
@@ -106,4 +106,34 @@ export const THROW_INFO: Record<ThrowType, { icon: string; name: string; text: s
   fire: { icon: '🔥', name: 'Fire Shot', text: 'Small blast, then the spot burns down right away, in the same turn.' },
 };
 
-export const getThrowInfo = (id: string) => THROW_INFO[HERO_THROW[id] ?? 'lob'];
+/**
+ * Heroes that throw their shots one after another along the same aim (not in a fan):
+ * how many, and the seconds between them.
+ */
+export const HERO_BURST: Record<string, { n: number; gap: number; dmg: number }> = {
+  // a stream of little pearls: each does a small share of the damage
+  sea_queen: { n: 8, gap: 0.09, dmg: 0.22 },
+};
+/** Sky-drop heroes that drop several shots: how many, px between their marks, damage share of each. */
+export const HERO_SKY_N: Record<string, { n: number; spread: number; dmg: number }> = {
+  sea_witch: { n: 3, spread: 46, dmg: 0.42 },
+};
+/** Shots in one throw of a fan (multi) hero, when not the usual 3. */
+export const HERO_MULTI_N: Record<string, number> = {
+  cactus_gunslinger: 4,
+};
+/** Heroes whose shots stick where they hit and go off a moment later. */
+export const HERO_STICKY: Record<string, true> = {
+  plasma_gunner: true,
+  sea_witch: true,
+};
+
+/** A hero's own way of throwing, where it differs from its throw type's usual words. */
+const HERO_THROW_INFO: Record<string, { icon: string; name: string; text: string }> = {
+  sea_queen: { icon: '🫧', name: 'Pearl Stream', text: 'A stream of 8 little pearls, one after another along the same aim.' },
+  sea_witch: { icon: '🪼', name: 'Jelly Rain', text: 'Move the mark: 3 jellies drop from above, stick to walls and heroes, then pop one by one.' },
+  cactus_gunslinger: { icon: '🌵', name: 'Spike Spray', text: '4 cactus spikes in a fan, each hits its own spot.' },
+  pumpkin_scarecrow: { icon: '🎃', name: 'Pumpkin Burst', text: 'The pumpkin cracks open in the air: 3 little pumpkins rain down on a wide area.' },
+};
+
+export const getThrowInfo = (id: string) => HERO_THROW_INFO[id] ?? THROW_INFO[HERO_THROW[id] ?? 'lob'];

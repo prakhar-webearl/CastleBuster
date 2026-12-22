@@ -26,6 +26,8 @@ export interface PersistedGameProgress {
   ownedUnits: OwnedUnit[];
   /** Hero being trained (upgrade waits for its timer). */
   heroTraining?: { id: string; levels: number; start: number; end: number } | null;
+  /** Arena builders hired (1..3): each builds one castle block at a time. */
+  arenaBuilders?: number;
   equippedIds: (AmmoType | null)[];
   claimedRewardIds: string[];
   /** Hero cards won in battle and not claimed yet: hero id -> number of cards. */
