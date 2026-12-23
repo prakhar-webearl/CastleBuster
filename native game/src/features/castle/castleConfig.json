@@ -1,19 +1,23 @@
 {
-  "maxGridCols": 3,
-  "maxGridRows": 3,
+  "maxGridCols": 5,
+  "maxGridRows": 6,
   "foundationCapacity": 100,
   "collapseDamagePct": 0.5,
   "tierUnlockArenas": {
     "wood": 1,
-    "stone": 2,
-    "reinforced": 4,
+    "ironwood": 2,
+    "steel": 4,
+    "brick": 8,
+    "marble": 14,
     "roof": 1
   },
   "tierStats": {
-    "wood": { "hp": 52, "weight": 3, "color": "#b45309" },
-    "stone": { "hp": 90, "weight": 5, "color": "#cbd5e1" },
-    "reinforced": { "hp": 150, "weight": 9, "color": "#475569" },
-    "roof": { "hp": 48, "weight": 3, "color": "#dc2626" }
+    "wood": { "hp": 40, "weight": 1.1, "color": "#b45309" },
+    "ironwood": { "hp": 70, "weight": 1.9, "color": "#8a6a4a" },
+    "steel": { "hp": 116, "weight": 3.4, "color": "#6b7280" },
+    "brick": { "hp": 143, "weight": 3.8, "color": "#b4573a" },
+    "marble": { "hp": 170, "weight": 4.1, "color": "#e2cda4" },
+    "roof": { "hp": 40, "weight": 1.1, "color": "#dc2626" }
   },
   "blocks": {
     "wood_wall": {
@@ -21,43 +25,43 @@
       "name": "Timber Wall",
       "type": "wall",
       "tier": "wood",
-      "cost": { "wood": 15 },
+      "cost": { "wood": 6 },
       "buildTimeSec": 3,
-      "hp": 52,
-      "weight": 3,
+      "hp": 40,
+      "weight": 1.1,
       "icon": "🪵"
     },
     "stone_tower": {
       "id": "stone_tower",
       "name": "Stone Bastion",
       "type": "tower",
-      "tier": "stone",
-      "cost": { "wood": 15, "coins": 25 },
+      "tier": "ironwood",
+      "cost": { "wood": 6, "coins": 15 },
       "buildTimeSec": 4,
-      "hp": 90,
-      "weight": 5,
+      "hp": 70,
+      "weight": 1.9,
       "icon": "🧱"
     },
     "cannon_room": {
       "id": "cannon_room",
       "name": "Cannon Deck",
       "type": "cannonRoom",
-      "tier": "stone",
-      "cost": { "wood": 20, "coins": 40 },
+      "tier": "ironwood",
+      "cost": { "wood": 8, "coins": 20 },
       "buildTimeSec": 5,
-      "hp": 90,
-      "weight": 6,
+      "hp": 70,
+      "weight": 1.9,
       "icon": "💣"
     },
     "iron_bastion": {
       "id": "iron_bastion",
       "name": "Iron Citadel",
       "type": "wall",
-      "tier": "reinforced",
-      "cost": { "wood": 25, "coins": 115 },
+      "tier": "steel",
+      "cost": { "wood": 10, "coins": 45 },
       "buildTimeSec": 6,
-      "hp": 150,
-      "weight": 9,
+      "hp": 116,
+      "weight": 3.4,
       "icon": "🛡️"
     },
     "roof_turret": {
@@ -65,10 +69,10 @@
       "name": "Watch Turret",
       "type": "roof",
       "tier": "roof",
-      "cost": { "wood": 15 },
+      "cost": { "wood": 6 },
       "buildTimeSec": 4,
-      "hp": 48,
-      "weight": 3,
+      "hp": 40,
+      "weight": 1.1,
       "icon": "🏰"
     }
   }

@@ -2,7 +2,8 @@ export type AmmoType = 'iron_ball' | 'goblin_bomber' | 'archer' | 'wizard' | 'fr
 
 export type GadgetType = 'shield' | 'hull_cannon';
 
-export type BlockMaterial = 'wood' | 'stone' | 'reinforced' | 'roof';
+/** Castle block levels 1..5 (wood, iron-bound wood, steel, brick, marble), and the engine's roof piece. */
+export type BlockMaterial = 'wood' | 'ironwood' | 'steel' | 'brick' | 'marble' | 'roof';
 
 export type TurnOwner = 'player' | 'enemy';
 

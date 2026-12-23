@@ -35,9 +35,9 @@ import {
   HeroTraining,
   formatTrainTime,
 } from '../features/units/unitsRules';
-import { AmmoType, ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
-import { getCastleCell, getColumnHeights } from '../features/castle/castleRules';
-import { CASTLE_ART, ROOF_SPRITES } from './CastleView';
+import { AmmoType, ArenaPreset, CastleCell } from '../types/game';
+import { CASTLE_COL_NAMES, getCastleCell, getColumnHeights } from '../features/castle/castleRules';
+import { CASTLE_ART, getCrown, getCrownArt, getHullArt, getShip } from './CastleView';
 import { DEFAULT_RIG_BOXES, RIG_CREW_SLOTS, normalizeRigCrewBoxes, RigBoxes, rigSeatCount, getRigCellLabel } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigContainWidth, getWarRigFitWidth } from './WarRigView';
 import { GameText, HudStrokeText as OutlineText } from './GameText';
@@ -95,22 +95,24 @@ const CREW_PORTRAITS: Record<AmmoType, any> = {
   snail_warrior: require('../../assets/heroes/castle/crew_snail_warrior.webp'),
 };
 
-const HULL_SPRITES: Record<BlockMaterial, any> = {
-  wood: require('../../assets/sprites/hull_and_tracks.webp'),
-  stone: require('../../assets/sprites/hull_and_tracks_stone.webp'),
-  reinforced: require('../../assets/sprites/hull_and_tracks_iron.webp'),
-  roof: require('../../assets/sprites/hull_and_tracks.webp'),
-};
-
-/** Cutaway of the castle: room widths (design units) and the wall width under each roof piece (art px). */
+/**
+ * Cutaway of the castle (design units at size 1; it is drawn as big as the panel allows, see cutK):
+ * every block is opened up, a room with its hero, and each column keeps a small tower on top.
+ */
 const BRICK_TILE = require('../../assets/cars/rig_brick_tile.png');
-const TOWER_ROOM_W = 62;
-const MID_ROOM_W = 76;
-// Units-page castle at size 1 (it is drawn as big as the panel allows, see cutK)
-const ROOM_H = 64;
+const ROOM_W = 58;
+const ROOM_H = 54;
 const HULL_W = 224;
-const HULL_H = 122;
-const ROOF_WALL_W = [88, 121, 88];
+/** Design units per picture px. */
+const PIC_K = HULL_W / CASTLE_ART.hullW;
+const HULL_H = (CASTLE_ART.water - CASTLE_ART.hullY) * PIC_K; // down to the waterline
+/** The rail stands this far in front of the ground floor; amidships the wall goes down further. */
+const HULL_LAP = 11;
+const FOOT_H = 12;
+/** Ship sizes here, each as wide as its castle's rooms need. */
+const SHIP_K = { small: 0.98, mid: 1.25, full: 1.5 };
+/** Size of the small towers by the castle's floors: lower on a tall castle, so its rooms can be bigger. */
+const CAP_K = [1, 1, 0.9, 0.7, 0.6, 0.5];
 
 const RARITY_STYLE: Record<string, { label: string; color: string }> = {
   common: { label: 'COMMON', color: '#F0A43A' },
@@ -368,7 +370,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
     }
     if (target === d.from) return;
     const here = equippedIds[target] ?? null;
-    const unlock = getSlotUnlockState(target, castle, arenaIndex);
+    const unlock = getSlotUnlockState(target, castle);
     if (!here && unlock.status !== 'open') {
       showNotice(`${unlock.reason} to use this spot`);
       return;
@@ -453,19 +455,32 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
     setPickingSlotIdx(freeSlot);
   };
 
-  // Castle: a crew slot IS a tower block (SLOT_COORDS), shown at the same place as in battle.
+  // Castle: a crew slot IS a block (SLOT_COORDS), shown at the same place as in battle.
   const castleHeights = getColumnHeights(castle);
+  /** Crew tiles: the rooms there are first, floor by floor from the left, then the ones to build. */
+  const seatOrder = SLOT_COORDS.map((_, i) => i).sort((a, b) => {
+    const [p, q] = [SLOT_COORDS[a], SLOT_COORDS[b]];
+    const missing = (c: typeof p) => (getCastleCell(castle, c.col, c.row) ? 0 : 1);
+    return missing(p) - missing(q) || p.row - q.row || p.col - q.col;
+  });
+  /** A column's small tower. */
+  const capK = CAP_K[Math.max(...castleHeights) - 1] ?? 1;
+  const capOf = (col: number) => getCrown(col, 0)!.cap;
+  const capH = (col: number) => (castleHeights[col] > 0 ? capOf(col).h * PIC_K * capK : 0);
+  const ship = getShip(castle);
+  const shipK = SHIP_K[ship.size];
+  /** The ship and the wall's foot sit under the rooms there are (design units off the middle). */
+  const shipShift = (Math.sign(ship.shift) * ROOM_W) / 2;
   // The castle on the left fills its panel: almost as big as fits, so heroes read clearly.
   const cutK = (() => {
     if (!castleArea.w || !castleArea.h) return 1;
-    const floors = Math.max(1, ...castleHeights);
-    const needH = floors * s(ROOM_H - 4) + s(46) + s(HULL_H - 6);
-    return 0.93 * Math.max(0.8, Math.min(1.35, (castleArea.w * 0.94) / s(HULL_W), (castleArea.h * 0.92) / needH));
+    const needH = s(Math.max(...castleHeights.map((h, col) => h * ROOM_H + 4 + capH(col))) + (HULL_H - HULL_LAP) * shipK);
+    return Math.max(0.4, Math.min(1.35, (castleArea.w * 0.98) / s(HULL_W * shipK), (castleArea.h * 0.99) / needH));
   })();
   const handleCastleSpotPress = (slotIdx: number) => {
     const heroName = (id: AmmoType | null) => unitDef(id)?.name ?? 'Hero';
     const here = equippedIds[slotIdx] ?? null;
-    const unlock = getSlotUnlockState(slotIdx, castle, arenaIndex);
+    const unlock = getSlotUnlockState(slotIdx, castle);
     const moving = moveSlot !== null ? equippedIds[moveSlot] : null;
     if (moveSlot !== null && moving) {
       if (moveSlot === slotIdx) {
@@ -508,7 +523,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   const selectedUpgradeAvailable = selectedOwned ? canUpgradeUnit(selectedOwned, coins) : false;
   const selectedEquipIndex = selectedOwned ? equippedIds.indexOf(selectedOwned.defId) : -1;
   const selectedOpenSlot = selectedOwned
-    ? equippedIds.findIndex((id, i) => id === null && getSlotUnlockState(i, castle, arenaIndex, rigBoxCount).status === 'open')
+    ? equippedIds.findIndex((id, i) => id === null && getSlotUnlockState(i, castle, rigBoxCount).status === 'open')
     : -1;
   const selectedUnlock = selectedUnitId ? getHeroUnlockRequirement(selectedUnitId) : null;
   const selectedFits = selectedUnitId ? fitsWorld(selectedUnitId) : true;
@@ -1091,22 +1106,27 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                 if (Math.abs(w - castleArea.w) > 1 || Math.abs(h - castleArea.h) > 1) setCastleArea({ w, h });
               }}
             >
-              {/* One column per tower plus the middle: the same shape as the castle in battle. */}
+              {/* The opened floors: one column of rooms per castle column, its small tower on top. */}
               <View style={styles.cutawayRow}>
-                {castleHeights.map((h, col) => {
-                  const roomW = s(col === 1 ? MID_ROOM_W : TOWER_ROOM_W) * cutK;
-                  const roofK = roomW / ROOF_WALL_W[col];
+                {castleHeights.map((built, col) => {
+                  const roomW = Math.round(s(ROOM_W) * cutK);
+                  const roomH = Math.round(s(ROOM_H) * cutK);
                   return (
-                    <View key={col} style={[styles.cutawayCol, col !== 1 ? { zIndex: 1 } : { marginHorizontal: -s(8) }]}>
-                      <Image
-                        source={ROOF_SPRITES[getCastleCell(castle, col, h - 1)?.material ?? 'wood'][col]}
-                        style={{ width: CASTLE_ART.roofW[col] * roofK, height: CASTLE_ART.roofH * roofK * (col === 1 ? 1 : 0.8), marginBottom: -s(2) }}
-                        resizeMode="stretch"
-                      />
-                      {Array.from({ length: h }, (_, i) => h - 1 - i).map((row) => {
-                        const room = [styles.room, { width: roomW, height: s(ROOM_H) * cutK }];
+                    <View key={col} style={[styles.cutawayCol, { width: roomW }]}>
+                      {built > 0 && (() => {
+                        const cap = capOf(col);
+                        const m = getCastleCell(castle, col, built - 1)!.material;
+                        return (
+                          <View pointerEvents="none" style={{ alignItems: 'center' }}>
+                            <Image source={getCrownArt(m, cap)} style={{ width: s(cap.w * PIC_K * capK) * cutK, height: s(cap.h * PIC_K * capK) * cutK, marginBottom: -s(5) * cutK }} resizeMode="stretch" />
+                            <Image source={getCrownArt(m, getCrown(col, 0)!.trim!)} style={{ width: roomW, height: s(9) * cutK }} resizeMode="stretch" />
+                          </View>
+                        );
+                      })()}
+                      {Array.from({ length: built }, (_, i) => built - 1 - i).map((row) => {
+                        const room = [styles.room, { width: roomW, height: roomH }];
                         // the hero fills the room above its ledge, with a little headroom (never cut off)
-                        const heroSz = Math.min(roomW - s(4), s(ROOM_H) * cutK - s(8) - s(4) * cutK);
+                        const heroSz = Math.min(roomW - s(4), roomH - s(8));
                         // the castle opened up: one dark brick wall behind every room, no frames
                         const bricks = (
                           <>
@@ -1114,10 +1134,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                             <View pointerEvents="none" style={styles.roomShade} />
                           </>
                         );
-                        const slotIdx = SLOT_COORDS.slice(0, CASTLE_HERO_SLOTS).findIndex((c) => c.col === col && c.row === row);
-                        if (slotIdx === -1) {
-                          return <View key={row} style={room}>{bricks}</View>;
-                        }
+                        const slotIdx = SLOT_COORDS.findIndex((c) => c.col === col && c.row === row);
                         const unitId = equippedIds[slotIdx];
                         const picked = (moveSlot === slotIdx && !!unitId) || dragGhost?.over === slotIdx;
                         return (
@@ -1129,7 +1146,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                             delayLongPress={260}
                             onPressOut={releaseHold}
                             accessibilityRole="button"
-                            accessibilityLabel={`Floor ${row + 1} ${col === 0 ? 'left' : col === 1 ? 'middle' : 'right'}: ${unitId ? unitDef(unitId)?.name ?? 'Hero' : 'empty'}`}
+                            accessibilityLabel={`Floor ${row + 1} ${CASTLE_COL_NAMES[col]}: ${unitId ? unitDef(unitId)?.name ?? 'Hero' : 'empty'}`}
                           >
                             <View style={room}>
                               {bricks}
@@ -1154,7 +1171,15 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                   );
                 })}
               </View>
-            <Image source={HULL_SPRITES[getCastleCell(castle, 1, 0)?.material ?? 'wood']} style={[styles.realHullTracks, { width: s(HULL_W) * cutK, height: s(HULL_H) * cutK, marginTop: -s(6) * cutK }]} resizeMode="contain" />
+              {/* the ship down to its waterline, and the foot of the wall seen amidships */}
+              <View style={{ width: Math.round(s(ROOM_W) * cutK) * castleHeights.filter(Boolean).length, height: s(FOOT_H * shipK) * cutK, transform: [{ translateX: s(shipShift) * cutK }], backgroundColor: '#1A1410', marginBottom: -s(FOOT_H * shipK) * cutK }} />
+              <View pointerEvents="none" style={{ width: s(HULL_W * shipK) * cutK, height: s(HULL_H * shipK) * cutK, marginTop: -s(HULL_LAP * shipK) * cutK, transform: [{ translateX: s(shipShift) * cutK }], overflow: 'hidden', zIndex: 4 }}>
+                <Image
+                  source={getHullArt(getCastleCell(castle, 2, 0)?.material)}
+                  style={{ width: s(HULL_W * shipK) * cutK, height: s(CASTLE_ART.hullH * PIC_K * shipK) * cutK }}
+                  resizeMode="stretch"
+                />
+              </View>
               {dragGhost && (
                 <Animated.Image
                   pointerEvents="none"
@@ -1208,10 +1233,11 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.rightScroll}>
           <View style={styles.cardGrid}>
             {Array.from({
-              // Rig: one tile per box plus one locked "Add Rig Box" tile (castle: 6 rooms)
+              // Rig: one tile per box plus one locked "Add Rig Box" tile. Castle: one per block
               length: isRig ? Math.min(RIG_CREW_SLOTS, Math.max(6, rigBoxTotal + 1)) : CASTLE_HERO_SLOTS,
-            }).map((_, idx) => {
-              const unlock = getSlotUnlockState(idx, castle, arenaIndex, rigBoxCount);
+            }).map((_, n) => {
+              const idx = isRig ? n : seatOrder[n];
+              const unlock = getSlotUnlockState(idx, castle, rigBoxCount);
               const unitId = equippedIds[idx];
               const owned = unitId ? ownedUnits.find((u) => u.defId === unitId) : null;
 
@@ -1477,7 +1503,6 @@ const RAW_STYLES = {
   },
   roomBricks: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' },
   roomShade: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'rgba(12,8,6,0.35)' },
-  realHullTracks: { width: 224, height: 122, marginTop: -6, zIndex: 4 },
   cutawayUnitImg: { width: 42, height: 42, marginBottom: -3 },
   wallLedge: { width: 50, height: 4, backgroundColor: '#8A5229', borderRadius: 1 },
   wallLedgePicked: { backgroundColor: '#F59E0B' },

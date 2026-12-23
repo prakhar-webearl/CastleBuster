@@ -10,8 +10,7 @@ export interface OwnedUnit {
 
 export type SlotUnlockState =
   | { status: 'open' }
-  | { status: 'lockedByCastle'; reason: string }
-  | { status: 'lockedByArena'; reason: string };
+  | { status: 'lockedByCastle'; reason: string };
 
 export function getUpgradeCost(level: number): { cards: number; coins: number } {
   const cards = Math.min(20, Math.pow(2, level));
@@ -103,11 +102,10 @@ export function legacyCastleSlots(castleLevel: number): number {
   return castleLevel <= 3 ? 4 : 6;
 }
 
-/** In a castle every tower block seats one hero (SLOT_COORDS); on a rig every deck box does. */
+/** Every castle block seats one hero as soon as it is there (SLOT_COORDS); on a rig every deck box does. */
 export function getSlotUnlockState(
   slotIdx: number,
   castle: CastleCell[],
-  arenaIndex: number,
   rigBoxCount?: number
 ): SlotUnlockState {
   if (rigBoxCount !== undefined) {
@@ -116,11 +114,7 @@ export function getSlotUnlockState(
   }
   const seat = slotIdx < CASTLE_HERO_SLOTS ? SLOT_COORDS[slotIdx] : undefined;
   if (!seat || !castle.some((c) => c.col === seat.col && c.row === seat.row)) {
-    return { status: 'lockedByCastle', reason: 'Build Tower' };
-  }
-  const reqArena = unitsConfig.slotUnlockArenas[slotIdx] ?? 0;
-  if (arenaIndex < reqArena) {
-    return { status: 'lockedByArena', reason: `Reach Arena ${reqArena + 1}` };
+    return { status: 'lockedByCastle', reason: seat ? `Build floor ${seat.row + 1}` : 'Build more' };
   }
   return { status: 'open' };
 }
@@ -194,13 +188,15 @@ export function getHeroWorld(defId: AmmoType): HeroWorld {
 /**
  * The crew line-up made valid for a world: heroes of the other world, doubles and heroes past
  * the last seat leave it. A seat that held a wrong hero goes to the best free hero of this
- * world. Returns the same array when nothing had to change.
+ * world. In a castle (`isOpen`) a hero in a seat that is not built moves to a free one that is.
+ * Returns the same array when nothing had to change.
  */
 export function fixCrewForWorld(
   equippedIds: (AmmoType | null)[],
   owned: OwnedUnit[],
   world: HeroWorld,
-  seats: number
+  seats: number,
+  isOpen: (seat: number) => boolean = () => true
 ): (AmmoType | null)[] {
   const used = new Set<AmmoType>();
   const next = equippedIds.map((id, i) => {
@@ -212,7 +208,13 @@ export function fixCrewForWorld(
     .filter((u) => getHeroWorld(u.defId) === world && !used.has(u.defId))
     .sort((a, b) => getUnitStatsForLevel(b.defId, b.level).damage - getUnitStatsForLevel(a.defId, a.level).damage);
   equippedIds.forEach((id, i) => {
-    if (id && i < seats && getHeroWorld(id) !== world) next[i] = bench.shift()?.defId ?? null;
+    if (id && i < seats && isOpen(i) && getHeroWorld(id) !== world) next[i] = bench.shift()?.defId ?? null;
+  });
+  next.forEach((id, i) => {
+    if (!id || isOpen(i)) return;
+    const free = next.findIndex((o, n) => !o && n < seats && isOpen(n));
+    if (free >= 0) next[free] = id;
+    next[i] = null;
   });
   // Never an empty crew while there is a hero to send.
   if (next.length > 0 && !next.some(Boolean)) next[0] = bench.shift()?.defId ?? null;
@@ -235,21 +237,39 @@ export function countUpgradableUnits(owned: OwnedUnit[], coins: number, world: H
   return owned.filter((u) => getHeroWorld(u.defId) === world && canUpgradeUnit(u, coins)).length;
 }
 
-/** Where heroes sit in a castle, in order: two per floor, left and right, from the ground up. */
+/**
+ * Where heroes sit in a castle: one in each of its 24 blocks. The first nine are in the order old
+ * saves have them (a crew keeps its seats); the ends and the upper floors follow, ground up.
+ */
 export const SLOT_COORDS: { col: number; row: number }[] = [
-  { col: 0, row: 0 },
-  { col: 2, row: 0 },
-  { col: 0, row: 1 },
-  { col: 2, row: 1 },
-  { col: 0, row: 2 },
-  { col: 2, row: 2 },
   { col: 1, row: 0 },
+  { col: 3, row: 0 },
   { col: 1, row: 1 },
+  { col: 3, row: 1 },
   { col: 1, row: 2 },
+  { col: 3, row: 2 },
+  { col: 2, row: 0 },
+  { col: 2, row: 1 },
+  { col: 2, row: 2 },
+  { col: 0, row: 0 },
+  { col: 4, row: 0 },
+  { col: 0, row: 1 },
+  { col: 4, row: 1 },
+  { col: 0, row: 2 },
+  { col: 4, row: 2 },
+  { col: 1, row: 3 },
+  { col: 3, row: 3 },
+  { col: 2, row: 3 },
+  { col: 0, row: 3 },
+  { col: 4, row: 3 },
+  { col: 1, row: 4 },
+  { col: 3, row: 4 },
+  { col: 2, row: 4 },
+  { col: 2, row: 5 },
 ];
 
-/** Every room: three per floor (both towers and the middle), three floors. */
-export const CASTLE_HERO_SLOTS = 9;
+/** One hero per block of a full castle. */
+export const CASTLE_HERO_SLOTS = SLOT_COORDS.length;
 
 export function buildCrewFromEquipped(
   owned: OwnedUnit[],

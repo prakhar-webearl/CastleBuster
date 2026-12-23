@@ -16,7 +16,7 @@ Game mein **2 alag main level** hain. Dono ki **trophies alag** hain aur dono **
 
 | | **CASTLE** | **MAD MAX** |
 |---|---|---|
-| Kya chalate ho | Castle (lakdi / pathar / reinforced floors) | War rig tank (boxes) |
+| Kya chalate ho | Castle (5 level: Wood, Iron, Steel, Brick, Stone) | War rig tank (boxes) |
 | Arena | 28 arena: Jungle Falls → … → Volcano Canyon | 40 arena: Rust Jungle 1–10, Frost Dam 1–10, Crystal Mine 1–10, Molten Foundry 1–10 |
 | Heroes | Castle heroes (Iron Ball, Goblin Bomber, Archer, Wizard, Frost Golem, Pyro Drake) | Mad Max heroes (Scrap Raider, Chrome Prophet, Dune Stalker … 25 heroes) |
 | Khulta kab hai | Shuru se | **Castle mein 800 🏆 hone par** |
@@ -155,7 +155,16 @@ Lagataar haarne par Easy opponent zyada aate hain, lagataar jeetne par Hard.
 ## 7. Castle / War rig banana (Builder)
 
 ### Castle (Castle level)
-- Floors banao: **wood → stone → reinforced**.
+Poori detail (castle aur uske heroes): [CASTLE_BUILD.md](CASTLE_BUILD.md)
+
+- Poora castle **24 block** ka hai. Floor 1 se 6: **5, 5, 5, 5, 3, 1**. 24 block lagne par castle bilkul apni picture jaisa dikhta hai.
+- Castle ke **8 level** hain. Level 1 mein 3 block, phir har level par 3 aur: **3 → 6 → 9 → 12 → 15 → 18 → 21 → 24**. Ye Arena **1, 3, 6, 9, 13, 17, 21, 25** par khulte hain.
+- **Floor 2** bina shart ke ban jaata hai. **Floor 3 se upar** tabhi banega jab neeche ke sab floors ke saare block **Level 2 (Iron) ya usse upar** ke hon.
+- Boat castle ke base jitni hoti hai: 3 block ke base par chhoti, 4 par beech ki (castle ke theek neeche), 5 par badi.
+- Jo column poora nahi bana, uske upar ek chhota tower dikhta hai (sirf look, HP alag nahi), isliye shuru se castle lagta hai.
+- Naya block 6 wood ka, hamesha Wood level ka. Neeche wala block aur uske bagal ka ek block pehle banna chahiye; Floor 6 ke liye poora Floor 5.
+- Har block alag upgrade hota hai: **Wood → Iron → Steel → Brick → Stone** (15 / 30 / 55 / 90 coins).
+- Har block mein 1 hero baithta hai (24 block = 24 jagah). Block lagte hi jagah khul jaati hai.
 - Banne mein time lagta hai (builder hathoda chalata dikhta hai). **Gems se turant** poora kar sakte ho.
 
 ### War rig (Mad Max level)

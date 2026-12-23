@@ -24,11 +24,23 @@
       {
         "col": 1,
         "row": 0,
-        "material": "stone",
+        "material": "ironwood",
         "hasWindow": true
       },
       {
         "col": 2,
+        "row": 0,
+        "material": "ironwood",
+        "hasWindow": true
+      },
+      {
+        "col": 3,
+        "row": 0,
+        "material": "ironwood",
+        "hasWindow": true
+      },
+      {
+        "col": 4,
         "row": 0,
         "material": "wood"
       },
@@ -40,44 +52,46 @@
       {
         "col": 1,
         "row": 1,
-        "material": "stone",
+        "material": "ironwood",
         "hasWindow": true
       },
       {
         "col": 2,
         "row": 1,
+        "material": "ironwood",
+        "hasWindow": true
+      },
+      {
+        "col": 3,
+        "row": 1,
+        "material": "ironwood",
+        "hasWindow": true
+      },
+      {
+        "col": 4,
+        "row": 1,
         "material": "wood"
-      },
-      {
-        "col": 0,
-        "row": 2,
-        "material": "roof"
-      },
-      {
-        "col": 2,
-        "row": 2,
-        "material": "roof"
       }
     ],
     "enemyCrew": [
       {
         "id": "e1",
         "ammo": "iron_ball",
-        "col": 0,
+        "col": 1,
         "row": 0,
         "hp": 100
       },
       {
         "id": "e2",
         "ammo": "goblin_bomber",
-        "col": 1,
+        "col": 2,
         "row": 1,
         "hp": 100
       },
       {
         "id": "e3",
         "ammo": "archer",
-        "col": 2,
+        "col": 3,
         "row": 0,
         "hp": 90
       }
@@ -103,7 +117,7 @@
       {
         "col": 0,
         "row": 0,
-        "material": "stone",
+        "material": "ironwood",
         "hasWindow": true
       },
       {
@@ -114,55 +128,65 @@
       {
         "col": 2,
         "row": 0,
-        "material": "stone",
+        "material": "wood"
+      },
+      {
+        "col": 3,
+        "row": 0,
+        "material": "wood"
+      },
+      {
+        "col": 4,
+        "row": 0,
+        "material": "ironwood",
         "hasWindow": true
       },
       {
         "col": 0,
         "row": 1,
-        "material": "stone",
+        "material": "ironwood",
         "hasWindow": true
       },
       {
         "col": 1,
         "row": 1,
-        "material": "stone"
+        "material": "ironwood"
       },
       {
         "col": 2,
         "row": 1,
+        "material": "ironwood"
+      },
+      {
+        "col": 3,
+        "row": 1,
+        "material": "ironwood"
+      },
+      {
+        "col": 4,
+        "row": 1,
         "material": "wood"
-      },
-      {
-        "col": 0,
-        "row": 2,
-        "material": "roof"
-      },
-      {
-        "col": 2,
-        "row": 2,
-        "material": "roof"
       }
     ],
     "enemyCrew": [
       {
         "id": "e1",
         "ammo": "iron_ball",
-        "col": 0,
+        "col": 1,
         "row": 0,
         "hp": 110
       },
       {
         "id": "e2",
         "ammo": "goblin_bomber",
-        "col": 1,
+        "col": 2,
         "row": 0,
         "hp": 110
       },
       {
         "id": "e3",
         "ammo": "wizard",
-        "col": 2,
+        "col": 3,
         "row": 1,
         "hp": 100
       }
@@ -188,24 +212,36 @@
       {
         "col": 0,
         "row": 0,
-        "material": "reinforced"
+        "material": "steel"
       },
       {
         "col": 1,
         "row": 0,
-        "material": "stone",
+        "material": "ironwood",
         "hasWindow": true
       },
       {
         "col": 2,
         "row": 0,
-        "material": "stone",
+        "material": "ironwood",
+        "hasWindow": true
+      },
+      {
+        "col": 3,
+        "row": 0,
+        "material": "ironwood",
+        "hasWindow": true
+      },
+      {
+        "col": 4,
+        "row": 0,
+        "material": "ironwood",
         "hasWindow": true
       },
       {
         "col": 0,
         "row": 1,
-        "material": "stone",
+        "material": "ironwood",
         "hasWindow": true
       },
       {
@@ -216,44 +252,39 @@
       {
         "col": 2,
         "row": 1,
-        "material": "stone",
+        "material": "wood"
+      },
+      {
+        "col": 3,
+        "row": 1,
+        "material": "wood"
+      },
+      {
+        "col": 4,
+        "row": 1,
+        "material": "ironwood",
         "hasWindow": true
-      },
-      {
-        "col": 0,
-        "row": 2,
-        "material": "roof"
-      },
-      {
-        "col": 1,
-        "row": 2,
-        "material": "roof"
-      },
-      {
-        "col": 2,
-        "row": 2,
-        "material": "roof"
       }
     ],
     "enemyCrew": [
       {
         "id": "e1",
         "ammo": "iron_ball",
-        "col": 0,
+        "col": 1,
         "row": 0,
         "hp": 120
       },
       {
         "id": "e2",
         "ammo": "goblin_bomber",
-        "col": 1,
+        "col": 2,
         "row": 1,
         "hp": 115
       },
       {
         "id": "e3",
         "ammo": "wizard",
-        "col": 2,
+        "col": 3,
         "row": 1,
         "hp": 110
       }
@@ -279,78 +310,85 @@
       {
         "col": 0,
         "row": 0,
-        "material": "reinforced"
+        "material": "steel"
       },
       {
         "col": 1,
         "row": 0,
-        "material": "reinforced"
+        "material": "steel"
       },
       {
         "col": 2,
         "row": 0,
-        "material": "stone",
+        "material": "steel"
+      },
+      {
+        "col": 3,
+        "row": 0,
+        "material": "steel"
+      },
+      {
+        "col": 4,
+        "row": 0,
+        "material": "ironwood",
         "hasWindow": true
       },
       {
         "col": 0,
         "row": 1,
-        "material": "reinforced"
+        "material": "steel"
       },
       {
         "col": 1,
         "row": 1,
-        "material": "stone",
+        "material": "ironwood",
         "hasWindow": true
       },
       {
         "col": 2,
         "row": 1,
-        "material": "stone",
+        "material": "ironwood",
         "hasWindow": true
       },
       {
-        "col": 0,
-        "row": 2,
-        "material": "roof"
+        "col": 3,
+        "row": 1,
+        "material": "ironwood",
+        "hasWindow": true
       },
       {
-        "col": 1,
-        "row": 2,
-        "material": "roof"
-      },
-      {
-        "col": 2,
-        "row": 2,
-        "material": "roof"
+        "col": 4,
+        "row": 1,
+        "material": "ironwood",
+        "hasWindow": true
       }
     ],
     "enemyCrew": [
       {
         "id": "e1",
         "ammo": "iron_ball",
-        "col": 0,
+        "col": 1,
         "row": 0,
         "hp": 130
       },
       {
         "id": "e2",
         "ammo": "goblin_bomber",
-        "col": 1,
+        "col": 2,
         "row": 0,
         "hp": 125
       },
       {
         "id": "e3",
         "ammo": "archer",
-        "col": 1,
+        "col": 2,
         "row": 1,
         "hp": 110
       },
       {
         "id": "e4",
         "ammo": "wizard",
-        "col": 2,
+        "col": 3,
         "row": 1,
         "hp": 120
       }

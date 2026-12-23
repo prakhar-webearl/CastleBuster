@@ -2,8 +2,9 @@ import { arenasForMode, modeForArenaId } from '../arenas/arenaRules';
 
 /**
  * How long the builder takes, for the castle and the war rig alike.
- * New blocks: 20s at the first two arenas, 40s at the third, then longer each arena (1h at the top).
- * Upgrades take 2-3x a new block's time, up to 2 hours.
+ * New rig boxes: 20s at the first two arenas, 40s at the third, then longer each arena (1h at the
+ * top); upgrades take 2-3x that, up to 2 hours. A castle has many small blocks, so each one takes
+ * well under half of that time (never less than 20s).
  */
 
 export const MIN_BUILD_SEC = 20;
@@ -41,17 +42,17 @@ function baseBuildSeconds(arenaId: number): number {
 
 /**
  * Seconds for one job at this arena. `mult` = how much longer than a new block it takes:
- * 1 for a new block, 2-3x for upgrades. Always between 20s and 2h.
+ * 1 for a new rig box, 2-3x for its upgrades, less for castle blocks. Always between 20s and 2h.
  */
 export function buildSeconds(arenaId: number, mult = 1): number {
-  const sec = baseBuildSeconds(arenaId) * Math.max(1, mult);
+  const sec = baseBuildSeconds(arenaId) * mult;
   return Math.max(MIN_BUILD_SEC, Math.min(MAX_BUILD_SEC, niceSeconds(sec)));
 }
 
-/** How many times longer than a new block each job takes (upgrades take longer). */
+/** How many times longer than a new rig box each job takes (upgrades take longer). */
 export const BUILD_WEIGHT = {
-  castleBlock: 1,
-  castleUpgrade: { stone: 2, reinforced: 3 } as Record<string, number>,
+  castleBlock: 0.4,
+  castleUpgrade: { ironwood: 0.75, steel: 0.85, brick: 0.95, marble: 1.1 } as Record<string, number>,
   rigBox: 1,
   rigWingOrTower: 1.5,
   rigUpgrade: { iron: 2, steel: 2.25, brickwood: 2.5, brick: 2.75, stone: 3 } as Record<string, number>,

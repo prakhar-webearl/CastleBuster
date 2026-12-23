@@ -41,7 +41,6 @@ import {
   BLOCK_UPGRADES,
   canBuildSlot,
   CASTLE_COLS,
-  CASTLE_ROWS,
   computeCastleStats,
   toBlockCastle,
 } from './src/features/castle/castleRules';
@@ -438,10 +437,14 @@ function GameApp() {
   // Castle heroes only fight in the castle arenas, Mad Max heroes only on the War Rig.
   // Whatever put a wrong hero in the line-up (an old save, a purchase), it is taken out here.
   const crewSeats = gameMode === 'madmax' ? rigSeatCount(warRigBoxes) : CASTLE_CREW_SLOTS;
+  const isSeatOpen = useCallback(
+    (seat: number) => gameMode === 'madmax' || getSlotUnlockState(seat, playerCastle).status === 'open',
+    [gameMode, playerCastle]
+  );
   useEffect(() => {
     if (!storageReady) return;
-    setEquippedIds((prev) => fixCrewForWorld(prev, ownedUnits, gameMode, crewSeats));
-  }, [storageReady, gameMode, equippedIds, ownedUnits, crewSeats]);
+    setEquippedIds((prev) => fixCrewForWorld(prev, ownedUnits, gameMode, crewSeats, isSeatOpen));
+  }, [storageReady, gameMode, equippedIds, ownedUnits, crewSeats, isSeatOpen]);
   const [madMaxBonusClaimed, setMadMaxBonusClaimed] = useState<boolean>(false);
   const [lastDailyClaimAt, setLastDailyClaimAt] = useState<number>(0);
   // Daily Quests: empty until the save is loaded, then the day's list (its star from trophies).
@@ -492,9 +495,9 @@ function GameApp() {
         if (typeof saved.gems === 'number') setGems(saved.gems);
         if (saved.powerInv && typeof saved.powerInv.shield === 'number') setPowerInv({ shield: Math.max(0, saved.powerInv.shield), bomb: Math.max(0, saved.powerInv.bomb || 0) });
         if (Array.isArray(saved.playerCastle) && saved.playerCastle.length > 0) {
-          // Castles from before blocks: every floor becomes three blocks, and no hero loses a place.
+          // Older castles become the same castle in the 24-block shape, and no hero loses a place.
           const old = saved.playerCastle;
-          const oldLevel = old.length + old.filter((c) => c.material === 'stone' || c.material === 'reinforced').length;
+          const oldLevel = old.length + old.filter((c) => c.material !== 'wood' && c.material !== 'roof').length;
           setPlayerCastle(toBlockCastle(old, legacyCastleSlots(oldLevel)));
         }
         if (typeof saved.selectedRig === 'string') {
@@ -810,14 +813,14 @@ function GameApp() {
   // Crew sent to battle. On the War Rig each hero sits in its chosen deck box, and only as
   // many heroes as there are boxes ride along.
   const playerCrewSpec = useMemo(() => {
-    const ids = fixCrewForWorld(equippedIds, ownedUnits, gameMode, crewSeats);
+    const ids = fixCrewForWorld(equippedIds, ownedUnits, gameMode, crewSeats, isSeatOpen);
     if (gameMode !== 'madmax') return buildCrewFromEquipped(ownedUnits, ids.slice(0, CASTLE_CREW_SLOTS));
     return buildCrewFromEquipped(
       ownedUnits,
       ids,
       getRigCrewCoords(rigCrewBoxes, warRigBoxes)
     );
-  }, [equippedIds, ownedUnits, rigCrewBoxes, gameMode, crewSeats, warRigBoxes]);
+  }, [equippedIds, ownedUnits, rigCrewBoxes, gameMode, crewSeats, warRigBoxes, isSeatOpen]);
 
   const handleSeatRigCrew = useCallback(
     (slotIdx: number, boxIdx: number) => {
@@ -1349,7 +1352,7 @@ function GameApp() {
     if (affordableBlock && playerCastle.length < maxBlocks) {
       for (let col = 0; col < CASTLE_COLS; col++) {
         const row = playerCastle.filter((c) => c.col === col).length;
-        if (row < CASTLE_ROWS && canBuildSlot(playerCastle, col, row, maxBlocks).ok) return true;
+        if (canBuildSlot(playerCastle, col, row, maxBlocks).ok) return true;
       }
     }
     return playerCastle.some((c) => {
@@ -1387,7 +1390,7 @@ function GameApp() {
           row,
           material: def.tier,
           defId,
-          hasWindow: def.tier === 'stone',
+          hasWindow: false,
           buildStartedAt: now,
           buildEndsAt: now + buildSeconds(getArenaForTrophies(trophies, gameMode).id, BUILD_WEIGHT.castleBlock) * 1000,
           builderSlot: slot,
@@ -1515,7 +1518,7 @@ function GameApp() {
       const openSlot = equippedIds.findIndex(
         (id, i) =>
           id === null &&
-          getSlotUnlockState(i, playerCastle, arenaIdx, selectedRig === 'war_rig' ? rigSeatCount(warRigBoxes) : undefined).status === 'open'
+          getSlotUnlockState(i, playerCastle, selectedRig === 'war_rig' ? rigSeatCount(warRigBoxes) : undefined).status === 'open'
       );
       if (openSlot !== -1) {
         setEquippedIds((prev) => prev.map((id, i) => (i === openSlot ? unitId : id)));
@@ -1594,7 +1597,7 @@ function GameApp() {
       setPlayerCastle((prev) =>
         prev.map((c) =>
           c.col === col && c.row === row
-            ? { ...c, fromMaterial: c.material, material: up.next, hasWindow: up.next === 'stone', buildStartedAt: now, buildEndsAt: now + sec * 1000, builderSlot: slot }
+            ? { ...c, fromMaterial: c.material, material: up.next, hasWindow: true, buildStartedAt: now, buildEndsAt: now + sec * 1000, builderSlot: slot }
             : c
         )
       );

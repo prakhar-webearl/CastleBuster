@@ -86,11 +86,16 @@ for (const f of files) {
   }
 }
 
+// one whole castle: 24 blocks (row, column)
+const CASTLE_BLOCKS = [5, 5, 5, 5, 3, 1].flatMap((n, row) =>
+  Array.from({ length: n }, (_, i) => `castle/levels/wood_${row}${(5 - n) / 2 + i}.webp`)
+);
+
 const SCREEN_BUDGETS = {
   Splash: ['splash-screen.webp'],
   MainMenu: [
     'backgrounds/bg_jungle.webp',
-    'sprites/player_castle.webp',
+    'castle/levels/icon.webp',
     'sprites/crew_iron_ball.webp',
     'sprites/crew_goblin_bomber.webp',
     'sprites/crew_archer.webp',
@@ -98,16 +103,13 @@ const SCREEN_BUDGETS = {
   ],
   CastleBuilder: [
     'backgrounds/bg_jungle.webp',
-    'sprites/hull_and_tracks.webp',
-    'sprites/castle_layers/top_roof.webp',
-    'sprites/castle_layers/floor_wood.webp',
-    'sprites/castle_layers/floor_stone.webp',
-    'sprites/castle_layers/floor_iron.webp',
+    'castle/levels/wood_hull.webp',
+    ...CASTLE_BLOCKS,
   ],
   UnitsScreen: [
     'backgrounds/bg_jungle.webp',
-    'sprites/hull_and_tracks.webp',
-    'sprites/castle_layers/top_roof.webp',
+    'castle/levels/wood_hull.webp',
+    ...CASTLE_BLOCKS,
     'sprites/crew_iron_ball.webp',
     'sprites/crew_goblin_bomber.webp',
     'sprites/crew_archer.webp',
@@ -115,7 +117,6 @@ const SCREEN_BUDGETS = {
   ],
   Battle: [
     'backgrounds/bg_jungle.webp', // Lazy-loaded active arena only
-    'atlases/game_atlas.webp',    // Single atlas for all 20 sprites
     'sprites/crew_iron_ball.webp',
     'sprites/crew_goblin_bomber.webp',
     'sprites/crew_archer.webp',

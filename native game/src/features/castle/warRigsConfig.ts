@@ -730,8 +730,8 @@ export const WAR_RIG_PLAYER_FLIP = false;
 export const RIG_CREW_SLOTS = 24;
 export const DEFAULT_RIG_CREW_BOXES: number[] = Array.from({ length: RIG_CREW_SLOTS }, (_, i) => i);
 /** Crew slots the castle has (and the minimum the units screen shows). */
-export const CASTLE_CREW_SLOTS = 9;
-/** Crew slots shown/usable for a rig with `seatCount` seats (castle: 6). */
+export const CASTLE_CREW_SLOTS = 24;
+/** Crew slots shown/usable for a rig with `seatCount` seats (castle: one per block). */
 export function getCrewSlotCount(isRig: boolean, seatCount: number): number {
   return isRig ? Math.min(RIG_CREW_SLOTS, Math.max(CASTLE_CREW_SLOTS, seatCount)) : CASTLE_CREW_SLOTS;
 }

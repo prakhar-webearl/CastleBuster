@@ -10,7 +10,7 @@ export const isUpgrading = (c: CastleCell, now = Date.now()): boolean =>
 
 /** The castle as it is now (looks and battles): a block being upgraded keeps its old material until it is done. */
 export const currentCastle = (castle: CastleCell[], now = Date.now()): CastleCell[] =>
-  castle.map((c) => (isUpgrading(c, now) ? { ...c, material: c.fromMaterial!, hasWindow: c.fromMaterial === 'stone' } : c));
+  castle.map((c) => (isUpgrading(c, now) ? { ...c, material: c.fromMaterial!, hasWindow: c.fromMaterial !== 'wood' } : c));
 
 /** The same for the War Rig. */
 export const currentRig = (boxes: RigBoxes, jobs: Record<number, RigBuildJob>, now = Date.now()): RigBoxes =>

@@ -8,7 +8,7 @@ import { DifficultyBucket } from './matchmakingConfig';
 export const ENEMY_TEAM_MEMORY = 3;
 /** Heroes from this many arenas ahead may already fight for the enemy. */
 const ARENAS_AHEAD = 2;
-/** Only the newest heroes of the window fight, so late arenas are not full of starter heroes. */
+/** Only the newest heroes of the window fight, so late arenas are not full of starter heroes (a bigger castle crew needs more kinds). */
 const MAX_POOL = 10;
 /** Enemy levels above the player's hero. Never below it, also not on easy battles. */
 const LEVELS_ABOVE: Record<DifficultyBucket, number> = { weaker: 0, equal: 0, stronger: 1, boss: 2 };
@@ -34,9 +34,10 @@ export function getEnemyHeroPool(world: HeroWorld, arenaIndex: number, teamSize:
     (a, b) => getHeroUnlockRequirement(a).unlockArena - getHeroUnlockRequirement(b).unlockArena
   );
   const open = byUnlock.filter((id) => getHeroUnlockRequirement(id).unlockArena <= arenaIndex + ARENAS_AHEAD).length;
+  const most = world === 'castle' ? Math.max(MAX_POOL, teamSize + 2) : MAX_POOL;
   // Two more than the team needs, or there would be nothing to vary in the first arenas.
-  const end = Math.min(byUnlock.length, Math.max(open, Math.min(teamSize, MAX_POOL) + 2));
-  return byUnlock.slice(Math.max(0, end - MAX_POOL), end);
+  const end = Math.min(byUnlock.length, Math.max(open, Math.min(teamSize, most) + 2));
+  return byUnlock.slice(Math.max(0, end - most), end);
 }
 
 /**

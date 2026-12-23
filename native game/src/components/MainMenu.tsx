@@ -13,8 +13,8 @@ import { FlatFill } from './FlatFill';
 import Svg, { Defs, LinearGradient as SvgGrad, Path, Polygon, Stop } from 'react-native-svg';
 import { arenasForMode, GameMode, getArenaForTrophies, getNextMilestone } from '../features/arenas/arenaRules';
 import { ALL_HERO_IDS, getHeroUnlockRequirement, getHeroWorld, getUnitStatsForLevel, getUpgradeCost, isCastleOnlyHero, OwnedUnit } from '../features/units/unitsRules';
-import { CASTLE_MAX_LEVEL, computeCastleStats, getCastleLevelArena, getColumnHeights } from '../features/castle/castleRules';
-import { CASTLE_ART } from './CastleView';
+import { CASTLE_MATERIALS, CASTLE_MAX_LEVEL, computeCastleStats, getBlockLevel, getCastleLevelArena } from '../features/castle/castleRules';
+import { CASTLE_ART, getColumnsTop, getShip } from './CastleView';
 import { DEFAULT_RIG_BOXES, getRigBoxLevel, getRigLevel, getRigLevelArena, getRigMaxPieces, RIG_LEVELS, RIG_MAX_LEVEL, rigPieceCount, RigBoxes, WarRigId } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigFitWidth } from './WarRigView';
 import { HomeCastle, HomeRig } from './HomeBuildView';
@@ -38,7 +38,7 @@ import SettingsPanel from './SettingsPanel';
 import { PAINTED_DOCK_BGS, PAINTED_ROAD_BGS } from '../features/arenas/paintedBackgrounds';
 import { formatAmount } from '../utils/formatAmount';
 
-const PLAYER_CASTLE_SPRITE = require('../../assets/sprites/player_castle.webp');
+const PLAYER_CASTLE_SPRITE = require('../../assets/castle/levels/icon.webp');
 /**
  * Jungle home on the water: one painted picture with the lake and the dock already in it.
  * Rows of that picture (art px): the castle's waterline sits in the lake just behind the dock,
@@ -46,7 +46,7 @@ const PLAYER_CASTLE_SPRITE = require('../../assets/sprites/player_castle.webp');
  */
 const HOME_PAINTED_DOCKS = PAINTED_DOCK_BGS;
 // walk: the crew's feet in the middle of the planks (490-518); they walk in one row there.
-const PAINTED = { h: 672, water: 468, walk: 509 }; // same rows in every painted dock picture
+const PAINTED = { h: 672, water: 486, walk: 509 }; // same rows in every painted dock picture
 /**
  * Mad Max: painted pictures with the road already in them (no separate road strip).
  * Rows of each picture: rig = the tank's wheels on the road's back half (just above the
@@ -333,18 +333,17 @@ const TAU = Math.PI * 2;
 
 const HULL_FOAM = require('../../assets/backgrounds/hull_foam.webp'); // white, tinted per theme
 const FOAM_TINT: Record<string, string> = { jungle: '#E2FFF8', desert: '#F0FFFA', snow: '#FFFFFF', lava: '#FFC48C', crystal: '#E0D6FF' };
-/** Design units from the screen's bottom edge, and how much of the hull art is under water. */
-const HOME_WATER = { surface: 132, stageBottom: 80, hullDraft: 56 };
+/** Design units from the screen's bottom edge, and how much of the castle picture is under water. */
+const HOME_WATER = { surface: 132, stageBottom: 80, hullDraft: (220 / CASTLE_ART.hullW) * (CASTLE_ART.bottom - CASTLE_ART.water) };
+/** On the home screen the ship lies this much deeper (picture px of the full ship), up to its guns, so the castle can be bigger. */
+const HOME_SINK = 22;
+/** The ship's rail over the waterline (design units at scale 1, full ship). */
+const HOME_RAIL = (220 / CASTLE_ART.hullW) * (CASTLE_ART.water - HOME_SINK - 900);
 
-/**
- * Home castle size per floor count. `near` (design units) floats a taller castle that much closer
- * to the dock, so it can stay big and still end just below the arena bar.
- */
-const CASTLE_STACKS = {
-  one: { scale: 0.76, near: 0 },
-  two: { scale: 0.72, near: 10 },
-  three: { scale: 0.65, near: 18 },
-};
+/** Widest a home castle's ship is drawn (design units): a low castle stops growing here. */
+const HOME_SHIP_MAX = 250;
+/** From the top bar's top edge down to the lower edge of the arena bar (design units). */
+const ARENA_BAR_BOTTOM = 73;
 /**
  * The sea heroes swim back and forth in the water in front of the castle (arena themes):
  * head and shoulders above the surface, bobbing, with a ripple and a little wake.
@@ -751,6 +750,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onRewardFxDone,
 }) => {
   const { s, fs, width, height: winH, scale: uiScale } = useResponsive();
+  const [topBarY, setTopBarY] = useState(16 * uiScale);
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
 
   // ---- Post-battle reward animation: counters start at the old values and count to the new ----
@@ -1233,17 +1233,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     // upgrade steps done / possible over the blocks that are built
     const steps = mad
       ? shownRig.reduce((n, m) => n + (m ? getRigBoxLevel(m) - 1 : 0), 0)
-      : currentCastle(playerCastle).reduce((n, c) => n + (c.material === 'reinforced' ? 2 : c.material === 'stone' ? 1 : 0), 0);
-    const stepsMax = built * (mad ? RIG_LEVELS.length - 1 : 2);
+      : currentCastle(playerCastle).reduce((n, c) => n + getBlockLevel(c.material) - 1, 0);
+    const stepsMax = built * ((mad ? RIG_LEVELS.length : CASTLE_MATERIALS.length) - 1);
     const full = built >= max;
     const barPct = !full ? built / Math.max(1, max) : stepsMax ? steps / stepsMax : 1;
     const barText = !full ? `${built}/${max} BLOCKS` : steps < stepsMax ? `UPGRADES ${steps}/${stepsMax}` : 'ALL MAXED';
     const levelText = lvlTo ? `LVL ${level + 1} AT ${lvlTo}` : 'MAX LEVEL';
     return { level, levelPct, barPct, barText, levelText, full };
   })();
-  const castleRows = Math.max(...getColumnHeights(playerCastle));
-  const castleStack = castleRows >= 3 ? CASTLE_STACKS.three : castleRows === 2 ? CASTLE_STACKS.two : CASTLE_STACKS.one;
-  const castleStackScale = castleStack.scale;
+  const homeShip = getShip(playerCastle);
   const arenaNumber = roadArena.id >= 29 ? ((roadArena.id - 29) % 10) + 1 : roadArena.id;
   const arenaLabel = roadArena.id >= 29 ? 'MAD MAX' : 'ARENA';
   const arenaDisplayName = roadArena.name.replace(/^Mad Max:\s*/i, '');
@@ -1283,8 +1281,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const bgOffY = (scrH - paintedH * bgK) / 2;
   /** A row of the painted picture, in design units up from the screen's bottom edge. */
   const paintedUp = (row: number) => (scrH - (bgOffY + row * bgK)) / uiScale;
-  // The castle's waterline (design units from the bottom; `near` is taken off again below).
-  const waterSurface = paintedDock ? paintedUp(PAINTED.water) + castleStack.near : HOME_WATER.surface;
+  // The castle's waterline (design units from the bottom).
+  const waterSurface = paintedDock ? paintedUp(PAINTED.water) : HOME_WATER.surface;
+  // The castle is as big as fits between the water and the arena bar.
+  const artUnit = 220 / CASTLE_ART.hullW;
+  const castleStackScale = (() => {
+    const room = designH - waterSurface - topBarY / uiScale - ARENA_BAR_BOTTOM - 1;
+    const tall = (homeShip.water - HOME_SINK * homeShip.k - getColumnsTop(playerCastle, [0, 1, 2, 3, 4])) * artUnit;
+    return Math.max(0.4, Math.min(room / Math.max(1, tall), HOME_SHIP_MAX / (220 * homeShip.k)));
+  })();
   // The sea heroes and the siren keep their place behind the castle, moved with the waterline.
   const swimShift = paintedDock ? s(paintedUp(PAINTED.water) - HOME_WATER.surface) : 0;
   // The crew walk on the painted dock's planks.
@@ -1296,11 +1301,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   // The lake and dock in front of the hull: the same picture again, cut at the waterline.
   const frontCutH = scrH - (bgOffY + PAINTED.water * bgK);
   // Where the siren perches on the castle boat: the rail at its right end (stage coordinates).
-  // (the waterline is HOME_WATER.surface - stageBottom - near up the stage; the hull art is
-  // 121 design units tall at scale 1, 56 of them under water)
+  // (the waterline is waterSurface - stageBottom up the stage; the rail is
+  // HOME_RAIL design units over it for the full ship at scale 1)
   const sirenDeck = {
-    x: width / 2 + s(110 * castleStackScale) - s(26),
-    y: s(waterSurface - HOME_WATER.stageBottom - castleStack.near + (121 - HOME_WATER.hullDraft) * castleStackScale) - s(6),
+    x: width / 2 + s(110 * homeShip.k * castleStackScale) - s(26),
+    y: s(waterSurface - HOME_WATER.stageBottom + HOME_RAIL * homeShip.k * castleStackScale) - s(6),
   };
   // The castle rides the swell while the water in front of it moves a little the other way.
   const castleFloat = [
@@ -1363,7 +1368,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
       <View style={styles.container}>
         {/* ==================== TOP HUD ==================== */}
-        <Animated.View style={[styles.topBar, { opacity: hudEntrance, transform: [{ translateY: topSlideY }] }]}>
+        <Animated.View onLayout={(e) => setTopBarY(e.nativeEvent.layout.y)} style={[styles.topBar, { opacity: hudEntrance, transform: [{ translateY: topSlideY }] }]}>
           <TouchableOpacity
             style={styles.playerCard}
             onPress={onOpenProfile ?? onOpenLeaderboard}
@@ -1445,7 +1450,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
             <TouchableOpacity style={styles.arenaBar} onPress={onOpenRoad} activeOpacity={0.92}>
               <View style={styles.arenaHexBox}>
-                <Svg width={s(64)} height={s(68)} viewBox="0 0 56 60" style={styles.arenaHexSvg}>
+                <Svg width={s(52)} height={s(56)} viewBox="0 0 56 60" style={styles.arenaHexSvg}>
                   <Defs>
                     <SvgGrad id="hxRim" x1="0" y1="0" x2="0" y2="1">
                       <Stop offset="0" stopColor="#A8FAFF" />
@@ -1603,10 +1608,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             pointerEvents="none"
             style={[
               styles.castleStack,
-              // Scale from the bottom so the castle stays planted on the ground.
-              { transformOrigin: 'bottom', transform: [...(onWater ? castleFloat : []), { scale: isRigMode ? 1 : castleStackScale }] },
+              // Scale from the bottom so the castle stays planted on the ground; its ship is in the middle.
+              { transformOrigin: 'bottom', transform: [...(onWater ? castleFloat : []), { scale: isRigMode ? 1 : castleStackScale }, { translateX: isRigMode ? 0 : (-homeShip.shift * s(220)) / CASTLE_ART.hullW }] },
               // Every castle height sits equally deep: its hull's waterline meets the surface.
-              onWater && { marginBottom: s(waterSurface - castleStack.near - HOME_WATER.stageBottom - HOME_WATER.hullDraft * castleStackScale) },
+              onWater && { marginBottom: s(waterSurface - HOME_WATER.stageBottom - (HOME_WATER.hullDraft + HOME_SINK * homeShip.k * artUnit) * castleStackScale) },
               rigStandBottom !== null && { marginBottom: rigStandBottom },
             ]}
           >
@@ -1631,7 +1636,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 </View>
               <Image
                 source={HULL_FOAM}
-                style={[styles.homeHullFoam, { pointerEvents: 'none', bottom: s(paintedUp(PAINTED.water) - 13 - HOME_WATER.stageBottom), width: s(220 * castleStackScale + 34), tintColor: FOAM_TINT[homeTheme] }]}
+                style={[styles.homeHullFoam, { pointerEvents: 'none', bottom: s(paintedUp(PAINTED.water) - 9 - HOME_WATER.stageBottom), width: s(220 * homeShip.k * castleStackScale + 34), tintColor: FOAM_TINT[homeTheme] }]}
                 resizeMode="stretch"
               />
               <SirenVisitor s={s} width={width} layer="dock" deck={sirenDeck} />
@@ -2483,7 +2488,7 @@ const RAW_STYLES = {
   playerRankText: { color: '#FFFFFF', fontSize: 10.5 },
   playerTrophyVal: { fontSize: 12, color: '#FFD23F' },
 
-  topCenter: { flex: 1, alignItems: 'center', alignSelf: 'stretch', gap: 10, paddingHorizontal: 6, minWidth: 0 },
+  topCenter: { flex: 1, alignItems: 'center', alignSelf: 'stretch', gap: 7, marginTop: -4, paddingHorizontal: 6, minWidth: 0 },
   resRow: { flexDirection: 'row', gap: 16, paddingLeft: 14 },
   resPill: {
     flexDirection: 'row', alignItems: 'center',
@@ -2499,18 +2504,18 @@ const RAW_STYLES = {
   // Hexagon, bar and reward/claim button share one centre line. The trophy
   // tab floats above the bar so it does not push the bar off that line.
   arenaBar: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
+    flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4,
     width: '100%', maxWidth: 560, minWidth: 0,
   },
-  arenaHexBox: { width: 62, height: 66, justifyContent: 'center', alignItems: 'center', zIndex: 2 },
+  arenaHexBox: { width: 50, height: 54, justifyContent: 'center', alignItems: 'center', zIndex: 2 },
   arenaHexSvg: { position: 'absolute' },
   arenaHexLabel: {
-    position: 'absolute', top: 15, left: 0, right: 0,
-    fontSize: 8, lineHeight: 10, textAlign: 'center', includeFontPadding: false,
+    position: 'absolute', top: 11, left: 0, right: 0,
+    fontSize: 7, lineHeight: 9, textAlign: 'center', includeFontPadding: false,
     color: '#FFFFFF', letterSpacing: 0.3,
   },
-  arenaHexNum: { position: 'absolute', top: 25, left: 0, right: 0, textAlign: 'center', fontSize: 24, color: '#FFFFFF' },
-  arenaBarBody: { flex: 1, minWidth: 0, marginLeft: -22, justifyContent: 'center' },
+  arenaHexNum: { position: 'absolute', top: 19, left: 0, right: 0, textAlign: 'center', fontSize: 20, color: '#FFFFFF' },
+  arenaBarBody: { flex: 1, minWidth: 0, marginLeft: -20, justifyContent: 'center' },
   arenaTrophyTag: {
     position: 'absolute', bottom: 25, alignSelf: 'center',
     backgroundColor: '#0E3047', borderWidth: 1.5, borderBottomWidth: 0, borderColor: '#E0C056',
@@ -2538,7 +2543,7 @@ const RAW_STYLES = {
   // a minimum width keeps low progress visible past the hexagon.
   arenaFillWrap: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 1 },
   arenaFill: { height: '100%', overflow: 'hidden' },
-  arenaBarName: { color: '#FFFFFF', fontSize: 12, letterSpacing: 0.3, zIndex: 2, includeFontPadding: false },
+  arenaBarName: { color: '#FFFFFF', fontSize: 12, letterSpacing: 0.3, zIndex: 2, flexShrink: 1, includeFontPadding: false },
   arenaRewardChip: {
     width: 40, height: 46, borderRadius: 8,
     backgroundColor: '#4A148C', borderWidth: 2, borderColor: '#FFE27A',
