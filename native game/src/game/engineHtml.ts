@@ -3450,6 +3450,28 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let bodyTilt = 0;
       let wheelSpin = 0;
       let castleSpeedMult = 1.0;
+      let enemySpeedMult = 1.0;
+      /** How fast a castle drives: a small castle is quick, every block slows it, heavy materials
+       *  a little more (the same rule as computeCastleStats in castleRules.ts). A war rig: 1. */
+      function castleDriveSpeed(spec) {
+        const n = spec.length;
+        if (!n) return 1;
+        const wood = (BLOCK_STATS.wood && BLOCK_STATS.wood.weight) || 1.1;
+        const extra = spec.reduce((s, c) => s + Math.max(0, ((BLOCK_STATS[c.material] || BLOCK_STATS.wood).weight || wood) - wood), 0);
+        return Math.max(0.45, Math.min(1, 1 - 0.018 * Math.max(0, n - 3) - 0.004 * extra));
+      }
+      /** A war rig: every box / tower slows it a little more than a castle block (a rig has
+       *  far fewer of them), heavier materials a little more. */
+      function rigDriveSpeed(team) {
+        const parts = blocks.filter((b) => b.owner === team);
+        const n = parts.length;
+        if (!n) return 1;
+        const wood = (BLOCK_STATS.wood && BLOCK_STATS.wood.weight) || 1.1;
+        const extra = parts.reduce((s, b) => s + Math.max(0, ((BLOCK_STATS[b.material] || BLOCK_STATS.wood).weight || wood) - wood), 0);
+        return Math.max(0.5, Math.min(1, 1 - 0.03 * Math.max(0, n - 2) - 0.006 * extra));
+      }
+      /** Seconds to reach full speed: a light castle ~0.55 s, the heaviest ~1.3 s. */
+      const driveRampSec = (mult) => 0.55 + (1 - mult) * 1.4;
       let dustTimer = 0;
       let enemyX = ENEMY_CX;
       let enemyTargetX = ENEMY_CX;
@@ -3698,6 +3720,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         playerCastleSpec = toBlockSpec(playerCastle);
         enemyCastleSpec = toBlockSpec(arena && arena.enemyCastle);
         castleSpeedMult = Math.max(0.45, Math.min(1.0, Number(speedMult) || 1.0));
+        enemySpeedMult = 1.0;
         selectedAmmo = 'iron_ball';
         // (a hero's try on the units page is always yours)
         firstTurn = practiceMode || Math.random() < 0.5 ? 'player' : 'enemy';
@@ -3758,6 +3781,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         enemyTargetX = enemyX;
         enemyVel = 0;
         enemyWheelSpin = 0;
+        if (!isTeamWarRig('player')) castleSpeedMult = castleDriveSpeed(playerCastleSpec);
+        if (!isTeamWarRig('enemy')) enemySpeedMult = castleDriveSpeed(enemyCastleSpec);
         camPunch = 0;
         terrainGap.l = playerX + getHalfW('player');
         terrainGap.r = enemyX - getHalfW('enemy');
@@ -3809,6 +3834,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         populateCastleBlocks(playerCastleSpec, playerX, 'player');
         populateCastleBlocks(enemyCastleSpec, enemyX, 'enemy');
+        // Mad Max: a rig's speed from its boxes and towers (a castle's is set above)
+        if (isTeamWarRig('player')) castleSpeedMult = rigDriveSpeed('player');
+        if (isTeamWarRig('enemy')) enemySpeedMult = rigDriveSpeed('enemy');
 
         // War rig crews ride in deck boxes: keep the player's chosen box, else take a free one.
         function seatRigCrew(list, team) {
@@ -4162,41 +4190,68 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // While a castle leans, its shots leave leaning too (the aim guide shows it live), and the
       // walls and heroes a shot has to hit are where the rocking castle really is.
       const WAVE_H = 62; // px, crest above the still water
-      const WAVE_SPEED = 430; // px/s
       const WAVE_CRESTS = [[0, 1], [205, 0.62], [390, 0.36]]; // px behind the front, share of the height
       const WAVE_W = 78; // px, half width of a crest
       const WAVE_AIM = 1.7; // how much of the castle's lean goes into the shot
-      const RIDE_MAX = 0.16; // rad, the most a castle leans
-      let bigWave = null; // { dir, x (the front), k (strength), hit: {player, enemy}, spray }
+      const RIDE_MAX = 0.22; // rad, the most a castle leans (a huge wave)
+      // Waves on the water now: { dir, x (the front), k (height), wk (crest width), speed, hit, spray }.
+      // A wave is small, medium or big at random, from the left or the right, and now and
+      // then one comes from each side at once.
+      let waves = [];
+      const WAVE_SIZES = [
+        { name: 'small', p: 0.35, k: [0.4, 0.58], wk: 0.8, speed: 470 },
+        { name: 'medium', p: 0.4, k: [0.75, 0.95], wk: 1, speed: 430 },
+        { name: 'big', p: 0.25, k: [1.2, 1.5], wk: 1.3, speed: 380 },
+      ];
+      function rollWaveSize() {
+        let r = Math.random();
+        for (const z of WAVE_SIZES) { if ((r -= z.p) <= 0) return z; }
+        return WAVE_SIZES[1];
+      }
       let waveDue = 12; // seconds of battle until the next one
       let waveFor = ''; // who it is meant to catch: 'foe' (about to throw) or 'any'
       const ride = { player: { dy: 0, vy: 0, rot: 0, vr: 0 }, enemy: { dy: 0, vy: 0, rot: 0, vr: 0 } };
       function calmWater() {
-        bigWave = null;
+        waves = [];
         waveDue = 9 + Math.random() * 12;
         waveFor = '';
         for (const t of ['player', 'enemy']) ride[t] = { dy: 0, vy: 0, rot: 0, vr: 0 };
       }
       // Height of the big wave over the still water at x.
       function waveH(x) {
-        if (!bigWave) return 0;
-        let h = 0;
-        for (const [back, share] of WAVE_CRESTS) {
-          const d = (x - (bigWave.x - bigWave.dir * back)) / WAVE_W;
-          if (d > -3.2 && d < 3.2) h += share * Math.exp(-d * d);
+        if (!waves.length) return 0;
+        let total = 0;
+        for (const w of waves) {
+          let h = 0;
+          for (const [back, share] of WAVE_CRESTS) {
+            const d = (x - (w.x - w.dir * back * w.wk)) / (WAVE_W * w.wk);
+            if (d > -3.2 && d < 3.2) h += share * Math.exp(-d * d);
+          }
+          total += h * WAVE_H * w.k;
         }
-        return h * WAVE_H * bigWave.k;
+        return total;
       }
-      function startWave(dir, k) {
-        bigWave = { dir, k, x: dir > 0 ? -230 : WORLD_W + 230, hit: {}, spray: 0 };
+      function addWave(dir, size) {
+        const k = size.k[0] + Math.random() * (size.k[1] - size.k[0]);
+        waves.push({ dir, k, wk: size.wk, speed: size.speed * (0.92 + Math.random() * 0.16), x: dir > 0 ? -230 : WORLD_W + 230, hit: {}, spray: 0 });
+      }
+      // dir: 1 from the left, -1 from the right, 0 one from each side at once
+      function startWave(dir) {
+        const size = rollWaveSize();
+        if (dir === 0) {
+          addWave(1, size);
+          addWave(-1, Math.random() < 0.5 ? size : rollWaveSize());
+        } else addWave(dir, size);
         waveDue = 13 + Math.random() * 15;
         waveFor = '';
         sfx('boat_wave');
-        call('BIG WAVE!', true, { slot: 'wave', size: 0.8, life: 1.3, color: '#7dd3fc', edge: '#0c4a6e' });
+        const big = waves.some((w) => w.k >= 1.2);
+        const label = dir === 0 ? 'WAVES BOTH SIDES!' : big ? 'HUGE WAVE!' : size.name === 'medium' ? 'BIG WAVE!' : 'WAVE!';
+        call(label, true, { slot: 'wave', size: big || dir === 0 ? 0.85 : 0.7, life: 1.3, color: '#7dd3fc', edge: '#0c4a6e' });
       }
       function updateWave(dt) {
         if (!isWater() || practiceMode || blocks.length === 0) return;
-        if (!bigWave && introTimer <= 0 && !winner) {
+        if (!waves.length && introTimer <= 0 && !winner) {
           waveDue -= dt;
           if (waveDue <= 0) {
             if (!waveFor) waveFor = Math.random() < 0.45 ? 'foe' : 'any';
@@ -4205,14 +4260,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             // Any other time: not in the middle of a throw, nor when you have no time left to wait it out.
             // On your turn it comes while you aim (or after a few seconds, if you do not).
             const open = !isResolvingShot && (turn === 'enemy' || (turnTimer > 8 && (isAiming || waveDue < -5)));
-            const k = 0.75 + Math.random() * 0.4;
-            if (waveFor === 'foe' && foeNext) startWave(-1, k);
-            else if ((waveFor === 'any' || waveDue < -14) && open) startWave(Math.random() < (turn === 'player' ? 0.7 : 0.3) ? 1 : -1, k); // mostly from the thrower's side
+            // either side at random (each as likely), and one in five times from both sides
+            const dir = Math.random() < 0.2 ? 0 : Math.random() < 0.5 ? 1 : -1;
+            if (waveFor === 'foe' && foeNext) startWave(dir);
+            else if ((waveFor === 'any' || waveDue < -14) && open) startWave(dir);
           }
         }
-        if (bigWave) {
-          const w = bigWave;
-          w.x += w.dir * WAVE_SPEED * dt;
+        for (const w of waves) {
+          w.x += w.dir * w.speed * dt;
           w.spray += dt;
           if (w.spray > 0.045) {
             // foam blown off the crest
@@ -4227,14 +4282,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             const side = (team === 'player' ? playerX : enemyX) - w.dir * 130; // the side it runs into
             if (w.hit[team] || (w.x - side) * w.dir < 0) continue;
             w.hit[team] = true;
-            spawnSplash(side, 1.25 * w.k);
+            spawnSplash(side, 1.25 * Math.min(1.4, w.k));
             screenShake = Math.max(screenShake, 6 * w.k);
             shakeTime = 0;
             if (team === 'player') buzz('fight');
           }
-          const end = WAVE_CRESTS[WAVE_CRESTS.length - 1][0] + WAVE_W * 3;
-          if (w.dir > 0 ? w.x - end > WORLD_W + 230 : w.x + end < -230) bigWave = null;
+          const end = (WAVE_CRESTS[WAVE_CRESTS.length - 1][0] + WAVE_W * 3) * w.wk;
+          if (w.dir > 0 ? w.x - end > WORLD_W + 230 : w.x + end < -230) w.gone = true;
         }
+        if (waves.some((w) => w.gone)) waves = waves.filter((w) => !w.gone);
         // The hull follows the water under it like a float on a spring: up and over the crest,
         // then a few smaller swings until it is still again.
         for (const team of ['player', 'enemy']) {
@@ -4247,7 +4303,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           r.dy += r.vy * dt;
           r.vr += ((wantR - r.rot) * 20 - r.vr * 1.1) * dt;
           r.rot = Math.max(-RIDE_MAX, Math.min(RIDE_MAX, r.rot + r.vr * dt));
-          if (!bigWave && Math.abs(r.dy) < 0.05 && Math.abs(r.rot) < 0.0006 && Math.abs(r.vr) < 0.004 && Math.abs(r.vy) < 0.2) ride[team] = { dy: 0, vy: 0, rot: 0, vr: 0 };
+          if (!waves.length && Math.abs(r.dy) < 0.05 && Math.abs(r.rot) < 0.0006 && Math.abs(r.vr) < 0.004 && Math.abs(r.vy) < 0.2) ride[team] = { dy: 0, vy: 0, rot: 0, vr: 0 };
         }
       }
       // What a castle's lean does to its shots, in shot terms (up from level, toward the foe).
@@ -4347,14 +4403,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         trace(near, 0);
         ctx.stroke();
         // white caps: thick foam over each crest, streaks running down its back
-        if (bigWave) {
+        for (const bigWave of waves) {
           ctx.lineCap = 'round';
           for (const [back, share] of WAVE_CRESTS) {
-            const at = bigWave.x - bigWave.dir * back;
+            const at = bigWave.x - bigWave.dir * back * bigWave.wk;
             if (at < x0 - 90 || at > x1 + 90) continue;
             for (const [from, to, dy, w, a] of [[-46, 38, 1, 11, 0.95], [-78, -20, 13, 5, 0.6], [-96, -44, 25, 3.5, 0.42]]) {
               ctx.globalAlpha = a;
-              ctx.lineWidth = w * (0.45 + 0.55 * share);
+              ctx.lineWidth = w * (0.45 + 0.55 * share) * Math.min(1.3, 0.55 + 0.45 * bigWave.k);
               ctx.beginPath();
               for (let i = 0; i <= 8; i++) {
                 const x = at + bigWave.dir * (from + ((to - from) * i) / 8);
@@ -5011,8 +5067,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // Draws a hero sprite split at the waist: legs stay put, the upper body (head, arms,
       // weapon) rotates by upperAng around the hip. Returns the pivot (hero-local space).
       function drawHeroRigged(crewKey, spriteSize, upperAng) {
-        // small on screen when zoomed out: shrink the art cleanly (callers save/restore)
-        if (overviewK > 0.05) ctx.imageSmoothingQuality = 'high';
+        // the hero art is always drawn smaller than it is: shrink it cleanly at every zoom, not
+        // only zoomed out ('low' shrinks with a plain blend that looks soft and grainy). A few
+        // heroes a frame, so it costs next to nothing. (callers save/restore)
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         const small = heroSprite(crewKey, false);
         const img = extraCrewImgs[crewKey];
         const aspect = img && img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1;
@@ -7442,7 +7501,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           enemyTargetX = zone.toX;
           const arrive = (n) => {
             if (turn !== 'enemy' || isResolvingShot || winner) return;
-            if (Math.abs(enemyTargetX - enemyX) > 1 && n < 60) setTimeout(() => arrive(n + 1), 80);
+            if (Math.abs(enemyTargetX - enemyX) > 1 && n < 140) setTimeout(() => arrive(n + 1), 80);
             else setTimeout(performAIShot, 300);
           };
           arrive(0);
@@ -7452,7 +7511,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (bucket === 'stronger' || bucket === 'boss') {
           const step = (Math.random() < 0.5 ? -1 : 1) * (12 + Math.random() * 18);
           enemyTargetX = Math.max(Math.min(ENEMY_CX - 110, enemyX), getEnemyMinX(), Math.min(isTeamWarRig('enemy') ? Math.min(ENEMY_CX + 70, WORLD_W - getRigDims('enemy').rigW / 2 - 4) : ENEMY_CX + 70, enemyX + step));
-          setTimeout(performAIShot, 650);
+          setTimeout(performAIShot, 1100);
         } else {
           performAIShot();
         }
@@ -8537,8 +8596,15 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         lastMoveDir = moveDir;
 
-        // Smooth acceleration/deceleration (~250ms spring feel)
-        smoothVelocity += (targetVel - smoothVelocity) * Math.min(1, dt * 11);
+        // Picks up speed slowly, then cruises (a heavier castle takes longer); it brakes a
+        // little quicker than it speeds up, and a change of direction brakes first.
+        {
+          const ramp = driveRampSec(castleSpeedMult);
+          const braking = targetVel === 0 || Math.sign(targetVel) !== Math.sign(smoothVelocity);
+          const step = dt / (braking ? ramp * 0.6 : ramp);
+          const d = targetVel - smoothVelocity;
+          smoothVelocity += Math.sign(d) * Math.min(Math.abs(d), step);
+        }
         if (Math.abs(smoothVelocity) < 0.004 && targetVel === 0) smoothVelocity = 0;
 
         // Body lean: tilts into acceleration and settles back while cruising
@@ -8611,10 +8677,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const diff = enemyTargetX - enemyX;
           const moving = Math.abs(diff) > 0.5 && !winner;
           const stepDir = moving ? Math.sign(diff) : 0;
-          enemyVel += (stepDir - enemyVel) * Math.min(1, dt * 10);
+          // the same slow start as yours, easing off as it nears the spot
+          const eSpeed = 95 * enemySpeedMult;
+          const ramp = driveRampSec(enemySpeedMult);
+          const brakeDist = Math.max(4, eSpeed * ramp * 0.35);
+          const want = moving ? stepDir * Math.min(1, Math.abs(diff) / brakeDist) : 0;
+          const dv = want - enemyVel;
+          enemyVel += Math.sign(dv) * Math.min(Math.abs(dv), dt / ramp);
           if (!moving && Math.abs(enemyVel) < 0.01) enemyVel = 0;
           if (moving) {
-            enemyX += stepDir * Math.min(Math.abs(diff), 95 * dt);
+            enemyX += stepDir * Math.min(Math.abs(diff), Math.max(0.15, Math.abs(enemyVel)) * eSpeed * dt);
             enemyWheelSpin += stepDir * dt * 8;
             syncCastlePositions();
             enemyDustTimer += dt;

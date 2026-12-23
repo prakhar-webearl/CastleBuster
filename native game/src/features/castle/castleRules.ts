@@ -230,8 +230,11 @@ export function computeCastleStats(castle: CastleCell[], arenaId?: number): Cast
   const level = arenaId !== undefined ? getCastleLevel(arenaId) : blockLevel;
   const maxBlocks = arenaId !== undefined ? getCastleMaxBlocks(arenaId) : MAX_CASTLE_BLOCKS;
 
-  const cap = castleConfig.foundationCapacity;
-  const speedMultiplier = Math.max(0.45, Math.min(1.0, cap / Math.max(40, totalWeight)));
+  // Every block above the start castle slows it, heavier materials a little more
+  // (the battle engine's castleDriveSpeed is the same rule).
+  const woodW = TIER_STATS.wood?.weight ?? 1.1;
+  const extraWeight = readyOrBuilding.reduce((s, c) => s + Math.max(0, (TIER_STATS[c.material]?.weight ?? woodW) - woodW), 0);
+  const speedMultiplier = Math.max(0.45, Math.min(1.0, 1 - 0.018 * Math.max(0, readyOrBuilding.length - 3) - 0.004 * extraWeight));
 
   const topLevel = Math.max(1, ...readyOrBuilding.map((c) => getBlockLevel(c.material)));
   const maxTierLabel = CASTLE_MATERIAL_LABEL[CASTLE_MATERIALS[topLevel - 1]];

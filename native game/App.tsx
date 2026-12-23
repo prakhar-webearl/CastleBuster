@@ -304,6 +304,9 @@ function SafeGameFrame({ children }: { children: React.ReactNode }) {
 
 function GameApp() {
   const [phase, setPhase] = useState<GamePhase>('menu');
+  // (read inside engine messages, which arrive in a callback made earlier)
+  const phaseRef = useRef<GamePhase>(phase);
+  phaseRef.current = phase;
   const [showSplash, setShowSplash] = useState<boolean>(true);
   const [showVsBanner, setShowVsBanner] = useState<boolean>(false);
   // From battle start until the VS banner is gone, taps on buttons and aiming do nothing.
@@ -1152,7 +1155,7 @@ function GameApp() {
           winner: msg.winner,
         }));
 
-        if (msg.winner && !rewardAppliedRef.current) {
+        if (msg.winner && !rewardAppliedRef.current && phaseRef.current === 'playing') {
           rewardAppliedRef.current = true;
           buzz(msg.winner === 'player' ? 'win' : 'loss');
           const mult = matchedOpponent?.bucket.rewardMultiplier ?? 1.0;
@@ -1217,8 +1220,9 @@ function GameApp() {
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onMsg = (e: MessageEvent) => {
-      // only the battle's own frame (the Units page's TRY window has its own)
-      if (iframeRef.current && e.source !== iframeRef.current.contentWindow) return;
+      // only the battle's own frame: with no battle open (the Units page's TRY window, the
+      // trophy road) a message is not the battle's, and must not end a battle or cost trophies
+      if (!iframeRef.current || e.source !== iframeRef.current.contentWindow) return;
       if (typeof e.data === 'string') handleEngineMessage(e.data);
     };
     window.addEventListener('message', onMsg);

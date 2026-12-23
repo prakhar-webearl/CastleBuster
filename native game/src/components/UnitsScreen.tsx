@@ -182,6 +182,21 @@ interface UnitsScreenProps {
   onBack: () => void;
 }
 
+/** Re-renders only itself once a second: left = seconds to go, progress 0..1. */
+function TrainTick({ training, children }: { training: HeroTraining | null | undefined; children: (left: number, progress: number) => React.ReactNode }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!training) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [training]);
+  if (!training) return null;
+  const left = Math.max(0, (training.end - now) / 1000);
+  const progress = 1 - left / Math.max(1, (training.end - training.start) / 1000);
+  return <>{children(left, progress)}</>;
+}
+
 export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   selectedRig = 'castle',
   warRigBoxes = DEFAULT_RIG_BOXES,
@@ -236,16 +251,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
       setLevelUpFx({ id: prev.id, from: Math.max(1, level - prev.levels), level, key: Date.now() });
     }
   }, [heroTraining, ownedUnits]);
-  // countdown on the training hero's tile
-  const [tickNow, setTickNow] = useState(Date.now());
-  useEffect(() => {
-    if (!heroTraining) return;
-    setTickNow(Date.now());
-    const t = setInterval(() => setTickNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [heroTraining]);
-  const trainLeft = heroTraining ? Math.max(0, (heroTraining.end - tickNow) / 1000) : 0;
-  const trainProgress = heroTraining ? 1 - trainLeft / Math.max(1, (heroTraining.end - heroTraining.start) / 1000) : 0;
+  // (the training countdown ticks inside TrainTick: only those few bits redraw each second,
+  // not the whole page)
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const noticeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -595,9 +602,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
           <View style={styles.collFace}>
             <LinearGradient colors={['#6C7587', '#3E4554']} style={styles.tileFill} pointerEvents="none" />
             <View style={styles.collChecker} pointerEvents="none">
-              {Array.from({ length: 12 }).map((_, ci) => (
-                <View key={ci} style={[styles.collCheckCell, (Math.floor(ci / 3) + ci) % 2 === 0 && styles.collCheckOn]} />
-              ))}
+              <View style={[styles.collStripe, { left: 0 }]} />
+              <View style={[styles.collStripe, { right: 0 }]} />
             </View>
             <Image source={HERO_ICONS[heroId]} style={[styles.collImg, { opacity: wrongWorld ? 0.85 : arenaMet ? 0.82 : 0.55 }]} resizeMode="contain" />
             <View style={styles.collTopTag}>
@@ -637,9 +643,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         <View style={styles.collFace}>
           <LinearGradient colors={wrongWorld ? ['#6C7587', '#3E4554'] : RARITY_GRAD[rarityKey(heroId)]} style={styles.tileFill} pointerEvents="none" />
           <View style={styles.collChecker} pointerEvents="none">
-            {Array.from({ length: 12 }).map((_, ci) => (
-              <View key={ci} style={[styles.collCheckCell, (Math.floor(ci / 3) + ci) % 2 === 0 && styles.collCheckOn]} />
-            ))}
+            <View style={[styles.collStripe, { left: 0 }]} />
+            <View style={[styles.collStripe, { right: 0 }]} />
           </View>
           <Image source={HERO_ICONS[heroId]} style={styles.collImg} resizeMode="contain" />
           <View style={styles.collTopTag}>
@@ -652,7 +657,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
               <TrainCardFx width={s(74)} height={s(98)} />
               <View style={styles.collTrain} pointerEvents="none">
                 <Stopwatch size={s(10)} />
-                <GameText style={styles.collTrainText} numberOfLines={1}>{formatTrainTime(trainLeft)}</GameText>
+                <TrainTick training={heroTraining}>{(left) => <GameText style={styles.collTrainText} numberOfLines={1}>{formatTrainTime(left)}</GameText>}</TrainTick>
               </View>
             </>
           ) : null}
@@ -827,7 +832,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                 {/* cards towards the next level, then upgrade / try */}
                 <View style={styles.heroCardBar}>
                   {isTraining ? (
-                    <View style={styles.heroTrainFill}><TrainBar progress={trainProgress} /></View>
+                    <View style={styles.heroTrainFill}><TrainTick training={heroTraining}>{(_, p) => <TrainBar progress={p} />}</TrainTick></View>
                   ) : (
                     <View
                       style={[
@@ -840,7 +845,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                   )}
                   <OutlineText style={styles.heroCardText} strokeWidth={s(1.3)} numberOfLines={1}>
                     {isTraining
-                      ? `Upgrading  ${formatTrainTime(trainLeft)}`
+                      ? <TrainTick training={heroTraining}>{(left) => `Upgrading  ${formatTrainTime(left)}`}</TrainTick>
                       : selectedOwned && selectedCost ? `${selectedOwned.cards}/${selectedCost.cards}` : 'LOCKED'}
                   </OutlineText>
                   <Svg style={styles.heroCardArrow} width={s(32)} height={s(36)} viewBox="0 0 32 36">
@@ -1298,9 +1303,9 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                     </View>
                     {training && <TrainCardFx width={s(74)} height={s(100)} />}
                     <View style={styles.cardBarTrack}>
-                      {training ? <TrainBar progress={trainProgress} /> : <View style={[styles.cardBarFillGreen, { width: `${pct}%` }]} />}
+                      {training ? <TrainTick training={heroTraining}>{(_, p) => <TrainBar progress={p} />}</TrainTick> : <View style={[styles.cardBarFillGreen, { width: `${pct}%` }]} />}
                       <OutlineText style={styles.cardBarCount} strokeWidth={s(1.3)} numberOfLines={1}>
-                        {training ? formatTrainTime(trainLeft) : `${owned.cards}/${cost.cards}`}
+                        {training ? <TrainTick training={heroTraining}>{(left) => formatTrainTime(left)}</TrainTick> : `${owned.cards}/${cost.cards}`}
                       </OutlineText>
                     </View>
                   </View>
@@ -1716,6 +1721,8 @@ const RAW_STYLES = {
   },
   collCheckCell: { width: '33.33%', height: '25%' },
   collCheckOn: { backgroundColor: 'rgba(255,255,255,0.10)' },
+  // (the 3x4 checker above comes out as two light columns: two views instead of twelve)
+  collStripe: { position: 'absolute', top: 0, bottom: 0, width: '33.33%', backgroundColor: 'rgba(255,255,255,0.10)' },
   collTopTag: { position: 'absolute', top: 2, left: 0, right: 0, alignItems: 'center' },
   collTopTagText: { color: '#FFFFFF', fontSize: 10.5, letterSpacing: 0.3 },
   collTileEquipped: { borderColor: '#4ADE80' },
