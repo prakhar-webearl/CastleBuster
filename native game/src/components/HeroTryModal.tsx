@@ -8,6 +8,8 @@ import { ENGINE_HTML } from '../game/engineHtml';
 import { ARENA_BACKGROUND_URIS } from '../game/arenaBackgrounds';
 import { PAINTED_BG_URIS } from '../features/arenas/roadJungleBg';
 import { AMMO_CONFIGS, ARENA_PRESETS } from '../game/castleLayouts';
+import { battlePlans } from '../features/castle/castlePlan';
+import { toBlockCastle } from '../features/castle/castleRules';
 import castleConfig from '../features/castle/castleConfig.json';
 import unitsConfig from '../features/units/unitsConfig.json';
 import { buildCrewFromEquipped, getHeroWorld, type OwnedUnit } from '../features/units/unitsRules';
@@ -76,14 +78,16 @@ export const HeroTryModal: React.FC<HeroTryModalProps> = ({ visible, heroId, her
     // the hero's own world sets the scene: castle arena or Mad Max road
     const theme = (madMax ? (arenaTheme.startsWith('madmax_') ? arenaTheme : `madmax_${baseTheme === 'desert' ? 'jungle' : baseTheme}`) : baseTheme) as ArenaPreset['theme'];
     const crew = buildCrewFromEquipped(ownedUnits, [heroId], madMax ? RIG_SEATS : undefined);
+    const enemyCastle = toBlockCastle(base.enemyCastle);
     send({
       type: 'INIT_MATCH',
       performanceMode: getGameSettings().performance,
       practice: true,
       practiceHero: heroId,
-      arena: { ...base, theme, enemyName: 'Practice', ...(madMax ? { enemyCrew: madMaxEnemyCrew(heroId) } : null) },
+      arena: { ...base, theme, enemyCastle, enemyName: 'Practice', ...(madMax ? { enemyCrew: madMaxEnemyCrew(heroId) } : null) },
       arenaBgUri: PAINTED_BG_URIS[theme] ?? ARENA_BACKGROUND_URIS[theme] ?? ARENA_BACKGROUND_URIS[arenaTheme],
       playerCastle: DEFAULT_PLAYER_CASTLE as CastleCell[],
+      castlePlans: battlePlans(DEFAULT_PLAYER_CASTLE, enemyCastle),
       playerCrew: crew,
       playerRig: madMax ? getEngineRigKey('war_rig', DEFAULT_RIG_BOXES) : 'castle',
       enemyRig: madMax ? getEnemyEngineRigKey(TRY_RIG_ARENA) : 'castle',

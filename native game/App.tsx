@@ -26,7 +26,7 @@ import { GAME_FONT, GAME_FONT_FILE } from './src/components/GameText';
 import { TrophyRoadScreen } from './src/components/TrophyRoadScreen';
 import { UnitsScreen } from './src/components/UnitsScreen';
 import { VsMatchupBanner } from './src/components/VsMatchupBanner';
-import {
+import { getCastleArenaTheme, getMadmaxArenaTheme,
   ArenaReward,
   GameMode,
   MADMAX_UNLOCK_TROPHIES,
@@ -40,7 +40,7 @@ import { currentCastle, currentRig, RigBuildJob } from './src/features/castle/in
 import {
   BLOCK_UPGRADES,
   canBuildSlot,
-  CASTLE_COLS,
+  getNextSlots,
   computeCastleStats,
   toBlockCastle,
 } from './src/features/castle/castleRules';
@@ -73,6 +73,7 @@ import {
   RigBoxes,
   WarRigId,
 } from './src/features/castle/warRigsConfig';
+import { battlePlans } from './src/features/castle/castlePlan';
 import { ALL_HERO_IDS, buildCrewFromEquipped, canBuyHero, canUpgradeUnit, countUpgradableUnits, getHeroUnlockRequirement, getSlotUnlockState, fixCrewForWorld, getHeroWorld, OwnedUnit, legacyCastleSlots, getUpgradeCostForSteps, maxUpgradeSteps, getTrainSecondsForSteps, HeroTraining } from './src/features/units/unitsRules';
 import {
   addCardsToUnits,
@@ -372,26 +373,10 @@ function GameApp() {
       setSelectedRig(requiredRig);
     }
   }, [gameMode, selectedRig]);
-  const THEME_CYCLE: ArenaPreset['theme'][] = [
-    'jungle',
-    'desert',
-    'snow',
-    'lava',
-    'jungle',
-    'crystal',
-    'desert',
-    'lava',
-  ];
-  const MADMAX_THEMES: ArenaPreset['theme'][] = [
-    'madmax_jungle',
-    'madmax_snow',
-    'madmax_crystal',
-    'madmax_lava',
-  ];
   const currentTheme: ArenaPreset['theme'] =
     currentRoadArena.id >= 29
-      ? MADMAX_THEMES[Math.min(MADMAX_THEMES.length - 1, Math.floor((currentRoadArena.id - 29) / 10))]
-      : THEME_CYCLE[(currentRoadArena.id - 1) % 8];
+      ? getMadmaxArenaTheme(currentRoadArena.id)
+      : getCastleArenaTheme(currentRoadArena.id);
   const baseLookupTheme = currentTheme.replace('madmax_', '');
   const basePreset =
     ARENA_PRESETS.find((a) => a.theme === (baseLookupTheme === 'desert' ? 'jungle' : baseLookupTheme)) ??
@@ -980,6 +965,7 @@ function GameApp() {
       arena: matchArena,
       arenaBgUri: PAINTED_BG_URIS[matchArena.theme] ?? ARENA_BACKGROUND_URIS[matchArena.theme],
       playerCastle: castle,
+      castlePlans: battlePlans(castle, matchArena.enemyCastle),
       playerCrew: crew,
       playerRig: getEngineRigKey(selectedRig, boxes),
       enemyRig: matchArena.enemyRigKey ?? getEnemyEngineRigKey(getArenaForTrophies(trophies, gameMode).id),
@@ -1354,10 +1340,7 @@ function GameApp() {
       (d) => d.tier === 'wood' && tierOpen(d.tier) && wood >= (d.cost?.wood ?? 0) && coins >= (d.cost?.coins ?? 0)
     );
     if (affordableBlock && playerCastle.length < maxBlocks) {
-      for (let col = 0; col < CASTLE_COLS; col++) {
-        const row = playerCastle.filter((c) => c.col === col).length;
-        if (canBuildSlot(playerCastle, col, row, maxBlocks).ok) return true;
-      }
+      if (getNextSlots(playerCastle).some((q) => canBuildSlot(playerCastle, q.col, q.row, maxBlocks).ok)) return true;
     }
     return playerCastle.some((c) => {
       const up = BLOCK_UPGRADES[c.material];

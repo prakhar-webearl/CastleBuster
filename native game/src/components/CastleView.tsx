@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Image, ImageSourcePropType, StyleProp, View, ViewStyle } from 'react-native';
-import { CASTLE_COL_NAMES, getCastleCell, getColumnHeights } from '../features/castle/castleRules';
+import { CastlePart, getCastlePlan, getFreeBox, getRoomBox } from '../features/castle/castlePlan';
+import { getCastleCell, getPlaceName } from '../features/castle/castleRules';
 import { currentCastle, isUpgrading } from '../features/castle/inProgress';
 import geometry from '../game/castleGeometry.json';
 import { BlockMaterial, CastleCell } from '../types/game';
@@ -8,27 +9,18 @@ import BuildingFx from './BuildingFx';
 import { CASTLE_BLOCK_ART, CASTLE_HULL_ART, CASTLE_TOWER_ART } from './castleArt';
 import { TouchableOpacity } from './SoundTouchable';
 
-/** One of the 24 blocks: its picture's box and the wall it stands for (x0, top, x1, foot), in art px. */
-interface BlockPlace { row: number; col: number; x: number; y: number; w: number; h: number; wall: number[] }
-/** All blocks in drawing order: upper floors first, each floor covers the foot of the one above. */
-export const CASTLE_BLOCKS: BlockPlace[] = geometry.blocks;
-export const getBlockPlace = (col: number, row: number) => CASTLE_BLOCKS.find((b) => b.col === col && b.row === row);
-
-/** A small tower, or the battlement before it, on a column that is not finished yet (art px). */
-interface CrownPart { art: string; x: number; y: number; w: number; h: number }
-interface Crown { row: number; col: number; cap: CrownPart; trim?: CrownPart }
-/** What stands on a column whose top block is at (col, row); finished columns and domes have their own roof. */
-export const getCrown = (col: number, row: number) => (geometry.crowns as Crown[]).find((c) => c.col === col && c.row === row);
-export const getCrownArt = (m: BlockMaterial, part: CrownPart): ImageSourcePropType =>
-  (CASTLE_TOWER_ART[m] ?? CASTLE_TOWER_ART.wood)[part.art];
-
-/** The picture of a block at a place in the castle. */
-export const getBlockArt = (m: BlockMaterial, col: number, row: number): ImageSourcePropType =>
-  (CASTLE_BLOCK_ART[m] ?? CASTLE_BLOCK_ART.wood)[`${row}${col}`];
+/** A piece of the castle in one material: a block, a tower or a battlement (a castlePlan.ts `art`). */
+export const getPartArt = (m: BlockMaterial, art: string): ImageSourcePropType =>
+  (CASTLE_BLOCK_ART[m] ?? CASTLE_BLOCK_ART.wood)[art] ?? (CASTLE_TOWER_ART[m] ?? CASTLE_TOWER_ART.wood)[art];
+/** The picture of a castle's block (one that is not built yet: as it will look). */
+export function getBlockArt(castle: CastleCell[], m: BlockMaterial, col: number, row: number): ImageSourcePropType {
+  const cells = getCastleCell(castle, col, row) ? castle : [...castle, { col, row }];
+  return getPartArt(m, getCastlePlan(cells).places.find((p) => p.col === col && p.row === row)!.art);
+}
 /** The castle's ship, one per level (the level of the middle ground block). */
 export const getHullArt = (m?: BlockMaterial): ImageSourcePropType => CASTLE_HULL_ART[m ?? 'wood'] ?? CASTLE_HULL_ART.wood;
 
-/** The castle picture (art px): blocks sit in it at the places of CASTLE_BLOCKS. */
+/** The castle picture (art px): blocks sit in it at the places of castlePlan.ts. */
 export const CASTLE_ART = {
   hullX: geometry.hull.x,
   hullY: geometry.hull.y,
@@ -38,45 +30,43 @@ export const CASTLE_ART = {
   /** Waterline. */
   water: geometry.water,
 };
+/** The ship under a castle (art px), as wide as its base. */
+export const getShip = (castle: CastleCell[]) => getCastlePlan(castle).ship;
+/** Picture row of the highest thing on a castle. */
+const planTop = (places: { y: number; back?: CastlePart; front?: CastlePart }[]) =>
+  Math.min(CASTLE_ART.water, ...places.map((p) => Math.min(p.y, p.back?.y ?? p.y, p.front?.y ?? p.y)));
+export const getCastleTop = (castle: CastleCell[]) => planTop(getCastlePlan(castle).places);
+
 /**
- * The ship under a castle: as wide as its base. Three blocks have a small one, four the middle one
- * (moved under them, `shift` art px from the picture's middle), five the full ship. Boxes in art px;
- * `water` is where the lake meets it, and `bottom` (the foot of what CastleView draws) is always
- * equally far under that.
+ * What a castle takes up over the water with the "+" places of its next blocks (art px): its height,
+ * and its width round the middle of the picture. The builder sizes the castle by it.
  */
-export function getShip(castle: CastleCell[]) {
-  const left = !!getCastleCell(castle, 0, 0), right = !!getCastleCell(castle, 4, 0);
-  const size: 'small' | 'mid' | 'full' = left && right ? 'full' : left || right ? 'mid' : 'small';
-  const q = size === 'full' ? { k: 1, x: 0, y: 0, side: 0 } : geometry[size];
-  const shift = left ? -q.side : q.side;
-  const x = (v: number) => q.x + (v - q.x) * q.k + shift;
-  const y = (v: number) => q.y + (v - q.y) * q.k;
-  const { hullX, hullY, hullW, hullH, water, bottom } = CASTLE_ART;
-  // the wall's foot over the middle ship's lower rail: under the end block and its neighbour
-  const foot = size === 'mid' ? geometry.foot.filter((f) => (left ? f.col < 2 : f.col > 2)) : [];
-  return { size, k: q.k, shift, foot, x: x(hullX), y: y(hullY), w: hullW * q.k, h: hullH * q.k, water: y(water), bottom: y(water) + bottom - water };
+export function getCastleSpace(castle: CastleCell[], next: { col: number; row: number }[]) {
+  const plan = getCastlePlan(castle);
+  const boxes = next.map((g) => getFreeBox(plan, g));
+  const mid = CASTLE_ART.hullX + CASTLE_ART.hullW / 2;
+  const { ship } = plan;
+  return {
+    h: ship.water - Math.min(planTop(plan.places), ...boxes.map((b) => b[1])) + HEAD_ROOM,
+    w: 2 * Math.max(mid - ship.x, ship.x + ship.w - mid, ...boxes.flatMap((b) => [mid - b[0], b[2] - mid])),
+    shipW: ship.w,
+  };
 }
-/** Picture row of the highest thing on some of a castle's columns: the top block, or the small tower on it. */
-export function getColumnsTop(castle: CastleCell[], cols: number[]) {
-  const heights = getColumnHeights(castle);
-  return Math.min(CASTLE_ART.water, ...castle.filter((c) => cols.includes(c.col)).map((c) => {
-    const crown = heights[c.col] === c.row + 1 ? getCrown(c.col, c.row) : undefined;
-    return Math.min(getBlockPlace(c.col, c.row)?.y ?? Infinity, crown?.cap.y ?? Infinity);
-  }));
-}
-/** Some of the lit windows of the picture (art px), by block. */
-const WINDOWS: { col: number; row: number; x: number; y: number; w: number; h: number }[] = [
-  { col: 0, row: 0, x: 142, y: 862, w: 36, h: 40 },
-  { col: 2, row: 0, x: 423, y: 862, w: 36, h: 40 },
-  { col: 4, row: 0, x: 705, y: 862, w: 36, h: 40 },
-  { col: 1, row: 1, x: 281, y: 750, w: 36, h: 42 },
-  { col: 3, row: 1, x: 565, y: 750, w: 36, h: 42 },
-  { col: 0, row: 2, x: 190, y: 616, w: 22, h: 48 },
-  { col: 4, row: 2, x: 671, y: 616, w: 22, h: 48 },
-  { col: 1, row: 4, x: 296, y: 358, w: 26, h: 52 },
-  { col: 3, row: 4, x: 565, y: 358, w: 26, h: 52 },
-  { col: 2, row: 5, x: 426, y: 218, w: 30, h: 50 },
-];
+
+/** A lit window of some of the pieces: its box in the piece's own picture, which is `of` px wide. */
+const WINDOWS: Record<string, { of: number; x: number; y: number; w: number; h: number }> = {
+  ...Object.fromEntries([
+    ['00', 142, 862, 36, 40], ['02', 423, 862, 36, 40], ['04', 705, 862, 36, 40], ['11', 281, 750, 36, 42], ['13', 565, 750, 36, 42],
+    ['20', 190, 616, 22, 48], ['24', 671, 616, 22, 48], ['41', 296, 358, 26, 52], ['43', 565, 358, 26, 52], ['52', 426, 218, 30, 50],
+  ].map(([art, x, y, w, h]) => {
+    const g = geometry.blocks.find((b) => `${b.row}${b.col}` === art)!;
+    return [art, { of: g.w, x: (x as number) - g.x, y: (y as number) - g.y, w: w as number, h: h as number }];
+  })),
+  dome0: { of: 138, x: 54, y: 136, w: 22, h: 48 },
+  dome4: { of: 138, x: 61, y: 136, w: 22, h: 48 },
+  spire: { of: 156, x: 62, y: 182, w: 30, h: 50 },
+  flat: { of: 150, x: 60, y: 76, w: 30, h: 50 },
+};
 
 /** The lamp glow round a lit window (the golden glass is in the art): a soft halo with a gentle flicker. */
 function LitWindow({ left, top, w, h, phase }: { left: number; top: number; w: number; h: number; phase: number }) {
@@ -126,73 +116,70 @@ interface Props {
   /** Extra content over a block under construction. */
   renderBuilding?: (cell: CastleCell, remSec: number) => React.ReactNode;
   onPressBuilding?: (cell: CastleCell, remSec: number) => void;
+  /** Opens every block up (Units screen): what is in its room, drawn with the block. `w` and `h` are screen px. */
+  renderRoom?: (cell: CastleCell, w: number, h: number) => React.ReactNode;
+  /** A touch area of your own over a block's wall, in place of onPressBlock. */
+  renderTouch?: (cell: CastleCell) => React.ReactNode;
   /** Light some windows (lamps inside), as on the home screen. */
   litWindows?: boolean;
 }
 
-/** The castle drawn from its blocks, a small tower on every unfinished column. All 24 of one level are that level's whole picture. */
+/** The castle drawn from its blocks, each at its place in the castle's plan. */
 export default function CastleView({
-  castle, k, style, onPressBlock, ghosts = [], onPressGhost, renderBlock, nowMs, renderBuilding, onPressBuilding, litWindows = false,
+  castle, k, style, onPressBlock, ghosts = [], onPressGhost, renderBlock, nowMs, renderBuilding, onPressBuilding, litWindows = false, renderRoom, renderTouch,
 }: Props) {
-  const has = (col: number, row: number) => !!getCastleCell(castle, col, row);
-  const heights = getColumnHeights(castle);
-  const ship = getShip(castle);
-  const crownOf = (col: number, row: number) => (heights[col] === row + 1 ? getCrown(col, row) : undefined);
+  const plan = getCastlePlan(castle);
+  const { ship } = plan;
+  const free = ghosts.map((g) => ({ ...g, box: getFreeBox(plan, g) }));
   // the top of what is shown, "+" places too
   const top = Math.min(
     ship.y,
-    ...CASTLE_BLOCKS.filter((b) => has(b.col, b.row) || ghosts.some((g) => g.col === b.col && g.row === b.row)).map((b) => Math.min(b.y, crownOf(b.col, b.row)?.cap.y ?? b.y))
+    planTop(plan.places),
+    ...free.map((g) => g.box[1])
   ) - HEAD_ROOM;
   const at = (x: number, y: number, w: number, h: number): ViewStyle => ({
     position: 'absolute', left: (x - A.hullX) * k, top: (y - top) * k, width: w * k, height: h * k,
   });
-  const wallBox = (b: BlockPlace) => at(b.wall[0], b.wall[1], b.wall[2] - b.wall[0], b.wall[3] - b.wall[1]);
+  const wallBox = (w: number[]) => at(w[0], w[1], w[2] - w[0], w[3] - w[1]);
   const isBuilding = (c: CastleCell) => nowMs !== undefined && !!c.buildEndsAt && c.buildEndsAt > nowMs;
   const solidity = (c: CastleCell) => (isBuilding(c) && !isUpgrading(c, nowMs) ? 0.4 : 1);
   // what is drawn: a block being upgraded keeps its old look (and hull) until it is done
   const art = nowMs === undefined ? castle : currentCastle(castle, nowMs);
-  const cells = CASTLE_BLOCKS.filter((b) => has(b.col, b.row)).map((place) => ({ place, c: getCastleCell(castle, place.col, place.row)! }));
+  const cells = plan.places.map((place) => ({ place, c: getCastleCell(castle, place.col, place.row)! }));
 
   return (
-    <View style={[{ width: A.hullW * k, height: (ship.bottom - top) * k }, style]} pointerEvents={onPressBlock || onPressGhost ? 'box-none' : 'none'}>
-      {CASTLE_BLOCKS.map((b) => {
-        const cell = getCastleCell(art, b.col, b.row);
-        // an empty place on the deck shows its block, see-through (higher up the small tower stands
-        // there, and beside a smaller ship there is only water)
-        const ghost = cell || b.row > 0 || (ship.size !== 'full' && (b.col === 0 || b.col === 4)) ? undefined : ghosts.find((g) => g.col === b.col && g.row === 0);
-        if (!cell && !ghost) return null;
+    <View style={[{ width: A.hullW * k, height: (ship.bottom - top) * k }, style]} pointerEvents={onPressBlock || onPressGhost || renderTouch ? 'box-none' : 'none'}>
+      {plan.places.map((b) => {
+        const { material } = getCastleCell(art, b.col, b.row)!;
         // a new block fills in when it is done
-        const opacity = ghost ? (ghost.dimmed ? 0.3 : 0.5) : solidity(cell!);
-        const material = cell?.material ?? 'wood';
-        const crown = cell ? crownOf(b.col, b.row) : undefined;
-        const part = (p: CrownPart) => (
-          <Image source={getCrownArt(material, p)} style={[at(p.x, p.y, p.w, p.h) as any, { opacity }]} resizeMode="stretch" />
+        const opacity = solidity(getCastleCell(art, b.col, b.row)!);
+        const part = (p: CastlePart) => (
+          <Image source={getPartArt(material, p.art)} style={[at(p.x, p.y, p.w, p.h) as any, { opacity }]} resizeMode="stretch" />
         );
         return (
           <React.Fragment key={`${b.row}${b.col}`}>
-            {crown && part(crown.cap)}
-            <Image source={getBlockArt(material, b.col, b.row)} style={[at(b.x, b.y, b.w, b.h) as any, { opacity }]} resizeMode="stretch" />
-            {crown?.trim && part(crown.trim)}
+            {b.back && part(b.back)}
+            {part(b)}
+            {b.front && part(b.front)}
+            {renderRoom && (() => {
+              const r = getRoomBox(b);
+              return <View pointerEvents="none" style={at(r.x, r.y, r.w, r.h)}>{renderRoom(getCastleCell(castle, b.col, b.row)!, r.w * k, r.h * k)}</View>;
+            })()}
           </React.Fragment>
         );
       })}
-      {ship.foot.map((f) => {
-        const cell = getCastleCell(art, f.col, 0);
-        return cell && (
-          <Image key={`foot_${f.col}`} source={(CASTLE_TOWER_ART[cell.material] ?? CASTLE_TOWER_ART.wood).foot} style={[at(f.x, f.y, f.w, f.h) as any, { opacity: solidity(cell) }]} resizeMode="stretch" />
-        );
-      })}
-      {litWindows && WINDOWS.map((w, i) => {
-        const c = getCastleCell(castle, w.col, w.row);
-        if (!c || isBuilding(c)) return null;
-        return <LitWindow key={`lit_${w.col}_${w.row}`} left={(w.x - A.hullX) * k} top={(w.y - top) * k} w={w.w * k} h={w.h * k} phase={i % 3} />;
+      {litWindows && cells.map(({ place: p, c }, i) => {
+        const w = WINDOWS[p.art];
+        if (!w || isBuilding(c)) return null;
+        const q = p.w / w.of;
+        return <LitWindow key={`lit_${p.col}_${p.row}`} left={(p.x + w.x * q - A.hullX) * k} top={(p.y + w.y * q - top) * k} w={w.w * q * k} h={w.h * q * k} phase={i % 3} />;
       })}
       <Image source={getHullArt(getCastleCell(art, 2, 0)?.material)} style={at(ship.x, ship.y, ship.w, ship.h) as any} resizeMode="stretch" />
 
       {cells.map(({ place, c }) => {
-        const box = wallBox(place);
+        const box = wallBox(place.wall);
         const key = `touch_${c.col}_${c.row}`;
-        const name = `${CASTLE_COL_NAMES[c.col]}, floor ${c.row + 1}`;
+        const name = `${getPlaceName(castle, c)}, floor ${c.row + 1}`;
         if (isBuilding(c)) {
           const left = c.buildEndsAt! - nowMs!;
           const remSec = Math.max(1, Math.ceil(left / 1000));
@@ -204,6 +191,7 @@ export default function CastleView({
             </TouchableOpacity>
           );
         }
+        if (renderTouch) return <View key={key} style={box}>{renderTouch(c)}</View>;
         if (!onPressBlock) return null;
         return (
           <TouchableOpacity
@@ -219,17 +207,15 @@ export default function CastleView({
         );
       })}
 
-      {ghosts.map(({ col, row, dimmed }) => {
-        const place = getBlockPlace(col, row);
-        if (!place) return null;
+      {free.map(({ col, row, dimmed, box }) => {
         return (
           <TouchableOpacity
             key={`ghost_${col}_${row}`}
             activeOpacity={0.8}
             onPress={() => onPressGhost?.(col, row)}
             accessibilityRole="button"
-            accessibilityLabel={`Build ${CASTLE_COL_NAMES[col]}, floor ${row + 1}`}
-            style={[wallBox(place), { zIndex: 6, alignItems: 'center', justifyContent: 'center' }]}
+            accessibilityLabel={`Build ${getPlaceName(castle, { col, row })}, floor ${row + 1}`}
+            style={[wallBox(box), { zIndex: 6, alignItems: 'center', justifyContent: 'center' }]}
           >
             <View
               pointerEvents="none"

@@ -4,9 +4,15 @@ import { paintedBgFor, PAINTED_DOCK_BGS, PAINTED_ROAD_BGS } from '../features/ar
 
 /** Rows of every painted lake + dock picture (picture pixels): its height and the waterline. */
 const DOCK_PIC = { h: 672, water: 468 };
+/** Biggest size of the castle here (design units per picture px): a low castle stops growing at it. */
+const CASTLE_MAX_K = 0.46;
+/** Height of the top bar, free in the middle: the castle may use it (design units). */
+const TOP_BAR_FREE = 30;
 const HULL_FOAM = require('../../assets/backgrounds/hull_foam.webp');
 import { TouchableOpacity } from './SoundTouchable';
 import BlockPopup from './BlockPopup';
+import CastleLevelsPopup from './CastleLevelsPopup';
+import RigLevelsPopup from './RigLevelsPopup';
 import { buildFinishGems, buildSeconds, BUILD_WEIGHT, formatBuildTime } from '../features/castle/buildTimes';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -17,18 +23,16 @@ import castleConfig from '../features/castle/castleConfig.json';
 import { CASTLE_MATERIALS, CASTLE_MATERIAL_LABEL, getBlockLevel,
   BLOCK_UPGRADES,
   canBuildSlot,
-  CASTLE_COL_NAMES,
-  isCastleSlot,
+  getNextSlots,
+  getPlaceName,
   CHEAPEST_BLOCK_WOOD,
   computeCastleStats,
   CASTLE_MAX_LEVEL,
-  CASTLE_COL_MAX,
   CASTLE_LEVEL_BLOCKS,
-  floorTooWeakText,
-  weakFloorUnder,
+  getWeakBlocks,
+  weakBlocksText,
   getCastleLevelArena,
   getCastleCell,
-  getColumnHeights,
 } from '../features/castle/castleRules';
 import {
   DEFAULT_RIG_BOXES,
@@ -58,7 +62,7 @@ import {
 } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigFitWidth } from './WarRigView';
 import { currentRig, RigBuildJob, rigBuildViews } from '../features/castle/inProgress';
-import CastleView, { CASTLE_ART, getBlockArt, getHullArt } from './CastleView';
+import CastleView, { CASTLE_ART, getBlockArt, getCastleSpace, getHullArt } from './CastleView';
 import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { ARENA_BUILDER_COUNT, ARENA_BUILDER_GEMS, ARENA_BUILDER_NAMES, castleJobs, freeArenaBuilder } from '../features/castle/arenaBuilders';
@@ -223,7 +227,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   arenaBuilders = 1,
   onHireBuilder,
 }) => {
-  const { s, fs, height } = useResponsive();
+  const { s, fs, height, scale } = useResponsive();
   const compact = height < 420;
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const [tab, setTab] = useState<BuilderTab>('building');
@@ -300,6 +304,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     onFinishWithGems(soonestJob.col, soonestJob.row, soonestGems);
     showToast('Builder is free!');
   };
+  const [levelsOpen, setLevelsOpen] = useState(false);
   const [hireSlot, setHireSlot] = useState<number | null>(null);
   // "Finish now" popup for a job in progress: a castle block or a war-rig box
   const [finishJob, setFinishJob] = useState<{ kind: 'castle'; col: number; row: number } | { kind: 'rig'; index: number } | null>(null);
@@ -314,17 +319,17 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const castleCapped = castle.length >= stats.maxBlocks && stats.level < CASTLE_MAX_LEVEL;
   const castleNextArena = getCastleLevelArena(stats.level + 1);
   const castleNextBlocks = (CASTLE_LEVEL_BLOCKS[stats.level] ?? stats.maxBlocks) - stats.maxBlocks;
-  // Lowest floor that must be upgraded before a column can grow (-1 = none).
-  const castleWeakRow = castle.length >= stats.maxBlocks ? -1
-    : Math.max(-1, ...getColumnHeights(castle).map((h, col) => (h < CASTLE_COL_MAX[col] ? weakFloorUnder(castle, h, nowMs) : -1)));
+  // Blocks that must be upgraded before the castle can grow (marked in the Upgrading tab, also while
+  // the next level's arena is not reached yet).
+  const castleWeak = getWeakBlocks(castle, nowMs);
 
   // ---- War rig castle: add blocks floor by floor, upgrade each block through 6 levels ----
   const rigArmor = getRigArmorPct(warRigBoxes);
   const boxCount = rigBoxCount(warRigBoxes);
   const blocksDone = boxCount >= MAX_RIG_BOXES; // only towers / side wings are left to build
   // Cells the player may build on now (either end of the lowest floor that isn't full), shown as "+" slots.
-  // (arenaIndex is 0-based; the War Rig rules take the arena id, like the app does)
-  const rigArenaId = arenaIndex + 1;
+  // (arenaIndex is the arena's id, 1 and up, as the War Rig rules take it)
+  const rigArenaId = arenaIndex;
   const buildOpts = getRigBuildOptions(warRigBoxes, rigArenaId);
   // Boxes still being built: no box can go on top of one until it is done.
   const rigBusy = (i: number) => !!rigBuild[i] && rigBuild[i].end > nowMs;
@@ -517,14 +522,14 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   // A new block is always a Timber Wall; the higher levels come one step at a time by upgrading it.
   const allDefs = (Object.values(castleConfig.blocks) as any[]).filter((d) => d.tier === 'wood');
 
-  // The next free place on top of each column, in the Building tab.
+  // The next free place of each floor, in the Building tab (dimmed until it can be built).
   const castleGhosts =
     tab !== 'building'
       ? []
-      : getColumnHeights(castle)
-          .map((row, col) => ({ col, row, dimmed: builderBusy || wood < CHEAPEST_BLOCK_WOOD || !canBuildSlot(castle, col, row, stats.maxBlocks).ok }))
+      : getNextSlots(castle)
+          .map(({ col, row }) => ({ col, row, dimmed: builderBusy || wood < CHEAPEST_BLOCK_WOOD || !canBuildSlot(castle, col, row, stats.maxBlocks).ok }))
           // not over a block still being built: its finish button is there
-          .filter((g) => isCastleSlot(g.col, g.row) && !((getCastleCell(castle, g.col, g.row - 1)?.buildEndsAt ?? 0) > nowMs));
+          .filter((g) => !((getCastleCell(castle, g.col, g.row - 1)?.buildEndsAt ?? 0) > nowMs));
   const pressCastleGhost = (col: number, row: number) => {
     if (builderBusy) {
       showToast(busyMsg);
@@ -561,11 +566,23 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     const stageTop = stageBox.y - rootBox.y;
     const stageLeft = stageBox.x - rootBox.x;
     const waterTop = offY + DOCK_PIC.water * k - stageTop; // waterline, from the stage's top
-    const draftPx = (CASTLE_ART.bottom - CASTLE_ART.water) * (s(189) / CASTLE_ART.hullW);
     // the hull's waterline meets the lake (centerStage has 2px bottom padding)
-    const castleMargin = stageBox.h - s(2) - (waterTop + draftPx);
-    return { dock: lakeDock, k, waterTop, picLeft: offX - stageLeft, castleMargin };
+    return { dock: lakeDock, k, waterTop, picLeft: offX - stageLeft };
   })();
+  // The castle is as big as fits over the water, with room for the "+" of its next blocks (the same
+  // size in both tabs).
+  const castleSpace = getCastleSpace(castle, getNextSlots(castle));
+  const castleDraft = CASTLE_ART.bottom - CASTLE_ART.water;
+  const castleK = !stageBox
+    ? s(189) / CASTLE_ART.hullW
+    : Math.min(
+        CASTLE_MAX_K * scale,
+        (stageBox.w - s(8)) / castleSpace.w,
+        onLake ? (onLake.waterTop - s(6)) / castleSpace.h : (stageBox.h - s(16)) / (castleSpace.h + castleDraft)
+      );
+  const castleMargin = onLake && stageBox ? stageBox.h - s(2) - (onLake.waterTop + castleDraft * castleK) : 0;
+  /** Prices on the blocks grow with them. */
+  const badgeScale = { transform: [{ scale: Math.max(1, Math.min(1.5, castleK / (0.26 * scale))) }] };
 
   return (
     <View style={styles.outerRoot} ref={rootRef} onLayout={() => measure(rootRef, setRootBox)}>
@@ -675,8 +692,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                   ) : (
                     castleCapped ? (
                       <>Level full! <GameText style={styles.hintHighlight}>Arena {castleNextArena}</GameText> gives {castleNextBlocks} more blocks.</>
-                    ) : castleWeakRow >= 0 ? (
-                      <GameText style={styles.hintHighlight}>{floorTooWeakText(castleWeakRow)} to build higher.</GameText>
+                    ) : castleWeak.length > 0 ? (
+                      <GameText style={styles.hintHighlight}>{weakBlocksText(castle, castleWeak)}.</GameText>
                     ) : (
                       <>Win <GameText style={styles.hintHighlight}>arenas</GameText> to raise your Castle level!</>
                     )
@@ -693,7 +710,9 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             onLayout={() => measure(stageRef, setStageBox)}
             style={[
               styles.centerStage,
-              tab === 'rigs' ? { justifyContent: 'center', zIndex: 20 } : showRigOnRoad ? { justifyContent: 'flex-start' } : null,
+              tab === 'rigs' ? { justifyContent: 'center', zIndex: 20 } : showRigOnRoad ? { justifyContent: 'flex-start' }
+                // the castle's towers go up between the coins and the home button
+                : { marginTop: -s(TOP_BAR_FREE) },
             ]}
           >
             {tab === 'rigs' ? (
@@ -766,10 +785,10 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             ) : selectedRig !== 'castle' ? (
               null
             ) : (
-              <Animated.View style={[styles.verticalStack, { transform: [{ scale: popScale }], transformOrigin: 'bottom' }, onLake && { marginBottom: onLake.castleMargin }]}>
+              <Animated.View style={[styles.verticalStack, { transform: [{ scale: popScale }], transformOrigin: 'bottom' }, onLake && { marginBottom: castleMargin }]}>
                 <CastleView
                   castle={castle}
-                  k={s(189) / CASTLE_ART.hullW}
+                  k={castleK}
                   nowMs={nowMs}
                   onPressBlock={setInspectTarget}
                   ghosts={castleGhosts}
@@ -785,18 +804,18 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                     const up = BLOCK_UPGRADES[cell.material];
                     const reqArena = up ? ((castleConfig.tierUnlockArenas as Record<string, number>)[up.next] ?? 1) : 1;
                     if (!up) {
-                      return <View style={[styles.blockBadge, styles.blockBadgeMax]}><Text style={styles.blockBadgeText}>MAX</Text></View>;
+                      return <View style={[styles.blockBadge, styles.blockBadgeMax, badgeScale]}><Text style={styles.blockBadgeText}>MAX</Text></View>;
                     }
                     if (arenaIndex < reqArena) {
                       return (
-                        <View style={styles.blockBadge}>
+                        <View style={[styles.blockBadge, badgeScale]}>
                           <WhiteLockIcon size={s(9)} />
                           <Text style={styles.blockBadgeText}>A{reqArena}</Text>
                         </View>
                       );
                     }
                     return (
-                      <View style={[styles.blockBadge, coins >= up.cost && styles.blockBadgeOpen]}>
+                      <View style={[styles.blockBadge, coins >= up.cost && styles.blockBadgeOpen, castleWeak.some((q) => q.col === cell.col && q.row === cell.row) && styles.blockBadgeNeed, badgeScale]}>
                         <IconLabel icon="coin" size={s(10)} textStyle={styles.blockBadgeText}>{up.cost}</IconLabel>
                       </View>
                     );
@@ -817,7 +836,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 <Image
                   source={HULL_FOAM}
                   pointerEvents="none"
-                  style={{ position: 'absolute', alignSelf: 'center', top: onLake.waterTop - s(9), width: s(189 + 30), height: s(16), zIndex: 6, opacity: 0.9 }}
+                  style={{ position: 'absolute', alignSelf: 'center', top: onLake.waterTop - s(9), width: castleSpace.shipW * castleK * 1.18, height: s(16), zIndex: 6, opacity: 0.9 }}
                   resizeMode="stretch"
                 />
               </>
@@ -883,7 +902,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                   : [
                       ...Array.from({ length: CASTLE_MAX_LEVEL - 1 }, (_, i) => ({
                         at: getCastleLevelArena(i + 2),
-                        what: `${CASTLE_LEVEL_BLOCKS[i + 1]} blocks`,
+                        what: `LV ${i + 2}: ${CASTLE_LEVEL_BLOCKS[i + 1]} blocks`,
                       })),
                       ...CASTLE_MATERIALS.slice(1).map((m) => ({
                         at: (castleConfig.tierUnlockArenas as Record<string, number>)[m] ?? 1,
@@ -901,7 +920,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               const next = merged.findIndex((m) => arenaIndex < m.at);
               const from = next < 0 ? Math.max(0, merged.length - 3) : Math.max(0, Math.min(next - 1, merged.length - 3));
               const shown = merged.slice(from, from + 3);
-              return shown.map((ar) => {
+              const cards = shown.map((ar) => {
                 // Done: calm steel with a small tick. Next to unlock: rust. Later ones: dark.
                 const unlocked = arenaIndex >= ar.at;
                 const isNext = merged[next]?.at === ar.at;
@@ -923,6 +942,15 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                   </LinearGradient>
                 );
               });
+              // a tap opens the list of all levels (castle or War Rig)
+              return (
+                <TouchableOpacity activeOpacity={0.85} onPress={() => setLevelsOpen(true)} style={styles.levelCards} accessibilityRole="button" accessibilityLabel="All levels">
+                  {cards}
+                  <View style={styles.allLevels}>
+                    <GameText style={styles.allLevelsText}>ALL LEVELS</GameText>
+                  </View>
+                </TouchableOpacity>
+              );
             })()}
           </View>
         </View>
@@ -988,9 +1016,9 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               statValue = c.fromMaterial ? hpFrom : 0;
               statGain = `+${hpTo - hpFrom}`;
               levelText = c.fromMaterial ? `LV ${lv(c.fromMaterial)} → ${lv(c.material)}` : `LV ${lv(c.material)}`;
-              fromImg = c.fromMaterial ? getBlockArt(c.fromMaterial, c.col, c.row) : null;
-              toImg = getBlockArt(c.material, c.col, c.row);
-              note = `${CASTLE_COL_NAMES[c.col]} • Floor ${c.row + 1}  •  1 gem per minute left`;
+              fromImg = c.fromMaterial ? getBlockArt(castle, c.fromMaterial, c.col, c.row) : null;
+              toImg = getBlockArt(castle, c.material, c.col, c.row);
+              note = `${getPlaceName(castle, c)} • Floor ${c.row + 1}  •  1 gem per minute left`;
             }
           } else {
             endsAt = rigBuild[finishJob.index]?.end ?? 0;
@@ -1039,6 +1067,10 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             />
           );
         })()}
+
+        {levelsOpen && (selectedRig === 'war_rig'
+          ? <RigLevelsPopup level={rigLevel} onClose={() => setLevelsOpen(false)} />
+          : <CastleLevelsPopup level={stats.level} onClose={() => setLevelsOpen(false)} />)}
 
         {/* Hire the next arena builder with gems (same popup as build / upgrade) */}
         {hireSlot !== null && (
@@ -1099,7 +1131,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               statGain={`+${def?.hp ?? 0}`}
               levelText="LV 1"
               fromImg={null}
-              toImg={buildTarget ? getBlockArt('wood', buildTarget.col, buildTarget.row) : null}
+              toImg={buildTarget ? getBlockArt(castle, 'wood', buildTarget.col, buildTarget.row) : null}
               timeText={formatBuildTime(buildSeconds(arenaIndex, BUILD_WEIGHT.castleBlock))}
               coins={cCost}
               wood={wCost}
@@ -1121,7 +1153,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               note={
                 builderBusy
                   ? `All builders busy (${busyTime}) • finish a build now to free one`
-                  : buildTarget ? `${CASTLE_COL_NAMES[buildTarget.col]} • Floor ${buildTarget.row + 1}  •  Upgrade later: ${CASTLE_MATERIALS.map((m) => CASTLE_MATERIAL_LABEL[m]).join(' → ')}` : undefined
+                  : buildTarget ? `${getPlaceName(castle, buildTarget)} • Floor ${buildTarget.row + 1}  •  Upgrade later: ${CASTLE_MATERIALS.map((m) => CASTLE_MATERIAL_LABEL[m]).join(' → ')}` : undefined
               }
             />
           );
@@ -1151,8 +1183,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               statValue={hpNow}
               statGain={upg ? `+${hpNext - hpNow}` : undefined}
               levelText={cell ? (upg ? `LV ${lvOf(cell.material)} → ${lvOf(upg.next)}` : `LV ${lvOf(cell.material)} MAX`) : ''}
-              fromImg={cell ? getBlockArt(cell.material, cell.col, cell.row) : null}
-              toImg={cell && upg ? getBlockArt(upg.next, cell.col, cell.row) : null}
+              fromImg={cell ? getBlockArt(castle, cell.material, cell.col, cell.row) : null}
+              toImg={cell && upg ? getBlockArt(castle, upg.next, cell.col, cell.row) : null}
               timeText={upg ? formatBuildTime(buildSeconds(arenaIndex, BUILD_WEIGHT.castleUpgrade[upg.next] ?? 1)) : ''}
               coins={upg?.cost}
               haveCoins={coins}
@@ -1175,7 +1207,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                   : !upg ? 'This block is at its strongest level.'
                   : tierLocked ? `${upg.label} blocks open at Arena ${reqArena}.`
                   : builderBusy ? `All builders busy (${busyTime}) • finish a build now to free one`
-                  : `${CASTLE_COL_NAMES[cell.col]} • Floor ${cell.row + 1}`
+                  : `${getPlaceName(castle, cell)} • Floor ${cell.row + 1}`
               }
             />
           );
@@ -1346,6 +1378,8 @@ const RAW_STYLES = {
     paddingHorizontal: 2, paddingVertical: 1,
   },
   blockBadgeOpen: { backgroundColor: '#2E9A2A', borderColor: '#C9FFC0' },
+  // needed before the castle can grow
+  blockBadgeNeed: { backgroundColor: '#D9481C', borderColor: '#FFD9A8' },
   blockBadgeMax: { backgroundColor: '#C08A17', borderColor: '#FFE9A8' },
   blockBadgeText: { color: '#FFFFFF', fontSize: 8.5, fontWeight: '900' },
   gemFinishPill: {
@@ -1478,6 +1512,12 @@ const RAW_STYLES = {
   arenaTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   arenaGives: { color: '#FFE7A8', fontSize: 9.5, maxWidth: 96 },
   arenaDoneText: { color: '#FFFFFF' },
+  levelCards: { alignItems: 'center', gap: 9 },
+  allLevels: {
+    borderRadius: 8, borderWidth: 2, borderColor: '#B5F5A8', backgroundColor: '#2E8B3A', paddingHorizontal: 12, paddingVertical: 3,
+    transform: [{ skewX: '-6deg' }],
+  },
+  allLevelsText: { color: '#FFFFFF', fontSize: 11, letterSpacing: 0.4 },
 
   /* Bottom tabs */
   tabsRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingHorizontal: 2 },

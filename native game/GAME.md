@@ -158,11 +158,10 @@ Lagataar haarne par Easy opponent zyada aate hain, lagataar jeetne par Hard.
 Poori detail (castle aur uske heroes): [CASTLE_BUILD.md](CASTLE_BUILD.md)
 
 - Poora castle **24 block** ka hai. Floor 1 se 6: **5, 5, 5, 5, 3, 1**. 24 block lagne par castle bilkul apni picture jaisa dikhta hai.
-- Castle ke **8 level** hain. Level 1 mein 3 block, phir har level par 3 aur: **3 → 6 → 9 → 12 → 15 → 18 → 21 → 24**. Ye Arena **1, 3, 6, 9, 13, 17, 21, 25** par khulte hain.
-- **Floor 2** bina shart ke ban jaata hai. **Floor 3 se upar** tabhi banega jab neeche ke sab floors ke saare block **Level 2 (Iron) ya usse upar** ke hon.
-- Boat castle ke base jitni hoti hai: 3 block ke base par chhoti, 4 par beech ki (castle ke theek neeche), 5 par badi.
-- Jo column poora nahi bana, uske upar ek chhota tower dikhta hai (sirf look, HP alag nahi), isliye shuru se castle lagta hai.
-- Naya block 6 wood ka, hamesha Wood level ka. Neeche wala block aur uske bagal ka ek block pehle banna chahiye; Floor 6 ke liye poora Floor 5.
+- Castle ke **7 level** hain. Level 1 mein 6 block, phir har level par 3 aur: **6 → 9 → 12 → 15 → 18 → 21 → 24**. Ye Arena **1, 3, 6, 10, 14, 19, 25** par khulte hain. Har level ka shape tay hai (Level 1: 3+2+1, Level 2: 3+3+3 ...) aur har floor boat ke beech mein rehta hai.
+- Agle castle level ke block lagane se pehle **purane levels ke block upgrade** karne hote hain: Level 2-3 ke liye Iron, Level 4 ke liye Steel, Level 5 ke liye Brick, Level 6-7 ke liye Stone (naye wale thode kam). Poori table: [CASTLE_BUILD.md](CASTLE_BUILD.md)
+- Boat castle ke base jitni hoti hai: 3 ya 4 block ke base par chhoti, 5 par badi.
+- Naya block 6 wood ka, hamesha Wood level ka. "+" sirf un jagah par aata hai jo abhi ke level ke shape mein hain.
 - Har block alag upgrade hota hai: **Wood → Iron → Steel → Brick → Stone** (15 / 30 / 55 / 90 coins).
 - Har block mein 1 hero baithta hai (24 block = 24 jagah). Block lagte hi jagah khul jaati hai.
 - Banne mein time lagta hai (builder hathoda chalata dikhta hai). **Gems se turant** poora kar sakte ho.

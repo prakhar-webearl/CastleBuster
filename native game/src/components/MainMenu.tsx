@@ -14,7 +14,7 @@ import Svg, { Defs, LinearGradient as SvgGrad, Path, Polygon, Stop } from 'react
 import { arenasForMode, GameMode, getArenaForTrophies, getNextMilestone } from '../features/arenas/arenaRules';
 import { ALL_HERO_IDS, getHeroUnlockRequirement, getHeroWorld, getUnitStatsForLevel, getUpgradeCost, isCastleOnlyHero, OwnedUnit } from '../features/units/unitsRules';
 import { CASTLE_MATERIALS, CASTLE_MAX_LEVEL, computeCastleStats, getBlockLevel, getCastleLevelArena } from '../features/castle/castleRules';
-import { CASTLE_ART, getColumnsTop, getShip } from './CastleView';
+import { CASTLE_ART, getCastleTop, getShip } from './CastleView';
 import { DEFAULT_RIG_BOXES, getRigBoxLevel, getRigLevel, getRigLevelArena, getRigMaxPieces, RIG_LEVELS, RIG_MAX_LEVEL, rigPieceCount, RigBoxes, WarRigId } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigFitWidth } from './WarRigView';
 import { HomeCastle, HomeRig } from './HomeBuildView';
@@ -1287,7 +1287,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const artUnit = 220 / CASTLE_ART.hullW;
   const castleStackScale = (() => {
     const room = designH - waterSurface - topBarY / uiScale - ARENA_BAR_BOTTOM - 1;
-    const tall = (homeShip.water - HOME_SINK * homeShip.k - getColumnsTop(playerCastle, [0, 1, 2, 3, 4])) * artUnit;
+    const tall = (homeShip.water - HOME_SINK * homeShip.k - getCastleTop(playerCastle)) * artUnit;
     return Math.max(0.4, Math.min(room / Math.max(1, tall), HOME_SHIP_MAX / (220 * homeShip.k)));
   })();
   // The sea heroes and the siren keep their place behind the castle, moved with the waterline.
@@ -1609,7 +1609,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             style={[
               styles.castleStack,
               // Scale from the bottom so the castle stays planted on the ground; its ship is in the middle.
-              { transformOrigin: 'bottom', transform: [...(onWater ? castleFloat : []), { scale: isRigMode ? 1 : castleStackScale }, { translateX: isRigMode ? 0 : (-homeShip.shift * s(220)) / CASTLE_ART.hullW }] },
+              { transformOrigin: 'bottom', transform: [...(onWater ? castleFloat : []), { scale: isRigMode ? 1 : castleStackScale }] },
               // Every castle height sits equally deep: its hull's waterline meets the surface.
               onWater && { marginBottom: s(waterSurface - HOME_WATER.stageBottom - (HOME_WATER.hullDraft + HOME_SINK * homeShip.k * artUnit) * castleStackScale) },
               rigStandBottom !== null && { marginBottom: rigStandBottom },

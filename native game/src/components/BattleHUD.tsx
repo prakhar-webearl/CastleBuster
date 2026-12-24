@@ -23,7 +23,7 @@ const DriveButton: React.FC<{ dir: -1 | 1; disabled: boolean; onDrive: (dir: -1 
   onDrive,
 }) => (
   <Pressable
-    onPressIn={() => !disabled && onDrive(dir)}
+    onPressIn={() => onDrive(dir)} // (out of fuel: the battle says so)
     onPressOut={() => onDrive(0)}
     accessibilityRole="button"
     accessibilityLabel={dir < 0 ? 'Drive back' : 'Drive forward'}
@@ -213,7 +213,7 @@ const NO_CREW: NonNullable<BattleState['enemyCrew']> = [];
 /** Angle and power while aiming; redraws on its own, many times a second. */
 const AimNumbers: React.FC<{ style: any }> = ({ style }) => {
   const aim = useAim();
-  return <Text style={style}>{`⚡ ${aim.powerPct}%   ↗ ${aim.angleDeg}°`}</Text>;
+  return <Text style={style}>{`⚡ ${aim.powerPct}%   ${aim.angleDeg > 2 ? '↗' : aim.angleDeg < -2 ? '↘' : '→'} ${aim.angleDeg}°`}</Text>;
 };
 
 const useHudStyles = () => {

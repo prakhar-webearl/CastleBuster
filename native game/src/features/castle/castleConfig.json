@@ -2,7 +2,7 @@
   "maxGridCols": 5,
   "maxGridRows": 6,
   "foundationCapacity": 100,
-  "collapseDamagePct": 0.5,
+  "collapseDamagePct": 0.25,
   "tierUnlockArenas": {
     "wood": 1,
     "ironwood": 2,

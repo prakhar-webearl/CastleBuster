@@ -1,18 +1,18 @@
 # Castle aur uske heroes
 
-Ye file batati hai ki castle 3 block se poore 24 block tak kaise banta hai (level, shart, upgrade, kharcha, time), aur usme heroes kaise baithte hain.
+Ye file batati hai ki castle 6 block se poore 24 block tak kaise banta hai (level, shart, upgrade, kharcha, time), aur usme heroes kaise baithte hain.
 Poore game ka flow [GAME.md](GAME.md) mein hai.
 
-![Castle banane ki shart aur Level 1 se 8](docs/castle/castle_build_rules.jpg)
+![Castle banane ki shart aur Level 1 se 7](docs/castle/castle_build_rules.jpg)
 
 ---
 
 ## 1. Short mein
 
-1. Game **3 Wood block** ke castle se shuru hota hai.
+1. Game **6 Wood block** ke castle (3+2+1) se shuru hota hai.
 2. Arena badhne par castle ka **level** badhta hai, aur har level par **3 naye block** lagane ko milte hain.
 3. Naya block hamesha **Wood** ka hota hai. Baad mein use coins se upgrade karte hain.
-4. **Floor 3 se upar** jaane ke liye neeche ke saare block **Level 2 (Iron) ya usse upar** hone chahiye.
+4. Agle level ke block lagane se pehle **purane levels ke block upgrade** karne hote hain (section 4).
 5. **24 block** par castle poora ho jaata hai. Sab block Stone karne par wo Stone wali picture jaisa dikhta hai.
 6. **Har block mein 1 hero** baithta hai: 24 block, 24 jagah. Castle ke kul **20 hero** hain, aur player unki jagah kabhi bhi badal sakta hai.
 
@@ -29,15 +29,28 @@ Poore game ka flow [GAME.md](GAME.md) mein hai.
 | 2 | 5 | Deewar, upar kangure |
 | 1 (base) | 5 | Khidki wali deewar |
 
-Columns left se right: **Far Left, Left, Middle, Right, Far Right**.
-Shuruaat ke 3 block Left, Middle aur Right mein hote hain.
+Har floor boat ke **beech mein** rehta hai. Floor chauda hone par poora floor apne aap dobara beech mein aa jaata hai.
 
 ---
 
-## 3. Castle ke 8 level
+## 3. Castle ke 7 level
 
-| Castle level | Arena | Max block |
-|---|---|---|
+| Level | Arena | Max block | Floor 1 se upar | Kaisa dikhta hai |
+|---|---|---|---|---|
+| 1 | 1 | 6 | 3+2+1 | Upar flat tower |
+| 2 | 3 | 9 | 3+3+3 | Gumbad, flat tower, gumbad |
+| 3 | 6 | 12 | 4+4+3+1 | 2 gumbad, beech mein star tower |
+| 4 | 10 | 15 | 4+4+4+3 | Upar aur neeche dono jagah gumbad |
+| 5 | 14 | 18 | 5+5+5+3 | Badi boat, bada darwaza |
+| 6 | 19 | 21 | 5+5+5+3+2+1 | Upar patla hota jaata hai, star tower |
+| 7 | 25 | 24 | 5+5+5+5+3+1 | Poora castle |
+
+- Game mein ye list **Castle screen > ALL LEVELS** par dikhti hai. War Rig (Mad Max) ke 8 level ki waisi hi list bhi wahin khulti hai jab War Rig chuna ho. Trophy Road mein arena par tap karne se bhi us arena ka castle level dikhta hai.
+- Har level ke 3 naye block ki **jagah tay hai**. Player sirf ye chunta hai ki pehle kaunsa lagaye.
+- Pehle wale level ke block poore hone par hi agle level ki jagah khulti hai. Bacha hua block baad mein bhi lag jaata hai.
+- Blocks ki pictures purani hi hain. Kis floor par kaunsi picture aaye, ye castle ke shape se tay hota hai.
+
+---|---|---|
 | 1 | 1 | 3 |
 | 2 | 3 | 6 |
 | 3 | 6 | 9 |
@@ -54,19 +67,39 @@ Shuruaat ke 3 block Left, Middle aur Right mein hote hain.
 
 ## 4. Naya block lagane ki shart
 
-| Kahan lagana hai | Kya chahiye |
-|---|---|
-| Floor 1 (base) | Sirf level mein jagah |
-| Floor 2 | Neeche wala block aur uske bagal ka ek block bana ho. **Wood base bhi chalega** |
-| Floor 3 se 5 | Upar wali baat, aur neeche ke **sab floors ke saare block Level 2 (Iron) ya usse upar** |
-| Floor 6 (star tower) | Upar wali sab shart, aur **poora Floor 5** bana ho |
+Naya block lagane ke liye pehle wale levels ke block itne mazboot hone chahiye:
+
+| Castle level | Arena | Pehle ye upgrade chahiye | Upgrade ke coins |
+|---|---|---|---|
+| 1 | 1 | Kuch nahi, bana hua milta hai (sab Wood) | - |
+| 2 | 3 | Level 1 ke block: Iron | 90 |
+| 3 | 6 | Level 1-2: Iron | 45 |
+| 4 | 10 | Level 1-3: Steel | 405 |
+| 5 | 14 | Level 1-3: Brick, Level 4: Iron | 705 |
+| 6 | 19 | Level 1-3: Stone, Level 4: Steel, Level 5: Iron | 1,215 |
+| 7 | 25 | Level 1-3: Stone, Level 4: Brick, Level 5: Steel, Level 6: Iron | 300 |
+
+- "Level 1 ke block" matlab wo 6 block jo Level 1 ke castle mein the. "Level 2 ke block" matlab uske baad lage 3 block, aur aise hi aage.
+- Jis level ke block abhi lag rahe hain, unhe us waqt upgrade karna zaroori nahi.
+- **Upgrade poora hona chahiye.** Jis block par kaam chal raha hai wo abhi purane level ka hi gina jaata hai.
+- **Neeche wala block taiyaar ho.** Us par kaam chal raha hai to upar block nahi lagega.
+- **Purane players** ka kuch hatta nahi. Shart sirf naya block lagane par lagti hai.
+- **UPGRADING** tab mein jo block zaroori hain unka price laal-narangi rang mein dikhta hai.
+
+Shart poori na ho to builder batata hai, jaise:
+`Upgrade Castle Level 1-3 blocks to Steel first (12 left)`
+
+---|---|
+| Kahin bhi | Wo jagah abhi ke level ke design mein ho, aur floor neeche wale floor se chauda na ho |
+| Floor 2 | Wood base bhi chalega |
+| Floor 3 ya upar | Neeche ke **sab floors ke saare block Level 2 (Iron) ya usse upar** |
 
 Aur ye bhi:
 
 - **Neeche wala block taiyaar ho.** Us par kaam chal raha hai (naya ya upgrade) to upar block nahi lagega.
 - **Upgrade poora hona chahiye.** Wood se Iron ka upgrade chal raha hai to wo block abhi Level 1 hi gina jaata hai.
-- **Kinare wale column (Far Left, Far Right):** Floor 3 aur 4 par pehle unke bagal wala block banega.
 - **Baad mein base chauda kiya:** naya Wood block lagne par Floor 3 aur upar ka naya kaam tab tak rukta hai, jab tak wo block bhi Iron na ho jaye. Jo ban chuka hai wo nahi hatta.
+- Shuruaat ke castle ka Floor 3 wala tower pehle se bana milta hai, uske liye shart nahi hai.
 
 ### Example: Floor 3
 
@@ -97,7 +130,7 @@ Har block alag se upgrade hota hai, isliye beech mein castle mila-jula dikh sakt
 
 - Ek block Wood se Stone tak: **190 coins**.
 - Poora castle Wood se Stone tak: **4,560 coins** (24 × 190).
-- Baaki 21 naye block: **126 wood** (21 × 6).
+- Baaki 18 naye block: **108 wood** (18 × 6).
 - Poore castle ki HP: sab Wood **960**, sab Stone **4,080**.
 
 ---
@@ -134,13 +167,12 @@ Time player ke abhi wale arena par depend karta hai.
 
 ## 7. Castle kaisa dikhta hai
 
-- **Chhote tower:** jo column poora nahi bana, uske upar ek chhota tower dikhta hai. Isliye 3 block par bhi castle lagta hai. Ye sirf look hai, iski alag HP ya cost nahi.
+- **Kangure aur tower:** jis floor ke upar wala floor chhota hai, uske khule hisse par kangure dikhte hain. Level 7 banate waqt adhoore column par chhota tower aata hai. Ye sirf look hai.
 - **Boat ka size** base ke hisaab se badalta hai:
 
 | Base | Boat |
 |---|---|
-| 3 block | Chhoti |
-| 4 block | Beech ki, castle ke theek neeche |
+| 3 ya 4 block | Chhoti |
 | 5 block | Badi |
 
 - **Boat ka material** beech wale base block (Middle, Floor 1) ke saath badalta hai.
@@ -172,20 +204,19 @@ Time player ke abhi wale arena par depend karta hai.
 
 | Castle level | Arena | Max block (jagah) | Itne hero khul chuke |
 |---|---|---|---|
-| 1 | 1 | 3 | 2 |
-| 2 | 3 | 6 | 4 |
-| 3 | 6 | 9 | 7 |
-| 4 | 9 | 12 | 9 |
-| 5 | 13 | 15 | 12 |
-| 6 | 17 | 18 | 15 |
-| 7 | 21 | 21 | 17 |
-| 8 | 25 | 24 | 19 |
+| 1 | 1 | 6 | 2 |
+| 2 | 3 | 9 | 4 |
+| 3 | 6 | 12 | 7 |
+| 4 | 10 | 15 | 10 |
+| 5 | 14 | 18 | 13 |
+| 6 | 19 | 21 | 16 |
+| 7 | 25 | 24 | 19 |
 
 Saare 20 hero **Arena 27** par khul jaate hain. Hero tabhi milta hai jab uska card claim karke use coins se khareeda jaye.
 
 ### Jagah kaise badlein (Units screen)
 
-Units screen par poora castle andar se khula dikhta hai. Har block ek khula kamra hai, peeche kaali eent ki deewar. Har column ke upar chhota tower rehta hai.
+Units screen par **wahi castle dikhta hai jo home par hai** (wahi shape, wahi level). Bas har block khula kamra hai: peeche kaali eent ki deewar aur andar hero. Gumbad, tower aur battlement waise hi rehte hain.
 
 1. Hero ko dabakar pakdo aur kisi bane hue block par chhod do. Ya hero par tap karo, phir nayi jagah par tap karo.
 2. Khali block par hero wahan chala jaata hai. Wahan pehle se hero hai to dono ki jagah aapas mein badal jaati hai.
@@ -236,15 +267,20 @@ Saare hero khareedne ka kharcha: **26,030 coins**.
 - Block toot jaye tab bhi uska lakdi ka patra peeche ki deewar par laga rehta hai, chahe usme hero ho ya na ho.
 - Hero marne par apne hi patre par girta hai, phir RIP ka patthar usi patre par girkar wahin rehta hai.
 - Enemy ke hero deewar ke peeche chhupe rehte hain. Block tootne par dikhte hain.
+- Deewar eent-eent karke tootti hai (castle aur War Rig dono): jitni HP gayi, utni eentein hit wali jagah se girti hain.
+- Ek throw kisi block ki aadhi se zyada HP nahi le sakta, aur poore castle/tank ke blocks ki 10% se zyada HP nahi le sakta (chhote castle mein kam se kam ek block ka poora hit lagta hai).
+- Ek throw mein 1 block toot sakta hai. 14 ya usse zyada block wale castle/tank mein 2.
+- Neeche ka block toote to upar wale block ko koi nuksaan nahi hota: peeche ki eent wali deewar use rokti hai.
+- Upar wala block tab tak tika rehta hai jab tak uske neeche ka koi block, ya bagal ka mazboot khada block, use sambhale. Kuch na bache to wo "LOOSE" hota hai: us side par lagne wale har agle throw ke baad ek loose block 25% HP khota hai (`collapseDamagePct`), sabse neeche wala pehle.
 - Enemy kam se kam utne hero laata hai jitne aap laate ho.
 
 ---
 
 ## 9. Purane save aur enemy
 
-- **Purani team:** heroes apni jagah par hi rehte hain.
-- **Purane players:** 3 column wala purana castle apne aap naye castle mein badal jaata hai. Limit se zyada block hon to bhi kuch hatta nahi, bas naya block limit badhne par lagta hai.
-- **Enemy castle:** isi block limit aur Iron wali shart ko dhyan mein rakhkar bante hain. Barabar ki takkar ka castle na mile to kabhi-kabhi thoda alag bhi ho sakta hai.
+- **Purane players:** purana castle game khulte hi naye structure mein badal jaata hai. Block aur unke upgrade utne hi rehte hain. Jin block ki jagah ab nahi hai wo nayi jagah chale jaate hain, sabse mazboot neeche. 6 se kam block the to baaki Wood block free milte hain.
+- **Purani team:** jis hero ki jagah hat gayi, wo kisi khali block par chala jaata hai.
+- **Enemy castle:** inhi 7 level ke shape mein hote hain. Isi block limit aur upgrade wali shart ko dhyan mein rakhkar bante hain. Barabar ki takkar ka castle na mile to kabhi-kabhi thoda alag bhi ho sakta hai.
 
 ---
 
@@ -252,16 +288,17 @@ Saare hero khareedne ka kharcha: **26,030 coins**.
 
 | Kya badalna hai | File | Naam |
 |---|---|---|
-| Har level ke block | `src/features/castle/castleRules.ts` | `CASTLE_LEVEL_BLOCKS` |
+| Har level ke floor aur block | `src/features/castle/castleRules.ts` | `CASTLE_LEVEL_FLOORS` |
+| Block kahan aur kaisa dikhe (app aur battle dono) | `src/features/castle/castlePlan.ts` | `placeBlocks` |
+| Agli khali jagah | `src/features/castle/castleRules.ts` | `getNextSlots` |
 | Level kis arena par khulta hai | `src/features/castle/castleRules.ts` | `CASTLE_LEVEL_ARENAS` |
-| Neeche ke block ka zaroori level | `src/features/castle/castleRules.ts` | `FLOOR_BASE_LEVEL` |
-| Shart kis floor se shuru ho | `src/features/castle/castleRules.ts` | `FIRST_STRONG_ROW` (0 se ginti, 2 = Floor 3) |
+| Purane block ka zaroori level | `src/features/castle/castleRules.ts` | `CASTLE_LEVEL_NEEDS` |
 | Block lagane ki poori jaanch | `src/features/castle/castleRules.ts` | `canBuildSlot` |
 | Upgrade ke coins | `src/features/castle/castleRules.ts` | `BLOCK_UPGRADES` |
 | HP, naye block ka wood, material ka arena | `src/features/castle/castleConfig.json` | `tierStats`, `blocks`, `tierUnlockArenas` |
 | Build time, gems se finish | `src/features/castle/buildTimes.ts` | `BUILD_WEIGHT`, `buildFinishGems` |
 | Builders | `src/features/castle/arenaBuilders.ts` | `ARENA_BUILDER_GEMS` |
-| Shuruaat ka castle | `src/game/castleLayouts.ts` | `DEFAULT_PLAYER_CASTLE` |
+| Shuruaat ka castle | `src/features/castle/castleRules.ts` | `startCastle` |
 | Heroes ki jagah aur order | `src/features/units/unitsRules.ts` | `SLOT_COORDS` |
 | Hero ka arena, coins, HP, damage | `src/features/units/unitsConfig.json` | `units` (`unlockArena` 0 se ginti, 0 = Arena 1) |
 | Hero upgrade ka kharcha, training time | `src/features/units/unitsRules.ts` | `getUpgradeCost`, `TRAIN_SECONDS` |

@@ -198,20 +198,36 @@ def tower_art(im, parts=None):
         'cap4': take(pick('c4', (3, 4)), (632, 310, 732, 512), 679, .95),
         'star': (scaled(star.crop((360, 40, 524, 299)), .72), 81 * .72),
     }
-    # plain wall for the foot of an end block and its neighbour: on the middle ship (4-block base) the
-    # rail and stairs that hid it on the full ship stand lower
-    bit = im.crop((384, 908, 418, 943))
-    foot = Image.new('RGBA', (89, 35))
-    for n, x in enumerate(range(0, 89, 34)):
-        foot.paste(bit.transpose(Image.FLIP_LEFT_RIGHT) if n % 2 else bit, (x, 0))
-    out['foot'] = (foot, 0)
     for c in range(5):
         x0, _, x1, _ = CELLS[1, c]
         top = (parts[1, c] if parts else im).crop((x0, 668, x1, 722))  # 16 px of room for spikes
         if not parts:
             top.paste((0, 0, 0, 0), (0, 0, top.width, 16))
         out[f'top{c}'] = (top, 0)
+    out.update(plan_art(im, parts, out['top2'][0]))
     return out
+
+
+def plan_art(im, parts, top):
+    """Pieces of the seven castle plans (src/features/castle/castlePlan.ts), cut from the same blocks:
+    the domes without their trees, the star tower without arches and flag, and a flat tower."""
+    dome0 = clean._with(parts[2, 0], clean.mask(clean.DOME))
+    dome4 = clean._with(parts[2, 4], clean.mask(mir(clean.DOME)))
+    star = clean.clean_towers(im, parts)['star']
+    spire = clean._with(star, clean.mask(clean.STAR, clean.STAR_TOP))
+    # the flag's end is still on the star's right side: its left side again, mirrored round x = 443
+    left = spire.crop((410, 36, 443, 94))
+    spire.paste((0, 0, 0, 0), (443, 36, 520, 94))
+    spire.paste(left.transpose(Image.FLIP_LEFT_RIGHT), (443, 36))
+    # the flat tower: the star tower under its roof, with a battlement on it
+    x0, x1, eave = 366, 516, 186
+    flat = Image.new('RGBA', (x1 - x0, 300 - eave + 44))
+    body = clean._with(star, clean.mask(rect(x0, eave, x1, 301))).crop((x0, eave, x1, 300))
+    flat.alpha_composite(body, (0, 44))
+    flat.alpha_composite(top.resize((x1 - x0, 57), LANCZOS))
+    flat.paste((44, 22, 15, 255), (0, 55, x1 - x0, 58))  # the battlement's lower edge
+    return {'dome0': (dome0.crop((136, 480, 274, 698)), 0), 'dome4': (dome4.crop((610, 480, 748, 698)), 0),
+            'spire': (spire.crop((364, 36, 520, 302)), 0), 'flat': (flat, 0)}
 
 
 def crowns(arts):
@@ -325,11 +341,8 @@ if __name__ == '__main__':
 
     geo = {
         'k': ENG_K, 'deck': DECK, 'bottom': BOTTOM, 'water': WATER,
-        # the ship under a base of 3 or 4 blocks: the same picture, this much smaller round (x, y) on the
-        # deck; the middle one is moved by `side` towards its end block, and `foot` is the wall down to it
-        'small': {'k': .68, 'x': 441, 'y': 943, 'side': 0},
-        'mid': {'k': .84, 'x': 441, 'y': 943, 'side': 71},
-        'foot': [{'col': c, 'x': x, 'y': 908, 'w': w, 'h': 35} for c, x, w in ((0, 150, 79), (1, 229, 89), (3, 564, 89), (4, 653, 79))],
+        # the ship under a base of 3 or 4 blocks: the same picture, this much smaller round (x, y) on the deck
+        'small': {'k': .745, 'x': 441, 'y': 943},
         'hull': {'x': hull_box[0], 'y': hull_box[1], 'w': hull_box[2] - hull_box[0], 'h': hull_box[3] - hull_box[1]},
         'rail': RAIL, 'railMarble': RAIL_MARBLE,
         # in drawing order. x, y, w, h: the picture; sx, sy: in the engine's sheet; wall: x0, top, x1, foot
@@ -337,7 +350,8 @@ if __name__ == '__main__':
                     'sx': at[r, c][0], 'sy': at[r, c][1], 'wall': CELLS[r, c]} for r, c in ORDER],
         # small towers on a column that ends at (row, col); art = their places in the engine's sheet
         'crowns': [{'row': r, 'col': c, **{n: dict(zip(('art', 'x', 'y', 'w', 'h'), v)) for n, v in zip(('cap', 'trim'), crown[r, c]) if v}} for r, c in sorted(crown)],
-        'art': {n: list(v) for n, v in tat.items()},
+        # every picture's place in the engine's sheet: the blocks by 'row col', then the towers and battlements
+        'art': {**{f'{r}{c}': [*at[r, c], *[round((BOX[r, c][i + 2] - BOX[r, c][i]) * ENG_K) for i in (0, 1)]] for r, c in ORDER}, **{n: list(v) for n, v in tat.items()}},
     }
     with open('src/game/castleGeometry.json', 'w') as f:
         f.write(json.dumps(geo).replace('{"row"', '\n  {"row"') + '\n')

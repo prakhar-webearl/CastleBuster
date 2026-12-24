@@ -89,6 +89,18 @@ export function arenasForMode(mode: GameMode = 'castle'): ArenaNode[] {
   return mode === 'madmax' ? MADMAX_ARENAS : CASTLE_ARENAS;
 }
 
+/** The painted lake of a castle arena (1 and up). */
+const CASTLE_THEME_CYCLE = ['jungle', 'desert', 'snow', 'lava', 'jungle', 'crystal', 'desert', 'lava'] as const;
+export const getCastleArenaTheme = (id: number) => CASTLE_THEME_CYCLE[(id - 1) % CASTLE_THEME_CYCLE.length];
+
+/** The painted road of a Mad Max arena (29 and up): a new one every 10 arenas. */
+const MADMAX_THEME_LIST = ['madmax_jungle', 'madmax_snow', 'madmax_crystal', 'madmax_lava'] as const;
+export const getMadmaxArenaTheme = (id: number) =>
+  MADMAX_THEME_LIST[Math.max(0, Math.min(MADMAX_THEME_LIST.length - 1, Math.floor((id - MADMAX_FIRST_ARENA_ID) / 10)))];
+/** Mad Max arena number as the game shows it: "1.1" .. "4.10". */
+export const getMadmaxArenaNumber = (id: number) =>
+  `${Math.floor((id - MADMAX_FIRST_ARENA_ID) / 10) + 1}.${((id - MADMAX_FIRST_ARENA_ID) % 10) + 1}`;
+
 export function modeForArenaId(id: number): GameMode {
   return id >= MADMAX_FIRST_ARENA_ID ? 'madmax' : 'castle';
 }

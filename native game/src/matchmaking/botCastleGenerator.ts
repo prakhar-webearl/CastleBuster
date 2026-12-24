@@ -1,5 +1,5 @@
 import { GameMode, getArenaForTrophies } from '../features/arenas/arenaRules';
-import { CASTLE_COLS, CASTLE_COL_MAX, CASTLE_MATERIALS, CASTLE_ROWS, getCastleMaxBlocks, weakFloorUnder } from '../features/castle/castleRules';
+import { CASTLE_LEVEL_BLOCKS, CASTLE_MATERIALS, CASTLE_ROWS, MAX_CASTLE_BLOCKS, getCastleMaxBlocks, getNextSlots, getBlockLevel, getLeastBlockLevel, startCastle } from '../features/castle/castleRules';
 import { CASTLE_HERO_SLOTS, SLOT_COORDS } from '../features/units/unitsRules';
 import { BlockMaterial, CastleCell, CrewMemberSpec } from '../types/game';
 import { computePower } from './computePower';
@@ -91,32 +91,33 @@ export function rollDifficultyBucket(
 const MATERIALS: BlockMaterial[] = CASTLE_MATERIALS;
 
 /**
- * A random castle around `floors` high (often a floor or two lower), widest at the bottom like one
- * the player can build. It has a block for each of `seats` heroes.
+ * A random castle of `min` to `max` blocks, on its way through the same seven levels as the player's
+ * (so it always has one of their shapes, or one between two of them).
  */
-function randomCastle(seats: number, floors: number): CastleCell[] {
-  const pick = (max: number) => Math.floor(Math.random() * max);
-  let heights: number[];
-  do {
-    const top = Math.max(1, Math.min(CASTLE_ROWS, Math.max(floors, Math.ceil(seats / 4)) - 3 + pick(5)));
-    const side = () => Math.max(1, Math.min(CASTLE_COL_MAX[1], top - pick(2)));
-    const left = side(), right = side();
-    // the ends are never higher than the wall beside them; a low castle may have none
-    const end = (wall: number) => Math.max(0, Math.min(CASTLE_COL_MAX[0], wall - pick(3)));
-    // the middle goes up one floor more than a side; the top tower needs both
-    const mid = top === CASTLE_ROWS ? (left === 5 && right === 5 ? 6 : 5) : top;
-    heights = [end(left), left, Math.min(mid, Math.max(left, right) + 1), right, end(right)];
-  } while (heights.reduce((sum, h) => sum + h, 0) < seats);
+function randomCastle(min: number, max: number): CastleCell[] {
+  const pick = (n: number) => Math.floor(Math.random() * n);
+  const castle: CastleCell[] = startCastle();
+  const size = Math.max(min, castle.length) + pick(Math.max(1, max - Math.max(min, castle.length) + 1));
+  while (castle.length < size) {
+    const next = getNextSlots(castle);
+    castle.push({ ...next[pick(next.length)], material: 'wood' });
+  }
   // Stronger walls at the bottom; now and then one block is a step weaker than its floor.
-  const castle: CastleCell[] = [];
   let tier = pick(MATERIALS.length);
   for (let row = 0; row < CASTLE_ROWS; row++) {
-    for (let col = 0; col < CASTLE_COLS; col++) {
-      if (row >= heights[col]) continue;
-      const material = MATERIALS[Math.max(0, tier - (Math.random() < 0.12 ? 1 : 0))];
-      castle.push({ col, row, material, hasWindow: material !== 'wood' });
+    for (const c of castle) {
+      if (c.row !== row) continue;
+      c.material = MATERIALS[Math.max(0, tier - (Math.random() < 0.12 ? 1 : 0))];
+      c.hasWindow = c.material !== 'wood';
     }
     if (Math.random() < 0.35) tier = Math.max(0, tier - 1);
+  }
+  // Mostly as strong as a castle must be to get this big; the others are there for a weak player's castle.
+  if (Math.random() < 0.7) {
+    for (const c of castle) {
+      c.material = MATERIALS[Math.max(getBlockLevel(c.material), getLeastBlockLevel(castle, c)) - 1];
+      c.hasWindow = c.material !== 'wood';
+    }
   }
   return castle;
 }
@@ -156,11 +157,11 @@ export function generateOpponentMatch(params: {
   const scaledTargetPower = isMadMax ? targetPower * (1 + mmWorld * 0.12 + mmStage * 0.025) : targetPower;
 
   // At least as many heroes as you bring. Castle: a small crew may meet the arena's usual few, but
-  // never more than there are blocks beside your middle ones (two for a ground-floor castle).
-  const sideBlocks = playerCastle.filter((c) => c.row < 3 && (c.col === 1 || c.col === 3)).length;
+  // only two against the start castle, and one more for each block you have built.
+  const usualMax = 2 + Math.max(0, playerCastle.length - CASTLE_LEVEL_BLOCKS[0]);
   const crewSize = isMadMax
     ? Math.max(2, Math.min(25, playerCrew.length))
-    : Math.min(CASTLE_HERO_SLOTS, Math.max(playerCrew.length, Math.min(baseEnemyCrew.length, Math.max(2, sideBlocks))));
+    : Math.min(CASTLE_HERO_SLOTS, Math.max(playerCrew.length, Math.min(baseEnemyCrew.length, usualMax)));
   const world = isMadMax ? 'madmax' : 'castle';
   const team = pickEnemyTeam(getEnemyHeroPool(world, arenaId - 1, crewSize), crewSize, playerCrew.map((u) => u.ammo), recentTeams, style);
   const leveledCrew = levelEnemyTeam(team, playerCrew.map((u) => u.level ?? 1), bucket.id, world).map((u, idx) => ({
@@ -171,15 +172,14 @@ export function generateOpponentMatch(params: {
 
   // There is a block for every hero of the crew; only then is the castle matched to the target power.
   const seatsNeeded = isMadMax ? 2 : leveledCrew.length;
-  const playerFloors = 1 + Math.max(0, ...playerCastle.map((c) => c.row));
   let castles = Array.from({ length: 240 }, () => {
-    const castle = randomCastle(seatsNeeded, playerFloors);
+    const castle = randomCastle(seatsNeeded, MAX_CASTLE_BLOCKS);
     return { castle, diff: Math.abs(computePower(castle, leveledCrew as CrewMemberSpec[]) - scaledTargetPower) };
   }).sort((a, b) => a.diff - b.diff);
   // Built by the player's rules where one is about as close: no more blocks than this arena allows,
-  // and high floors only on a strong base.
+  // and its older blocks upgraded as far as its size needs.
   const maxBlocks = Math.max(playerCastle.length, getCastleMaxBlocks(isMadMax ? 28 : arenaId));
-  const fair = castles.filter(({ castle: c }) => c.length <= maxBlocks && c.every((b) => weakFloorUnder(c, b.row) < 0));
+  const fair = castles.filter(({ castle: c }) => c.length <= maxBlocks && c.every((b) => getBlockLevel(b.material) >= getLeastBlockLevel(c, b)));
   if (fair.length && fair[0].diff <= castles[0].diff + scaledTargetPower * 0.08) castles = fair;
   // Any castle about as close as the best one will do, so shapes differ from battle to battle.
   const close = castles.filter((c) => c.diff <= castles[0].diff + scaledTargetPower * 0.02);

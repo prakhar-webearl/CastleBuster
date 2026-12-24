@@ -435,6 +435,46 @@ export function getRigCellBlock(boxes: RigBoxes, cell: number): string | null {
   return needLevel(row === 1 ? RIG_BASE_LEVEL_NEED.floor2 : RIG_BASE_LEVEL_NEED.floor3, row - 1, `on the ${row === 1 ? '2nd' : '3rd'} floor`);
 }
 
+type RigNeed = keyof typeof RIG_BASE_LEVEL_NEED;
+/** Which rule of RIG_BASE_LEVEL_NEED a cell falls under (null = 1st floor, nothing under it). */
+function rigNeedOf(cell: number): RigNeed | null {
+  if (isRigWingCell(cell)) return 'wing';
+  if (isRigTowerTopCell(cell)) return 'towerTop';
+  if (isRigTowerCell(cell)) return 'tower';
+  return ([null, 'floor2', 'floor3'] as const)[getRigSlot(cell).row];
+}
+/** One way to build the whole rig, piece by piece, for the pictures of its levels: blocks, then towers, then wings. */
+const RIG_LEVEL_ORDER = [
+  ...RIG_BUILD_ORDER,
+  RIG_TOWER_CELL0 + 2, RIG_TOWER_CELL0 + 1, RIG_TOWER_CELL0 + 3,
+  RIG_TOWER_TOP_CELL0 + 1, RIG_TOWER_TOP_CELL0 + 3, RIG_TOWER_CELL0,
+  RIG_TOWER_CELL0 + 4, RIG_WING_CELLS.l, RIG_WING_CELLS.r,
+];
+/** The full rig of a War Rig level: older pieces upgraded as far as the rules ask for, new ones Wood. */
+export function levelRig(level: number): RigBoxes {
+  let out: RigBoxes = [];
+  for (const cell of RIG_LEVEL_ORDER.slice(0, RIG_LEVEL_PIECES[level - 1])) {
+    const what = out.length >= MIN_RIG_BOXES && rigPieceCount(out) >= MIN_RIG_BOXES ? rigNeedOf(cell) : null;
+    if (what) {
+      const need = RIG_BASE_LEVEL_NEED[what];
+      const rows = what === 'floor2' ? 1 : what === 'floor3' ? 2 : RIG_ROWS;
+      const under = what === 'towerTop' ? cell - RIG_COLS : -1;
+      out = out.map((m, i) => (m && (i < rows * RIG_COLS || i === under) && getRigBoxLevel(m) < need ? RIG_LEVELS[need - 1] : m));
+    }
+    out = addRigBoxAt(out, cell);
+  }
+  return out;
+}
+/** The strictest upgrade a War Rig level asks for before its new pieces can be built (null = none). */
+export function getRigLevelNeed(level: number): { material: RigBoxMaterial; what: RigNeed } | null {
+  if (level < 2) return null;
+  const kinds = RIG_LEVEL_ORDER.slice(RIG_LEVEL_PIECES[level - 2], RIG_LEVEL_PIECES[level - 1])
+    .map(rigNeedOf)
+    .filter((k): k is RigNeed => !!k && RIG_BASE_LEVEL_NEED[k] > 1)
+    .sort((a, b) => RIG_BASE_LEVEL_NEED[b] - RIG_BASE_LEVEL_NEED[a]);
+  return kinds.length ? { material: RIG_LEVELS[RIG_BASE_LEVEL_NEED[kinds[0]] - 1], what: kinds[0] } : null;
+}
+
 export function getRigBuildOptions(
   boxes: RigBoxes,
   arenaId: number
