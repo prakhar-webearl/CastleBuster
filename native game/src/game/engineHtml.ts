@@ -99,10 +99,25 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const hitSound = (id) => 'hit_' + HERO_SOUND[heroSound(id)][1];
       const prepareHero = (id) => sfxPrepare([aimSound(id), shotSound(id), hitSound(id)]);
       const SPRITE_HOLDS_WEAPON = { crome_prophet: true, dune_stalker: true, water_keeper: true, magnet_scavenger: true, wardrum_bruiser: true };
-      // What the wall is made of: how it sounds when it holds, and when it breaks.
-      const WALL_SOUND = { ironwood: 'wall_wood', steel: 'wall_metal', brick: 'wall_stone', marble: 'wall_stone', wood: 'wall_wood', roof: 'wall_wood', stone: 'wall_stone', reinforced: 'wall_metal' };
-      const CRACK_SOUND = { ironwood: 'crack_wood', steel: 'crack_metal', brick: 'crack_stone', marble: 'crack_stone', wood: 'crack_wood', roof: 'crack_wood', stone: 'crack_stone', reinforced: 'crack_metal' };
-      const crackSound = (mat) => (CRACK_SOUND[mat] || 'crack_stone') + (Math.random() < 0.5 ? '' : '_2');
+      // What a wall is made of, for its sounds: 'wall_' the shot touches it, 'crumble_' part of it falls
+      // out, 'crack_' it breaks. (A tank's box goes by its own level: its material is only a rough tier.)
+      const WALL_KIND = { wood: 'wood', ironwood: 'wood', iron: 'wood', roof: 'wood', steel: 'metal', brickwood: 'stone', brick: 'stone', marble: 'stone', stone: 'stone', reinforced: 'metal' };
+      const wallKind = (b) => WALL_KIND[b.rigMat || b.material] || 'stone';
+      const wallSound = (b) => 'wall_' + wallKind(b);
+      let crackAt = -9, crumbleAt = -9; // when the last ones were heard (s)
+      let crackAlt = false; // the two cracks of a kind take turns
+      function sfxCrack(b) {
+        sfx('crack_' + wallKind(b) + (crackAlt ? '_2' : ''));
+        crackAlt = !crackAlt;
+        crackAt = nowSec;
+      }
+      // The wall sounds a shot at this side is about to need (its two commonest kinds of wall).
+      function wallSoundsOf(team) {
+        const n = {};
+        for (const b of blocks) if (b.alive && b.owner === team) n[wallKind(b)] = (n[wallKind(b)] || 0) + 1;
+        return Object.keys(n).sort((p, q) => n[q] - n[p]).slice(0, 2)
+          .flatMap((k) => ['wall_' + k, 'crumble_' + k, 'crack_' + k + (crackAlt ? '_2' : '')]);
+      }
       const QUIET_ON_GROUND = ['arrow', 'blade', 'tool', 'harpoon', 'chain', 'bullet'];
       function impactSound(ammoId, castleHit) {
         // Light weapons landing in the dirt just thud.
@@ -1899,31 +1914,38 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
 
       // --- Walls come apart bit by bit ---
-      // One throw (all its arrows, pieces, flames and bites together) takes at most half of a block
-      // and a small share of the whole side, and brings down one block that was already broken into
-      // (two on a big castle / tank): never a whole wall, let alone half a castle, at once.
-      const THROW_WALL_MAX = 0.5;
-      const THROW_SIDE_MAX = 0.1; // of all the HP of that side's blocks
+      // One throw (all its arrows, pieces, flames and bites together) never takes a whole wall or a big
+      // part of the side, and brings down one block that was already broken into (two on a big castle
+      // / tank). The limits are soft: what a hit takes gets nearer to them the harder it is, but a
+      // stronger hero, a higher hero level and a weaker block always count for more.
+      const wallShare = (lvl) => 0.75 + 0.05 * (Math.max(1, Math.min(5, lvl || 1)) - 1); // of one block
+      const THROW_SIDE_SHARE = 0.3; // of all the HP of that side's blocks
+      const softCap = (raw, cap) => (raw * cap) / (raw + cap);
       const breaksMax = (team) => (blocks.filter((o) => o.owner === team).length >= 14 ? 2 : 1);
-      let sideHurt = 0; // what this throw has taken off the blocks so far
+      let sideRaw = 0; // what this throw did to the blocks before the side's limit...
+      let sideHurt = 0; // ...and what it has really taken off them so far
+      let throwLvl = 1; // level of the hero that threw
       let throwNo = 0;
       let noFire = false; // a solid object is landing: walls break without a fireball
       let throwBreaks = 0;
-      function newThrow() { throwNo++; throwBreaks = 0; sideHurt = 0; }
+      function newThrow(lvl) { throwNo++; throwBreaks = 0; sideRaw = 0; sideHurt = 0; throwLvl = lvl || 1; }
       // The part of a hit this block takes.
       function wallDmg(b, dmg) {
-        if (b.hurtThrow !== throwNo) { b.hurtThrow = throwNo; b.hurtSum = 0; }
-        let all = 0, top = 0;
-        for (const o of blocks) if (o.owner === b.owner) { all += o.maxHp; top = Math.max(top, o.maxHp); }
-        // (always enough for a full hit on one block, however small the castle)
-        const room = Math.ceil(Math.max(all * THROW_SIDE_MAX, top * THROW_WALL_MAX)) - sideHurt;
-        const d = Math.max(0, Math.min(dmg, Math.ceil(b.maxHp * THROW_WALL_MAX) - b.hurtSum, room));
-        b.hurtSum += d;
+        if (b.hurtThrow !== throwNo) { b.hurtThrow = throwNo; b.hpWas = b.hp; b.hurtRaw = 0; b.hurtSum = 0; }
+        b.hurtRaw += Math.max(0, dmg);
+        const sum = softCap(b.hurtRaw, b.maxHp * wallShare(throwLvl));
+        sideRaw += sum - b.hurtSum;
+        b.hurtSum = sum;
+        let all = 0;
+        for (const o of blocks) if (o.owner === b.owner) all += o.maxHp;
+        const d = Math.max(0, Math.round(softCap(sideRaw, all * THROW_SIDE_SHARE)) - sideHurt);
         sideHurt += d;
         return d;
       }
-      // Badly broken, but still up.
-      const holdOn = (b) => { b.hp = Math.max(1, Math.round(b.maxHp * 0.08)); };
+      // Badly broken, but still up (never with more HP than it had before this throw).
+      const holdOn = (b) => { b.hp = Math.max(1, Math.min(b.hurtThrow === throwNo ? b.hpWas : Infinity, Math.round(b.maxHp * 0.08))); };
+      // A wall that was on its last bricks before this throw: any blast that reaches it brings it down.
+      const onItsLast = (b) => b.hurtThrow === throwNo && b.hpWas <= b.maxHp * 0.1;
 
       // The bricks a damaged block has lost: as much of its front is open as HP is gone, from where it
       // was hit, brick by brick. The rest falls when it breaks (see dismantleBlock).
@@ -1976,6 +1998,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           list.push({ q, ux: (l + r) / 2 - h.x, uy: q.pts[0].y - h.y });
         }
         const secs = Math.min(0.5, list.length * 0.045);
+        // Bricks are heard as they fall: once per hit, now and then while a fire eats a few at a
+        // time, and not over the crack of a wall that came down in the same hit.
+        if (b.alive && !winner && nowSec - crackAt > 0.25 && nowSec - crumbleAt > (list.length > 1 ? 0.3 : 0.7)) {
+          crumbleAt = nowSec;
+          sfx('crumble_' + wallKind(b));
+        }
         list.forEach((c, i) => {
           c.q.gone = true;
           carves.push({ team: b.owner, at: carveClock + 0.03 + secs * (i / list.length), pts: c.q.pts, block: null, own: b, keep: true, chunk: melt ? null : { ux: c.ux, uy: c.uy }, melt });
@@ -2070,7 +2098,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           destroyBlockVisual(due, 0, 1, due.x, due.y + due.h * 0.5);
           dropBareRoof(team, due.x, due.y);
         }
-        sfx(due.alive ? WALL_SOUND[due.material] || 'wall_stone' : crackSound(due.material || 'wood'));
+        if (!due.alive) sfxCrack(due); // (still up: its falling bricks are heard, see crumble)
         postImpactTimer = 0;
         resolveHold = due.alive ? 0.9 : 1.6;
         syncStateToRN();
@@ -4242,7 +4270,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             }, ms));
           }, delay + CANNON_CHARGE * 1000);
         });
-        sfxPrepare([hitSound('goblin_bomber'), 'collapse']);
+        sfxPrepare([hitSound('goblin_bomber'), ...wallSoundsOf(foe), 'collapse']);
         powerText(owner, '💣 HULL CANNON!', '#fb923c');
         postToRN({ type: 'SHOT_FIRED', owner, ammo: 'goblin_bomber' });
         syncStateToRN();
@@ -4904,15 +4932,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         ctx.stroke();
         ctx.restore();
       }
-      // A shot (big) or a piece of wall (small) goes into the water.
-      let lastPlop = 0;
+      // A shot (big) or a piece of wall (small) goes into the water: the pieces are heard once (sfxFall).
+      // What falls after a hit is heard once per throw, softly: not every piece and every hop of it.
+      let fallHeard = -1;
+      function sfxFall(name) {
+        if (fallHeard === throwNo) return;
+        fallHeard = throwNo;
+        sfx(name);
+      }
       function spawnSplash(x, power) {
         const y = getSurfaceY(x);
         if (power > 0.5) sfx('splash');
-        else if (nowSec - lastPlop > 0.24) {
-          lastPlop = nowSec;
-          sfx('plop');
-        }
+        else sfxFall('plop');
         const col = rgba(waterColors().foam, 1);
         trails.push({ x, y: y + 3, r: 10 * power, maxR: 78 * power, color: col, life: 0.75, maxLife: 0.75, isRipple: true });
         if (power > 0.5) trails.push({ x, y: y + 4, r: 17 * power, maxR: 96 * power, color: col, life: 0.62, maxLife: 0.62, isColumn: true });
@@ -5921,7 +5952,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             color: o.ammo ? ['#fca5a5', '#ef4444', '#c4b5fd'][i % 3] : ['#d6d3d1', '#a8a29e', '#c4b5fd'][i % 3] });
         }
         if (!o.ammo) spawnDebris(p.x + B.dir * 12, p.y, '#a8a29e', 3, -B.dir, -0.5);
-        sfx(o.ammo ? 'crew_hurt' : (WALL_SOUND[o.material] || 'wall_stone'));
+        sfx(o.ammo ? 'crew_hurt' : wallSound(o));
         if (o.owner === 'enemy') enemyRecoilX = Math.max(enemyRecoilX, 3); else playerRecoilX = Math.min(playerRecoilX, -3);
         screenShake = Math.max(screenShake, 3);
       }
@@ -6089,7 +6120,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
         }
         if (broke) {
-          sfx(crackSound(broke.material || 'wood'));
+          sfxCrack(broke);
           dropBareRoof(broke.owner, broke.x, broke.y);
         }
       }
@@ -6116,7 +6147,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
         }
         if (broke) {
-          sfx(crackSound(broke.material || 'wood'));
+          sfxCrack(broke);
           dropBareRoof(broke.owner, broke.x, broke.y);
         }
       }
@@ -7271,7 +7302,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           box.hurtAt = nowSec;
           box.hurtDir = p.vx >= 0 ? 1 : -1;
           box.knockAt = nowSec;
-          sfx(WALL_SOUND[box.material] || 'wall_stone');
+          sfx(wallSound(box));
         } else if (!hero) y = Math.min(p.y, ground - (dig ? 3 : 9));
         if ((box || hero) && !p.cfg.meteor) hitView = { x, y, team: p.targetOwner, t: STRIKE_BURST + 0.5 };
         const rest = !!(box || hero); // (a spot on the castle: it rides the waves with it)
@@ -7336,7 +7367,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             if (q.y > getSurfaceY(q.x) + 6) { spawnSplash(q.x, 0.4); spentShots.splice(i, 1); }
           } else if (q.y > getGroundY(q.x) - 9) {
             q.y = getGroundY(q.x) - 9;
-            if (q.vy > 120) sfx('hit_ground');
+            if (q.vy > 120) sfxFall('drop');
             q.vy *= -0.3;
             q.vx *= 0.6;
             q.vr *= 0.5;
@@ -7558,12 +7589,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           trails.push({ x: p.x, y: p.y, r: 8, maxR: 40, color: 'rgba(254,215,170,0.85)', life: 0.3, maxLife: 0.3, isRing: true });
           spawnDebris(p.x, p.y, '#78350f', 4, away, -1);
           screenShake = Math.max(screenShake, 4);
-          sfx('hit_ground');
+          sfx(struckBox ? wallSound(struckBox) : 'drop');
         } else if (hit && HERO_STICKY[p.cfg.id] && !shielded) {
           const sx = p.x, sy = Math.min(groundAtP - 12, p.y);
           stickyBombs.push({ x: sx, y: sy, owner: p.targetOwner, cfg: p.cfg, vx: p.vx, vy: p.vy, t: 0, fuse: STICKY_FUSE + stickyBombs.length * STICKY_STEP, ang: Math.atan2(p.vy, p.vx), on: struckBox });
           spawnDebris(sx, sy, '#a5f3fc', 3, 0, -1);
-          sfx('hit_ground');
+          sfx(struckBox ? wallSound(struckBox) : 'drop');
         } else if (hit && p.cfg.id === 'kraken_corsair' && !shielded && !p.splashed) { // (a mine that sank does not burst)
           krakenHit(p.x, Math.min(groundAtP - 12, p.y), p.targetOwner, p.cfg, p.vx, p.vy, p.y < groundAtP - 10);
         } else if (hit && p.cfg.id === 'lava_forged' && !shielded) {
@@ -7632,7 +7663,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         let totalDmg = 0;
         let destroyedNow = 0;
         let castleHit = false;
-        let lastBrokenMat = 'wood';
+        let lastBroken = null;
         let crewKilledNow = 0;
         let crewHurtNow = false;
         let castleFell = false;
@@ -7702,7 +7733,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           for (const b of quake.keys()) trails.push({ x: b.x, y: b.y, r: 10, maxR: 58, color: 'rgba(253,186,116,0.95)', life: 0.5, maxLife: 0.5, isRing: true });
           if (quake.size) screenShake = Math.max(screenShake, 13);
         }
-        // A hit takes at most half of the wall it struck (see wallDmg), so only a wall that was broken
+        // A hit never takes a whole wall (see wallDmg), so only a wall that was broken
         // into before can come down (a big blast: one more beside it). Walls around it are damaged
         // but hold; a shot into an opening that is already there breaks nothing.
         let breaksLeft = struck ? Math.min(blastPx >= 140 ? 2 : 1, breaksMax(targetOwner) - throwBreaks) : 0;
@@ -7728,7 +7759,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             const dmg = Math.round(baseDmg * dmgMult * magnet * matPerk * (near + shock));
             // Venomfin's acid does not smash: the hit's damage is eaten in by the acid afterwards.
             if (cfg.id === 'venomfin_reaver') { acidDue.push([b, dmg]); b.hurtAt = nowSec; continue; }
-            b.hp -= wallDmg(b, dmg);
+            const took = wallDmg(b, dmg);
+            b.hp -= took;
             // (its hole opens at the hit; the struck wall's further in, over its room)
             const inK = b === struck ? 0.5 : 1;
             b.hitAt = [(hitX - b.x) * inK, (hitY - b.y) * inK];
@@ -7736,15 +7768,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             if (cfg.id === 'magma_blaster') b.meltAt = nowSec;
             if (cfg.id === 'frost_golem') b.iceAt = nowSec;
             b.hurtDir = dirX >= 0 ? 1 : -1;
-            totalDmg += dmg;
-            if (b.hp <= 0 && breaksLeft <= 0) holdOn(b);
+            totalDmg += took; // (the number shown is what the wall really lost)
+            if (b.hp <= 0 && breaksLeft <= 0 && !(onItsLast(b) && throwBreaks < breaksMax(targetOwner))) holdOn(b);
             if (b.hp <= 0) {
               breaksLeft--;
               throwBreaks++;
+              b.hp = 0;
               b.alive = false;
               blocksDestroyed++;
               destroyedNow++;
-              lastBrokenMat = b.material || 'wood';
+              lastBroken = b;
               destroyBlockVisual(b, dirX, dirY, hitX, hitY);
               // (what stood on it is not hurt, see looseBlocks)
             }
@@ -7852,8 +7885,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // The impact is the hit sound; a block that actually breaks adds the
         // crack of its own material (wood splinters, stone rubble, iron clang).
         // A wall that holds answers with a knock of its material; floors coming down rumble after.
-        if (destroyedNow > 0) sfx(crackSound(lastBrokenMat));
-        else if (struck && !(nowSec - struck.knockAt < 0.5)) sfx(WALL_SOUND[struck.material] || 'wall_stone');
+        if (destroyedNow > 0) sfxCrack(lastBroken);
+        else if (struck && !(nowSec - struck.knockAt < 0.5)) sfx(wallSound(struck));
         if (destroyedNow > 1 || castleFell) sfxLater('collapse', 0.28);
         if (crewKilledNow > 0) sfxLater('crew_down', 0.12);
         if (crewKilledNow > 0) resolveHold = Math.max(resolveHold, RIP_AT + RIP_DROP + 0.6); // see the stone land
@@ -7907,7 +7940,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           shotFx.damage = Math.round(shotFx.damage * BOOST_DMG);
           heroFx[owner].zoneBoost = 0;
         }
-        newThrow();
+        newThrow(shooter && shooter.level);
         const aimedRad = angleRad;
         angleRad = shotFx.a + waveAim(owner); // a castle rocking on a wave throws off line
         power = shotFx.pw;
@@ -8036,7 +8069,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         camPunch = Math.max(camPunch, -0.015);
 
         sfx(shotSound(ammoId));
-        sfxPrepare(isWater() ? [hitSound(ammoId), 'splash', 'collapse'] : [hitSound(ammoId), 'collapse']);
+        sfxPrepare([hitSound(ammoId), ...wallSoundsOf(owner === 'player' ? 'enemy' : 'player'), ...(isWater() ? ['splash'] : []), 'collapse']);
         postToRN({ type: 'SHOT_FIRED', owner, ammo: ammoId });
         syncStateToRN();
       }
@@ -9346,7 +9379,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               // the shell cracks open: orange rind bits, seeds and a puff of eerie green smoke
               spawnDebris(p.x, p.y, '#ea580c', 6, Math.sign(p.vx) || 1, -1);
               trails.push({ x: p.x, y: p.y, vx: 0, vy: -30, r: 10, maxR: 40, life: 0.55, maxLife: 0.55, isSmoke: true, color: 'rgba(134,239,172,0.55)' });
-              sfx('hit_ground');
+              sfx('wall_wood');
             }
             projectiles.splice(i, 1);
             continue;
@@ -9369,7 +9402,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               p.x = low.x - dir * low.w * 0.5;
               p.vx = dir * 25;
               p.vy = -Math.sqrt(2 * GRAVITY * (p.y - low.y + 40));
-              sfx('hit_ground');
+              sfx('drop');
               for (let k = 0; k < 6; k++) sparks.push({ x: p.x, y: p.y, vx: -dir * Math.random() * 260, vy: (Math.random() - 0.7) * 320, life: 0.28, maxLife: 0.28, color: '#fde68a' });
             }
           }

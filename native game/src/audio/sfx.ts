@@ -119,10 +119,13 @@ export type SfxName =
   | 'hit_sonic'
   | 'hit_tool'
   | 'hit_water'
-  // Walls that hold, walls that break, floors coming down
+  // The shot touches the wall, part of it falls out, the whole wall breaks, floors come down
   | 'wall_metal'
   | 'wall_stone'
   | 'wall_wood'
+  | 'crumble_metal'
+  | 'crumble_stone'
+  | 'crumble_wood'
   | 'crack_metal'
   | 'crack_metal_2'
   | 'crack_stone'
@@ -130,6 +133,8 @@ export type SfxName =
   | 'crack_wood'
   | 'crack_wood_2'
   | 'collapse'
+  // A thrown object drops to the road after its hit
+  | 'drop'
   | 'crew_hurt'
   | 'crew_down'
   // Water battles
@@ -245,6 +250,9 @@ const SOURCES: Record<SfxName, number> = {
   wall_metal: require('../../assets/audio/wall_metal.wav'),
   wall_stone: require('../../assets/audio/wall_stone.wav'),
   wall_wood: require('../../assets/audio/wall_wood.wav'),
+  crumble_metal: require('../../assets/audio/crumble_metal.wav'),
+  crumble_stone: require('../../assets/audio/crumble_stone.wav'),
+  crumble_wood: require('../../assets/audio/crumble_wood.wav'),
   crack_metal: require('../../assets/audio/crack_metal.wav'),
   crack_metal_2: require('../../assets/audio/crack_metal_2.wav'),
   crack_stone: require('../../assets/audio/crack_stone.wav'),
@@ -252,6 +260,7 @@ const SOURCES: Record<SfxName, number> = {
   crack_wood: require('../../assets/audio/crack_wood.wav'),
   crack_wood_2: require('../../assets/audio/crack_wood_2.wav'),
   collapse: require('../../assets/audio/collapse.wav'),
+  drop: require('../../assets/audio/drop.wav'),
   crew_hurt: require('../../assets/audio/crew_hurt.wav'),
   crew_down: require('../../assets/audio/crew_down.wav'),
   splash: require('../../assets/audio/splash.wav'),
@@ -276,9 +285,10 @@ const VOLUME: Partial<Record<SfxName, number>> = {
   hit_ground: 0.8,
   wall_wood: 0.8,
   wall_stone: 0.8,
-  wall_metal: 0.7,
+  wall_metal: 0.8,
   crew_hurt: 0.8,
-  plop: 0.6,
+  plop: 0.45,
+  drop: 0.7,
   engine_rev: 0.8,
 };
 
@@ -289,6 +299,10 @@ const MIN_GAP: Partial<Record<SfxName, number>> = {
   hit_arrow: 35,
   aim_full: 250,
   collapse: 500,
+  crumble_metal: 260,
+  crumble_stone: 260,
+  crumble_wood: 260,
+  drop: 150,
   splash: 90,
   plop: 140,
   crew_hurt: 120,

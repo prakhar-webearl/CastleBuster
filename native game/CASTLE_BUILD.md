@@ -268,7 +268,9 @@ Saare hero khareedne ka kharcha: **26,030 coins**.
 - Hero marne par apne hi patre par girta hai, phir RIP ka patthar usi patre par girkar wahin rehta hai.
 - Enemy ke hero deewar ke peeche chhupe rehte hain. Block tootne par dikhte hain.
 - Deewar eent-eent karke tootti hai (castle aur War Rig dono): jitni HP gayi, utni eentein hit wali jagah se girti hain.
-- Ek throw kisi block ki aadhi se zyada HP nahi le sakta, aur poore castle/tank ke blocks ki 10% se zyada HP nahi le sakta (chhote castle mein kam se kam ek block ka poora hit lagta hai).
+- Har hit ka nuksaan hero ki taakat, hero ke level (1-5) aur block ki HP se banta hai: taakatwar hero, bada level ya kamzor block = zyada nuksaan. Koi do level barabar nahi hote.
+- Limit naram hai (engine mein `wallDmg`): ek throw poora block kabhi nahi le sakta (level 1 par block ki 75% HP ke kareeb jaata hai, har level par 5% aur), aur poore castle/tank ki HP ka hissa 30% ki had ke neeche rehta hai (asal mein bade se bada hit lagbhag 18%, chhote lakdi ke castle par).
+- Jo block throw se pehle hi aakhri 10% HP par ho, wo paas ke dhamake se bhi gir jaata hai.
 - Ek throw mein 1 block toot sakta hai. 14 ya usse zyada block wale castle/tank mein 2.
 - Neeche ka block toote to upar wale block ko koi nuksaan nahi hota: peeche ki eent wali deewar use rokti hai.
 - Upar wala block tab tak tika rehta hai jab tak uske neeche ka koi block, ya bagal ka mazboot khada block, use sambhale. Kuch na bache to wo "LOOSE" hota hai: us side par lagne wale har agle throw ke baad ek loose block 25% HP khota hai (`collapseDamagePct`), sabse neeche wala pehle.

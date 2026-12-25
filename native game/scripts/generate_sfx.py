@@ -220,36 +220,28 @@ def finish(x, rms_db, fade_ms=6):
     return 0.97 * np.tanh(x / 0.97)
 
 
-def punch(x, amount=0.9):
-    """Phone speakers play almost nothing below ~200 Hz, so a hit made of deep bass sounds
-    weak on them. Rebuild the bass as harmonics in the 180-1100 Hz range the speaker can play."""
+def balance(x, weight, bright=0.6):
+    """Phone speakers play almost nothing below ~250 Hz, and a sound that is mostly that is a dull thud
+    on them (and all such sounds are alike). The part below 300 Hz gets only `weight` of the energy of
+    the rest, which holds what makes a sound its own; `bright` lifts the crisp range."""
     x = np.asarray(x, dtype=float)
     x = x / (np.max(np.abs(x)) + 1e-9)
-    low = lp(x, 170)
-    low /= np.max(np.abs(low)) + 1e-9
-    harm = bp(np.tanh(low * 5) + 0.5 * np.abs(low), 180, 1100)
-    env = np.abs(signal.hilbert(low))
-    grit = bp(noise(len(x) / SR + 0.01)[: len(x)], 250, 1400) * lp(env, 30) * 0.5
-    return hp(x, 55) * 0.8 + harm * amount + grit * amount
+    low = signal.sosfilt(signal.butter(4, 300, 'low', fs=SR, output='sos'), x)
+    high = signal.sosfilt(signal.butter(4, 300, 'high', fs=SR, output='sos'), x)
+    # (a little of the bass comes back as overtones a phone can play)
+    env = low / (np.max(np.abs(low)) + 1e-9)
+    high = high + bp(np.tanh(env * 4), 300, 1000) * np.max(np.abs(high)) * 0.35
+    low *= min(1.0, np.sqrt(weight * np.sum(high ** 2) / (np.sum(low ** 2) + 1e-12)))
+    out = low + high + bp(high, 1500, 6000) * bright
+    return out / (np.max(np.abs(out)) + 1e-9)
 
 
-def loudest(x, win=0.15):
-    k = max(64, min(int(SR * win), len(x)))
-    return 10 * np.log10(np.max(np.convolve(x ** 2, np.ones(k) / k, mode='valid')) + 1e-12)
+def boom_finish(x, db, amount=0.9, bright=0.6):
+    """Finish of everything that hits, fires or bursts. amount: how heavy it may be (0..1)."""
+    return finish(sat(balance(x, 0.3 + 0.35 * amount, bright), 1.9), db)
 
 
-def boom_finish(x, db, amount=0.9):
-    """Adds body until the sound loses no more than ~5.5 dB on a small speaker (nothing below 250 Hz)."""
-    small = signal.butter(4, 250, 'high', fs=SR, output='sos')
-    out = None
-    for cut, more in ((30, 0.0), (70, 0.4), (100, 0.9), (130, 1.6), (160, 2.6), (190, 4.0)):
-        out = finish(hp(punch(x, amount + more), cut), db)
-        if loudest(out) - loudest(signal.sosfilt(small, out)) <= 5.5:
-            break
-    return out
-
-
-BATTLE_FILES = ('aim_', 'shot_', 'hit_', 'wall_', 'crack_', 'boat_', 'collapse', 'crew_', 'splash', 'plop')
+BATTLE_FILES = ('drop', 'aim_', 'shot_', 'hit_', 'wall_', 'crumble_', 'crack_', 'boat_', 'collapse', 'crew_', 'splash', 'plop')
 
 
 def write(name, x):
@@ -354,7 +346,7 @@ def s_turn():
 def s_round_start():
     hits = mix(drum(), at(drum(), 0.16) * 0.8)
     horn = at(mix(brass(196, 0.7, 1800, 0.006), brass(294, 0.7, 1800, 0.006) * 0.8), 0.3)
-    return finish(reverb(mix(hits, horn * 0.6), 0.9, 0.22), STING)
+    return finish(reverb(balance(mix(hits, horn * 0.6), 0.6, 0.2), 0.9, 0.22), STING)
 
 
 def s_match_start():
@@ -362,7 +354,7 @@ def s_match_start():
     boom = at(drum(90, 40, 1.0, 0.35, 0.3), 0.5)
     chord = at(mix(*(brass(f, 1.2, 2600, 0.008) * a for f, a in ((131, 1), (196, 0.9), (262, 0.8), (330, 0.6)))), 0.5)
     crash = at(cymbal(1.4, 0.45) * 0.35, 0.5)
-    return finish(reverb(mix(roll, boom, chord * 0.55, crash), 1.2, 0.25), STING + 1)
+    return finish(reverb(balance(mix(roll, boom, chord * 0.55, crash), 0.6, 0.2), 1.2, 0.25), STING + 1)
 
 
 def s_victory():
@@ -372,7 +364,7 @@ def s_victory():
     drums = mix(drum(), at(drum(), 0.3), at(drum(100, 45, 0.9, 0.3), 0.45))
     crash = at(cymbal(1.8, 0.6) * 0.4, 0.45)
     sparkle = at(mix(*[at(bell(f, 0.5, 0.25), i * 0.05) for i, f in enumerate([1568, 2093, 2637, 3136])]) * 0.3, 0.5)
-    return finish(reverb(mix(lead, harm, drums * 0.7, crash, sparkle), 1.3, 0.25), STING + 1)
+    return finish(reverb(balance(mix(lead, harm, drums * 0.7, crash, sparkle), 0.5, 0.2), 1.3, 0.25), STING + 1)
 
 
 def s_defeat():
@@ -383,14 +375,14 @@ def s_defeat():
         wah = 0.65 + 0.35 * np.sin(2 * np.pi * 4.5 * T(d))
         parts.append(at(tone * wah, s))
     thud = at(drum(80, 40, 0.8, 0.3, 0.15) * 0.7, 0.96)
-    return finish(reverb(mix(*parts, thud), 1.0, 0.22, 2500), STING)
+    return finish(reverb(balance(mix(*parts, thud), 0.6, 0.2), 1.0, 0.22, 2500), STING)
 
 
 def s_startup():
     boom = drum(70, 35, 1.2, 0.4, 0.2)
     rise = sweep_filter(noise(0.7), 300, 6000, 'band', 1.0, width=0.4) * adsr(0.7, 0.6, 0.0, 1.0, 0.1) * 0.25
     chord = at(mix(*(bell(f, 1.2, 0.7) for f in (523, 659, 784, 1047))), 0.6)
-    return finish(reverb(mix(boom, rise, chord * 0.6), 1.2, 0.3), STING)
+    return finish(reverb(balance(mix(boom, rise, chord * 0.6), 0.5, 0.2), 1.2, 0.3), STING)
 
 
 # ------------------------------------------------------------- gadgets etc.
@@ -406,7 +398,7 @@ def s_gadget():
     clicks = mix(*[at(resonator(noise(0.03) * exp_env(0.03, 0.002), 1900 - i * 300, 10), i * 0.06) for i in range(3)])
     clunk = at(mix(thump(180, 90, 0.25, 0.06), resonator(noise(0.25) * exp_env(0.25, 0.01), 600, 6) * 0.6), 0.2)
     servo = sine(sweep(300, 700, 0.18), 0.18) * adsr(0.18, 0.02, 0.02, 0.7, 0.05) * 0.25
-    return finish(mix(clicks, servo, clunk), BATTLE - 3)
+    return finish(balance(mix(clicks, servo, clunk), 0.5), BATTLE - 3)
 
 
 def s_portal():
@@ -533,7 +525,10 @@ def s_hit_arrow():
     thunk = mix(*[resonator(noise(d) * exp_env(d, 0.006), f, 14) * a for f, a in ((190, 1), (430, 0.6), (900, 0.3))])
     knock = thump(240, 140, d, 0.03) * 0.6
     quiver = sine(sweep(130, 120, d), d) * exp_env(d, 0.1) * 0.3 * (1 + 0.5 * sine(28, d))
-    return boom_finish(mix(thunk, knock, quiver), BATTLE - 4)
+    # the head bites in: a woody tock and a splinter or two, then the shaft trembles
+    bite = norm(piece('wood', 0.45)) * 0.9
+    snap = at(crackle(0.2, 60, 0.003, 1500, 6000) * 1.2, 0.01)
+    return boom_finish(mix(norm(hp(thunk, 280)) * 0.6, knock * 0.25, quiver * 0.25, bite, snap), BATTLE - 3, 0.2)
 
 
 # ------------------------------------------------------------ destruction
@@ -581,7 +576,7 @@ def s_engine_loop():
     clank = resonator(signal.lfilter([1.0], [1.0, -0.96], clank) * noise3, 1350, 9) * 0.5
     clank = clank + resonator(signal.lfilter([1.0], [1.0, -0.9], np.roll(clank, 300)), 620, 6) * 0.2
     sig = sat(exhaust + rumble * 0.4, 1.4) + clatter + clank
-    sig = sig[n:2 * n]
+    sig = balance(sig, 0.9, 0.2)[n:2 * n]
     sig = sig - np.mean(sig)
     win = int(SR * 0.15)
     rms = np.sqrt(np.mean(sig ** 2)) + 1e-9
@@ -604,7 +599,7 @@ def s_engine_rev():
     sig = resonator(sig, 95, 3) * 1.4 + sig
     sig = sat(sig, 1.5) * adsr(d, 0.01, 0.1, 0.9, 0.25)
     cough = thump(90, 50, 0.2, 0.05) * 0.6
-    return finish(mix(cough, sig), BATTLE - 3)
+    return finish(balance(mix(cough, sig), 0.9, 0.3), BATTLE - 3)
 
 
 # ------------------------------------------------------ building blocks for hero sounds
@@ -764,7 +759,8 @@ def s_aim_sand():
 def s_aim_drum():
     gaps, t, hits = 0.13, 0.0, []
     for i in range(9):
-        hits.append(at(norm(drum(190, 120, 0.2, 0.05, 0.35)) * (0.3 + i * 0.08), t))
+        tap = norm(bp(noise(0.2), 500, 3000) * exp_env(0.2, 0.012, 0.0004)) * 0.6 + norm(sine(430, 0.2) * exp_env(0.2, 0.04, 0.001)) * 0.5
+        hits.append(at((norm(drum(190, 120, 0.2, 0.05, 0.35)) + tap) * (0.3 + i * 0.08), t))
         t += gaps
         gaps *= 0.86
     return aim_out(mix(*hits))
@@ -926,7 +922,11 @@ def s_shot_magnet_scavenger():   # magnet pulse
 
 
 def s_shot_wardrum_bruiser():    # war drum: DUM-dum
-    return boom_finish(reverb(mix(norm(drum(150, 70, 0.6, 0.15, 0.3)), at(norm(drum(190, 100, 0.4, 0.09, 0.3)), 0.15) * 0.7), 0.8, 0.22, 2500), SHOT + 1, 1.0)
+    def beat(f, d):              # the skin's slap over the drum's body
+        slap = norm(bp(noise(d), 700, 3500) * exp_env(d, 0.012, 0.0004))
+        skin = norm(mix(sine(f * 2.4, d), sine(f * 3.6, d) * 0.6) * exp_env(d, 0.09, 0.001))
+        return norm(norm(drum(f, f * 0.5, d, 0.14, 0.3)) + skin * 0.7 + slap * 0.6)
+    return boom_finish(reverb(mix(beat(150, 0.6), at(beat(190, 0.4), 0.15) * 0.7), 0.8, 0.18, 3500), SHOT + 1, 0.5)
 
 
 # ------------------------------------------------------------- impacts by weapon
@@ -959,7 +959,8 @@ def s_hit_chain():               # hook bites, chain piles up
 def s_hit_harpoon():             # spear point: thunk and quiver
     d = 0.55
     quiver = sine(sweep(210, 190, d), d) * (0.5 + 0.5 * sine(sweep(34, 20, d), d)) * exp_env(d, 0.15)
-    return boom_finish(mix(slam(230, 0.35, 0.05), clank(840, 0.25, 0.05) * 0.4, norm(quiver) * 0.55), BATTLE - 1, 0.6)
+    ring = norm(sine(620, d) * (0.5 + 0.5 * sine(sweep(34, 20, d), d)) * exp_env(d, 0.13))
+    return boom_finish(mix(slam(230, 0.35, 0.05) * 0.6, clank(840, 0.25, 0.05) * 0.7, norm(quiver) * 0.2, ring * 0.3, at(tumble('stone', 5, 0.25, 0.6), 0.04) * 0.45), BATTLE - 1, 0.3)
 
 
 def s_hit_bullet():              # rifle round: crack and ricochet
@@ -1008,36 +1009,120 @@ def s_hit_molten():              # molten splash and sizzle
 
 
 # --------------------------------------------- walls: damaged, broken, floors falling
-def s_wall_wood():               # the wall holds, but takes it
-    knocks = mix(*[norm(resonator(noise(0.35) * exp_env(0.35, 0.008, 0.0005), f, 9)) * a for f, a in ((240, 1), (520, 0.7), (1150, 0.4))])
-    return boom_finish(mix(norm(knocks), crackle(0.35, 60, 0.004, 900, 4500) * 0.8), BATTLE - 3, 0.6)
+# Every wall sound is made of single pieces (a brick, a plank, a plate) knocking on something: a
+# short tap that rings in the few tones such a piece has. Many of them falling make a wall break.
+PIECE = {
+    # tones of a piece (x its lowest), lowest tone of a big / small one (Hz), ring of a big / small one (s)
+    'stone': ((1, 1.59, 2.31, 3.2, 4.4), (360, 1900), (0.026, 0.008)),
+    'wood': ((1, 2.1, 2.9, 4.6, 6.1), (260, 1050), (0.045, 0.016)),
+    'metal': ((1, 1.41, 1.93, 2.66, 3.47, 4.52, 5.9), (330, 1150), (0.20, 0.07)),
+}
+
+
+def wall_finish(x, db, weight=0.35, longest=1.4):
+    """Keeps the crack of a wall in front: the thump below 300 Hz gets only `weight` of the energy
+    of the rest (boom alone sounds like a muffled drum, above all on a phone)."""
+    x = norm(x[: int(SR * longest)])
+    low = lp(x, 300, 4)
+    high = hp(x, 300, 4)
+    low *= np.sqrt(weight * np.sum(high ** 2) / (np.sum(low ** 2) + 1e-9))
+    # (the sharpest taps are rounded off, so all walls come out equally loud)
+    return finish(sat(norm(mix(low, high, bp(high, 1400, 6000) * 0.8)), 2.6), db, 40)
+
+
+def piece(kind, small, ring=1.0):
+    """One piece knocking on the others. small: 0 = a big block, 1 = a chip."""
+    tones, (f_big, f_small), (r_big, r_small) = PIECE[kind]
+    f0 = f_big * (f_small / f_big) ** small * RNG.uniform(0.9, 1.1)
+    r = r_big * (r_small / r_big) ** small * ring
+    d = max(0.09, r * 6)
+    out = np.zeros(int(SR * d))
+    for i, k in enumerate(tones):
+        f = f0 * k * RNG.uniform(0.96, 1.04)
+        if f < 9000:
+            out += sine(f, d, RNG.uniform(0, 6)) * exp_env(d, r / (1 + 0.5 * i), 0.0006) * RNG.uniform(0.5, 1) / (1 + 0.18 * i)
+    # the tap itself, grittier for stone, and a scrape right after it
+    tap = bp(noise(d), 500 if kind == 'wood' else 700, 6500) * exp_env(d, 0.004 if kind == 'metal' else 0.007, 0.0003)
+    grit = bp(noise(d), 900, 4200) * exp_env(d, 0.022, 0.003)
+    return norm(norm(out) + norm(tap) * (0.8 if kind == 'stone' else 0.55) + norm(grit) * (0.35 if kind == 'stone' else 0.12))
+
+
+def tumble(kind, n, d, big=0.25, curve=1.7, fall=0.55):
+    """n pieces coming down over d seconds: thick at first, then the last few, each with a bounce."""
+    out = []
+    for t in np.sort(RNG.uniform(0, 1, n) ** curve) * d:
+        small = RNG.uniform(big, 1)
+        a = RNG.uniform(0.35, 1) * (1.15 - 0.6 * small) * np.exp(-t / (fall * d + 0.01))
+        c = piece(kind, small)
+        out.append(at(c * a, t))
+        hop = RNG.uniform(0.07, 0.15)
+        out.append(at(c * a * 0.4, t + hop))
+        if small > 0.6:
+            out.append(at(c * a * 0.18, t + hop * 1.65))
+    return norm(mix(*out))
+
+
+def dust(d, decay, lo=1200, hi=5200):
+    """Sand and dust pouring out after the pieces."""
+    return norm(bp(noise(d), lo, hi) * (0.55 + 0.45 * norm(lp(noise(d), 18))) * exp_env(d, decay, 0.03))
+
+
+def split(d=0.45, n=9):
+    """Timber giving way: a creak that speeds up into snaps."""
+    snaps = []
+    for t in np.sort(RNG.uniform(0, 1, n) ** 1.5) * d * 0.8:
+        c = bp(noise(0.05), 700, 5200) * exp_env(0.05, 0.005, 0.0002)
+        snaps.append(at(norm(c) * RNG.uniform(0.4, 1) + norm(at(piece('wood', RNG.uniform(0.4, 1)), 0))[: len(c)] * 0.6, t))
+    return norm(mix(*snaps))
+
+
+def blow(kind, d=0.5):
+    """The whole wall taking a hard hit."""
+    body = {'stone': 135, 'wood': 165, 'metal': 145}[kind]
+    crunch = sweep_filter(noise(d), 4200, 300, 'low', 0.4) * exp_env(d, 0.07 if kind == 'stone' else 0.045, 0.0006)
+    return norm(mix(slam(body, d, 0.10), norm(piece(kind, 0.0, 1.2)) * 0.8, norm(piece(kind, 0.15)) * 0.5, norm(crunch) * (0.7 if kind == 'stone' else 0.4)))
+
+
+# the shot touches the wall
+def s_wall_wood():
+    return wall_finish(mix(piece('wood', 0.05, 1.3), at(piece('wood', 0.4), 0.018) * 0.6, slam(200, 0.25, 0.04) * 0.6, at(tumble('wood', 4, 0.2, 0.6), 0.05) * 0.3), BATTLE - 3, 0.35, 0.45)
 
 
 def s_wall_stone():
-    chips = mix(*[at(norm(resonator(noise(0.05) * exp_env(0.05, 0.005), RNG.uniform(700, 2400), 5)), RNG.uniform(0.02, 0.35)) * RNG.uniform(0.2, 0.6) for _ in range(12)])
-    return boom_finish(mix(slam(190, 0.35, 0.05), chips * 0.7), BATTLE - 3, 0.6)
+    return wall_finish(mix(piece('stone', 0.0, 1.3), at(piece('stone', 0.3), 0.012) * 0.7, slam(165, 0.3, 0.05) * 0.8, at(tumble('stone', 6, 0.25, 0.6), 0.04) * 0.4), BATTLE - 3, 0.35, 0.45)
 
 
 def s_wall_metal():
-    return boom_finish(mix(slam(170, 0.3, 0.04) * 0.7, clank(390, 0.7, 0.2)), BATTLE - 3, 0.5)
+    return wall_finish(mix(piece('metal', 0.1, 0.9), at(piece('metal', 0.55, 0.6), 0.015) * 0.4, slam(170, 0.3, 0.05) * 0.8), BATTLE - 3, 0.35, 0.45)
 
 
-def broken_wood(seed_shift=0.0):
-    snaps = mix(*[at(norm(resonator(noise(0.07) * exp_env(0.07, 0.006, 0.0003), RNG.uniform(500, 2300), 5)) * RNG.uniform(0.5, 1), t) for t in (0, 0.025, 0.06, 0.11 + seed_shift, 0.19, 0.3 + seed_shift, 0.43)])
-    planks = mix(*[at(norm(resonator(noise(0.2) * exp_env(0.2, 0.012), RNG.uniform(220, 620), 9)) * RNG.uniform(0.4, 0.9), RNG.uniform(0.3, 1.0)) for _ in range(9)])
-    return boom_finish(mix(slam(160, 0.5, 0.08), norm(snaps), planks * 0.6, crackle(1.1, 110, 0.005, 900, 5500, 0.45) * 1.1), BATTLE, 0.8)
+# part of the wall falls out, the rest holds
+def s_crumble_wood():
+    return wall_finish(mix(blow('wood', 0.35) * 0.55, split(0.35, 6) * 0.6, at(tumble('wood', 11, 0.6, 0.25), 0.07)), BATTLE - 1, 0.3, 0.95)
 
 
-def broken_stone(n=34):
-    rocks = mix(*[at(norm(resonator(noise(0.08) * exp_env(0.08, 0.008, 0.0004), RNG.uniform(260, 1500), 4)) * RNG.uniform(0.3, 1), RNG.uniform(0, 1.05) ** 1.35) for _ in range(n)])
-    rubble = bp(noise(1.2), 250, 1800) * exp_env(1.2, 0.3, 0.004)
-    return boom_finish(mix(slam(125, 0.7, 0.13), norm(rocks) * 0.9, norm(rubble) * 0.6), BATTLE, 0.9)
+def s_crumble_stone():
+    return wall_finish(mix(blow('stone', 0.4) * 0.6, at(tumble('stone', 18, 0.65, 0.2), 0.05), at(dust(0.8, 0.22), 0.05) * 0.22), BATTLE - 1, 0.3, 0.95)
 
 
-def broken_metal(f=270):
-    sheets = mix(*[at(clank(RNG.uniform(350, 950), 0.5, 0.12) * RNG.uniform(0.3, 0.7), t) for t in (0.16, 0.31, 0.5, 0.74)])
-    tear = sweep_filter(noise(0.4), 1200, 3800, 'band', 1.0, width=0.3) * (0.5 + 0.5 * np.sign(sine(37, 0.4))) * exp_env(0.4, 0.2, 0.01)
-    return boom_finish(reverb(mix(slam(140, 0.6, 0.11), clank(f, 1.0, 0.3) * 0.9, sheets * 0.7, norm(tear) * 0.35), 0.6, 0.15), BATTLE, 0.8)
+def s_crumble_metal():
+    return wall_finish(mix(blow('metal', 0.4) * 0.6, at(tumble('metal', 7, 0.55, 0.3), 0.06) * 0.8, at(tumble('stone', 6, 0.5, 0.5), 0.08) * 0.4), BATTLE - 1, 0.3, 0.95)
+
+
+# the whole wall comes down
+def broken_wood(n=20):
+    return wall_finish(reverb(mix(blow('wood', 0.6), split(0.5, 12) * 0.9, at(tumble('wood', n, 0.95, 0.05), 0.12) * 0.95, dust(1.1, 0.25, 900, 3800) * 0.12), 0.35, 0.1, 3000), BATTLE + 1, 0.45)
+
+
+def broken_stone(n=40):
+    rumble = norm(bp(noise(1.3), 110, 620) * (0.55 + 0.45 * norm(lp(noise(1.3), 14))) * exp_env(1.3, 0.34, 0.02))
+    return wall_finish(reverb(mix(blow('stone', 0.7), at(tumble('stone', n, 1.1, 0.0), 0.07), rumble * 0.6, at(dust(1.2, 0.35), 0.1) * 0.25), 0.4, 0.1, 2800), BATTLE + 1, 0.45)
+
+
+def broken_metal(n=12):
+    d = 0.4
+    bend = norm(sweep_filter(saw(sweep(150, 95, d), d) + noise(d) * 0.6, 700, 1900, 'band', 1.0, width=0.4) * adsr(d, 0.02, 0.1, 0.6, 0.2))
+    return wall_finish(reverb(mix(blow('metal', 0.6), bend * 0.35, at(tumble('metal', n, 0.95, 0.05), 0.1) * 0.85, at(tumble('stone', 12, 0.8, 0.4), 0.12) * 0.45), 0.4, 0.1, 3500), BATTLE + 1, 0.45)
 
 
 def s_crack_wood():
@@ -1045,7 +1130,7 @@ def s_crack_wood():
 
 
 def s_crack_wood_2():
-    return broken_wood(0.04)
+    return broken_wood(16)
 
 
 def s_crack_stone():
@@ -1053,7 +1138,7 @@ def s_crack_stone():
 
 
 def s_crack_stone_2():
-    return broken_stone(26)
+    return broken_stone(32)
 
 
 def s_crack_metal():
@@ -1061,15 +1146,19 @@ def s_crack_metal():
 
 
 def s_crack_metal_2():
-    return broken_metal(330)
+    return broken_metal(9)
 
 
 def s_collapse():                # floors or the whole castle come down
     d = 2.3
-    rumble = bp(noise(d), 110, 900) * (0.6 + 0.4 * norm(lp(noise(d), 11))) * adsr(d, 0.12, 0.3, 0.75, 1.3)
-    falls = mix(*[at(slam(RNG.uniform(110, 210), 0.45, 0.07) * RNG.uniform(0.45, 1), t) for t in (0.05, 0.24, 0.41, 0.66, 0.92, 1.25)])
-    rocks = mix(*[at(norm(resonator(noise(0.08) * exp_env(0.08, 0.008), RNG.uniform(260, 1700), 4)) * RNG.uniform(0.2, 0.8), RNG.uniform(0.05, 1.9)) for _ in range(46)])
-    return boom_finish(reverb(mix(norm(rumble) * 0.9, falls, norm(rocks) * 0.8), 0.9, 0.18, 2500), BATTLE + 1, 0.9)
+    rumble = bp(noise(d), 100, 700) * (0.55 + 0.45 * norm(lp(noise(d), 11))) * adsr(d, 0.1, 0.3, 0.7, 1.4)
+    falls = mix(*[at(blow(k, 0.5) * RNG.uniform(0.5, 1), t) for k, t in (('stone', 0.03), ('wood', 0.22), ('stone', 0.4), ('stone', 0.68), ('wood', 0.95), ('stone', 1.25))])
+    return wall_finish(reverb(mix(norm(rumble) * 0.8, falls * 0.9, tumble('stone', 60, 1.8, 0.0, 1.1, 0.8) * 0.9, tumble('wood', 12, 1.5, 0.1, 1.2, 0.8) * 0.4, dust(2.2, 0.8) * 0.2), 0.6, 0.12, 2600), BATTLE + 1, 0.7, 2.4)
+
+
+def s_drop():                    # a spent ball / tool drops on the road: soft and short
+    dirt = bp(noise(0.22), 300, 2200) * exp_env(0.22, 0.03, 0.002)
+    return finish(mix(piece('stone', 0.2, 0.8) * 0.5, norm(dirt), at(tumble('stone', 3, 0.12, 0.8), 0.04) * 0.3), BATTLE - 9)
 
 
 def s_crew_hurt():               # a short cartoon "ugh"
@@ -1089,9 +1178,10 @@ def s_splash():                  # a shot goes in
     return boom_finish(mix(slap * 0.9, norm(spray) * 0.75, plunge * 0.6, rain * 0.5), BATTLE - 1, 0.4)
 
 
-def s_plop():                    # a piece of wall goes in
-    b = norm(sine(sweep(340, 820, 0.12), 0.12) * np.sin(np.pi * np.linspace(0, 1, int(SR * 0.12))))
-    return finish(mix(norm(bp(noise(0.25), 800, 4000) * exp_env(0.25, 0.04, 0.001)) * 0.6, at(b, 0.03) * 0.7), BATTLE - 7)
+def s_plop():                    # a piece of wall goes in: a small splash, hardly a "bloop"
+    slosh = norm(sweep_filter(noise(0.4), 700, 2600, 'band', 0.6, width=0.6) * adsr(0.4, 0.012, 0.06, 0.35, 0.3))
+    drops = mix(*[at(bubbles(0.09, 1, 700, 1700), t) * 0.3 for t in (0.07, 0.15, 0.24)])
+    return finish(mix(slosh, drops), BATTLE - 9)
 
 
 def s_boat_go():                 # the castle pushes off
@@ -1166,7 +1256,7 @@ RECIPES = {
 
 # Recipes whose file name is just the function name without `s_`.
 for _fn in list(globals()):
-    if _fn.startswith(('s_aim_', 's_shot_', 's_hit_', 's_wall_', 's_crack_', 's_boat_')) or _fn in ('s_collapse', 's_crew_hurt', 's_splash', 's_plop'):
+    if _fn.startswith(('s_aim_', 's_shot_', 's_hit_', 's_wall_', 's_crumble_', 's_crack_', 's_boat_')) or _fn in ('s_collapse', 's_drop', 's_crew_hurt', 's_splash', 's_plop'):
         if _fn not in {f.__name__ for f in RECIPES.values()}:
             RECIPES[_fn[2:]] = globals()[_fn]
 
