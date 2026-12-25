@@ -1,6 +1,8 @@
 import React from 'react';
 import RimImage from './RimImage';
-import { Image, ImageSourcePropType, StyleProp, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { Image, ImageSourcePropType, StyleProp, Text, View, ViewStyle } from 'react-native';
+import PartImage from './PartImage';
+import { TouchableOpacity } from './SoundTouchable';
 import { RIG_GEOM, RIG_PART_SPRITES } from '../features/castle/warRigParts';
 import { RigBuildView } from '../features/castle/inProgress';
 import { getRigLayout, isRigTowerTopCell, RigBoxes, WAR_RIG_PLAYER_FLIP } from '../features/castle/warRigsConfig';
@@ -9,7 +11,7 @@ import { RIG_BIG_TOWERS, RIG_CAP_ART_H, RIG_CAP_GEOM } from '../features/castle/
 const BRICK_TILE = require('../../assets/cars/rig_brick_tile.png');
 /** Crew screen: a black copy laid over each castle piece darkens it but keeps its design. */
 const DARK = { tintColor: '#07070a', opacity: 0.72 };
-import BuildingFx from './BuildingFx';
+import BuildingFx, { getBuildRise } from './BuildingFx';
 
 interface Props {
   boxes: RigBoxes;
@@ -71,11 +73,13 @@ function Seat({ k, hero }: { k: number; hero?: ImageSourcePropType }) {
 /**
  * Width to draw the rig at inside a maxW x maxH box, on one shared scale: a full-length
  * (5-column) hull would be maxW wide, so a rig with few boxes looks small and grows as
- * boxes are added; tall rigs shrink to fit the height.
+ * boxes are added; tall rigs shrink to fit the height. `buildCells`: pieces being built, whose
+ * countdown must fit in too.
  */
-export function getWarRigFitWidth(boxes: RigBoxes, maxW: number, maxH: number, ghostCells: number[] = []) {
+export function getWarRigFitWidth(boxes: RigBoxes, maxW: number, maxH: number, ghostCells: number[] = [], buildCells: number[] = []) {
   const layout = getRigLayout(boxes, ghostCells);
-  const k = Math.min(maxW / RIG_GEOM.hullW, maxH / layout.height);
+  const over = Math.max(0, ...layout.seats.filter((q) => buildCells.includes(q.cell)).map((q) => getBuildRise(q.w, q.w * 1.1) - (q.y + q.h)));
+  const k = Math.min(maxW / RIG_GEOM.hullW, maxH / (layout.height + over));
   return layout.width * k;
 }
 /** Width that fits the whole castle (towers and wings included) inside maxW x maxH. */
@@ -221,19 +225,16 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
   });
   return (
     <View style={[{ width, height }, flip, style]} pointerEvents="box-none">
-      <Image
+      <PartImage
         source={RIG_PART_SPRITES[layout.hullKey]}
         style={{ position: 'absolute', left: layout.hullX * k, top: (layout.hullY + extraTop) * k, width: layout.hullW * k, height: (layout.height - layout.hullY) * k }}
-        resizeMode="stretch"
       />
       {/* Side wings hang behind the ends of the full 3rd floor. */}
       {layout.wings.map((wg) => (
-        <Image
+        <PartImage
           key={`wing_${wg.side}`}
           source={RIG_PART_SPRITES[wg.key]}
-          pointerEvents="none"
           style={[abs(wg), { opacity: isNew(wg.index) ? 0.4 : 1 }]}
-          resizeMode="stretch"
         />
       ))}
       {ledgeSeats &&
@@ -245,12 +246,10 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
       {[...layout.parts.map((p) => ({ p, top: false })), ...layout.parapets.map((p) => ({ p, top: true }))]
         .sort((a, b) => Math.floor(a.p.index / 5) - Math.floor(b.p.index / 5) || Number(a.top) - Number(b.top))
         .map(({ p, top }) => (
-          <Image
+          <PartImage
             key={`${top ? 'par' : 'box'}_${p.index}`}
             source={RIG_PART_SPRITES[p.key]}
-            pointerEvents="none"
             style={[abs(p), { opacity: isNew(p.index) ? 0.4 : 1 }]}
-            resizeMode="stretch"
           />
         ))}
       {ledgeSeats &&
@@ -271,7 +270,7 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
         // one slice of the art: rows [srcY, srcY + h) drawn with its top at dstY (hull px)
         const slice = (id: string, sprite: string, srcY: number, h: number, dstY: number, extra?: object) => (
           <View key={id} style={{ position: 'absolute', left: cap.x * k, top: (dstY + extraTop) * k, width: cap.w * k, height: h * k, overflow: 'hidden' }}>
-            <Image source={RIG_PART_SPRITES[sprite]} style={{ position: 'absolute', left: 0, top: -srcY * k, width: cap.w * k, height: cap.h * k, ...extra }} resizeMode="stretch" />
+            <PartImage source={RIG_PART_SPRITES[sprite]} style={{ position: 'absolute', left: 0, top: -srcY * k, width: cap.w * k, height: cap.h * k, ...extra }} />
           </View>
         );
         const baseY = cap.y + cap.h - boxH;

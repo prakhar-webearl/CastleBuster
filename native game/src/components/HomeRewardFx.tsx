@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import { GameText, OutlineText } from './GameText';
+import { LinearGradient } from 'expo-linear-gradient';
+import { GameText, HudStrokeText } from './GameText';
 import { CoinIcon, TrophyIcon, WoodIcon } from './MenuIcons';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { buzz } from '../utils/haptics';
@@ -64,7 +65,8 @@ export default function HomeRewardFx({ delta, targets, onLand, onDone, s, width,
   const cy = src ? src.y : height * 0.42;
   // Amounts card in the middle of the screen, over the water in front of the castle: the
   // right side holds the Castle / Units buttons, which it used to cover.
-  const cardW = s(240);
+  const changed = ORDER.filter((k) => delta[k] !== 0);
+  const cardW = s(changed.length > 2 ? 370 : 270);
   const cardLeft = (width - cardW) / 2;
   const cardTop = Math.min(height - s(200), height * 0.5);
 
@@ -125,49 +127,55 @@ export default function HomeRewardFx({ delta, targets, onLand, onDone, s, width,
 
   return (
     <View style={[StyleSheet.absoluteFill, { zIndex: 50 }]} pointerEvents="none">
-      {/* amounts card */}
+      {/* amounts card: the popups' look (dark title tab, slanted navy card) */}
       <Animated.View
-        style={[
-          styles.card,
-          {
-            left: cardLeft,
-            top: cardTop,
-            width: cardW,
-            borderRadius: s(14),
-            paddingVertical: s(10),
-            opacity: card,
-            transform: [
-              { translateY: card.interpolate({ inputRange: [0, 1], outputRange: [s(40), 0] }) },
-              { scale: card.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) },
-            ],
-          },
-        ]}
+        style={{
+          position: 'absolute', alignItems: 'center', left: cardLeft, top: cardTop, width: cardW, paddingTop: s(32),
+          opacity: card,
+          transform: [
+            { translateY: card.interpolate({ inputRange: [0, 1], outputRange: [s(40), 0] }) },
+            { scale: card.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) },
+          ],
+        }}
       >
-        <View
-          style={{
-            marginTop: -s(24), paddingHorizontal: s(18), paddingVertical: s(2), borderRadius: s(8), borderWidth: s(2),
-            backgroundColor: delta.win ? '#E08A0B' : '#B8322A', borderColor: delta.win ? '#FFD87A' : '#FF9A8F',
-            transform: [{ skewX: '-8deg' }],
-          }}
+        <View style={[styles.tab, { minWidth: s(150), height: s(34), paddingHorizontal: s(22), borderTopLeftRadius: s(10), borderTopRightRadius: s(10) }]}>
+          <HudStrokeText
+            style={{ fontSize: s(20), color: delta.win ? '#FFC93C' : '#FF6B5A', letterSpacing: s(0.8), transform: [{ skewX: '6deg' }] }}
+            strokeWidth={s(1.6)}
+            numberOfLines={1}
+          >
+            {delta.win ? 'Victory!' : 'Defeat'}
+          </HudStrokeText>
+        </View>
+        <LinearGradient
+          colors={['rgba(36, 46, 86, 0.96)', 'rgba(22, 28, 58, 0.97)']}
+          style={[styles.card, { borderRadius: s(12), minHeight: s(66), paddingVertical: s(11), paddingHorizontal: s(14) }]}
         >
-          <OutlineText style={{ fontSize: s(20), lineHeight: s(25), color: '#FFFFFF', letterSpacing: s(1.5) }} strokeWidth={s(1.6)}>
-            {delta.win ? 'VICTORY!' : 'DEFEAT'}
-          </OutlineText>
-        </View>
-        <View style={[styles.row, { gap: s(14), marginTop: s(6) }]}>
-          {ORDER.filter((k) => delta[k] !== 0).map((k) => {
-            const Icon = ICONS[k];
-            const v = delta[k];
-            return (
-              <View key={k} style={[styles.row, { gap: s(4) }]}>
-                <Icon size={s(24)} />
-                <OutlineText style={{ fontSize: s(17), color: v > 0 ? '#7CFF6B' : '#FF6B5A' }} strokeWidth={s(1.4)}>
-                  {v > 0 ? `+${v}` : `${v}`}
-                </OutlineText>
-              </View>
-            );
-          })}
-        </View>
+          {changed.length > 0 ? (
+            <View style={[styles.row, { gap: s(9) }]}>
+              {changed.map((k) => {
+                const Icon = ICONS[k];
+                const v = delta[k];
+                return (
+                  <View key={k} style={[styles.row, styles.amount, { gap: s(5), height: s(40), paddingHorizontal: s(10), borderRadius: s(8), borderColor: v > 0 ? '#4A5FA8' : '#C2473C' }]}>
+                    <View style={[styles.row, { gap: s(5), transform: [{ skewX: '5deg' }] }]}>
+                      <Icon size={s(26)} />
+                      <HudStrokeText style={{ fontSize: s(18), color: v > 0 ? '#7CFF6B' : '#FF6B5A' }} strokeWidth={s(1.4)}>
+                        {v > 0 ? `+${v}` : `${v}`}
+                      </HudStrokeText>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          ) : (
+            // (left a battle with 0 trophies: nothing was won or lost)
+            <View style={[styles.row, { gap: s(7), transform: [{ skewX: '5deg' }] }]}>
+              <TrophyIcon size={s(26)} />
+              <HudStrokeText style={{ fontSize: s(16), color: '#FFFFFF' }} strokeWidth={s(1.3)}>No trophies lost</HudStrokeText>
+            </View>
+          )}
+        </LinearGradient>
       </Animated.View>
 
       {/* flying icons */}
@@ -229,17 +237,11 @@ export default function HomeRewardFx({ delta, targets, onLand, onDone, s, width,
 }
 
 const styles = StyleSheet.create({
-  card: {
-    position: 'absolute',
-    alignItems: 'center',
-    backgroundColor: '#1F4A5B',
-    borderWidth: 3,
-    borderColor: '#6FBAD2',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.5,
-    shadowRadius: 10,
-    elevation: 10,
+  tab: {
+    position: 'absolute', top: 0, zIndex: 2, backgroundColor: '#060810', borderWidth: 2, borderBottomWidth: 0, borderColor: '#04060B',
+    alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-6deg' }],
   },
+  card: { width: '100%', borderWidth: 2.5, borderColor: '#080B14', alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-5deg' }] },
+  amount: { backgroundColor: 'rgba(18, 24, 48, 0.72)', borderWidth: 2 },
   row: { flexDirection: 'row', alignItems: 'center' },
 });

@@ -1,13 +1,18 @@
-import React, { useMemo, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { TouchableOpacity } from './SoundTouchable';
 import { HudStrokeText as OutlineText } from './GameText';
 import { ResIcon } from './MenuIcons';
+import { FlyKey, RewardFlyLayer, useRewardFly, ViewNode } from './RewardFly';
+import { formatAmount } from '../utils/formatAmount';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 
 const MAILBOX_GIFT_ICON = require('../../assets/common/icons/mailbox_gift.png');
+
+type Amounts = Record<FlyKey, number>;
+const RES = [['coins', 'coin'], ['wood', 'wood'], ['gems', 'gem']] as const;
 
 type FilterKey = 'all' | 'unread' | 'important' | 'event' | 'vote';
 
@@ -15,7 +20,12 @@ interface MailboxModalProps {
   visible: boolean;
   dailyReady: boolean;
   dailyLabel: string;
-  onClaimDaily?: () => void;
+  /** What the daily reward gives. */
+  dailyReward: Amounts;
+  /** What the player has now: a claimed reward flies to these counters. */
+  have: Amounts;
+  /** True when the reward was really paid. */
+  onClaimDaily?: () => boolean;
   onClose: () => void;
 }
 
@@ -23,6 +33,8 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
   visible,
   dailyReady,
   dailyLabel,
+  dailyReward,
+  have,
   onClaimDaily,
   onClose,
 }) => {
@@ -30,6 +42,23 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const [filter, setFilter] = useState<FilterKey>('all');
   const [welcomeRead, setWelcomeRead] = useState(false);
+
+  const reward = useRewardFly();
+  const dailyBox = useRef<ViewNode>(null);
+  const listBox = useRef<ViewNode>(null); // (Claim All while the filter hides the daily message)
+  const claimed = useRef(false); // (stops a second tap before the button changes)
+  useEffect(() => { claimed.current = false; }, [dailyReady]);
+  const claimDaily = () => {
+    if (!dailyReady || claimed.current || !onClaimDaily?.()) return;
+    claimed.current = true;
+    reward.fly(dailyReward, dailyBox.current ?? listBox.current);
+  };
+  // closed while the icons were still flying: they are not shown again next time
+  const { flights, endFlight } = reward;
+  useEffect(() => {
+    if (!visible) flights.forEach((x) => endFlight(x.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, flights]);
 
   const unreadCount = (dailyReady ? 1 : 0) + (welcomeRead ? 0 : 1);
   const importantCount = dailyReady ? 1 : 0;
@@ -42,12 +71,8 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
       category: 'important' as const,
       unread: dailyReady,
       claimed: !dailyReady,
-      rewardText: '10',
-      onAction: () => {
-        if (dailyReady) {
-          onClaimDaily?.();
-        }
-      },
+      reward: dailyReward as Amounts | null,
+      onAction: claimDaily,
       actionLabel: dailyReady ? 'Claim' : 'Read',
     },
     {
@@ -57,7 +82,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
       category: 'event' as const,
       unread: !welcomeRead,
       claimed: welcomeRead,
-      rewardText: '10',
+      reward: null,
       onAction: () => setWelcomeRead(true),
       actionLabel: 'Read',
     },
@@ -78,19 +103,31 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
 
   const canClaimAll = dailyReady || !welcomeRead;
   const handleClaimAll = () => {
-    if (dailyReady) onClaimDaily?.();
+    claimDaily();
     setWelcomeRead(true);
   };
 
   return (
     <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <View ref={reward.root} collapsable={false} style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.wrap}>
           {/* Slanted black title banner on top-left */}
           <View style={styles.titleBanner}>
             <View style={styles.titleBannerBg} />
             <OutlineText style={styles.titleText} strokeWidth={s(2)} strokeColor="#060810">Mailbox</OutlineText>
+          </View>
+
+          {/* What you have: a claimed reward flies here and is counted in */}
+          <View style={styles.haveRow} pointerEvents="none">
+            {RES.map(([key, icon]) => (
+              <Animated.View key={key} style={[styles.havePill, { transform: [{ scale: reward.bump[key] }] }]}>
+                <View ref={reward.counters[key]} collapsable={false}><ResIcon name={icon} size={s(24)} /></View>
+                <OutlineText style={[styles.haveText, reward.pending[key] > 0 && styles.haveTextUp]} strokeWidth={s(1.2)}>
+                  {formatAmount(Math.max(0, have[key] - reward.pending[key]))}
+                </OutlineText>
+              </Animated.View>
+            ))}
           </View>
 
           {/* Red close button on top-right */}
@@ -145,7 +182,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
             </View>
 
             {/* Right Message List */}
-            <View style={styles.rightCol}>
+            <View ref={listBox} collapsable={false} style={styles.rightCol}>
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.msgList}>
                 {visibleMessages.length === 0 ? (
                   <OutlineText style={styles.emptyText} strokeWidth={s(1.1)}>No messages in this filter.</OutlineText>
@@ -163,19 +200,25 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                         <OutlineText style={styles.msgTitle} strokeWidth={s(1.3)} numberOfLines={1}>{msg.title}</OutlineText>
                         <OutlineText style={styles.msgSub} strokeWidth={s(1)} numberOfLines={2}>{msg.body}</OutlineText>
                       </View>
-                      <View style={styles.msgRewardsCol}>
-                        <OutlineText style={styles.rewardsLabel} strokeWidth={s(1)}>Rewards</OutlineText>
-                        <View style={styles.rewardBox}>
-                          <ResIcon name="gem" size={s(20)} />
-                          <OutlineText style={styles.rewardVal} strokeWidth={s(1.1)}>{msg.rewardText}</OutlineText>
-                          {msg.claimed && (
-                            <Svg width={s(22)} height={s(22)} viewBox="0 0 24 24" style={styles.checkOverlay}>
-                              <Path d="M 4,13 L 9,18 L 20,6" fill="none" stroke="#060810" strokeWidth={5.5} strokeLinecap="round" strokeLinejoin="round" />
-                              <Path d="M 4,13 L 9,18 L 20,6" fill="none" stroke="#4ADE80" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
-                            </Svg>
-                          )}
+                      {msg.reward && (
+                        <View style={styles.msgRewardsCol}>
+                          <OutlineText style={styles.rewardsLabel} strokeWidth={s(1)}>Rewards</OutlineText>
+                          <View ref={dailyBox} collapsable={false} style={styles.rewardBox}>
+                            {RES.map(([key, icon]) => (
+                              <View key={key} style={styles.rewardItem}>
+                                <ResIcon name={icon} size={s(20)} />
+                                <OutlineText style={styles.rewardVal} strokeWidth={s(1.1)}>{String(msg.reward?.[key] ?? 0)}</OutlineText>
+                              </View>
+                            ))}
+                            {msg.claimed && (
+                              <Svg width={s(22)} height={s(22)} viewBox="0 0 24 24" style={styles.checkOverlay}>
+                                <Path d="M 4,13 L 9,18 L 20,6" fill="none" stroke="#060810" strokeWidth={5.5} strokeLinecap="round" strokeLinejoin="round" />
+                                <Path d="M 4,13 L 9,18 L 20,6" fill="none" stroke="#4ADE80" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
+                              </Svg>
+                            )}
+                          </View>
                         </View>
-                      </View>
+                      )}
                       <TouchableOpacity
                         activeOpacity={0.85}
                         onPress={msg.onAction}
@@ -195,6 +238,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
             </View>
           </LinearGradient>
         </View>
+        <RewardFlyLayer flights={flights} size={s(26)} onEnd={endFlight} />
       </View>
     </Modal>
   );
@@ -212,6 +256,13 @@ const RAW_STYLES = StyleSheet.create({
     backgroundColor: '#060810', borderRadius: 4, transform: [{ skewX: '-8deg' }],
   },
   titleText: { color: '#FF981A', fontSize: 24, letterSpacing: 0.5 },
+  haveRow: { position: 'absolute', top: 24, right: 40, zIndex: 5, flexDirection: 'row', gap: 8 },
+  havePill: {
+    height: 26, minWidth: 74, flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 4, paddingRight: 10,
+    borderRadius: 7, backgroundColor: 'rgba(5, 18, 56, 0.9)', borderWidth: 1.5, borderColor: '#4E86E0',
+  },
+  haveText: { color: '#FFFFFF', fontSize: 14 },
+  haveTextUp: { color: '#7CFF6B' },
   closeBtn: {
     position: 'absolute', top: 6, right: -8, zIndex: 6,
     width: 38, height: 38, borderRadius: 8,
@@ -219,7 +270,7 @@ const RAW_STYLES = StyleSheet.create({
     transform: [{ skewX: '-6deg' }], alignItems: 'center', justifyContent: 'center',
   },
   card: {
-    flex: 1, flexDirection: 'row', gap: 12, paddingTop: 28, paddingHorizontal: 14, paddingBottom: 14,
+    flex: 1, flexDirection: 'row', gap: 12, paddingTop: 38, paddingHorizontal: 14, paddingBottom: 14,
     borderRadius: 12, borderWidth: 2.5, borderBottomWidth: 4, borderColor: '#060810',
   },
   leftCol: { width: 150, justifyContent: 'space-between', gap: 10 },
@@ -269,10 +320,11 @@ const RAW_STYLES = StyleSheet.create({
   msgRewardsCol: { alignItems: 'center', gap: 2, transform: [{ skewX: '4deg' }] },
   rewardsLabel: { color: '#FFD03B', fontSize: 10 },
   rewardBox: {
-    width: 46, height: 34, borderRadius: 6, backgroundColor: 'rgba(5, 24, 72, 0.65)',
+    height: 40, paddingHorizontal: 6, borderRadius: 6, backgroundColor: 'rgba(5, 24, 72, 0.65)',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
   },
+  rewardItem: { alignItems: 'center', minWidth: 22 },
   rewardVal: { color: '#FFFFFF', fontSize: 11 },
   checkOverlay: { position: 'absolute', top: -4, right: -4 },
   readBtn: {

@@ -74,6 +74,16 @@ interface Props {
 /** How far each spark flies, in builder heights. */
 const SPARKS: [number, number][] = [[-0.2, -0.2], [-0.05, -0.32], [0.14, -0.28], [0.28, -0.12]];
 
+/** The builder is sized by the slot (a tower's top is a tall slot). */
+const slotUnit = (width: number, height: number) => Math.min(height, width * 1.1);
+const BEAM = 0.16, FORGE_H = 1.6, PILL_UP = 1.1, PILL = 0.46;
+/**
+ * How far the top of the countdown is above the bottom of a slot being built, in the slot's own
+ * units. Screens that size a castle or tank to fit leave this much room.
+ */
+export const getBuildRise = (width: number, height: number, crew?: number) =>
+  slotUnit(width, height) * (BEAM + PILL_UP * (crew == null ? FORGE_H : ARENA_BUILDERS[((crew % 3) + 3) % 3].h) + PILL);
+
 /** 9 -> "00:09"; from an hour up "1h 05m". */
 const clock = (sec: number) =>
   sec >= 3600 ? formatBuildTime(sec) : `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.ceil(sec) % 60).padStart(2, '0')}`;
@@ -148,11 +158,11 @@ export default function BuildingFx({ width, height, progress, remSec, upgrade, c
     return () => loop.stop();
   }, [swing, hit, drilling]);
 
-  const unit = Math.min(height, width * 1.1); // (a tower's top is a tall slot)
-  const beam = Math.max(5, unit * 0.16);
+  const unit = slotUnit(width, height);
+  const beam = Math.max(5, unit * BEAM);
   const rig = crew == null ? null : ARENA_BUILDERS[((crew % 3) + 3) % 3];
   // taller than the slot: he stands out above it
-  const builderH = unit * (rig ? rig.h : 1.6);
+  const builderH = unit * (rig ? rig.h : FORGE_H);
   const builderW = builderH * (rig ? rig.aspect : ASPECT);
   // arena builders: the tool lands a little left of the middle (on the wall going up)
   const builderLeft = rig ? width * 0.4 - rig.tip.x * builderW - builderW * 0.12 : width * 0.5 - builderH * 0.34;
@@ -193,7 +203,7 @@ export default function BuildingFx({ width, height, progress, remSec, upgrade, c
   // the hole the drill bores, growing as the work goes on
   const holeR = builderH * (0.025 + 0.04 * Math.max(0, Math.min(1, progress)));
   const p = Math.max(0, Math.min(1, progress));
-  const pillH = Math.max(15, Math.min(28, unit * 0.46));
+  const pillH = Math.max(15, Math.min(28, unit * PILL));
   const braceW = width - beam * 2;
   const braceH = height - beam * 2;
   const spark = Math.max(2, builderH * 0.06);
@@ -390,7 +400,7 @@ export default function BuildingFx({ width, height, progress, remSec, upgrade, c
       </View>
 
       {/* countdown clear of his head and of the raised hammer (wider than the slot, so it never wraps) */}
-      <View style={[styles.pillRow, { bottom: builderBottom + builderH * 1.1 }]}>
+      <View style={[styles.pillRow, { bottom: builderBottom + builderH * PILL_UP }]}>
         <View style={[styles.pill, { height: pillH, borderRadius: pillH * 0.3, paddingLeft: pillH * 0.22 }]}>
           <Svg width={pillH * 0.68} height={pillH * 0.68} viewBox="0 0 24 24">
             <Path d="M9 1.8h6M12 2v4M19 5.2l1.8 1.8" stroke="#FFFFFF" strokeWidth={2.8} strokeLinecap="round" />

@@ -4,6 +4,7 @@ import { OwnedUnit } from '../features/units/unitsRules';
 import { WarRigId } from '../features/castle/warRigsConfig';
 import { AmmoType, CastleCell } from '../types/game';
 import { DailyTasksState } from '../features/economy/dailyTasks';
+import { PlayerProfile } from '../features/profile';
 
 export const STORAGE_KEY = 'ironfort_save_v1';
 
@@ -53,6 +54,8 @@ export interface PersistedGameProgress {
   dailyTasks?: DailyTasksState;
   /** This week's Weekly Quests and their progress (a new list each Monday). */
   weeklyQuests?: DailyTasksState;
+  /** Name, picture, banner and shown heroes picked on the Profile page. */
+  profile?: PlayerProfile;
 }
 
 function isWebLocalStorageAvailable(): boolean {

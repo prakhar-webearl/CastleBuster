@@ -7,6 +7,8 @@ import { FlatFill } from './FlatFill';
 import { GameText, HudStrokeText as OutlineText } from './GameText';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { IconLabel, ResIcon } from './MenuIcons';
+import { AmmoType } from '../types/game';
+import { CREW_PORTRAITS } from './VsMatchupBanner';
 
 interface LeaderboardEntry {
   id: string;
@@ -30,11 +32,13 @@ const DEMO_PLAYERS: LeaderboardEntry[] = [
 ];
 
 interface LeaderboardScreenProps {
+  playerName: string;
+  playerAvatar: AmmoType;
   trophies: number;
   onBack: () => void;
 }
 
-export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, onBack }) => {
+export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ playerName, playerAvatar, trophies, onBack }) => {
   const { s, fs, width, height } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const isLandscape = width > height;
@@ -44,16 +48,16 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, 
         ...DEMO_PLAYERS,
         {
           id: 'commander',
-          name: 'Commander',
+          name: playerName,
           trophies,
-          avatar: require('../../assets/heroes/castle/crew_iron_ball.webp'),
+          avatar: CREW_PORTRAITS[playerAvatar],
           accent: '#5CB4D4',
           isPlayer: true,
         },
       ]
         .sort((a, b) => b.trophies - a.trophies)
         .slice(0, 10),
-    [trophies]
+    [trophies, playerName, playerAvatar]
   );
   const podium = rankings.slice(0, 3);
   const currentRank = rankings.findIndex((entry) => entry.isPlayer) + 1;
@@ -177,11 +181,11 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ trophies, 
               <GameText style={styles.playerRankNumber}>#{currentRank}</GameText>
             </View>
             <View style={styles.playerAvatarFrame}>
-              <Image source={require('../../assets/heroes/castle/crew_iron_ball.webp')} style={styles.playerAvatar} resizeMode="contain" />
+              <Image source={CREW_PORTRAITS[playerAvatar]} style={styles.playerAvatar} resizeMode="contain" />
             </View>
             <View style={styles.playerRankCopy}>
               <GameText style={styles.playerRankLabel}>YOUR POSITION · SAMPLE BOARD</GameText>
-              <GameText style={styles.playerName}>Commander</GameText>
+              <GameText style={styles.playerName} numberOfLines={1}>{playerName}</GameText>
             </View>
             <IconLabel icon="trophy" size={s(12)} textStyle={styles.playerScore} TextComponent={GameText}>{trophies.toLocaleString()}</IconLabel>
           </LinearGradient>

@@ -1,26 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Platform, StyleSheet, View } from 'react-native';
-import { TouchableOpacity } from './src/components/SoundTouchable';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationBar } from 'expo-navigation-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import unitsConfigJson from './src/features/units/unitsConfig.json';
 import { buildSeconds, BUILD_WEIGHT } from './src/features/castle/buildTimes';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
-import { BATTLE_POWERS_ON, GADGET_REFILL_GEMS, GEMS_PER_CARD, STARTING_POWERS } from './src/features/economy/gemShop';
-import { AppText as Text, OutlineText } from './src/components/GameText';
+import { BATTLE_POWERS_ON, GADGET_REFILL_GEMS, GEMS_PER_CARD, GemPack, PowerPack, STARTING_POWERS } from './src/features/economy/gemShop';
+import { AppText as Text } from './src/components/GameText';
 import { BattleHUD } from './src/components/BattleHUD';
 import { ARENA_BUILDER_COUNT, ARENA_BUILDER_GEMS, freeArenaBuilder } from './src/features/castle/arenaBuilders';
 import { CastleBuilder } from './src/components/CastleBuilder';
 import { LeaderboardScreen } from './src/components/LeaderboardScreen';
 import { ProfileScreen } from './src/components/ProfileScreen';
+import { DEFAULT_PROFILE, PlayerProfile, readProfile } from './src/features/profile';
 import { MainMenu } from './src/components/MainMenu';
 import { HomeRewardDelta } from './src/components/HomeRewardFx';
 import { MatchResultModal } from './src/components/MatchResultModal';
 import MatchmakingScreen from './src/components/MatchmakingScreen';
-import LevelSelectScreen from './src/components/LevelSelectScreen';
+import { WorldSwitch } from './src/components/WorldSwitch';
 import { SplashScreen } from './src/components/SplashScreen';
-import { GamePopup, PopupButton } from './src/components/GamePopup';
+import { ConfirmPopup, NoticePopup } from './src/components/GamePopup';
 import { useFonts } from 'expo-font';
 import { GAME_FONT, GAME_FONT_FILE } from './src/components/GameText';
 import { TrophyRoadScreen } from './src/components/TrophyRoadScreen';
@@ -323,7 +323,8 @@ function GameApp() {
   const madMaxUnlocked = trophies >= MADMAX_UNLOCK_TROPHIES;
   // Each level remembers its own crew line-up.
   const [equipByMode, setEquipByMode] = useState<Partial<Record<GameMode, (AmmoType | null)[]>>>({});
-  const [levelSelectOpen, setLevelSelectOpen] = useState(false);
+  // the mode the clouds are taking the player to (null = no change running)
+  const [switchingTo, setSwitchingTo] = useState<GameMode | null>(null);
   const trophiesRef = useRef(0);
   trophiesRef.current = trophies;
   const [coins, setCoins] = useState<number>(150);
@@ -454,6 +455,8 @@ function GameApp() {
     setDailyTasks((prev) => bumpDailyTasks(prev, kind, amount, questCtx()));
     setWeeklyQuests((prev) => bumpWeeklyQuests(prev, kind, amount, questCtx()));
   }, [questCtx]);
+  const [profile, setProfile] = useState<PlayerProfile>(DEFAULT_PROFILE);
+  const profileAvatar: AmmoType = profile.avatar ?? (gameMode === 'madmax' ? 'scrap_raider' : 'iron_ball');
   const [sfxMuted, setSfxMutedState] = useState<boolean>(false);
   const [musicEnabled, setMusicEnabledState] = useState<boolean>(true);
   const [hapticsOn, setHapticsOnState] = useState<boolean>(true);
@@ -535,6 +538,7 @@ function GameApp() {
         if (typeof saved.lastDailyClaimAt === 'number') setLastDailyClaimAt(saved.lastDailyClaimAt);
         if (saved.dailyTasks && typeof saved.dailyTasks === 'object') setDailyTasks(saved.dailyTasks);
         if (saved.weeklyQuests && typeof saved.weeklyQuests === 'object') setWeeklyQuests(saved.weeklyQuests);
+        setProfile(readProfile(saved.profile));
       }
       setStorageReady(true);
     });
@@ -597,6 +601,7 @@ function GameApp() {
       lastDailyClaimAt,
       dailyTasks,
       weeklyQuests,
+      profile,
     });
   }, [
     storageReady,
@@ -626,6 +631,7 @@ function GameApp() {
     lastDailyClaimAt,
     dailyTasks,
     weeklyQuests,
+    profile,
   ]);
 
   // War Rig starter crew: the rig starts with two seats, so make sure two Mad Max heroes
@@ -675,25 +681,22 @@ function GameApp() {
     setCoins((c) => c + 500);
     setWood((w) => w + 250);
     showCustomNotice(
-      '🔥 MAD MAX UNLOCKED!',
+      'Mad Max Unlocked!',
       'Your War Rig Mk.I is ready! Welcome Bonus: +500 Coins & +250 Wood to upgrade your rig and Mad Max heroes.'
     );
   }, [storageReady, madMaxBonusClaimed, currentRoadArena.id, showCustomNotice]);
 
   const handleClaimDaily = useCallback(() => {
     const now = Date.now();
-    if (now - lastDailyClaimAt < DAILY_REWARD_COOLDOWN_MS) return;
+    if (now - lastDailyClaimAt < DAILY_REWARD_COOLDOWN_MS) return false;
     setLastDailyClaimAt(now);
     setCoins((c) => c + DAILY_REWARD.coins);
     setWood((w) => w + DAILY_REWARD.wood);
     setGems((g) => g + DAILY_REWARD.gems);
     playSfx('claim');
     buzz('reward');
-    showCustomNotice(
-      '🎁 DAILY REWARD',
-      `+${DAILY_REWARD.coins} Coins, +${DAILY_REWARD.wood} Wood & +${DAILY_REWARD.gems} Gems! Come back tomorrow for more.`
-    );
-  }, [lastDailyClaimAt, showCustomNotice]);
+    return true; // (the mailbox shows the reward flying to the counters)
+  }, [lastDailyClaimAt]);
 
   // Daily Quests: the day's list once the save (trophies, powers) is in, and a new one
   // at local midnight, even while the game stays open.
@@ -761,7 +764,7 @@ function GameApp() {
     setDailyTasks({ ...cur, bonusClaimed: true });
     // (after the rewards have flown to the counters: the notice would hide them)
     setTimeout(() => showCustomNotice(
-      '🏆 ALL QUESTS DONE!',
+      'All Quests Done!',
       `+${coinsWon} Coins${power ? `, +${bonus.gems} Gems & +1 Shield` : ` & +${bonus.gems} Gems`}! New quests tomorrow.`
     ), 1500);
     return true;
@@ -1253,7 +1256,7 @@ function GameApp() {
       } else if (Platform.OS !== 'web') {
         askReminderPermission().then((ok) => {
           if (!ok) {
-            showCustomNotice('Notifications are blocked', 'Allow notifications for this game in your phone settings to get reminders.');
+            showCustomNotice('Notifications Blocked', 'Allow notifications for this game in your phone settings to get reminders.');
           }
         });
       }
@@ -1307,6 +1310,23 @@ function GameApp() {
     },
     [arenaBuilders, gems]
   );
+
+  // Gem shop (home and build page)
+  const handleBuyPowerPack = useCallback((pack: PowerPack) => {
+    if (gems < pack.gems) return;
+    playSfx('claim');
+    buzz('reward');
+    setGems((g) => g - pack.gems);
+    setPowerInv((inv) => (pack.kind === 'shield' ? { ...inv, shield: inv.shield + pack.amount } : { ...inv, bomb: inv.bomb + pack.amount }));
+  }, [gems]);
+  const handleBuyGemPack = useCallback((pack: GemPack) => {
+    if (gems < pack.gems) return;
+    playSfx('claim');
+    buzz('reward');
+    setGems((g) => g - pack.gems);
+    if (pack.kind === 'coins') setCoins((c) => c + pack.amount);
+    else setWood((w) => w + pack.amount);
+  }, [gems]);
 
   // Home "NEW" bubble / red badge on CASTLE: only when something can really be built or
   // upgraded right now (free builder, a free spot or upgrade, opened by the arena, affordable).
@@ -1613,11 +1633,10 @@ function GameApp() {
     setPhase('menu');
   }, [sendToEngine]);
 
-  // Level select (the button beside BATTLE): switch to the chosen main level,
-  // with its own crew line-up. The home screen then shows that level.
+  // The mode button beside BATTLE goes straight to the other mode. This runs once the clouds
+  // (WorldSwitch) cover the home page: each mode has its own crew line-up.
   const chooseLevel = useCallback(
     (m: GameMode) => {
-      setLevelSelectOpen(false);
       if (m === 'madmax' && !madMaxUnlocked) return;
       if (m !== gameModeRef.current) {
         const from = gameModeRef.current;
@@ -1629,21 +1648,12 @@ function GameApp() {
     },
     [equipByMode, equippedIds, madMaxUnlocked]
   );
-  const levelSelectOverlay = levelSelectOpen ? (
-    <LevelSelectScreen
-      trophies={trophies}
-      currentMode={gameMode}
-      onSelect={chooseLevel}
-      onClose={() => setLevelSelectOpen(false)}
-    />
-  ) : null;
-
   const matchmakingOverlay = matchmaking ? (
     <MatchmakingScreen
-      playerName="Commander"
+      playerName={profile.name}
       playerTrophies={trophies}
       playerRank={getArenaForTrophies(trophies, gameMode).name}
-      playerAvatar={matchmaking.crew[0]?.ammo ?? 'iron_ball'}
+      playerAvatar={profileAvatar}
       playerCrew={matchmaking.crew.map((c) => c.ammo)}
       enemyName={matchmaking.arena.enemyName}
       enemyTrophies={matchmaking.arena.enemyTrophies}
@@ -1675,11 +1685,7 @@ function GameApp() {
       setCustomNotice(null);
       return true;
     }
-    if (showSplash || matchmaking || introLock) return true;
-    if (levelSelectOpen) {
-      setLevelSelectOpen(false);
-      return true;
-    }
+    if (showSplash || matchmaking || introLock || switchingTo) return true;
     if (phase === 'menu') setBackAsk('exit');
     else if (phase === 'playing') setBackAsk('leave');
     else if (phase === 'gameover') handleQuitToMenu();
@@ -1691,61 +1697,33 @@ function GameApp() {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => backRef.current());
     return () => sub.remove();
   }, []);
+  const trophiesAtStake = Math.min(trophies, leaveLoss);
   const backAskPopup = (
-    <GamePopup
+    <ConfirmPopup
       visible={!!backAsk}
-      title={backAsk === 'leave' ? 'LEAVE BATTLE?' : 'EXIT GAME?'}
-      onClose={() => setBackAsk(null)}
-      width={360}
-    >
-      <View style={{ padding: 16, gap: 16 }}>
-        <Text style={{ color: '#D6E8EF', fontSize: 15, textAlign: 'center' }}>
-          {backAsk === 'leave'
-            ? `Leaving counts as a loss: -${Math.min(trophies, leaveLoss)} trophies, and your win streak ends.`
-            : 'Your progress is saved. Do you want to close the game?'}
-        </Text>
-        <View style={{ flexDirection: 'row', gap: 12, justifyContent: 'center' }}>
-          <PopupButton enabled onPress={() => setBackAsk(null)} style={{ flex: 1 }}>
-            <OutlineText style={{ color: '#FFFFFF', fontSize: 16 }}>{backAsk === 'leave' ? 'KEEP PLAYING' : 'STAY'}</OutlineText>
-          </PopupButton>
-          <PopupButton
-            enabled
-            colors={['#E2553F', '#B8322A']}
-            style={{ flex: 1 }}
-            onPress={() => {
-              const what = backAsk;
-              setBackAsk(null);
-              if (what === 'leave') handleLeaveBattle();
-              else BackHandler.exitApp();
-            }}
-          >
-            <OutlineText style={{ color: '#FFFFFF', fontSize: 16 }}>{backAsk === 'leave' ? 'LEAVE' : 'EXIT'}</OutlineText>
-          </PopupButton>
-        </View>
-      </View>
-    </GamePopup>
+      title={backAsk === 'leave' ? 'Leave Battle?' : 'Exit Game?'}
+      message={
+        backAsk !== 'leave'
+          ? 'Your progress is saved. Do you want to close the game?'
+          : trophiesAtStake > 0
+            ? `Leaving counts as a loss: -${trophiesAtStake} trophies, and your win streak ends.`
+            : 'Leaving counts as a loss, and your win streak ends.'
+      }
+      stayText={backAsk === 'leave' ? 'Keep Playing' : 'Stay'}
+      onStay={() => setBackAsk(null)}
+      goText={backAsk === 'leave' ? 'Leave' : 'Exit'}
+      onGo={() => {
+        const what = backAsk;
+        setBackAsk(null);
+        if (what === 'leave') handleLeaveBattle();
+        else BackHandler.exitApp();
+      }}
+    />
   );
 
   // Game-style popup used by every screen (bonuses, daily reward, equip rules).
   const noticeCard = customNotice ? (
-    <View style={styles.noticeBackdrop}>
-      <View style={styles.noticeCard}>
-        <View style={styles.noticeHeader}>
-          <OutlineText style={styles.noticeTitle} strokeWidth={2}>
-            {customNotice.title}
-          </OutlineText>
-        </View>
-        <Text style={styles.noticeMessage}>{customNotice.message}</Text>
-        <TouchableOpacity
-          onPress={() => setCustomNotice(null)}
-          activeOpacity={0.85}
-          style={styles.noticeButton}
-          accessibilityRole="button"
-        >
-          <OutlineText style={styles.noticeButtonText} strokeWidth={1.6}>OK</OutlineText>
-        </TouchableOpacity>
-      </View>
-    </View>
+    <NoticePopup title={customNotice.title} message={customNotice.message} onClose={() => setCustomNotice(null)} />
   ) : null;
   const noticeOverlay = (
     <>
@@ -1758,6 +1736,7 @@ function GameApp() {
     return (
       <View style={styles.root}>
         <StatusBar style="light" hidden />
+        <WorldSwitch to={switchingTo} onCovered={chooseLevel} onDone={() => setSwitchingTo(null)}>
         <MainMenu
           rewardFx={homeRewardFx}
           onRewardFxDone={() => setHomeRewardFx(null)}
@@ -1773,21 +1752,8 @@ function GameApp() {
               : matchRewards
           }
           powerInv={powerInv}
-          onBuyPowerPack={(pack) => {
-            if (gems < pack.gems) return;
-            playSfx('claim');
-            buzz('reward');
-            setGems((g) => g - pack.gems);
-            setPowerInv((inv) => (pack.kind === 'shield' ? { ...inv, shield: inv.shield + pack.amount } : { ...inv, bomb: inv.bomb + pack.amount }));
-          }}
-          onBuyGemPack={(pack) => {
-            if (gems < pack.gems) return;
-            playSfx('claim');
-            buzz('reward');
-            setGems((g) => g - pack.gems);
-            if (pack.kind === 'coins') setCoins((c) => c + pack.amount);
-            else setWood((w) => w + pack.amount);
-          }}
+          onBuyPowerPack={handleBuyPowerPack}
+          onBuyGemPack={handleBuyGemPack}
           ownedUnits={ownedUnits}
           coins={coins}
           wood={wood}
@@ -1812,6 +1778,8 @@ function GameApp() {
           onOpenUnits={() => setPhase('units')}
           onOpenRoad={() => setPhase('road')}
           onOpenLeaderboard={() => setPhase('leaderboard')}
+          playerName={profile.name}
+          playerAvatar={profileAvatar}
           onOpenProfile={() => setPhase('profile')}
           battlesToBoss={battlesToBoss(battlesPlayed)}
           winStreak={winStreak}
@@ -1839,7 +1807,7 @@ function GameApp() {
               });
             } else if (act === 'madmax') {
               setTrophies((t) => Math.max(t, MADMAX_UNLOCK_TROPHIES));
-              setLevelSelectOpen(true);
+              if (gameMode !== 'madmax') setSwitchingTo('madmax');
             }
             else if (act === 'trophies_100') setTrophies((t) => t + 100);
             else if (act === 'reset') {
@@ -1867,18 +1835,20 @@ function GameApp() {
               setWinStreak(0);
               setMadMaxBonusClaimed(false);
               setLastDailyClaimAt(0);
+              setProfile(DEFAULT_PROFILE);
             }
           }}
           onStartBattle={() => startMatch(selectedArena)}
           // (also while in Mad Max below the unlock line after a loss, so the player can go back to Castle)
           canSwitchLevel={madMaxUnlocked || gameMode === 'madmax'}
-          onSwitchLevel={() => setLevelSelectOpen(true)}
+          onSwitchLevel={() => { if (!matchmaking) setSwitchingTo(gameMode === 'madmax' ? 'castle' : 'madmax'); }}
           dailyReadyAt={lastDailyClaimAt + DAILY_REWARD_COOLDOWN_MS}
           onClaimDaily={handleClaimDaily}
+          dailyReward={DAILY_REWARD}
           questsReady={dailyTasksReadyCount(dailyTasks) + weeklyReadyCount(weeklyQuests)}
           onOpenQuests={() => setPhase('quests')}
         />
-        {levelSelectOverlay}
+        </WorldSwitch>
         {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
         {noticeOverlay}
         {matchmakingOverlay}
@@ -1891,6 +1861,9 @@ function GameApp() {
       <View style={styles.root}>
         <StatusBar style="light" hidden />
         <ProfileScreen
+          profile={profile}
+          avatar={profileAvatar}
+          onChangeProfile={(change) => setProfile((p) => ({ ...p, ...change }))}
           trophies={trophies}
           ownedUnits={ownedUnits}
           equippedIds={equippedIds}
@@ -1916,6 +1889,9 @@ function GameApp() {
           onClaimDaily={handleClaimTask}
           onClaimWeekly={handleClaimWeekly}
           onClaimBonus={handleClaimTaskBonus}
+          powerInv={powerInv}
+          onBuyGemPack={handleBuyGemPack}
+          onBuyPowerPack={handleBuyPowerPack}
           onBack={() => setPhase('menu')}
         />
         {noticeOverlay}
@@ -1928,6 +1904,8 @@ function GameApp() {
       <View style={styles.root}>
         <StatusBar style="light" hidden />
         <LeaderboardScreen
+          playerName={profile.name}
+          playerAvatar={profileAvatar}
           trophies={trophies}
           onBack={() => setPhase('menu')}
         />
@@ -2011,6 +1989,9 @@ function GameApp() {
           gems={gems}
           arenaBuilders={arenaBuilders}
           onHireBuilder={handleHireBuilder}
+          powerInv={powerInv}
+          onBuyGemPack={handleBuyGemPack}
+          onBuyPowerPack={handleBuyPowerPack}
           arenaTheme={selectedArena.theme}
           arenaIndex={getArenaForTrophies(trophies, gameMode).id}
           castleArenaId={getArenaForTrophies(trophies, 'castle').id}
@@ -2119,6 +2100,8 @@ function GameApp() {
 
       {!(phase === 'gameover' && battleState.winner) && (
       <BattleHUD
+        playerName={profile.name}
+        playerAvatar={profileAvatar}
         state={battleState}
         goal={
           battleGoal
@@ -2165,6 +2148,8 @@ function GameApp() {
 
       {showVsBanner && phase === 'playing' && (
         <VsMatchupBanner
+          playerName={profile.name}
+          playerAvatar={profileAvatar}
           playerTrophies={trophies}
           enemyName={activeMatchArena.enemyName}
           enemyTrophies={activeMatchArena.enemyTrophies}
@@ -2223,32 +2208,6 @@ function GameApp() {
 }
 
 const styles = StyleSheet.create({
-  noticeBackdrop: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: 'rgba(2, 6, 23, 0.72)',
-    justifyContent: 'center', alignItems: 'center', padding: 24, zIndex: 9999,
-    // Android draws raised views (elevation) over zIndex: this keeps the home HUD under the dark layer
-    elevation: 9999,
-  },
-  noticeCard: {
-    width: '100%', maxWidth: 380, backgroundColor: '#2B2F3D',
-    borderRadius: 16, borderWidth: 3, borderColor: '#8A91A8',
-    alignItems: 'center', overflow: 'hidden', paddingBottom: 18,
-  },
-  noticeHeader: {
-    alignSelf: 'stretch', alignItems: 'center', backgroundColor: '#FFC800',
-    borderBottomWidth: 3, borderColor: '#A88400', paddingVertical: 10, marginBottom: 14,
-  },
-  noticeTitle: { color: '#FFFFFF', fontSize: 18, letterSpacing: 0.5, textAlign: 'center' },
-  noticeMessage: {
-    color: '#F1F5F9', fontSize: 13.5, fontWeight: '700', textAlign: 'center',
-    lineHeight: 20, marginBottom: 16, paddingHorizontal: 20,
-  },
-  noticeButton: {
-    backgroundColor: '#3CC13B', borderRadius: 10, borderWidth: 3,
-    borderColor: '#1F7F1E', paddingHorizontal: 34, paddingVertical: 6,
-  },
-  noticeButtonText: { color: '#FFFFFF', fontSize: 16, letterSpacing: 0.5 },
   root: {
     flex: 1,
     backgroundColor: '#0f172a',

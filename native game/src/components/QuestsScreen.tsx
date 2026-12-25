@@ -7,7 +7,8 @@ import { TouchableOpacity } from './SoundTouchable';
 import { AppText as Text, HudStrokeText as OutlineText } from './GameText';
 import { CastleIcon, ChestIcon, CoinIcon, GemIcon, ICON_IMAGES, KnightIcon, SwordsIcon, TrophyIcon, WoodIcon } from './MenuIcons';
 import { PowerIcon } from './PowerIcons';
-import { BATTLE_POWERS_ON } from '../features/economy/gemShop';
+import { BATTLE_POWERS_ON, GemPack, PowerPack } from '../features/economy/gemShop';
+import { GemShopPopup, GemShopTab } from './GemShopPopup';
 import { ClaimStamp, FlyKey, RewardFlyLayer, useRewardFly, ViewNode } from './RewardFly';
 import { RewardPopup } from './RewardPopup';
 import { lookOf } from './TrophyRoadScreen';
@@ -137,6 +138,10 @@ interface Props {
   onClaimDaily: (id: string) => boolean;
   onClaimWeekly: (id: string) => boolean;
   onClaimBonus: () => boolean;
+  /** Gem shop, opened by the "+" on the counters. */
+  powerInv: { shield: number; bomb: number };
+  onBuyGemPack: (pack: GemPack) => void;
+  onBuyPowerPack: (pack: PowerPack) => void;
   onBack: () => void;
 }
 
@@ -191,7 +196,8 @@ function ClaimButton({ height, shine }: { height: number; shine: Animated.Value 
   );
 }
 
-export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, daily, weekly, onClaimDaily, onClaimWeekly, onClaimBonus, onBack }) => {
+export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, daily, weekly, onClaimDaily, onClaimWeekly, onClaimBonus, powerInv, onBuyGemPack, onBuyPowerPack, onBack }) => {
+  const [shopOpen, setShopOpen] = useState<GemShopTab | null>(null);
   const { s, fs } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const [now, setNow] = useState(Date.now());
@@ -232,6 +238,17 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
   // A claimed reward comes out of a chest the player taps open (as on the trophy road); then it
   // flies to the counters from the card it was claimed on.
   const [chest, setChest] = useState<{ coins: number; wood: number; gems: number; from: ViewNode | null } | null>(null);
+  // One claim at a time: the next one waits until this chest is collected and its reward is counted.
+  // (the ref also stops two fingers, or a second tap before the chest shows)
+  const claiming = !!chest || reward.pending.coins + reward.pending.wood + reward.pending.gems > 0;
+  const claimLock = useRef(false);
+  useEffect(() => { claimLock.current = claiming; }, [claiming]);
+  const claimOne = (claim: () => boolean, r: { coins?: number; wood?: number; gems?: number }, key: string) => {
+    if (claimLock.current || claiming || !claim()) return;
+    claimLock.current = true;
+    justClaimed.current.add(key);
+    openChest(r, rewardRefs.current[key] ?? null);
+  };
   const openChest = (r: { coins?: number; wood?: number; gems?: number }, from: ViewNode | null) =>
     setChest({ coins: r.coins ?? 0, wood: r.wood ?? 0, gems: r.gems ?? 0, from });
   const collectChest = () => {
@@ -269,12 +286,8 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
       )}
       <TouchableOpacity
         activeOpacity={ready ? 0.85 : 1}
-        disabled={!ready}
-        onPress={() => {
-          if (!(weeklyTile ? onClaimWeekly(t.id) : onClaimDaily(t.id))) return;
-          justClaimed.current.add(t.id);
-          openChest(r, rewardRefs.current[t.id] ?? null);
-        }}
+        disabled={!ready || claiming}
+        onPress={() => claimOne(() => (weeklyTile ? onClaimWeekly(t.id) : onClaimDaily(t.id)), r, t.id)}
         style={[styles.tile, weeklyTile && styles.tileWeekly, ready && styles.tileReady, t.claimed && styles.tileClaimed]}
         accessibilityRole="button"
         accessibilityLabel={`${def.title}, ${Math.min(t.have, def.target)} of ${def.target}${ready ? ', claim' : ''}`}
@@ -342,6 +355,13 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
   };
 
   const res = (key: FlyKey, icon: React.ReactNode, n: number) => (
+    <TouchableOpacity
+      activeOpacity={0.85}
+      hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+      onPress={() => setShopOpen(key === 'wood' ? 'wood' : 'coins')}
+      accessibilityRole="button"
+      accessibilityLabel={key === 'gems' ? 'Open the gem shop' : `Get more ${key}`}
+    >
     <Animated.View style={[styles.res, { transform: [{ scale: reward.bump[key] }] }]}>
       <View ref={reward.counters[key]} collapsable={false}>
         {icon}
@@ -349,6 +369,7 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
       </View>
       <OutlineText style={styles.resText} strokeWidth={s(1.4)}>{formatAmount(n - reward.pending[key] - (chest?.[key] ?? 0))}</OutlineText>
     </Animated.View>
+    </TouchableOpacity>
   );
 
   return (
@@ -392,7 +413,7 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
               {!daily.bonusClaimed && <OutlineText style={styles.bonusSub2} strokeWidth={s(1.4)}>DAILY QUESTS</OutlineText>}
               {bonusReady ? (
                 <Animated.View style={{ width: '82%', transform: [{ scale: btnScale }] }}>
-                  <TouchableOpacity style={styles.bonusClaim} onPress={() => { if (onClaimBonus()) openChest({ coins: bonus.coins, gems: bonus.gems }, rewardRefs.current.bonus ?? null); }} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Claim bonus">
+                  <TouchableOpacity style={styles.bonusClaim} disabled={claiming} onPress={() => claimOne(onClaimBonus, { coins: bonus.coins, gems: bonus.gems }, 'bonus')} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Claim bonus">
                     <ClaimButton height={s(36)} shine={shine} />
                   </TouchableOpacity>
                 </Animated.View>
@@ -424,6 +445,15 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
       <Modal visible={!!chest} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={collectChest}>
         {chest && <RewardPopup chest look={chestLook} coins={chest.coins} wood={chest.wood} gems={chest.gems} cards={[]} onDone={collectChest} />}
       </Modal>
+      {/* (never together with the chest: iOS shows only one Modal) */}
+      <GemShopPopup
+        open={chest ? null : shopOpen}
+        gems={gems}
+        powerInv={powerInv}
+        onBuyGemPack={onBuyGemPack}
+        onBuyPowerPack={onBuyPowerPack}
+        onClose={() => setShopOpen(null)}
+      />
       <RewardFlyLayer flights={reward.flights} size={s(26)} onEnd={reward.endFlight} />
     </View>
   );

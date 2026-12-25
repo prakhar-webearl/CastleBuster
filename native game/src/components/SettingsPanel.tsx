@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Defs, LinearGradient as SvgGrad, Path, Polygon, Rect, Stop } from 'react-native-svg';
-import { TouchableOpacity } from './SoundTouchable';
+import { SoundPressable, TouchableOpacity } from './SoundTouchable';
 import { HudStrokeText as OutlineText } from './GameText';
 import { ResIcon } from './MenuIcons';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
@@ -89,7 +89,7 @@ function Toggle({ on, onPress, label }: { on: boolean; onPress: () => void; labe
   const KW = s(28);
   const travel = TW - KW - pad * 2 - s(3);
   return (
-    <Pressable
+    <SoundPressable
       accessibilityRole="switch"
       accessibilityLabel={label}
       accessibilityState={{ checked: on }}
@@ -112,7 +112,7 @@ function Toggle({ on, onPress, label }: { on: boolean; onPress: () => void; labe
           transform: [{ translateX: k.interpolate({ inputRange: [0, 1], outputRange: [0, travel] }) }],
         }}
       />
-    </Pressable>
+    </SoundPressable>
   );
 }
 

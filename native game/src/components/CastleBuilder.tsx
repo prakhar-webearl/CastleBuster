@@ -62,6 +62,8 @@ import {
 } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigFitWidth } from './WarRigView';
 import { currentRig, RigBuildJob, rigBuildViews } from '../features/castle/inProgress';
+import { GemShopPopup, GemShopTab } from './GemShopPopup';
+import { GemPack, PowerPack } from '../features/economy/gemShop';
 import CastleView, { CASTLE_ART, getBlockArt, getCastleSpace, getHullArt } from './CastleView';
 import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { NATIVE_DRIVER } from '../utils/animation';
@@ -117,6 +119,10 @@ interface CastleBuilderProps {
   /** Arena builders hired (1..3) and hiring the next one with gems. */
   arenaBuilders?: number;
   onHireBuilder?: (slot: number) => void;
+  /** Gem shop, opened by the "+" on the coin / wood / gem counters. */
+  powerInv?: { shield: number; bomb: number };
+  onBuyGemPack?: (pack: GemPack) => void;
+  onBuyPowerPack?: (pack: PowerPack) => void;
   onUpgradeCell: (col: number, row: number) => void;
   onBack: () => void;
 }
@@ -226,6 +232,9 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   onFinishRigWithGems,
   arenaBuilders = 1,
   onHireBuilder,
+  powerInv = { shield: 0, bomb: 0 },
+  onBuyGemPack,
+  onBuyPowerPack,
 }) => {
   const { s, fs, height, scale } = useResponsive();
   const compact = height < 420;
@@ -305,6 +314,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     showToast('Builder is free!');
   };
   const [levelsOpen, setLevelsOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState<GemShopTab | null>(null);
   const [hireSlot, setHireSlot] = useState<number | null>(null);
   // "Finish now" popup for a job in progress: a castle block or a war-rig box
   const [finishJob, setFinishJob] = useState<{ kind: 'castle'; col: number; row: number } | { kind: 'rig'; index: number } | null>(null);
@@ -554,7 +564,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     warRigBoxes,
     s(560),
     Math.max(s(160), screenH - roadTrackFromBottom - s(14)),
-    [...ghostCells, ...weakCells]
+    [...ghostCells, ...weakCells],
+    Object.keys(rigBuilding).map(Number)
   );
 
   const lakeDock = selectedRig === 'castle' && tab !== 'rigs' ? PAINTED_DOCK_BGS[arenaTheme] : undefined;
@@ -569,16 +580,16 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     // the hull's waterline meets the lake (centerStage has 2px bottom padding)
     return { dock: lakeDock, k, waterTop, picLeft: offX - stageLeft };
   })();
-  // The castle is as big as fits over the water, with room for the "+" of its next blocks (the same
-  // size in both tabs).
-  const castleSpace = getCastleSpace(castle, getNextSlots(castle));
+  // The castle is as big as fits over the water, with room for the "+" of its next blocks and the
+  // countdown over a block being built (the same size in both tabs).
+  const castleSpace = getCastleSpace(castle, getNextSlots(castle), nowMs);
   const castleDraft = CASTLE_ART.bottom - CASTLE_ART.water;
   const castleK = !stageBox
     ? s(189) / CASTLE_ART.hullW
     : Math.min(
         CASTLE_MAX_K * scale,
         (stageBox.w - s(8)) / castleSpace.w,
-        onLake ? (onLake.waterTop - s(6)) / castleSpace.h : (stageBox.h - s(16)) / (castleSpace.h + castleDraft)
+        onLake ? (onLake.waterTop - s(jobs.length ? 12 : 6)) / castleSpace.h : (stageBox.h - s(16)) / (castleSpace.h + castleDraft)
       );
   const castleMargin = onLake && stageBox ? stageBox.h - s(2) - (onLake.waterTop + castleDraft * castleK) : 0;
   /** Prices on the blocks grow with them. */
@@ -590,35 +601,27 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
       <Image source={paintedBgFor(arenaTheme)} style={styles.bgImage} resizeMode="cover" />
       <View style={styles.container}>
         {/* Top chunky resource bar + home */}
-        <View style={styles.topBar}>
-          <View style={styles.resGroup}>
-            <View style={styles.resPill}>
-              <View style={styles.resIconWrap}>
-                <ResIcon name="coin" size={s(30)} />
-                <View style={styles.resPlus}>
-                  <Text style={styles.resPlusText}>+</Text>
+        <View style={styles.topBar} pointerEvents="box-none">
+          <View style={styles.resGroup} pointerEvents="box-none">
+            {([['coin', coins], ['wood', wood], ['gem', gems]] as const).map(([icon, amount]) => (
+              <TouchableOpacity
+                key={icon}
+                style={styles.resPill}
+                activeOpacity={0.85}
+                hitSlop={{ top: 8, bottom: 10, left: 12, right: 0 }}
+                onPress={() => setShopOpen(icon === 'wood' ? 'wood' : 'coins')}
+                accessibilityRole="button"
+                accessibilityLabel={icon === 'gem' ? 'Open the gem shop' : `Get more ${icon === 'coin' ? 'coins' : 'wood'}`}
+              >
+                <View style={styles.resIconWrap}>
+                  <ResIcon name={icon} size={s(30)} />
+                  <View style={styles.resPlus}>
+                    <Text style={styles.resPlusText}>+</Text>
+                  </View>
                 </View>
-              </View>
-              <GameText style={styles.resValue}>{formatAmount(coins)}</GameText>
-            </View>
-            <View style={styles.resPill}>
-              <View style={styles.resIconWrap}>
-                <ResIcon name="wood" size={s(30)} />
-                <View style={styles.resPlus}>
-                  <Text style={styles.resPlusText}>+</Text>
-                </View>
-              </View>
-              <GameText style={styles.resValue}>{formatAmount(wood)}</GameText>
-            </View>
-            <View style={styles.resPill}>
-              <View style={styles.resIconWrap}>
-                <ResIcon name="gem" size={s(30)} />
-                <View style={styles.resPlus}>
-                  <Text style={styles.resPlusText}>+</Text>
-                </View>
-              </View>
-              <GameText style={styles.resValue}>{formatAmount(gems)}</GameText>
-            </View>
+                <GameText style={styles.resValue}>{formatAmount(amount)}</GameText>
+              </TouchableOpacity>
+            ))}
           </View>
 
           <View style={styles.topRightRow}>
@@ -804,13 +807,13 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                     const up = BLOCK_UPGRADES[cell.material];
                     const reqArena = up ? ((castleConfig.tierUnlockArenas as Record<string, number>)[up.next] ?? 1) : 1;
                     if (!up) {
-                      return <View style={[styles.blockBadge, styles.blockBadgeMax, badgeScale]}><Text style={styles.blockBadgeText}>MAX</Text></View>;
+                      return <View style={[styles.blockBadge, styles.blockBadgeMax, badgeScale]}><Text style={styles.blockBadgeText} numberOfLines={1}>MAX</Text></View>;
                     }
                     if (arenaIndex < reqArena) {
                       return (
                         <View style={[styles.blockBadge, badgeScale]}>
                           <WhiteLockIcon size={s(9)} />
-                          <Text style={styles.blockBadgeText}>A{reqArena}</Text>
+                          <Text style={styles.blockBadgeText} numberOfLines={1}>A{reqArena}</Text>
                         </View>
                       );
                     }
@@ -881,8 +884,9 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                     <FlatFill colors={hired ? ['#6BD34A', '#2E9A2A'] : ['#8C8F99', '#5B5E68']} style={styles.crewTile}>
                       <Image source={img} style={[styles.crewImg, !hired && { opacity: 0.55 }]} resizeMode="contain" />
                       <View style={[styles.crewTag, job ? styles.crewTagBusy : hired ? styles.crewTagFree : styles.crewTagLocked]}>
+                        {!hired && <ResIcon name="gem" size={s(12)} style={{ marginRight: s(2) }} />}
                         <GameText style={styles.crewTagText} numberOfLines={1}>
-                          {hired ? (job ? formatBuildTime(left) : 'FREE') : `💎${ARENA_BUILDER_GEMS[slot]}`}
+                          {hired ? (job ? formatBuildTime(left) : 'FREE') : ARENA_BUILDER_GEMS[slot]}
                         </GameText>
                       </View>
                     </FlatFill>
@@ -1249,6 +1253,14 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           </View>
         </>
       )}
+      <GemShopPopup
+        open={shopOpen}
+        gems={gems}
+        powerInv={powerInv}
+        onBuyGemPack={onBuyGemPack}
+        onBuyPowerPack={onBuyPowerPack}
+        onClose={() => setShopOpen(null)}
+      />
     </View>
   );
 };
@@ -1284,7 +1296,9 @@ const RAW_STYLES = {
   },
 
   /* Top bar */
+  // (over the castle's stage, which reaches up beside it and would take its taps)
   topBar: {
+    zIndex: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -1569,7 +1583,7 @@ const RAW_STYLES = {
     borderWidth: 1.5, borderColor: '#1F7A2C',
   },
   crewImg: { width: 40, height: 40, marginTop: 1 },
-  crewTag: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 13, alignItems: 'center', justifyContent: 'center' },
+  crewTag: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   crewTagFree: { backgroundColor: '#2E9A2A' },
   crewTagBusy: { backgroundColor: '#E25A12' },
   crewTagLocked: { backgroundColor: '#3E6FD8' },

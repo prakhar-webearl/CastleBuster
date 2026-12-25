@@ -3421,10 +3421,19 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let enemyShootAnimTimer = 0;
       let lastEnemyShooterAmmo = null;
       // Throw timing (s): whole swing, and when in it the hand lets go of the shot.
-      // Short: the shot must leave right after you let go, or a moving target (the +1 ring)
-      // has already slid away from where you aimed.
-      const THROW_T = 0.5;
-      const THROW_RELEASE = 0.14;
+      // Long enough to see it: wind back, a short stop, then the whip. The +1 ring and the crate
+      // all but stop meanwhile (THROW_RING), so they are still where you aimed.
+      const THROW_T = 0.78;
+      const THROW_RELEASE = 0.3;
+      const THROW_COCK = 0.13; // s, fully wound back; held there until
+      const THROW_WHIP = 0.2; // s, when the arm whips forward
+      const THROW_RING = 0.4 * (0.14 / THROW_RELEASE); // speed of the ring / crate while the arm swings
+      const THROW_HOLD = 0.2; // s the camera stays on the thrower after the shot has left
+      const ENEMY_WIND_T = 0.55; // s an enemy hero is seen lifting its object before the swing
+      let enemyWind = null; // { ammo, angle, power, t } an enemy hero about to throw
+      let throwHold = 0;
+      let throwTeam = 'player';
+      let handTrail = []; // where the throwing hand has just been (world), for its streak
       let pendingShot = null;
       let isResolvingShot = false;
       let resolveTimer = 0;
@@ -3753,13 +3762,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
 
       // How tall a hero is drawn. In a castle they fill their floor and stay under the one above.
-      // Your own heroes are seen close up, so they are drawn a little smaller than the enemy's.
-      const OWN_HERO_K = 0.85;
+      // Both sides alike.
       function heroDrawSize(team) {
-        const own = team === 'player' ? OWN_HERO_K : 1;
-        if (isTeamWarRig(team)) return Math.round(RIG_GEOM.boxH * getRigDims(team).k * RIG_HERO_SCALE * own) * (1 + 0.25 * overviewK);
+        if (isTeamWarRig(team)) return Math.round(RIG_GEOM.boxH * getRigDims(team).k * RIG_HERO_SCALE) * (1 + 0.25 * overviewK);
         // castle: a hero stands on its floor's ledge and must stay under the floor above
-        return Math.round(getCastleDrawSize(team).floorH * 0.8 * own) * (1 + 0.2 * overviewK);
+        return Math.round(getCastleDrawSize(team).floorH * 0.8) * (1 + 0.2 * overviewK);
       }
 
       function cellToWorld(originX, col, row, team = 'player') {
@@ -3977,6 +3984,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         enemyShieldActive = false;
         heroFx = { player: { cloaked: 0, boosted: 0 }, enemy: { cloaked: 0, boosted: 0 } };
         pendingShot = null;
+        enemyWind = null;
+        throwHold = 0;
+        handTrail = [];
         // a new match starts with no half-finished aim from the last one
         isAiming = false;
         aimGesturePending = false;
@@ -4120,7 +4130,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           || crewUnits.find((c) => c.alive && c.owner === owner);
         // the player's selected hero throws from its hand (where the object was held)
         const hw = handWorld[owner + ':' + ammoId];
-        if (hw && nowSec - hw.t < 0.4) return { x: hw.x, y: hw.y };
+        if (owner === 'player' && hw && nowSec - hw.t < 0.4) return { x: hw.x, y: hw.y };
         if (u) return rideTo(owner, u.x, u.y);
         const cx = owner === 'player' ? playerX : enemyX;
         return { x: cx + (owner === 'player' ? 45 : -45), y: getGroundY(cx) - 160 };
@@ -4352,8 +4362,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
 
       // --- NEW: Muzzle blast (flash + ring + directional sparks + smoke puffs) ---
-      function spawnMuzzleBlast(x, y, dirX, angleRad, ammoId) {
-        const col =
+      const throwColor = (ammoId) =>
           ammoId === 'wizard' ? '#d946ef' :
           ammoId === 'goblin_bomber' ? '#f97316' :
           ammoId === 'archer' ? '#fde047' :
@@ -4361,6 +4370,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ammoId === 'pyro_drake' ? '#f97316' :
           ammoId === 'venomfin_reaver' ? '#84cc16' :
           ammoId === 'kraken_corsair' ? '#2dd4bf' : '#fb923c';
+      function spawnMuzzleBlast(x, y, dirX, angleRad, ammoId) {
+        const col = throwColor(ammoId);
         const fx = x + dirX * Math.cos(angleRad) * 18;
         const fy = y - Math.sin(angleRad) * 18;
         trails.push({ x: fx, y: fy, r: 36, color: col, life: 0.17, maxLife: 0.17, isFlash: true });
@@ -5408,6 +5419,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (worldMatrix && typeof ctx.getTransform === 'function') {
           const m = worldMatrix.inverse().multiply(ctx.getTransform());
           handWorld[team + ':' + ammoId] = { x: m.e, y: m.f, t: nowSec, s: size * Math.hypot(m.a, m.b) };
+          if (throwK > 0) handTrail.push({ team, ammo: ammoId, ...handWorld[team + ':' + ammoId] });
           // acid drools off the jaws while it is held up to spit
           if (raised && ammoId === 'venomfin_reaver' && Math.random() < 0.18 && sparks.length < 110) {
             sparks.push({ x: m.e + (Math.random() - 0.5) * 8, y: m.f + 6, vx: (Math.random() - 0.5) * 12, vy: 40 + Math.random() * 40, life: 0.5, maxLife: 0.5, color: Math.random() < 0.5 ? '#a3e635' : '#65a30d' });
@@ -8056,6 +8068,17 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const relHand = handWorld[owner + ':' + ammoId];
         const relAt = relHand && nowSec - relHand.t < 0.2 ? relHand : origin;
         spawnMuzzleBlast(relAt.x, relAt.y, dirX, angleRad, ammoId);
+        throwHold = THROW_HOLD;
+        throwTeam = owner;
+        // dust kicked up behind the feet as it steps into the throw
+        const thrower = shooterOf(owner);
+        if (thrower) {
+          const f = rideTo(owner, thrower.x, thrower.y + 15);
+          for (let i = 0; i < 5; i++) {
+            const back = i < 4 ? -dirX : dirX;
+            trails.push({ x: f.x + back * (3 + i * 2), y: f.y - 2, vx: back * (22 + i * 13), vy: -7 - Math.random() * 12, r: 2.5, maxR: 8 + Math.random() * 4, life: 0.5, maxLife: 0.5, isDust: true, color: '#e2d6c0' });
+          }
+        }
         const kick = (ammoId === 'iron_ball' ? 12 : ammoId === 'goblin_bomber' ? 10 : 7) * (0.7 + power * 0.5);
         if (owner === 'player') {
           playerRecoilX = Math.min(playerRecoilX, -kick);
@@ -8131,8 +8154,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         return best;
       }
 
+      // The enemy hero lifts its object first (and the camera goes to it), then it throws.
+      function enemyThrows(ammo, angle, power) {
+        enemyWind = { ammo, angle, power, t: 0 };
+      }
+
       function performAIShot() {
-        if (turn !== 'enemy' || isResolvingShot || winner || !currentArena) return;
+        if (turn !== 'enemy' || isResolvingShot || enemyWind || winner || !currentArena) return;
         const blockTargets = blocks.filter((b) => b.alive && b.owner === 'player');
         const crewTargets = crewUnits.filter((u) => u.alive && u.owner === 'player');
         const targets = blockTargets.length > 0 ? blockTargets : crewTargets;
@@ -8210,12 +8238,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const miss = 1 - currentArena.aiAccuracy;
         if (kind === 'sky') {
           const x = t.x + (Math.random() * 2 - 1) * miss * 150;
-          fireProjectile('enemy', aiAmmo, 0.9, Math.max(0.3, Math.min(1.1, skyPowerFor('enemy', x))));
+          enemyThrows( aiAmmo, 0.9, Math.max(0.3, Math.min(1.1, skyPowerFor('enemy', x))));
           return;
         }
         if (aimsStraight(aiAmmo)) {
           // a straight shooter just points at the target (a little off, by its skill)
-          fireProjectile('enemy', aiAmmo, Math.atan2(dy, dx) + (Math.random() * 2 - 1) * miss * 0.12, 0.85);
+          enemyThrows( aiAmmo, Math.atan2(dy, dx) + (Math.random() * 2 - 1) * miss * 0.12, 0.85);
           return;
         }
         const speedK = enemySpeedK(aiAmmo);
@@ -8244,7 +8272,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (shot) { angle = shot.angle; idealSpeed = shot.speed; }
         idealSpeed *= 1 + (Math.random() * 2 - 1) * miss * (shot ? 0.15 : 0.24);
         const power = Math.max(0.25, Math.min(1.0, (idealSpeed / speedK - 680) / 520));
-        fireProjectile('enemy', aiAmmo, angle, power);
+        enemyThrows( aiAmmo, angle, power);
       }
 
       // Starts the next round; after the last one decides the match on what is left of each side
@@ -8655,6 +8683,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const on = team === 'player' ? shootAnimTimer : enemyShootAnimTimer;
         const ammo = team === 'player' ? lastShooterAmmo : lastEnemyShooterAmmo;
         return (on > 0 && crewUnits.find((u) => u.alive && u.owner === team && u.ammo === ammo)) || null;
+      }
+
+      // The enemy hero that is lifting its object or throwing it: seen even behind a whole wall.
+      function enemyOnShow() {
+        if (enemyWind) return crewUnits.find((u) => u.alive && u.owner === 'enemy' && u.ammo === enemyWind.ammo) || null;
+        return shooterOf('enemy');
       }
 
       // --- 2D Drawing Helpers ---
@@ -9144,15 +9178,22 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (shootAnimTimer > 0) shootAnimTimer = Math.max(0, shootAnimTimer - simDt);
         // +1 ring sweeps up to the top and down to the road and back (~5.5 s a round trip)
         if (crate && !crate.used) {
-          const slow = isAiming || pendingShot || projectiles.length > 0;
-          crate.phase += simDt * 1.15 * (slow ? 0.4 : 1);
+          const slow = isAiming || projectiles.length > 0;
+          crate.phase += simDt * 1.15 * (pendingShot ? THROW_RING : slow ? 0.4 : 1);
           crate.y = crate.baseY + Math.sin(crate.phase) * crate.amp;
         }
         if (portal && !portal.used && portal.baseY !== undefined) {
           // Slows down while you aim and while a shot is flying, so a well-timed shot connects.
-          const slow = isAiming || pendingShot || projectiles.length > 0;
-          portal.phase += simDt * 1.15 * (slow ? 0.4 : 1);
+          const slow = isAiming || projectiles.length > 0;
+          portal.phase += simDt * 1.15 * (pendingShot ? THROW_RING : slow ? 0.4 : 1);
           portal.y = portal.baseY + Math.sin(portal.phase) * portal.amp;
+        }
+        if (throwHold > 0) throwHold = Math.max(0, throwHold - simDt);
+        if (enemyWind && (turn !== 'enemy' || winner || isResolvingShot)) enemyWind = null;
+        if (enemyWind && (enemyWind.t += simDt) >= ENEMY_WIND_T) {
+          const w = enemyWind;
+          enemyWind = null;
+          fireProjectile('enemy', w.ammo, w.angle, w.power);
         }
         if (pendingShot) {
           pendingShot.at -= simDt;
@@ -9613,7 +9654,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         let teamFrame = null; // one side framed whole (its own camera height too)
         let turnCamY; // camera height of your own turn's castle view
         let heroCam = null; // world point of the picked hero the camera closes in on
-        if (heroFocus && (turn !== 'player' || isResolvingShot || winner || pendingShot || projectiles.length > 0 || (isAiming && aimHadDragged))) heroFocus = false;
+        const throwBy = pendingShot ? pendingShot.owner : enemyWind ? 'enemy' : throwTeam;
+        const throwing = pendingShot || enemyWind || (throwHold > 0 && projectiles.length > 0)
+          ? (throwBy === 'enemy' ? enemyOnShow() : shooterOf('player')) : null;
+        if (heroFocus && (turn !== 'player' || isResolvingShot || practiceShotDone || winner || pendingShot || projectiles.length > 0 || (isAiming && aimHadDragged))) heroFocus = false;
         // Intro: both sides whole, the same distance from the middle of the screen, from the
         // moment they drive in until the first turn (castles and tanks alike).
         const introFrame = introTimer > 0 && !winner && blocks.length > 0 ? getOverviewFrame() : null;
@@ -9673,23 +9717,24 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 }
               }
             }
-          } else if (pendingShot) {
-            // The hero is throwing: keep the camera exactly where the aim left it (no jump
-            // back to the hero), then follow the shot once it leaves the hand.
-            targetCamX = camX;
-            targetCamZoom = camZoom - camPunch;
-            // (a tank's close-up may look past the world's edge: it must not be pulled in mid-throw)
-            camFocus = turn;
-            rigFocusCam = isTeamWarRig(turn);
-            if (turn === 'enemy') teamFrame = getOverviewFrame('enemy'); // (its height stays put too)
+          } else if (throwing) {
+            // On the thrower: from the swing (an enemy: from lifting its object) until just after
+            // the shot has left. A little ahead of it, so the shot has room to fly into.
+            const at = rideTo(throwBy, throwing.x, throwing.y);
+            targetCamX = at.x + (throwBy === 'player' ? 130 : -130);
+            targetCamZoom = isTeamWarRig(throwBy) ? 1.75 : 1.65;
+            heroCam = { x: at.x, y: at.y - heroDrawSize(throwBy) * 0.6, team: throwBy };
+            camFocus = throwBy;
+            rigFocusCam = true;
           } else if (projectiles.length > 0) {
             // (all of them: following only the first one made the view jump when it landed)
             targetCamX = projectiles.reduce((a, q) => a + q.x + (q.strike ? 0 : q.vx * 0.1), 0) / projectiles.length;
             targetCamZoom = 1.1;
-          } else if (isResolvingShot || (turnSettle > 0 && turn === 'player' && !isAiming && !heroFocus && moveDir === 0)) {
+          } else if (isResolvingShot || practiceShotDone || (turnSettle > 0 && turn === 'player' && !isAiming && !heroFocus && moveDir === 0)) {
             // Stay on the castle / tank that was hit, WHOLE, until it has finished coming apart
             // (and a moment after): no close-up while the blast and the pieces are still flying.
-            const hitTeam = isResolvingShot ? (turn === 'player' ? 'enemy' : 'player') : 'player';
+            // (a try stays there until it starts over; only then does the camera go to your hero)
+            const hitTeam = isResolvingShot || practiceShotDone ? (turn === 'player' ? 'enemy' : 'player') : 'player';
             camFocus = hitTeam;
             teamFrame = getOverviewFrame(hitTeam);
             targetCamX = teamFrame.x;
@@ -9741,7 +9786,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
         }
         // The hit itself is seen from close by; the whole castle / tank comes back right after.
-        const spot = hitSpot(dt);
+        // (but not before the throw itself has been seen: at close range the hit is near at once)
+        const spot = hitSpot(dt) && !throwing ? hitView || hitSpot(0) : null;
         if (spot && !killCam && !winner && !overview && !introFrame) {
           targetCamZoom = Math.max(1.6, Math.min(2, getOverviewFrame(spot.team).zoom * 1.5));
           targetCamX = spot.x + (spot.team === 'enemy' ? 30 : -30);
@@ -9758,10 +9804,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // Every change of view starts gently instead of with a jerk.
         if (!isResolvingShot && turnSettle > 0) turnSettle = Math.max(0, turnSettle - dt);
         const settling = !isResolvingShot && turnSettle > 0 && turn === 'player' && !isAiming && !heroFocus && moveDir === 0;
-        const camMode = introFrame ? 'in' : overview ? 'all' : pendingShot ? 'throw' : spot ? 'strike' : projectiles.length > 0 ? 'shot' : isResolvingShot || settling ? 'hit' : moveDir !== 0 ? 'move' : isAiming ? 'aim' : heroCam ? 'hero' : turn;
+        const camMode = introFrame ? 'in' : overview ? 'all' : spot ? 'strike' : throwing ? 'throw' : projectiles.length > 0 ? 'shot' : isResolvingShot || practiceShotDone || settling ? 'hit' : moveDir !== 0 ? 'move' : isAiming ? 'aim' : heroCam ? 'hero' : turn;
         if (camMode !== camModeWas) {
           // from the whole side after a hit into a turn's close-up: a slow, soft glide
-          camEaseSecs = camModeWas === 'hit' && camMode === turn ? 1.1 : camMode === 'strike' ? 0.12 : 0.4;
+          camEaseSecs = camModeWas === 'hit' && camMode === turn ? 1.1 : camMode === 'strike' ? 0.12 : camMode === 'throw' ? 0.15 : camModeWas === 'throw' ? 0.2 : 0.4;
           camModeWas = camMode;
           camEase = 0;
         }
@@ -10709,6 +10755,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             let arrowAt = null;
             const pickedHero = team === 'player' ? crewUnits.find((u) => u.alive && u.owner === 'player' && u.ammo === selectedAmmo && !u.frozen) : null;
             const heroTags = [];
+            const showUnit = team === 'enemy' ? enemyOnShow() : null;
+            // the rest of the crew steps back into the shade while one of them throws
+            const teamT = team === 'player' ? shootAnimTimer : enemyShootAnimTimer;
+            const shadeK = teamT > 0 && shooterOf(team) ? Math.min(1, (THROW_T - teamT) / 0.1, teamT / 0.2) : 0;
             let peekOn = false; // a hole-shaped clip is active for the hero being drawn
             for (const u of crewUnits) {
               if (peekOn) { ctx.restore(); peekOn = false; }
@@ -10727,7 +10777,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               // Behind a wall that is still there (or still coming apart) only the part of the hero
               // in front of a torn hole shows, exactly in the shape of that hole.
               const roomOpen = team === 'player' && showCutaway;
-              if (!roomOpen && ((coverWall && coverWall.carving) || (!crewExposed && u.alive))) {
+              // An enemy hero that is throwing is seen whole, in a window opened in its wall.
+              const onShow = team === 'enemy' && u === showUnit;
+              if (!roomOpen && !onShow && ((coverWall && coverWall.carving) || (!crewExposed && u.alive))) {
                 const peekClip = getHeroPeekClip(
                   u, team,
                   seatNow.lx,
@@ -10772,6 +10824,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               } else {
                 ux = seatNow.lx;
                 uy = seatNow.ly - moveBob;
+                if (onShow && !crewExposed) {
+                  // the window: pops open as the hero lifts its object, shuts as the swing ends
+                  const k = enemyWind ? Math.min(1, enemyWind.t / 0.16) : Math.min(1, enemyShootAnimTimer / 0.14);
+                  const h0 = heroDrawSize(team), w = h0 * 1.45 * k, h = h0 * 1.32 * k;
+                  roundRectPath(ctx, ux - w / 2, uy + 17 - h, w, h, 7 * k);
+                  ctx.fillStyle = 'rgba(24,20,40,0.94)';
+                  ctx.fill();
+                  ctx.lineWidth = 2.5;
+                  ctx.strokeStyle = '#c9a26a';
+                  ctx.stroke();
+                  putSprite(ctx, heroGlow(true), ux, uy + 15 - h0 * 0.5, (h0 * 0.7 * k) / 32);
+                }
               }
               if (isWarRig && roomOpen && isSelected && rigSeatNow.inBox) {
                 drawRigLedge(ctx, ux, uy + 15, RIG_GEOM.boxW * getRigDims(team).k * 0.62, true);
@@ -10935,6 +10999,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               // swing progress 0..1; the hand lets go at relP
               const throwP = isShootingNow ? 1 - throwT / THROW_T : 0;
               const relP = THROW_RELEASE / THROW_T;
+              // the weight goes onto the back foot while it winds up
+              const backK = isShootingNow && throwP < relP ? Math.sin(Math.min(1, throwP / relP) * Math.PI) : 0;
+              const windK = onShow && enemyWind ? Math.min(1, enemyWind.t / (ENEMY_WIND_T * 0.8)) : 0;
               const stepK = isShootingNow && throwP > relP * 0.7 ? Math.sin(Math.min(1, (throwP - relP * 0.7) / (1 - relP * 0.7)) * Math.PI) : 0;
               // The rest of the crew backs the thrower up: while the shot is pulled back they lean
               // in towards the enemy (more with more pull), and the moment it leaves the hand
@@ -10958,7 +11025,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               const cheering = cheerLean !== 0 || cheerHop !== 0;
               // a heavy throw (short-reach heroes) puts the whole body into it
               const heavyK = isShootingNow && isHeavyThrow(u.ammo) ? 1.4 : 1;
-              const lunge = stepK * 16 * heavyK * teamDir + knock;
+              const lunge = (stepK * 20 * heavyK - backK * 6) * teamDir + knock;
               // aiming: the whole hero leans a little with the aim too (feet stay put)
               const aimTilt = isSelected && isAiming && turn === 'player' && !isResolvingShot && !isShootingNow ? aimBodyTurn(throwPose(u.ammo) === 'up' ? 1.25 : aimAngleRad) * 0.25 * teamDir : 0;
               const tilt = aimTilt + stepK * 0.12 * teamDir + (u.hurtDir || 1) * 0.35 * hurtK + cheerLean * teamDir;
@@ -10981,24 +11048,28 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 if (squash === 0 && hurtK === 0) squash = -Math.max(0, Math.sin(nowSec * 2.2 + ph)) * 0.018;
               }
               if (isShootingNow) {
-                // 1) cock back further, 2) whip forward through the release, 3) settle
+                // 1) cock back further, 2) a short stop, 3) whip forward through the release, 4) settle
                 const p = throwP;
                 const startLean = team === 'player' ? aimLean(u.ammo, aimPower, aimAngleRad) : aimLean(u.ammo, 0.8, 0.6);
                 // heavy objects cock further back; a thrust (forward pose) barely cocks
                 const pose = throwPose(u.ammo);
-                const deep = startLean - (isHeavyThrow(u.ammo) ? 0.4 : pose === 'forward' ? 0.15 : 0.3);
-                const whip = pose === 'forward' ? 0.4 : pose === 'up' ? 0.3 : 0.68;
-                const cockEnd = relP * 0.55;
+                const deep = startLean - (isHeavyThrow(u.ammo) ? 0.5 : pose === 'forward' ? 0.25 : 0.4);
+                const whip = pose === 'forward' ? 0.5 : pose === 'up' ? 0.35 : 0.8;
+                const cockEnd = THROW_COCK / THROW_T, whipAt = THROW_WHIP / THROW_T, whipEnd = relP + 0.08;
                 if (p < cockEnd) {
                   const k = p / cockEnd;
                   upperAng = startLean + (deep - startLean) * (k * (2 - k));
-                } else if (p < relP + 0.12) {
-                  const k = (p - cockEnd) / (relP + 0.12 - cockEnd);
+                } else if (p < whipAt) {
+                  upperAng = deep; // held for a blink: the power is loaded
+                } else if (p < whipEnd) {
+                  const k = (p - whipAt) / (whipEnd - whipAt);
                   upperAng = deep + (whip - deep) * (k * k * (3 - 2 * k));
                 } else {
-                  const k = (p - relP - 0.12) / (1 - relP - 0.12);
+                  const k = (p - whipEnd) / (1 - whipEnd);
                   upperAng = whip * (1 - k) * (1 - k);
                 }
+              } else if (windK > 0) {
+                upperAng += (aimLean(u.ammo, 0.8, 0.6) - upperAng) * windK * windK * (3 - 2 * windK); // an enemy winding up
               } else if (isSelected && isAiming && turn === 'player' && !isResolvingShot) {
                 // pulled back with the power, and turned with the aim: aiming high leans the
                 // body back and up, aiming flat or low brings it forward over the throw
@@ -11007,11 +11078,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 upperAng = -0.06 + Math.sin(nowSec * 3) * 0.03 + Math.sin(nowSec * 7.3) * 0.008; // ready stance, a little restless
               }
               if (hurtK > 0) upperAng = 0;
+              const shade = u.alive && !isShootingNow && hurtK === 0 ? shadeK : 0;
+              if (shade > 0) upperAng *= 1 - shade; // (drawn in one piece: no seam shows through)
               const crewKey = 'crew_' + u.ammo;
               const spriteSize = heroDrawSize(team);
               // Standing heroes breathe and sway like the castle's; only far zoomed out (where that
               // motion can't be seen) is a still hero one copy of a small picture.
-              const still = isWarRig && overviewK > 0.6 && !isSelected && !isShootingNow && hurtK === 0 && !cheering ? heroSprite(crewKey, team === 'enemy') : null;
+              const still = isWarRig && overviewK > 0.6 && !isSelected && !isShootingNow && hurtK === 0 && !cheering && !windK ? heroSprite(crewKey, team === 'enemy') : null;
               if (still) {
                 const w = spriteSize * still.aspect;
                 if (roomOpen) putSprite(ctx, heroGlow(false), ux, uy + 15 + bob - spriteSize * 0.5, (spriteSize * 0.72) / 32);
@@ -11022,6 +11095,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 ctx.rotate(tilt);
                 if (squash !== 0) ctx.scale(1 + squash * 0.7, 1 - squash);
                 if (hurtK > 0 && Math.floor(nowSec * 22) % 2 === 0) ctx.globalAlpha = 0.45;
+                if (shade > 0) ctx.globalAlpha *= 1 - 0.5 * shade;
                 if (team === 'enemy') ctx.scale(-1, 1);
                 // Open room on your turn: a soft light behind each hero lifts them off the wall.
                 if (team === 'player' && showCutaway && u.alive) {
@@ -11110,8 +11184,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 // throw (its own sprite, or a coloured orb + badge for castle heroes), bobbing,
                 // spinning and glowing harder as the aim is pulled back.
                 const holdingShot = isShootingNow && throwP < relP;
-                if (holdingShot || (isSelected && !isShootingNow && turn === 'player' && !isResolvingShot && !winner)) {
-                  drawHandObject(team, u.ammo, spriteSize, team === 'player' ? aimPower : 0.8, isAiming || holdingShot ? (team === 'player' ? aimAngleRad : 0.6) : 0.5, isAiming || holdingShot, holdingShot ? throwP / relP : null, upperAng);
+                if (holdingShot || windK > 0 || (isSelected && !isShootingNow && turn === 'player' && !isResolvingShot && !winner)) {
+                  const up = isAiming || holdingShot || windK > 0;
+                  const whipK = holdingShot ? Math.max(0, (throwP - THROW_WHIP / THROW_T) / (relP - THROW_WHIP / THROW_T)) : null;
+                  drawHandObject(team, u.ammo, spriteSize, team === 'player' ? aimPower : 0.8, up ? (team === 'player' ? aimAngleRad : 0.6) : 0.5, up, whipK, upperAng);
                 }
                 ctx.restore(); // upper-body space
                 ctx.restore();
@@ -11138,7 +11214,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               }
 
               // War rig: box frame over the hero, so only the window shows it (selected box glows)
-              if (isWarRig && rigSeatNow && rigSeatNow.inBox && !(team === 'player' && showCutaway)) {
+              if (isWarRig && rigSeatNow && rigSeatNow.inBox && !onShow && !(team === 'player' && showCutaway)) {
                 drawRigBoxFrame(team, u.col, u.row, moveBob);
                 if (isSelected) {
                   const p = getRigBoxPlace(team, u.col, u.row, moveBob);
@@ -11806,6 +11882,26 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               ctx.restore();
             }
           }
+        }
+        // The streak the throwing hand leaves in the air: thin where it began, wide where it let go.
+        handTrail = handTrail.filter((q) => nowSec - q.t < 0.24);
+        for (const team of ['player', 'enemy']) {
+          const pts = handTrail.filter((q) => q.team === team);
+          if (pts.length < 2) continue;
+          ctx.save();
+          ctx.lineCap = 'round';
+          for (const [col, wide, al] of [[throwColor(pts[0].ammo), 0.62, 0.5], ['#fffbe6', 0.24, 0.85]]) {
+            ctx.strokeStyle = col;
+            for (let i = 1; i < pts.length; i++) {
+              ctx.globalAlpha = al * Math.max(0, 1 - (nowSec - pts[i].t) / 0.24);
+              ctx.lineWidth = Math.max(0.6, pts[i].s * wide * (i / (pts.length - 1)));
+              ctx.beginPath();
+              ctx.moveTo(pts[i - 1].x, pts[i - 1].y);
+              ctx.lineTo(pts[i].x, pts[i].y);
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
         }
         // 7. Styled Projectiles (Lit Bomb, Feathered Arrow, Iron Ball, Arcane Orb)
         for (const p of projectiles) {

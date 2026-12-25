@@ -12,6 +12,7 @@ import { TouchableOpacity } from './SoundTouchable';
 import { StandingHero } from './HeroCard';
 import { HeroCardsModal } from './HeroCardsModal';
 import HeroTryModal from './HeroTryModal';
+import { PopupFrame } from './GamePopup';
 import RimImage from './RimImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
@@ -1360,16 +1361,10 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         onRequestClose={() => setPickingSlotIdx(null)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <GameText style={styles.modalTitle}>Equip Unit</GameText>
-              <TouchableOpacity style={styles.modalClose} onPress={() => setPickingSlotIdx(null)} activeOpacity={0.85}>
-                <GameText style={styles.modalCloseText}>✕</GameText>
-              </TouchableOpacity>
-            </View>
-            <GameText style={styles.modalSubtitle}>
-              Slot {pickingSlotIdx !== null ? pickingSlotIdx + 1 : ''} • choose from your crew
-            </GameText>
+          <PopupFrame title="Equip Unit" width={480} onClose={() => setPickingSlotIdx(null)}>
+            <OutlineText style={styles.pickHint} strokeWidth={s(1.1)}>
+              {`Pick a hero for slot ${pickingSlotIdx !== null ? pickingSlotIdx + 1 : ''}`}
+            </OutlineText>
             <ScrollView style={styles.modalScroll} contentContainerStyle={styles.pickGrid} showsVerticalScrollIndicator={false}>
               {worldOwned.map((u) => {
                 const already = equippedIds.includes(u.defId);
@@ -1388,19 +1383,17 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                   >
                     <LinearGradient colors={RARITY_GRAD[rarityKey(u.defId)]} style={styles.tileFill} pointerEvents="none" />
                     <Image source={HERO_ICONS[u.defId]} style={styles.pickImg} resizeMode="contain" />
-                    <View style={styles.pickLvl}>
-                      <GameText style={styles.pickLvlText}>{u.level}</GameText>
-                    </View>
+                    <OutlineText style={styles.pickLvl} strokeWidth={s(1.2)}>{`LVL ${u.level}`}</OutlineText>
                     {already ? (
                       <View style={styles.pickUsedTag}>
-                        <GameText style={styles.pickUsedText}>IN CREW</GameText>
+                        <OutlineText style={styles.pickUsedText} strokeWidth={s(1)}>IN CREW</OutlineText>
                       </View>
                     ) : null}
                   </TouchableOpacity>
                 );
               })}
             </ScrollView>
-          </View>
+          </PopupFrame>
         </View>
       </Modal>
 
@@ -1697,44 +1690,23 @@ const RAW_STYLES = {
   collFootText: { color: '#FFFFFF', fontSize: 9.5 },
 
   // ================= MODALS =================
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(6,8,22,0.84)', justifyContent: 'center', alignItems: 'center', padding: 16 },
-  modalCard: {
-    width: '90%', maxWidth: 470, backgroundColor: '#1D2447', borderRadius: 14,
-    transform: [{ skewX: '-4deg' }],
-    borderWidth: 2.5, borderColor: '#4A5BA8',
-    borderTopWidth: 4, borderTopColor: '#FFB800',
-    paddingHorizontal: 16, paddingVertical: 12, gap: 8,
-  },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  modalTitle: { color: '#FFC21A', fontSize: 19, letterSpacing: 0.3 },
-  modalClose: {
-    width: 30, height: 28, borderRadius: 7, backgroundColor: '#C2621F',
-    transform: [{ skewX: '-6deg' }],
-    borderWidth: 2, borderColor: '#803A0A',
-    justifyContent: 'center', alignItems: 'center',
-  },
-  modalCloseText: { color: '#FFFFFF', fontSize: 12 },
-  modalSubtitle: { color: '#F3DFAF', fontSize: 9.5 },
-  modalScroll: { flexShrink: 1 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(6,10,24,0.6)', justifyContent: 'center', alignItems: 'center' },
+  modalScroll: { maxHeight: 256, marginBottom: 12 },
 
-  pickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingVertical: 2 },
+  pickHint: { color: '#D5E6EE', fontSize: 12.5, textAlign: 'center', marginTop: 13, marginBottom: 8 },
+  // five heroes in a row
+  pickGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 9, paddingHorizontal: 18, paddingVertical: 2 },
   pickTile: {
-    width: 62, height: 62, borderRadius: 9, overflow: 'hidden',
-    borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)',
+    width: 78, height: 84, borderRadius: 8, overflow: 'hidden',
+    borderWidth: 2, borderColor: '#DCE6FF', transform: [{ skewX: '-4deg' }],
     justifyContent: 'center', alignItems: 'center',
   },
-  pickTileUsed: { opacity: 0.45 },
+  pickTileUsed: { opacity: 0.5 },
+  pickImg: { width: 66, height: 66, marginTop: 8, transform: [{ skewX: '4deg' }] },
+  pickLvl: { position: 'absolute', top: 2, left: 0, right: 0, textAlign: 'center', color: '#FFFFFF', fontSize: 11 },
   pickUsedTag: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 1,
-    backgroundColor: 'rgba(11,21,24,0.8)', alignItems: 'center',
+    position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 2,
+    backgroundColor: 'rgba(16,22,48,0.88)', alignItems: 'center',
   },
-  pickUsedText: { color: '#FFFFFF', fontSize: 7.5 },
-  pickImg: { width: 44, height: 44 },
-  pickLvl: {
-    position: 'absolute', top: 1, right: 1, minWidth: 14, height: 14, borderRadius: 4,
-    backgroundColor: '#F4F7FF', borderWidth: 1.5, borderColor: '#53B6FF',
-    justifyContent: 'center', alignItems: 'center',
-  },
-  pickLvlText: { color: '#0B1518', fontSize: 7.5 },
-
+  pickUsedText: { color: '#FFFFFF', fontSize: 10 },
 } as const;

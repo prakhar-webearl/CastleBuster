@@ -58,6 +58,8 @@ export const CREW_PORTRAITS: Record<AmmoType, any> = {
 
 
 interface VsMatchupBannerProps {
+  playerName: string;
+  playerAvatar: AmmoType;
   playerTrophies: number;
   enemyName: string;
   enemyTrophies: number;
@@ -78,6 +80,8 @@ interface VsMatchupBannerProps {
 // blue (you) / red (enemy) tint split by a slanted black line, with a VS badge slammed in
 // the middle and each side's name plate and heroes on top.
 export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
+  playerName,
+  playerAvatar,
   playerTrophies,
   enemyName,
   enemyTrophies,
@@ -233,10 +237,10 @@ export const VsMatchupBanner: React.FC<VsMatchupBannerProps> = ({
       <Animated.View style={[styles.plateLeft, { transform: [{ translateY: plateY }] }]}>
         <View style={[styles.plate, styles.plateBlue]}>
           <View style={[styles.avatar, styles.avatarBlue]}>
-            <Image source={HERO_ICONS[playerCrew[0]?.ammo ?? 'iron_ball']} style={styles.avatarImg} resizeMode="contain" />
+            <Image source={HERO_ICONS[playerAvatar]} style={styles.avatarImg} resizeMode="contain" />
           </View>
           <View style={styles.plateText}>
-            <Text style={styles.nameText} numberOfLines={1}>Commander</Text>
+            <Text style={styles.nameText} numberOfLines={1}>{playerName}</Text>
             <IconLabel icon="trophy" size={s(14)} textStyle={styles.trophyText}>{playerTrophies}</IconLabel>
           </View>
         </View>

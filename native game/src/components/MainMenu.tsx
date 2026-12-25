@@ -26,12 +26,12 @@ import { AppText as Text, GameText, HudStrokeText as OutlineText } from './GameT
 import { CastleIcon, CogIcon, CoinIcon, GemIcon, GiftIcon, ICON_IMAGES, IconLabel, KnightIcon, LockIcon, MailIcon, SwordsIcon, TrophyIcon, TrophyPodiumIcon, WoodIcon } from './MenuIcons';
 import { NATIVE_DRIVER } from '../utils/animation';
 import HomeRewardFx, { HomeRewardDelta, RewardKey, RewardTargets } from './HomeRewardFx';
-import { BATTLE_POWERS_ON, GEM_PACKS, GemPack, POWER_PACKS, PowerPack } from '../features/economy/gemShop';
-import { PowerIcon } from './PowerIcons';
+import { BATTLE_POWERS_ON, GemPack, PowerPack } from '../features/economy/gemShop';
 import { GrantedCard } from '../features/units/heroCards';
 import { HeroCard, HeroCardBack } from './HeroCard';
 import { HeroSky, HeroTouch } from './HeroTouch';
 import { HeroCardsModal } from './HeroCardsModal';
+import { GemShopPopup, GemShopTab } from './GemShopPopup';
 import { MailboxModal } from './MailboxModal';
 import { TasksIcon } from './QuestsScreen';
 import SettingsPanel from './SettingsPanel';
@@ -678,6 +678,9 @@ interface MainMenuProps {
   onOpenRoad: () => void;
   onOpenLeaderboard: () => void;
   onOpenProfile?: () => void;
+  /** Name and picture picked on the Profile page. */
+  playerName?: string;
+  playerAvatar?: AmmoType;
   unitsBadgeCount?: number;
   castleBadgeCount?: number;
   roadBadgeCount?: number;
@@ -688,7 +691,8 @@ interface MainMenuProps {
   onSwitchLevel?: () => void;
   /** Epoch ms when the next Daily Reward can be claimed. */
   dailyReadyAt?: number;
-  onClaimDaily?: () => void;
+  onClaimDaily?: () => boolean;
+  dailyReward?: { coins: number; wood: number; gems: number };
   /** Daily + weekly quests ready to claim (red badge on QUESTS). */
   questsReady?: number;
   onOpenQuests?: () => void;
@@ -735,6 +739,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onOpenRoad,
   onOpenLeaderboard,
   onOpenProfile,
+  playerName = 'Commander',
+  playerAvatar = 'iron_ball',
   unitsBadgeCount = 0,
   castleBadgeCount = 0,
   roadBadgeCount = 0,
@@ -744,6 +750,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onSwitchLevel,
   dailyReadyAt = 0,
   onClaimDaily,
+  dailyReward = { coins: 0, wood: 0, gems: 0 },
   questsReady = 0,
   onOpenQuests,
   rewardFx = null,
@@ -833,9 +840,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const shownTrophies = Math.max(0, trophies - fxPending.trophies);
   const [crewModalOpen, setCrewModalOpen] = useState(false);
   const [cardsOpen, setCardsOpen] = useState(false);
-  const [shopOpen, setShopOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState<GemShopTab | null>(null);
   const tasksReady = questsReady;
-  const [shopTab, setShopTab] = useState<'coins' | 'wood' | 'powers'>('coins');
   const [infoModalOpen, setInfoModalOpen] = useState(false);
   const [mailOpen, setMailOpen] = useState(false);
 
@@ -1316,7 +1322,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   // later levels stay below the top bar. (The castle floor scale doesn't apply to it.)
   // (the castle rig is tall: its towers may rise up to just under the arena banner)
   const rigHeroBox = { maxW: s(430), maxH: s(232) };
-  const leadHeroSprite = isRigMode ? CREW_SPRITES.scrap_raider : CREW_SPRITES.iron_ball;
   // Card stack on the left: the waiting cards first, else the hero closest to an upgrade.
   // Adapt top offset and width on shorter screens so it never touches the Forge NEW bubble.
   const waitingCards = readyHeroCards.length + pendingCards.reduce((n, p) => n + p.count, 0);
@@ -1382,7 +1387,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             >
               <View style={styles.playerInnerBevel} pointerEvents="none" />
               <View style={styles.playerAvatarFrame}>
-                <Image source={leadHeroSprite} style={styles.playerAvatarImg} resizeMode="contain" />
+                <Image source={CREW_SPRITES[playerAvatar]} style={styles.playerAvatarImg} resizeMode="contain" />
               </View>
               <View style={styles.playerInfo}>
                 <View style={styles.playerWatermarkWrap} pointerEvents="none">
@@ -1393,7 +1398,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     <Polygon points="12,2 15.5,9 15.5,16 18,19 14,18 12,21 10,18 6,19 8.5,16 8.5,9" fill="#092136" transform="rotate(38 12 12)" />
                   </Svg>
                 </View>
-                <OutlineText style={styles.playerName} strokeWidth={s(1.6)} numberOfLines={1}>COMMANDER</OutlineText>
+                <OutlineText style={styles.playerName} strokeWidth={s(1.6)} numberOfLines={1}>{playerName.toUpperCase()}</OutlineText>
                 <View style={styles.playerMetaRow}>
                   <View style={styles.playerRankWrap}>
                     <View style={styles.rankGem} />
@@ -1426,7 +1431,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 const fxKey = key === 'coins' || key === 'wood' ? key : null;
                 const counting = fxKey !== null && fxPending[fxKey] !== 0;
                 return (
-                  <TouchableOpacity key={key} activeOpacity={0.85} onPress={() => setShopOpen(true)}>
+                  <TouchableOpacity key={key} activeOpacity={0.85} onPress={() => setShopOpen(key === 'wood' ? 'wood' : 'coins')}>
                   <Animated.View
                     ref={fxKey ? fxRefs[fxKey] : undefined}
                     style={fxKey ? [styles.resPill, { transform: [{ scale: fxBump[fxKey] }] }] : styles.resPill}
@@ -1436,7 +1441,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       {/* the gem art fills its square more than the coin does: drawn smaller to match */}
                       <Icon size={key === 'gems' ? s(31) : s(36)} />
                     </View>
-                    <OutlineText style={counting ? [styles.resVal, { color: '#7CFF6B' }] : styles.resVal} strokeWidth={s(1.4)}>
+                    <OutlineText style={counting ? [styles.resVal, { color: '#7CFF6B' }] : styles.resVal} strokeWidth={s(1.4)} numberOfLines={1} ellipsizeMode="clip">
                       {formatAmount(value)}
                     </OutlineText>
                     <View style={styles.resPlus} pointerEvents="none">
@@ -2110,7 +2115,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 style={({ pressed }) => [styles.levelBtn, pressed && styles.pressedSkew]}
                 onPress={onSwitchLevel}
                 accessibilityRole="button"
-                accessibilityLabel="Change level"
+                accessibilityLabel={gameMode === 'madmax' ? 'Go to Castle' : 'Go to Mad Max'}
               >
                 <LinearGradient
                   colors={NAVY}
@@ -2185,82 +2190,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         </Animated.View>
 
         {/* ==================== GEM SHOP ==================== */}
-        <Modal visible={shopOpen} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => setShopOpen(false)}>
-          <View style={styles.modalBackdrop}>
-            <View style={styles.shopCardWrap}>
-              <LinearGradient colors={['#2A5E72', '#1B4252']} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
-              <View style={styles.shopHeader}>
-                <GameText style={styles.shopTitle}>GEM SHOP</GameText>
-                <View style={styles.shopGemPill}>
-                  <GemIcon size={s(18)} />
-                  <Text style={styles.shopGemText}>{formatAmount(gems)}</Text>
-                </View>
-                <TouchableOpacity style={styles.modalClose} onPress={() => setShopOpen(false)}>
-                  <Text style={styles.modalCloseText}>✕</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.shopTabs}>
-                {([
-                  { id: 'coins', label: 'COINS' },
-                  { id: 'wood', label: 'WOOD' },
-                  { id: 'powers', label: 'POWERS' },
-                ] as const).filter((t) => t.id !== 'powers' || BATTLE_POWERS_ON).map((t) => {
-                  const on = shopTab === t.id;
-                  return (
-                    <TouchableOpacity
-                      key={t.id}
-                      style={[styles.shopTab, on && styles.shopTabOn]}
-                      activeOpacity={0.85}
-                      onPress={() => setShopTab(t.id)}
-                    >
-                      {t.id === 'coins' ? <CoinIcon size={s(16)} /> : t.id === 'wood' ? <WoodIcon size={s(16)} /> : <PowerIcon kind="shield" size={s(16)} />}
-                      <Text style={[styles.shopTabText, on && styles.shopTabTextOn]}>{t.label}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <View style={styles.shopGrid}>
-                {(shopTab === 'powers' ? POWER_PACKS : GEM_PACKS.filter((p) => p.kind === shopTab)).map((p) => {
-                  const afford = gems >= p.gems;
-                  const isPower = p.kind === 'shield' || p.kind === 'bomb';
-                  const have = p.kind === 'shield' ? powerInv.shield : p.kind === 'bomb' ? powerInv.bomb : 0;
-                  return (
-                    <TouchableOpacity
-                      key={p.id}
-                      style={styles.shopTile}
-                      activeOpacity={0.85}
-                      disabled={!afford}
-                      onPress={() => {
-                        if (isPower) onBuyPowerPack && onBuyPowerPack(p as PowerPack);
-                        else onBuyGemPack && onBuyGemPack(p as GemPack);
-                      }}
-                    >
-                      {p.tag ? (
-                        <View style={styles.shopTag}><Text style={styles.shopTagText}>{p.tag}</Text></View>
-                      ) : null}
-                      <View style={styles.shopIconWrap}>
-                        {p.kind === 'coins' ? <CoinIcon size={s(30)} /> : p.kind === 'wood' ? <WoodIcon size={s(30)} /> : <PowerIcon kind={p.kind as 'shield' | 'bomb'} size={s(30)} />}
-                      </View>
-                      <OutlineText style={styles.shopAmount} strokeWidth={s(1.1)}>{isPower ? `x${p.amount}` : p.amount}</OutlineText>
-                      {isPower ? <Text style={styles.shopOwned}>Have {have}</Text> : null}
-                      <View style={[styles.shopPrice, !afford && styles.shopPriceOff]}>
-                        <GemIcon size={s(14)} />
-                        <Text style={styles.shopPriceText}>{p.gems}</Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <Text style={styles.shopNote}>
-                {shopTab === 'powers' ? 'Shield & bomb stay in your stock until used in battle.' : 'Get gems from the daily reward and the Trophy Road.'}
-              </Text>
-            </View>
-          </View>
-        </Modal>
-
+        <GemShopPopup
+          open={shopOpen}
+          gems={gems}
+          powerInv={powerInv}
+          onBuyGemPack={onBuyGemPack}
+          onBuyPowerPack={onBuyPowerPack}
+          onClose={() => setShopOpen(null)}
+        />
 
         <HeroCardsModal
           visible={cardsOpen}
@@ -2278,6 +2215,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           visible={mailOpen}
           dailyReady={dailyReady}
           dailyLabel={dailyLabel}
+          dailyReward={dailyReward}
+          have={{ coins, wood, gems }}
           onClaimDaily={onClaimDaily}
           onClose={() => setMailOpen(false)}
         />
@@ -2499,7 +2438,7 @@ const RAW_STYLES = {
     width: 36, height: 36, marginLeft: -15, marginRight: 4,
     justifyContent: 'center', alignItems: 'center',
   },
-  resVal: { fontSize: 15, color: '#FFFFFF', letterSpacing: 0.3, flex: 1, textAlign: 'center' },
+  resVal: { fontSize: 15, color: '#FFFFFF', letterSpacing: 0.3, flexGrow: 1, flexShrink: 0, textAlign: 'center' },
 
   // Hexagon, bar and reward/claim button share one centre line. The trophy
   // tab floats above the bar so it does not push the bar off that line.
@@ -2879,53 +2818,6 @@ const RAW_STYLES = {
     alignItems: 'center', justifyContent: 'center',
   },
   resPlusText: { color: '#fff', fontSize: 14, fontWeight: '900', lineHeight: 16 },
-  shopCardWrap: {
-    width: 430, maxWidth: '94%', borderRadius: 16, overflow: 'hidden',
-    borderWidth: 2.5, borderColor: '#6FBAD2',
-    paddingHorizontal: 14, paddingBottom: 12,
-  },
-  shopHeader: {
-    flexDirection: 'row', alignItems: 'center', marginHorizontal: -14, paddingHorizontal: 14, paddingVertical: 8,
-    backgroundColor: 'rgba(10,30,40,0.55)', borderBottomWidth: 2, borderBottomColor: '#6FBAD2',
-  },
-  shopTitle: { color: '#FFC21A', fontSize: 17, letterSpacing: 0.6 },
-  shopGemPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto', marginRight: 10,
-    backgroundColor: 'rgba(8,12,40,0.6)', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 3,
-  },
-  shopGemText: { color: '#E9D5FF', fontSize: 14, fontWeight: '900' },
-  shopTabs: { flexDirection: 'row', gap: 6, marginTop: 10, marginBottom: 10 },
-  shopTab: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
-    paddingVertical: 6, borderRadius: 10, backgroundColor: 'rgba(10,30,40,0.5)',
-    borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.08)',
-  },
-  shopTabOn: { backgroundColor: '#E07A2E', borderColor: '#7A3510' },
-  shopTabText: { color: '#9CC3D3', fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
-  shopTabTextOn: { color: '#FFFFFF' },
-  shopGrid: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
-  shopTile: {
-    width: 92, alignItems: 'center', paddingTop: 10, paddingBottom: 8, borderRadius: 12,
-    backgroundColor: '#143644', borderWidth: 2, borderColor: '#6FBAD2',
-  },
-  shopIconWrap: {
-    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-  },
-  shopTag: {
-    position: 'absolute', top: -8, zIndex: 2, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 6,
-    backgroundColor: '#22C55E', borderWidth: 1.5, borderColor: '#14532D',
-  },
-  shopTagText: { color: '#fff', fontSize: 7.5, fontWeight: '900', letterSpacing: 0.3 },
-  shopAmount: { color: '#FFE27A', fontSize: 15, marginTop: 3 },
-  shopOwned: { color: '#94CEEA', fontSize: 9, fontWeight: '800' },
-  shopPrice: {
-    flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 5, paddingHorizontal: 9, paddingVertical: 2,
-    borderRadius: 9, backgroundColor: '#7C3AED', borderWidth: 1.5, borderColor: '#3B0764',
-  },
-  shopPriceOff: { backgroundColor: '#4B5563', borderColor: '#8FA3B5' },
-  shopPriceText: { color: '#fff', fontSize: 12, fontWeight: '900' },
-  shopNote: { color: '#94CEEA', fontSize: 10, fontWeight: '700', textAlign: 'center', marginTop: 10 },
   rosterEmpty: { color: '#CBD5E1', fontSize: 12, fontWeight: '700', textAlign: 'center', paddingVertical: 18 },
   devBox: {},
   devTitle: { color: '#FACC15', fontSize: 11, marginBottom: 6 },

@@ -24,7 +24,7 @@ export function TouchableOpacity({
   disabled,
   sound,
   ...rest
-}: TouchableOpacityProps & SoundProp) {
+}: TouchableOpacityProps & SoundProp & { ref?: React.Ref<React.ComponentRef<typeof RNTouchableOpacity>> }) {
   const handlePress = React.useCallback<NonNullable<TouchableOpacityProps['onPress']>>(
     (event) => {
       if (!disabled) playSfx(sound ?? 'tap');

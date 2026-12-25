@@ -1,9 +1,9 @@
 import React, { memo, useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { TouchableOpacity } from './SoundTouchable';
+import { SoundPressable, TouchableOpacity } from './SoundTouchable';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
-import { IconLabel } from './MenuIcons';
+import { IconLabel, ResIcon } from './MenuIcons';
 import { AppText as Text, GameText, HudStrokeText } from './GameText';
 import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Rect, Stop } from 'react-native-svg';
 import { FlatFill } from './FlatFill';
@@ -75,7 +75,7 @@ const driveStyles = {
 
 /** Magnifier button: "-" shows both forts, "+" goes back to your own. */
 const ZoomButton: React.FC<{ zoomedOut: boolean; onPress: () => void }> = ({ zoomedOut, onPress }) => (
-  <Pressable
+  <SoundPressable
     onPress={onPress}
     accessibilityRole="button"
     accessibilityLabel={zoomedOut ? 'Zoom in' : 'Zoom out'}
@@ -100,7 +100,7 @@ const ZoomButton: React.FC<{ zoomedOut: boolean; onPress: () => void }> = ({ zoo
         </View>
       </View>
     )}
-  </Pressable>
+  </SoundPressable>
 );
 
 const zoomStyles = {
@@ -116,6 +116,8 @@ const CASTLE_RED = require('../../assets/common/icons/castle_red.webp');
 const HINT_BATTLES = 3;
 
 interface BattleHUDProps {
+  playerName: string;
+  playerAvatar: AmmoType;
   state: BattleState;
   /** Bonus goal of this battle; `ok` = still met. */
   goal?: { text: string; coins: number; ok: boolean };
@@ -357,6 +359,8 @@ const EnemyRoster = memo<{ crew: NonNullable<BattleState['enemyCrew']>; screenH:
 });
 
 export const BattleHUD: React.FC<BattleHUDProps> = ({
+  playerName,
+  playerAvatar,
   state,
   goal,
   playerTrophies,
@@ -420,10 +424,10 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
         {/* Player / enemy name plates */}
         <View style={[styles.hudPlate, styles.hudPlateLeft]} pointerEvents="none">
           <View style={[styles.hudAvatar, styles.hudAvatarBlue]}>
-            <Image source={HERO_ICONS.iron_ball} style={styles.hudAvatarImg} resizeMode="contain" />
+            <Image source={HERO_ICONS[playerAvatar]} style={styles.hudAvatarImg} resizeMode="contain" />
           </View>
           <View style={[styles.hudNameBox, styles.hudNameBoxBlue]}>
-            <GameText style={styles.hudName} numberOfLines={1}>Commander</GameText>
+            <GameText style={styles.hudName} numberOfLines={1}>{playerName}</GameText>
             <IconLabel icon="trophy" size={s(16)} textStyle={styles.hudTrophy} TextComponent={GameText} style={{ justifyContent: 'flex-start' }} before={playerTrophies} />
           </View>
         </View>
@@ -479,7 +483,8 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
 
       {goal && !state.winner && (
         <View style={[styles.goalChip, goal.ok ? styles.goalChipOn : styles.goalChipOff]} pointerEvents="none">
-          <Text style={styles.goalChipText} numberOfLines={1}>{`${goal.ok ? '🎯' : '✕'} ${goal.text}  ${goal.ok ? `+${goal.coins} 🪙` : ''}`.trim()}</Text>
+          <Text style={styles.goalChipText} numberOfLines={1}>{`${goal.ok ? '🎯' : '✕'} ${goal.text}${goal.ok ? `  +${goal.coins}` : ''}`}</Text>
+          {goal.ok && <ResIcon name="coin" size={14} style={{ marginLeft: 3 }} />}
         </View>
       )}
 
@@ -894,7 +899,7 @@ const RAW_STYLES = {
     alignItems: 'flex-end',
     gap: 14,
   },
-  goalChip: { position: 'absolute', left: 12, top: 80, zIndex: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, borderWidth: 2 },
+  goalChip: { position: 'absolute', flexDirection: 'row', alignItems: 'center', left: 12, top: 80, zIndex: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, borderWidth: 2 },
   goalChipOn: { backgroundColor: '#2E8B3A', borderColor: '#B5F5A8' },
   goalChipOff: { backgroundColor: '#3B525D', borderColor: '#8FA3B5' },
   goalChipText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
@@ -1173,7 +1178,7 @@ function GadgetButton({ kind, charges, active, onPress, buyPrice, canAfford, onB
       </FlatFill>
       {buyable ? (
         <View style={[gadgetStyles.buyTag, !canAfford && gadgetStyles.badgeUsed]} pointerEvents="none">
-          <Text style={gadgetStyles.buyText}>💎{buyPrice}</Text>
+          <IconLabel icon="gem" size={12} textStyle={gadgetStyles.buyText}>{buyPrice}</IconLabel>
         </View>
       ) : (
         <View style={[gadgetStyles.badge, used && gadgetStyles.badgeUsed]} pointerEvents="none">

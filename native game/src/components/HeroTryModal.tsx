@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { getGameSettings } from '../utils/gameSettings';
-import { Modal, Platform, View } from 'react-native';
+import { Modal, Platform, StyleSheet, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Path } from 'react-native-svg';
 import { WebView } from 'react-native-webview';
 import { TouchableOpacity } from './SoundTouchable';
-import { GameText } from './GameText';
+import { HudStrokeText as OutlineText } from './GameText';
 import { ENGINE_HTML } from '../game/engineHtml';
 import { ARENA_BACKGROUND_URIS } from '../game/arenaBackgrounds';
 import { PAINTED_BG_URIS } from '../features/arenas/roadJungleBg';
@@ -32,7 +34,7 @@ const NativeWebView = WebView as unknown as React.ComponentType<any>;
 
 /** Where the tried Mad Max hero stands: the start War Rig's first seat. */
 const RIG_SEATS = getRigCrewCoords(normalizeRigCrewBoxes(null as any, DEFAULT_RIG_BOXES), DEFAULT_RIG_BOXES);
-const TRY_AGAIN_MS = 1400;
+const TRY_AGAIN_MS = 900;
 /** Mad Max: the enemy tank carries Mad Max heroes (a castle hero never rides a rig). */
 const TRY_RIG_ARENA = 29;
 const ENEMY_RIG_BOXES = getEnemyRigBoxes(TRY_RIG_ARENA);
@@ -111,7 +113,8 @@ export const HeroTryModal: React.FC<HeroTryModalProps> = ({ visible, heroId, her
       if (msg.type === 'SFX') playSfx(msg.name);
       else if (msg.type === 'SFX_PREPARE') prepareSfx(msg.names);
       else if (msg.type === 'PRACTICE_DONE') {
-        // a moment to see what the throw did, then the try starts over
+        // a moment to see what the throw did (the camera stays on it), then the try starts over
+        // and only then the camera comes in on your hero
         if (resetTimer.current) clearTimeout(resetTimer.current);
         resetTimer.current = setTimeout(startPractice, TRY_AGAIN_MS);
       }
@@ -145,11 +148,13 @@ export const HeroTryModal: React.FC<HeroTryModalProps> = ({ visible, heroId, her
   return (
     <Modal visible={visible && !!heroId} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={close}>
       <View style={styles.backdrop}>
-        <View style={styles.card}>
-          <View style={styles.header}>
-            <GameText style={styles.title} numberOfLines={1}>{`TRY  •  ${heroName.toUpperCase()}`}</GameText>
-            <GameText style={styles.hint} numberOfLines={1}>Drag back to aim, let go to throw</GameText>
+        <View style={styles.wrap}>
+          {/* title tab */}
+          <View style={styles.tab}>
+            <OutlineText style={styles.tabText} strokeWidth={s(1.8)} numberOfLines={1}>{`Try ${heroName}`}</OutlineText>
           </View>
+          {/* the slanted frame is only behind the game window, which itself stays straight */}
+          <LinearGradient colors={['rgba(36, 46, 86, 0.96)', 'rgba(22, 28, 58, 0.97)']} style={styles.card} />
           <View style={styles.stage}>
             {visible && heroId ? (
               Platform.OS === 'web' ? (
@@ -178,8 +183,12 @@ export const HeroTryModal: React.FC<HeroTryModalProps> = ({ visible, heroId, her
               )
             ) : null}
           </View>
-          <TouchableOpacity style={styles.closeBtn} onPress={close} activeOpacity={0.85}>
-            <GameText style={styles.closeText}>✕</GameText>
+          <OutlineText style={styles.hint} strokeWidth={s(1.1)} numberOfLines={1}>Drag back to aim, let go to throw</OutlineText>
+          <TouchableOpacity style={styles.close} sound="back" onPress={close} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Close">
+            <Svg width={s(18)} height={s(18)} viewBox="0 0 24 24" style={{ transform: [{ skewX: '6deg' }] }}>
+              <Path d="M 5,5 L 19,19 M 19,5 L 5,19" stroke="#060810" strokeWidth={6.5} strokeLinecap="round" />
+              <Path d="M 5,5 L 19,19 M 19,5 L 5,19" stroke="#FFFFFF" strokeWidth={4} strokeLinecap="round" />
+            </Svg>
           </TouchableOpacity>
         </View>
       </View>
@@ -187,44 +196,33 @@ export const HeroTryModal: React.FC<HeroTryModalProps> = ({ visible, heroId, her
   );
 };
 
-const RAW_STYLES = {
-  backdrop: { flex: 1, backgroundColor: 'rgba(6, 10, 20, 0.78)', alignItems: 'center' as const, justifyContent: 'center' as const },
+// frame, tab and close button: as in the Upgrade popup (HeroUpgradePopup) and LevelsPopup
+const RAW_STYLES = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: 'rgba(6,10,24,0.6)', alignItems: 'center', justifyContent: 'center' },
+  wrap: { width: '86%', height: '95%', paddingTop: 46, paddingHorizontal: 24, paddingBottom: 7, alignItems: 'center' },
+  tab: {
+    position: 'absolute', top: 0, zIndex: 2, minWidth: 160, height: 36, paddingHorizontal: 22,
+    backgroundColor: '#060810', borderTopLeftRadius: 10, borderTopRightRadius: 10,
+    borderWidth: 2, borderBottomWidth: 0, borderColor: '#04060B',
+    alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-6deg' }],
+  },
+  tabText: { fontSize: 18, color: '#FFFFFF', transform: [{ skewX: '6deg' }] },
   card: {
-    width: '88%' as const,
-    height: '88%' as const,
-    borderRadius: 14,
-    borderWidth: 3,
-    borderColor: '#38BDF8',
-    backgroundColor: '#14203A',
-    overflow: 'hidden' as const,
+    position: 'absolute', top: 34, left: 0, right: 0, bottom: 0,
+    borderRadius: 12, borderWidth: 2.5, borderColor: '#080B14', transform: [{ skewX: '-5deg' }],
   },
-  header: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-    paddingLeft: 14,
-    paddingRight: 54,
-    paddingVertical: 6,
-    backgroundColor: '#1E3A66',
+  stage: {
+    flex: 1, width: '100%', borderRadius: 10, overflow: 'hidden',
+    borderWidth: 2, borderColor: '#4A5FA8', backgroundColor: '#0E1626',
   },
-  title: { color: '#FFFFFF', fontSize: 15, letterSpacing: 0.8, flexShrink: 1 },
-  hint: { color: '#BAE6FD', fontSize: 10, marginLeft: 10 },
-  stage: { flex: 1, backgroundColor: '#0E1626' },
   webview: { flex: 1, backgroundColor: 'transparent' },
-  closeBtn: {
-    position: 'absolute' as const,
-    top: 4,
-    right: 6,
-    width: 38,
-    height: 30,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: '#FCA5A5',
-    backgroundColor: '#DC2626',
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
+  hint: { color: '#D5E6EE', fontSize: 11.5, marginTop: 5 },
+  close: {
+    position: 'absolute', top: 12, right: -20, width: 38, height: 38, borderRadius: 8, zIndex: 3,
+    backgroundColor: '#252B3D', borderWidth: 2, borderBottomWidth: 3.5,
+    borderColor: '#060810', borderTopColor: '#4A5678',
+    transform: [{ skewX: '-6deg' }], alignItems: 'center', justifyContent: 'center',
   },
-  closeText: { color: '#FFFFFF', fontSize: 15 },
-};
+});
 
 export default HeroTryModal;

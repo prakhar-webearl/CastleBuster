@@ -4,15 +4,18 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Polygon, Rect, Stop } from 'react-native-svg';
-import { OwnedUnit } from '../features/units/unitsRules';
+import { PlayerProfile, PROFILE_BADGE_IDS, PROFILE_BADGE_MAX, PROFILE_NAME_MAX, ProfileBadgeId, toggleBadge } from '../features/profile';
+import unitsConfigJson from '../features/units/unitsConfig.json';
+import { ALL_HERO_IDS, getHeroWorld, OwnedUnit } from '../features/units/unitsRules';
 import { AmmoType } from '../types/game';
 import { AppText as Text, GAME_FONT, GameText, HudStrokeText as OutlineText } from './GameText';
 import { ResIcon } from './MenuIcons';
+import { TouchableOpacity } from './SoundTouchable';
+import { CREW_PORTRAITS } from './VsMatchupBanner';
 
 const PROFILE_ICONS = {
   battles: require('../../assets/profile_icons/battles.png'),
@@ -91,28 +94,11 @@ const ShieldSvg = ({ size = 24 }: { size?: number }) => (
   </Svg>
 );
 
-const AVATAR_CHOICES: { id: AmmoType; name: string; src: any }[] = [
-  { id: 'iron_ball', name: 'Iron Cannoneer', src: require('../../assets/heroes/castle/crew_iron_ball.webp') },
-  { id: 'goblin_bomber', name: 'Goblin Bomber', src: require('../../assets/heroes/castle/crew_goblin_bomber.webp') },
-  { id: 'archer', name: 'Archer', src: require('../../assets/heroes/castle/crew_archer.webp') },
-  { id: 'wizard', name: 'Wizard', src: require('../../assets/heroes/castle/crew_wizard.webp') },
-  { id: 'frost_golem', name: 'Frost Golem', src: require('../../assets/heroes/castle/crew_frost_golem.webp') },
-  { id: 'pyro_drake', name: 'Pyro Drake', src: require('../../assets/heroes/castle/crew_pyro_drake.webp') },
-  { id: 'venomfin_reaver', name: 'Venomfin Reaver', src: require('../../assets/heroes/castle/crew_venomfin_reaver.webp') },
-  { id: 'kraken_corsair', name: 'Kraken Corsair', src: require('../../assets/heroes/castle/crew_kraken_corsair.webp') },
-  { id: 'lurefin_siren', name: 'Lurefin Siren', src: require('../../assets/heroes/castle/crew_lurefin_siren.webp') },
-  { id: 'cactus_gunslinger', name: 'Cactus Gunslinger', src: require('../../assets/heroes/castle/crew_cactus_gunslinger.webp') },
-  { id: 'harpy_warrior', name: 'Storm Harpy', src: require('../../assets/heroes/castle/crew_harpy_warrior.webp') },
-  { id: 'lava_golem', name: 'Lava Golem', src: require('../../assets/heroes/castle/crew_lava_golem.webp') },
-  { id: 'mantis_blade', name: 'Mantis Blade', src: require('../../assets/heroes/castle/crew_mantis_blade.webp') },
-  { id: 'mummy_pharaoh', name: 'Mummy Pharaoh', src: require('../../assets/heroes/castle/crew_mummy_pharaoh.webp') },
-  { id: 'pumpkin_scarecrow', name: 'Pumpkin Scarecrow', src: require('../../assets/heroes/castle/crew_pumpkin_scarecrow.webp') },
-  { id: 'scorpion_queen', name: 'Scorpion Queen', src: require('../../assets/heroes/castle/crew_scorpion_queen.webp') },
-  { id: 'sea_queen', name: 'Pearl Sea Queen', src: require('../../assets/heroes/castle/crew_sea_queen.webp') },
-  { id: 'sea_witch', name: 'Jelly Sea Witch', src: require('../../assets/heroes/castle/crew_sea_witch.webp') },
-  { id: 'serpent_harpy', name: 'Serpent Harpy', src: require('../../assets/heroes/castle/crew_serpent_harpy.webp') },
-  { id: 'snail_warrior', name: 'Snail Warlock', src: require('../../assets/heroes/castle/crew_snail_warrior.webp') },
-];
+const HERO_NAMES = unitsConfigJson.units as Record<string, { name: string }>;
+/** Every hero of both levels, castle ones first. */
+const AVATAR_CHOICES: { id: AmmoType; name: string; src: any }[] = (['castle', 'madmax'] as const)
+  .flatMap((world) => ALL_HERO_IDS.filter((id) => getHeroWorld(id) === world))
+  .map((id) => ({ id, name: HERO_NAMES[id]?.name ?? id, src: CREW_PORTRAITS[id] }));
 
 const BANNER_COLORS = [
   { id: 'blue', colors: ['#175073', '#0D314B'] as const, border: '#3B82AA' },
@@ -121,10 +107,23 @@ const BANNER_COLORS = [
   { id: 'gold', colors: ['#CA8A04', '#A16207'] as const, border: '#FACC15' },
 ];
 
+const BADGE_ART: Record<ProfileBadgeId, any> = {
+  1: PROFILE_ICONS.trophy,
+  10: PROFILE_ICONS.battles,
+  100: null, // (the castle icon)
+  1000: PROFILE_ICONS.wins,
+};
+const BadgeIcon = ({ id, size }: { id: ProfileBadgeId; size: number }) =>
+  BADGE_ART[id] ? <Image source={BADGE_ART[id]} style={{ width: size, height: size }} resizeMode="contain" /> : <ResIcon name="castle" size={size} />;
+
 const EMOTE_POOL = ['😈', '😂', '💀', '😭', '😡', '🔥', '😎', '👑', '💥', '🛡️', '⚔️', '🎉'];
 
 interface ProfileScreenProps {
-  playerName?: string;
+  profile: PlayerProfile;
+  /** Picture shown now (the picked one, or the level's default hero). */
+  avatar: AmmoType;
+  /** Every pick goes straight to the game, which saves it. */
+  onChangeProfile: (change: Partial<PlayerProfile>) => void;
   trophies: number;
   ownedUnits: OwnedUnit[];
   equippedIds: (AmmoType | null)[];
@@ -133,7 +132,9 @@ interface ProfileScreenProps {
 }
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
-  playerName: initialName = 'Commander',
+  profile,
+  avatar: selectedAvatar,
+  onChangeProfile,
   trophies,
   ownedUnits,
   equippedIds,
@@ -142,13 +143,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 }) => {
   const [subView, setSubView] = useState<'main' | 'customize' | 'emotes'>('main');
   const [customTab, setCustomTab] = useState<'avatars' | 'banners' | 'badges'>('avatars');
-  const [name, setName] = useState(initialName);
+  const { name, banner: selectedBanner, badges } = profile;
   const [editingName, setEditingName] = useState(false);
-  const [selectedAvatar, setSelectedAvatar] = useState<AmmoType>('iron_ball');
-  const [selectedBanner, setSelectedBanner] = useState('blue');
+  const [nameDraft, setNameDraft] = useState(name);
+  const [nameBefore, setNameBefore] = useState(name);
+  const startNameEdit = () => {
+    setNameDraft(name);
+    setNameBefore(name);
+    setEditingName(true);
+  };
+  // Kept while typing, so leaving without SAVE loses nothing; an empty name keeps the old one.
+  const typeName = (text: string) => {
+    setNameDraft(text);
+    onChangeProfile({ name: text.trim() || nameBefore });
+  };
   const unlockedHeroIds = ownedUnits.map((u) => u.defId);
   const defaultHeroSlots = unlockedHeroIds.length > 0 ? unlockedHeroIds.slice(0, 5) : (['iron_ball'] as AmmoType[]);
-  const [equippedEmotes, setEquippedEmotes] = useState<AmmoType[]>(defaultHeroSlots);
+  const equippedEmotes = profile.heroes.length > 0 ? profile.heroes : defaultHeroSlots;
   const [copied, setCopied] = useState(false);
 
   const wins = recentResults.filter((r) => r === 'win').length;
@@ -184,7 +195,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <Image source={avatarDef.src} style={styles.bannerAvatarImg} resizeMode="contain" />
       </View>
       <View style={{ flex: 1, transform: [{ skewX: '6deg' }] }}>
-        <OutlineText style={styles.bannerName} strokeWidth={1.5}>{name}</OutlineText>
+        <OutlineText style={styles.bannerName} strokeWidth={1.5} numberOfLines={1}>{name}</OutlineText>
         <View style={styles.bannerMetaRow}>
           <View style={styles.bannerGemRow}>
             <View style={styles.bannerGem} />
@@ -211,7 +222,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </View>
         <View style={styles.heroTopSlantBar} pointerEvents="none" />
 
-        <TouchableOpacity style={styles.heroPickerBackBtn} onPress={() => setSubView('main')} activeOpacity={0.85}>
+        <TouchableOpacity style={styles.heroPickerBackBtn} sound="back" onPress={() => setSubView('main')} activeOpacity={0.85}>
           <LinearGradient colors={['#384152', '#1C212C']} style={styles.homeBtnGrad}>
             <ResIcon name="back" size={22} style={{ transform: [{ skewX: '10deg' }] }} />
           </LinearGradient>
@@ -226,22 +237,40 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <OutlineText style={styles.secLabel} strokeWidth={1.6}>PREVIEW</OutlineText>
             <View>
               {renderBannerCard(false)}
-              <View style={styles.previewShieldRow} pointerEvents="none">
-                {[0, 1, 2].map((i) => (
-                  <View key={i} style={styles.previewShieldSlot}>
-                    <OutlineText style={styles.previewShieldPlus} strokeWidth={1.2}>+</OutlineText>
-                  </View>
-                ))}
+              {/* a worn badge: tap takes it off; an empty place opens the badges */}
+              <View style={styles.previewShieldRow} pointerEvents="box-none">
+                {Array.from({ length: PROFILE_BADGE_MAX }).map((_, i) => {
+                  const id = badges[i];
+                  return (
+                    <TouchableOpacity
+                      key={i}
+                      style={[styles.previewShieldSlot, !!id && styles.badgeSlotOn]}
+                      activeOpacity={0.85}
+                      hitSlop={5}
+                      accessibilityLabel={id ? `Remove badge ${id}` : 'Add a badge'}
+                      onPress={() => {
+                        setCustomTab('badges');
+                        if (id) onChangeProfile({ badges: toggleBadge(badges, id) });
+                      }}
+                    >
+                      {id ? <BadgeIcon id={id} size={22} /> : <OutlineText style={styles.previewShieldPlus} strokeWidth={1.2}>+</OutlineText>}
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             </View>
 
             {editingName ? (
               <View style={styles.nameEditRow}>
                 <TextInput
-                  value={name}
-                  onChangeText={setName}
+                  value={nameDraft}
+                  onChangeText={typeName}
+                  onSubmitEditing={() => setEditingName(false)}
+                  returnKeyType="done"
+                  autoCorrect={false}
+                  selectTextOnFocus
                   style={[styles.nameInput, { fontFamily: GAME_FONT, fontWeight: undefined }]}
-                  maxLength={16}
+                  maxLength={PROFILE_NAME_MAX}
                   autoFocus
                 />
                 <TouchableOpacity style={styles.nameSaveBtn} onPress={() => setEditingName(false)}>
@@ -249,7 +278,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </TouchableOpacity>
               </View>
             ) : (
-              <TouchableOpacity style={styles.changeNameBtn} onPress={() => setEditingName(true)} activeOpacity={0.85}>
+              <TouchableOpacity style={styles.changeNameBtn} onPress={startNameEdit} activeOpacity={0.85}>
                 <LinearGradient colors={['#384152', '#1C212C']} style={styles.changeNameGrad}>
                   <OutlineText style={styles.changeNameTxt} strokeWidth={1.2}>Change Name</OutlineText>
                 </LinearGradient>
@@ -295,7 +324,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       <TouchableOpacity
                         key={av.id}
                         style={[styles.avItem, active && styles.avItemActive]}
-                        onPress={() => setSelectedAvatar(av.id)}
+                        onPress={() => onChangeProfile({ avatar: av.id })}
                         activeOpacity={0.85}
                       >
                         <Image source={av.src} style={styles.avImg} resizeMode="contain" />
@@ -330,28 +359,33 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <TouchableOpacity
                     key={b.id}
                     style={[styles.bannerPick, selectedBanner === b.id && styles.avItemActive]}
-                    onPress={() => setSelectedBanner(b.id)}
+                    onPress={() => onChangeProfile({ banner: b.id })}
                   >
                     <LinearGradient colors={b.colors} style={styles.bannerPickFill} />
                   </TouchableOpacity>
                 ))}
 
               {customTab === 'badges' &&
-                ([
-                  { id: '1', label: '1', src: PROFILE_ICONS.trophy },
-                  { id: '10', label: '10', src: PROFILE_ICONS.battles },
-                  { id: '100', label: '100', res: 'castle' as const },
-                  { id: '1000', label: '1000', src: PROFILE_ICONS.wins },
-                ]).map((bd) => (
-                  <View key={bd.id} style={styles.badgeItem}>
-                    {'src' in bd && bd.src ? (
-                      <Image source={bd.src} style={styles.badgeIconImg} resizeMode="contain" />
-                    ) : (
-                      <ResIcon name={bd.res!} size={34} />
-                    )}
-                    <OutlineText style={styles.badgeTxt} strokeWidth={1.2}>{bd.label}</OutlineText>
-                  </View>
-                ))}
+                PROFILE_BADGE_IDS.map((id) => {
+                  const worn = badges.includes(id);
+                  return (
+                    <TouchableOpacity
+                      key={id}
+                      style={[styles.badgeItem, worn && styles.avItemActive]}
+                      onPress={() => onChangeProfile({ badges: toggleBadge(badges, id) })}
+                      activeOpacity={0.85}
+                      accessibilityLabel={`Badge ${id}`}
+                    >
+                      <BadgeIcon id={id} size={34} />
+                      <OutlineText style={styles.badgeTxt} strokeWidth={1.2}>{id}</OutlineText>
+                      {worn && (
+                        <View style={styles.avCheckBadge}>
+                          <Text style={styles.heroCheckTxt}>✓</Text>
+                        </View>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
             </ScrollView>
           </View>
         </View>
@@ -371,7 +405,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </View>
         <View style={styles.heroTopSlantBar} pointerEvents="none" />
 
-        <TouchableOpacity style={styles.heroPickerBackBtn} onPress={() => setSubView('main')} activeOpacity={0.85}>
+        <TouchableOpacity style={styles.heroPickerBackBtn} sound="back" onPress={() => setSubView('main')} activeOpacity={0.85}>
           <LinearGradient colors={['#384152', '#1C212C']} style={styles.homeBtnGrad}>
             <ResIcon name="back" size={22} style={{ transform: [{ skewX: '10deg' }] }} />
           </LinearGradient>
@@ -414,15 +448,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     !isUnlocked && styles.heroPickTileLocked,
                     isSelected && styles.heroPickTileActive,
                   ]}
-                  onPress={() =>
-                    setEquippedEmotes((prev) => {
-                      const clean = prev.filter((x) => unlockedHeroIds.includes(x));
-                      if (clean.includes(av.id)) {
-                        return clean.length > 1 ? clean.filter((x) => x !== av.id) : clean;
-                      }
-                      return [av.id, ...clean].slice(0, 5);
-                    })
-                  }
+                  onPress={() => {
+                    const next = activeSlots.includes(av.id)
+                      ? activeSlots.filter((x) => x !== av.id)
+                      : [av.id, ...activeSlots].slice(0, 5);
+                    // (at least one hero stays)
+                    if (next.length > 0) onChangeProfile({ heroes: next });
+                  }}
                 >
                   <Image source={av.src} style={styles.heroPickImg} resizeMode="contain" />
                   {isSelected && (
@@ -466,7 +498,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
       <View style={styles.leftCol}>
         <OutlineText style={styles.secLabel} strokeWidth={1.6}>PROFILE</OutlineText>
-        {renderBannerCard(true)}
+        <View>
+          {renderBannerCard(true)}
+          {badges.length > 0 && (
+            <View style={styles.previewShieldRow} pointerEvents="none">
+              {badges.map((id) => (
+                <View key={id} style={[styles.previewShieldSlot, styles.badgeSlotOn]}><BadgeIcon id={id} size={22} /></View>
+              ))}
+            </View>
+          )}
+        </View>
 
         <View style={styles.emotesCard}>
           <TouchableOpacity style={styles.editCornerBtn} onPress={() => setSubView('emotes')}>
@@ -514,7 +555,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       </View>
 
       <View style={styles.rightCol}>
-        <TouchableOpacity style={styles.homeBtn} onPress={onBack} activeOpacity={0.85}>
+        <TouchableOpacity style={styles.homeBtn} sound="back" onPress={onBack} activeOpacity={0.85}>
           <LinearGradient colors={['#384152', '#1C212C']} style={styles.homeBtnGrad}>
             <ResIcon name="home" size={24} style={{ transform: [{ skewX: '10deg' }] }} />
           </LinearGradient>
@@ -811,9 +852,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingRight: 18, marginTop: -8,
   },
   previewShieldSlot: {
-    width: 24, height: 26, borderRadius: 6, backgroundColor: '#0A1E5E',
+    width: 28, height: 28, borderRadius: 6, backgroundColor: '#0A1E5E',
     borderWidth: 1.5, borderColor: '#05070E', alignItems: 'center', justifyContent: 'center',
   },
+  badgeSlotOn: { backgroundColor: '#1D3F9E', borderColor: '#FACC15' },
   previewShieldPlus: { color: '#FFFFFF', fontSize: 13 },
   changeNameBtn: {
     alignSelf: 'flex-start', borderRadius: 7, borderWidth: 1.5, borderBottomWidth: 3,
@@ -868,7 +910,6 @@ const styles = StyleSheet.create({
     borderWidth: 2, borderColor: '#090C12',
     justifyContent: 'center', alignItems: 'center', gap: 3,
   },
-  badgeIconImg: { width: 34, height: 34 },
   badgeTxt: { color: '#FFFFFF', fontSize: 13 },
   heroPickerRoot: { flexDirection: 'column', paddingTop: 12, paddingHorizontal: 40, paddingBottom: 16, gap: 12, alignItems: 'center' },
   heroTopSlantBar: {

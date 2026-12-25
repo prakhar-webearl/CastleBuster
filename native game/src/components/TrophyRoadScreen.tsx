@@ -180,12 +180,18 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
   // claimed money flies to its counter after COLLECT; until then the counter keeps the old number
   const reward = useRewardFly();
   const flyFrom = useRef<ViewNode>(null);
+  const [plate, setPlate] = useState({ w: 0, h: 0 });
   const collect = () => {
     if (!claimPopup) return;
     const { coins: c, wood: w, gems: g } = claimPopup;
     setClaimPopup(null);
     reward.fly({ coins: c, wood: w, gems: g }, flyFrom.current);
   };
+  // One claim at a time: a second tap waits until this one is collected and counted
+  // (the ref also stops a tap that comes before the chest is on screen).
+  const claiming = !!claimPopup || reward.pending.coins + reward.pending.wood + reward.pending.gems > 0;
+  const claimLock = useRef(false);
+  useEffect(() => { claimLock.current = claiming; }, [claiming]);
   const header = lookOf((arenasForMode(mode).find((a) => trophies < a.trophyEnd) ?? arenasForMode(mode)[arenasForMode(mode).length - 1]).id);
 
   const showClaimSummary = useCallback(
@@ -205,6 +211,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
         }
       }
       if (c === 0 && w === 0 && g === 0 && cards.length === 0) return;
+      claimLock.current = true;
       const tiers = rewards.filter((rw) => rw.type === 'chest').map((rw) => CHEST_TIER[rw.id] ?? 4);
       setClaimPopup({ coins: c, wood: w, gems: g, cards, chest: tiers.length > 0, tier: tiers.length ? Math.max(...tiers) : undefined,
         look: lookOf((arenasForMode(mode).find((a) => a.rewards.some((rw) => rw.id === rewards[rewards.length - 1].id)) ?? arenasForMode(mode)[0]).id) });
@@ -220,6 +227,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
           setRoadReady(true);
           sendSync(true);
         } else if (msg.type === 'CLAIM_REWARD' && msg.reward) {
+          if (claimLock.current) return;
           showClaimSummary([msg.reward], onClaimReward(msg.reward));
         } else if (msg.type === 'ARENA_INFO' && msg.arena) {
           setInfoArena(msg.arena);
@@ -272,11 +280,21 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
       {/* Top Floating HUD matching reference: Resources Top-Left, Claim All + 3D Home Top-Right */}
       <View style={styles.topHud} pointerEvents="box-none">
         {/* title plate off the left edge, with the colour of the arena the player is in */}
-        <View style={styles.titlePlate} pointerEvents="none">
-          <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <Polygon points="0,0 100,0 91,88 0,100" fill={header.accent} />
-            <Polygon points="0,0 98.4,0 90,80 0,92" fill="#05060C" />
-          </Svg>
+        <View
+          style={styles.titlePlate}
+          pointerEvents="none"
+          onLayout={(e) => {
+            const { width: w, height: h } = e.nativeEvent.layout;
+            if (Math.abs(w - plate.w) > 0.5 || Math.abs(h - plate.h) > 0.5) setPlate({ w, h });
+          }}
+        >
+          {/* drawn at the plate's measured size: at 100% it kept an older, shorter width and the title stuck out */}
+          {plate.w > 0 && (
+            <Svg key={`${plate.w}x${plate.h}`} style={StyleSheet.absoluteFill} width={plate.w} height={plate.h} viewBox="0 0 100 100" preserveAspectRatio="none">
+              <Polygon points="0,0 100,0 91,88 0,100" fill={header.accent} />
+              <Polygon points="0,0 98.4,0 90,80 0,92" fill="#05060C" />
+            </Svg>
+          )}
           <ResIcon name="trophy" size={s(24)} />
           <OutlineText style={styles.titleText} strokeWidth={s(1.4)} numberOfLines={1}>{mode === 'madmax' ? 'MAD MAX ROAD' : 'CASTLE ROAD'}</OutlineText>
         </View>
@@ -294,7 +312,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                 <View ref={reward.counters[key]} collapsable={false} style={styles.resIconWrap}>
                   <ResIcon name={icon} size={s(34)} />
                 </View>
-                <OutlineText style={[styles.resText, flying > 0 && { color: '#7CFF6B' }]} strokeWidth={s(1.2)}>{formatAmount(shown)}</OutlineText>
+                <OutlineText style={[styles.resText, flying > 0 && { color: '#7CFF6B' }]} strokeWidth={s(1.2)} numberOfLines={1} ellipsizeMode="clip">{formatAmount(shown)}</OutlineText>
               </Animated.View>
             );
           })}
@@ -316,6 +334,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
             <TouchableOpacity
               style={styles.claimAllBtn}
               onPress={() => {
+                if (claimLock.current) return;
                 showClaimSummary(claimable, onClaimAll(claimable));
               }}
               activeOpacity={0.85}
@@ -472,7 +491,8 @@ const RAW_STYLES = {
     backgroundColor: 'rgba(5, 14, 32, 0.88)', borderRadius: 13, borderWidth: 1.5, borderColor: '#3A7FA3',
   },
   resIconWrap: { width: 34, height: 34, marginLeft: -15, marginRight: 4, justifyContent: 'center', alignItems: 'center' },
-  resText: { flex: 1, textAlign: 'center', fontSize: 15, color: '#FFFFFF', letterSpacing: 0.3 },
+  // (grows to fill the pill but never gets narrower than its number: the pill widens instead)
+  resText: { flexGrow: 1, flexShrink: 0, textAlign: 'center', fontSize: 15, color: '#FFFFFF', letterSpacing: 0.3 },
   topRightGroup: { flexDirection: 'row', gap: 14, alignItems: 'center', marginTop: 7, marginRight: -18 },
   claimAllBtn: {},
   claimAllFrame: { borderRadius: 7, borderWidth: 2, borderColor: '#E4FFD0', overflow: 'hidden', transform: [{ skewX: '-8deg' }] },

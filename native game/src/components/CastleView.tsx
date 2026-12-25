@@ -5,8 +5,9 @@ import { getCastleCell, getPlaceName } from '../features/castle/castleRules';
 import { currentCastle, isUpgrading } from '../features/castle/inProgress';
 import geometry from '../game/castleGeometry.json';
 import { BlockMaterial, CastleCell } from '../types/game';
-import BuildingFx from './BuildingFx';
+import BuildingFx, { getBuildRise } from './BuildingFx';
 import { CASTLE_BLOCK_ART, CASTLE_HULL_ART, CASTLE_TOWER_ART } from './castleArt';
+import PartImage from './PartImage';
 import { TouchableOpacity } from './SoundTouchable';
 
 /** A piece of the castle in one material: a block, a tower or a battlement (a castlePlan.ts `art`). */
@@ -38,16 +39,22 @@ const planTop = (places: { y: number; back?: CastlePart; front?: CastlePart }[])
 export const getCastleTop = (castle: CastleCell[]) => planTop(getCastlePlan(castle).places);
 
 /**
- * What a castle takes up over the water with the "+" places of its next blocks (art px): its height,
+ * What a castle takes up over the water with the "+" places of its next blocks and the countdowns
+ * over the ones being built (art px): its height,
  * and its width round the middle of the picture. The builder sizes the castle by it.
  */
-export function getCastleSpace(castle: CastleCell[], next: { col: number; row: number }[]) {
+export function getCastleSpace(castle: CastleCell[], next: { col: number; row: number }[], nowMs = Date.now()) {
   const plan = getCastlePlan(castle);
+  const clocks = plan.places.flatMap((p) => {
+    const c = getCastleCell(castle, p.col, p.row);
+    const [x0, y0, x1, y1] = p.wall;
+    return c?.buildEndsAt && c.buildEndsAt > nowMs ? [y1 - getBuildRise(x1 - x0, y1 - y0, c.builderSlot ?? 0)] : [];
+  });
   const boxes = next.map((g) => getFreeBox(plan, g));
   const mid = CASTLE_ART.hullX + CASTLE_ART.hullW / 2;
   const { ship } = plan;
   return {
-    h: ship.water - Math.min(planTop(plan.places), ...boxes.map((b) => b[1])) + HEAD_ROOM,
+    h: ship.water - Math.min(planTop(plan.places), ...boxes.map((b) => b[1]), ...clocks) + HEAD_ROOM,
     w: 2 * Math.max(mid - ship.x, ship.x + ship.w - mid, ...boxes.flatMap((b) => [mid - b[0], b[2] - mid])),
     shipW: ship.w,
   };
@@ -149,15 +156,18 @@ export default function CastleView({
 
   return (
     <View style={[{ width: A.hullW * k, height: (ship.bottom - top) * k }, style]} pointerEvents={onPressBlock || onPressGhost || renderTouch ? 'box-none' : 'none'}>
-      {plan.places.map((b) => {
+      {/* Always listed in the same order and stacked by zIndex: when a floor changes its order the
+          pictures are not taken out and put back (that could leave them blank). */}
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 0 }}>
+      {plan.places.map((b, i) => ({ b, i })).sort((p, q) => p.b.row - q.b.row || p.b.col - q.b.col).map(({ b, i }) => {
         const { material } = getCastleCell(art, b.col, b.row)!;
         // a new block fills in when it is done
         const opacity = solidity(getCastleCell(art, b.col, b.row)!);
         const part = (p: CastlePart) => (
-          <Image source={getPartArt(material, p.art)} style={[at(p.x, p.y, p.w, p.h) as any, { opacity }]} resizeMode="stretch" />
+          <PartImage source={getPartArt(material, p.art)} style={[at(p.x, p.y, p.w, p.h), { opacity }]} />
         );
         return (
-          <React.Fragment key={`${b.row}${b.col}`}>
+          <View key={`${b.row}${b.col}`} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: i + 1 }}>
             {b.back && part(b.back)}
             {part(b)}
             {b.front && part(b.front)}
@@ -165,16 +175,19 @@ export default function CastleView({
               const r = getRoomBox(b);
               return <View pointerEvents="none" style={at(r.x, r.y, r.w, r.h)}>{renderRoom(getCastleCell(castle, b.col, b.row)!, r.w * k, r.h * k)}</View>;
             })()}
-          </React.Fragment>
+          </View>
         );
       })}
+      </View>
       {litWindows && cells.map(({ place: p, c }, i) => {
         const w = WINDOWS[p.art];
         if (!w || isBuilding(c)) return null;
         const q = p.w / w.of;
         return <LitWindow key={`lit_${p.col}_${p.row}`} left={(p.x + w.x * q - A.hullX) * k} top={(p.y + w.y * q - top) * k} w={w.w * q * k} h={w.h * q * k} phase={i % 3} />;
       })}
-      <Image source={getHullArt(getCastleCell(art, 2, 0)?.material)} style={at(ship.x, ship.y, ship.w, ship.h) as any} resizeMode="stretch" />
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
+        <PartImage source={getHullArt(getCastleCell(art, 2, 0)?.material)} style={at(ship.x, ship.y, ship.w, ship.h)} />
+      </View>
 
       {cells.map(({ place, c }) => {
         const box = wallBox(place.wall);
@@ -202,7 +215,8 @@ export default function CastleView({
             accessibilityRole="button"
             accessibilityLabel={name}
           >
-            {renderBlock?.(c)}
+            {/* wider than a thin tower: its label stays on one line */}
+            {renderBlock && <View pointerEvents="none" style={{ position: 'absolute', left: -60, right: -60, alignItems: 'center' }}>{renderBlock(c)}</View>}
           </TouchableOpacity>
         );
       })}
