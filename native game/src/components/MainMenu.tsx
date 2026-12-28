@@ -33,6 +33,7 @@ import { HeroSky, HeroTouch } from './HeroTouch';
 import { HeroCardsModal } from './HeroCardsModal';
 import { GemShopPopup, GemShopTab } from './GemShopPopup';
 import { MailboxModal } from './MailboxModal';
+import { isUnread, shownMails, useMail } from '../store/mailStore';
 import { TasksIcon } from './QuestsScreen';
 import SettingsPanel from './SettingsPanel';
 import { PAINTED_DOCK_BGS, PAINTED_ROAD_BGS } from '../features/arenas/paintedBackgrounds';
@@ -684,15 +685,13 @@ interface MainMenuProps {
   unitsBadgeCount?: number;
   castleBadgeCount?: number;
   roadBadgeCount?: number;
-  onDevAction?: (action: 'coins' | 'wood' | 'gems' | 'cards' | 'unlock_all' | 'madmax' | 'trophies_100' | 'reset') => void;
+  onDevAction?: (action: 'coins' | 'wood' | 'gems' | 'cards' | 'unlock_all' | 'madmax' | 'trophies_100' | 'quests' | 'reset') => void;
   onStartBattle: () => void;
   /** Shown only once a second main level is open: switches Castle <-> Mad Max. */
   canSwitchLevel?: boolean;
   onSwitchLevel?: () => void;
   /** Epoch ms when the next Daily Reward can be claimed. */
   dailyReadyAt?: number;
-  onClaimDaily?: () => boolean;
-  dailyReward?: { coins: number; wood: number; gems: number };
   /** Daily + weekly quests ready to claim (red badge on QUESTS). */
   questsReady?: number;
   onOpenQuests?: () => void;
@@ -749,8 +748,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   canSwitchLevel = false,
   onSwitchLevel,
   dailyReadyAt = 0,
-  onClaimDaily,
-  dailyReward = { coins: 0, wood: 0, gems: 0 },
   questsReady = 0,
   onOpenQuests,
   rewardFx = null,
@@ -859,6 +856,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     : dailyLeftMs >= 3600000
     ? `${Math.floor(dailyLeftMs / 3600000)}H ${Math.floor((dailyLeftMs % 3600000) / 60000)}M`
     : `${Math.max(1, Math.ceil(dailyLeftMs / 60000))}M`;
+  // the daily reward, the server's messages not read and its gifts not taken
+  const newMail = useMail((m) => shownMails(m.mails, m.claimed).filter((x) => isUnread(x, m)).length) + (dailyReady ? 1 : 0);
 
   // One walk clock for the whole crew, so the gaps between them hold. Kept in state
   // (not a ref) because the values are read while rendering the interpolations.
@@ -1562,21 +1561,21 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               <View style={styles.rankIcon}><TrophyPodiumIcon size={s(34)} /></View>
               <OutlineText style={styles.rankBtnLabel} strokeWidth={s(1.3)}>RANKING</OutlineText>
             </TouchableOpacity>
-            {/* Mail: opens Mailbox modal (red badge when daily reward can be claimed) */}
+            {/* Mail: opens Mailbox modal (red badge: how many messages are new) */}
             <TouchableOpacity
               style={styles.utilBtnIcon}
               onPress={() => setMailOpen(true)}
               activeOpacity={0.88}
               accessibilityRole="button"
-              accessibilityLabel={dailyReady ? 'Open mailbox (1 new reward)' : `Open mailbox (${dailyLabel})`}
+              accessibilityLabel={newMail ? `Open mailbox (${newMail} new)` : `Open mailbox (${dailyLabel})`}
             >
               <TileFill colors={TILE.settings} style={styles.fillR7} />
-              {dailyReady && (
+              {newMail > 0 && (
                 <Animated.View style={[styles.mailBadge, { transform: [{ skewX: '6deg' }, { scale: badgePulse }] }]}>
-                  <OutlineText style={styles.miniBadgeText} strokeWidth={s(1.2)}>1</OutlineText>
+                  <OutlineText style={styles.miniBadgeText} strokeWidth={s(1.2)}>{newMail > 9 ? '9+' : newMail}</OutlineText>
                 </Animated.View>
               )}
-              <View style={[styles.utilInner, !dailyReady && { opacity: 0.85 }]}><MailIcon size={s(35)} /></View>
+              <View style={[styles.utilInner, !newMail && { opacity: 0.85 }]}><MailIcon size={s(35)} /></View>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.utilBtnIcon}
@@ -2215,9 +2214,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           visible={mailOpen}
           dailyReady={dailyReady}
           dailyLabel={dailyLabel}
-          dailyReward={dailyReward}
           have={{ coins, wood, gems }}
-          onClaimDaily={onClaimDaily}
           onClose={() => setMailOpen(false)}
         />
 
@@ -2314,6 +2311,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('trophies_100')}>
                       <IconLabel icon="trophy" size={s(14)} before="+100" textStyle={styles.devBtnText} />
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('quests')}>
+                      <Text style={styles.devBtnText}>New Quests</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={[styles.devBtn, { backgroundColor: '#B3261E' }]} onPress={() => onDevAction('reset')}>
                       <Text style={styles.devBtnText}>Reset Lv.1</Text>

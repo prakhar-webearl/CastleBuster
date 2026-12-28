@@ -8,6 +8,8 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Polygon, Rect, Stop } from 'react-native-svg';
+import { accountId, useAccount } from '../store/accountStore';
+import { copyText } from '../utils/copyText';
 import { PlayerProfile, PROFILE_BADGE_IDS, PROFILE_BADGE_MAX, PROFILE_NAME_MAX, ProfileBadgeId, toggleBadge } from '../features/profile';
 import unitsConfigJson from '../features/units/unitsConfig.json';
 import { ALL_HERO_IDS, getHeroWorld, OwnedUnit } from '../features/units/unitsRules';
@@ -161,6 +163,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const defaultHeroSlots = unlockedHeroIds.length > 0 ? unlockedHeroIds.slice(0, 5) : (['iron_ball'] as AmmoType[]);
   const equippedEmotes = profile.heroes.length > 0 ? profile.heroes : defaultHeroSlots;
   const [copied, setCopied] = useState(false);
+  // null until the server was reached once
+  const accountCode = useAccount((a) => a.code);
+  const myId = accountCode && accountId(name, accountCode);
 
   const wins = recentResults.filter((r) => r === 'win').length;
   const losses = recentResults.filter((r) => r === 'loss').length;
@@ -531,11 +536,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <View style={styles.accountWrap}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <OutlineText style={styles.secLabel} strokeWidth={1.5}>ACCOUNT</OutlineText>
-            <OutlineText style={styles.linkedTxt} strokeWidth={1.2}>LINKED!</OutlineText>
+            {myId ? <OutlineText style={styles.linkedTxt} strokeWidth={1.2}>LINKED!</OutlineText> : null}
           </View>
           <TouchableOpacity
             style={styles.idBox}
+            disabled={!myId}
             onPress={() => {
+              if (!myId || !copyText(myId)) return;
               setCopied(true);
               setTimeout(() => setCopied(false), 1500);
             }}
@@ -546,10 +553,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <View style={{ flex: 1, transform: [{ skewX: '4deg' }] }}>
               <OutlineText style={styles.idLabel} strokeWidth={1}>ID</OutlineText>
               <Text style={styles.idVal} numberOfLines={1}>
-                {copied ? 'Copied!' : '01a2359d-5993-73a6-b3b4-f1c35c30d7d9'}
+                {copied ? 'Copied!' : myId || 'Go online to get your ID'}
               </Text>
             </View>
-            <View style={{ transform: [{ skewX: '4deg' }] }}><CopySvg /></View>
+            {myId ? <View style={{ transform: [{ skewX: '4deg' }] }}><CopySvg /></View> : null}
           </TouchableOpacity>
         </View>
       </View>

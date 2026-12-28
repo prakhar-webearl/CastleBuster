@@ -14,6 +14,7 @@ import { RIG_KIND_LAYOUT, RIG_LEVELS, RIG_TOWER_BY_COL } from '../features/castl
 import { MADMAX_HELD_URIS, MADMAX_SHOOT_URIS } from './madmaxWeaponSprites';
 import { CASTLE_SHOOT_URIS } from './castleShootSprites';
 import { METEOR_CRATE_URI } from './powerCrateSprite';
+import { BATTLE_FX } from './battleFx';
 import { HERO_PERK_KIND } from '../features/units/heroPerks';
 import { HERO_BURST, HERO_MULTI_N, HERO_SKY_N, HERO_STICKY, HERO_THROW, THROW_EXTRA, THROW_RULES } from '../features/units/throwTypes';
 
@@ -2079,7 +2080,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (fresh.length) {
           // (one word for all of them, over the middle of the lowest floor that lost its hold)
           const low = fresh.filter((b) => b.row === fresh[0].row);
-          floatingTexts.push({ x: low.reduce((n, b) => n + b.x, 0) / low.length, y: low[0].y - 10, text: '⚠️ LOOSE!', color: '#fde047', edge: '#b45309', life: 1.5, maxLife: 1.5, scale: 0.85 });
+          floatingTexts.push({ x: low.reduce((n, b) => n + b.x, 0) / low.length, y: low[0].y - 10, text: 'LOOSE!', color: '#fde047', edge: '#b45309', life: 1.5, maxLife: 1.5, scale: 0.85 });
         }
         if (!due) return false;
         const cut = Math.max(1, Math.round(due.maxHp * collapseDamagePct));
@@ -2488,7 +2489,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
         }
         rigMatBurst(b.x, b.y, b.rigMat, dirX, crowd ? 0.5 : 1);
-        if (!noFire && explosions.length < 5) explosions.push({ x: b.x, y: b.y, life: 1, age: 0, maxR: 36, scale: 0.6, rotation: Math.random() * 6.28 });
+        if (!noFire && explosions.length < 5) explosions.push({ x: b.x, y: b.y, life: 1, age: 0, kind: blastKind, scale: 0.6, small: true });
         // The front is gone: so are its holes. The brick room and the hero behind it stay.
         const R = getBlockCompRect(b);
         (b.owner === 'player' ? playerHoleCtx : enemyHoleCtx).clearRect(R.x0 - 1, R.y0, R.x1 - R.x0 + 2, R.y1 - R.y0 + 1);
@@ -3036,12 +3037,12 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         for (const z of zaps) {
           if (z.t < 0) continue;
           const a = 1 - z.t / z.life;
-          ctx.strokeStyle = 'rgba(96,165,250,' + 0.55 * a + ')';
-          ctx.lineWidth = 7;
-          zigzag(z.x0, z.y0, z.x1, z.y1, 26);
+          ctx.strokeStyle = 'rgba(' + (z.col || '96,165,250') + ',' + 0.55 * a + ')';
+          ctx.lineWidth = 7 * (z.thin || 1);
+          zigzag(z.x0, z.y0, z.x1, z.y1, 26 * (z.thin || 1));
           ctx.strokeStyle = 'rgba(240,249,255,' + a + ')';
-          ctx.lineWidth = 2.2;
-          zigzag(z.x0, z.y0, z.x1, z.y1, 22);
+          ctx.lineWidth = 2.2 * (z.thin || 1);
+          zigzag(z.x0, z.y0, z.x1, z.y1, 22 * (z.thin || 1));
         }
         // a shocked hero flickers in blue light with little arcs crackling round it
         for (const u of crewUnits) {
@@ -3067,11 +3068,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
       function icePuff(x, y) {
         trails.push({ x, y, r: 10, maxR: 48, color: 'rgba(186,230,253,0.9)', life: 0.4, maxLife: 0.4, isRing: true });
-        for (let i = 0; i < 8; i++) {
-          if (sparks.length > 120) sparks.shift();
-          const a = Math.random() * Math.PI * 2;
-          sparks.push({ x, y, vx: Math.cos(a) * 200, vy: Math.sin(a) * 200 - 60, life: 0.4, maxLife: 0.4, color: i % 2 ? '#f0f9ff' : '#7dd3fc' });
-        }
+        fxShards(x, y, ['#dff5ff', '#7cc8f0', '#ffffff'], 7, 300, 0, -1, 11);
         trails.push({ x, y, vx: 0, vy: -20, r: 12, maxR: 40, life: 0.9, maxLife: 0.9, isDust: true, color: 'rgba(224,242,254,0.7)' });
       }
       function destroyBlockVisual(b, dirX, dirY, hitX, hitY, delay = 0) {
@@ -3114,7 +3111,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             holeVersion++;
           }
           if (b.iceAt === nowSec) icePuff(b.x, b.y);
-          else if (!noFire && b.meltAt !== nowSec && explosions.length < 5) explosions.push({ x: b.x, y: b.y, life: 1, age: 0, maxR: 32, scale: 0.55, rotation: Math.random() * 6.28 });
+          else if (!noFire && b.meltAt !== nowSec && explosions.length < 5) explosions.push({ x: b.x, y: b.y, life: 1, age: 0, kind: blastKind, scale: 0.55, small: true });
           screenShake = Math.max(screenShake, b.meltAt === nowSec ? 3 : 8);
           markBoxDirty(b);
           return;
@@ -3126,7 +3123,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const crowd = blocks.filter((o) => o.owner === b.owner && o.carving).length > 2;
           rigMatBurst(hx + (b.x - hx) * 0.5, hy + (b.y - hy) * 0.5, b.rigMat, dirX, crowd ? 0.45 : 0.9);
           if (b.iceAt === nowSec) icePuff(b.x, b.y);
-          else if (!noFire && !crowd && explosions.length < 5) explosions.push({ x: b.x, y: b.y, life: 1, age: 0, maxR: 30, scale: 0.5, rotation: Math.random() * 6.28 });
+          else if (!noFire && !crowd && explosions.length < 5) explosions.push({ x: b.x, y: b.y, life: 1, age: 0, kind: blastKind, scale: 0.5, small: true });
           dismantleBlock(b, hx, hy, delay);
           screenShake = Math.max(screenShake, 9);
           return;
@@ -3152,9 +3149,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         rigMatBurst(bx, by, b.material, dirX, 0.8);
         trails.push({ x: bx, y: by, r: 10, maxR: 58, color: 'rgba(255,237,213,0.9)', life: 0.35, maxLife: 0.35, isRing: true });
         screenShake = Math.max(screenShake, 11);
+        const burstAs = blastKind;
         if (!noFire) setTimeout(() => {
           if (blocks.length > 0 && !winner) {
-            explosions.push({ x: bx + (Math.random() - 0.5) * 24, y: by + (Math.random() - 0.5) * 20, life: 0.7, age: 0, maxR: 28, scale: 0.55 });
+            explosions.push({ x: bx + (Math.random() - 0.5) * 24, y: by + (Math.random() - 0.5) * 20, life: 0.7, age: 0, kind: burstAs, scale: 0.55, small: true });
           }
         }, 110 + Math.floor(Math.random() * 120));
       }
@@ -3324,7 +3322,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         for (const col of ['#8b5a2b', '#c9772e', '#5a3412']) spawnDebris(crate.x, crate.y, col, 5, Math.sign(p.vx) || 1, -0.6);
         trails.push({ x: crate.x, y: crate.y, r: 22, maxR: 110, color: 'rgba(255,170,60,0.95)', life: 0.45, maxLife: 0.45, isRing: true });
         trails.push({ x: crate.x, y: crate.y, r: 50, color: '#fb923c', life: 0.2, maxLife: 0.2, isFlash: true });
-        floatingTexts.push({ x: crate.x, y: crate.y - 50, text: '☄️ METEOR RAIN!', color: '#fdba74', life: 1.3, maxLife: 1.3, scale: 0.9 });
+        floatingTexts.push({ x: crate.x, y: crate.y - 50, text: 'METEOR RAIN!', color: '#fdba74', life: 1.3, maxLife: 1.3, scale: 0.9 });
         screenShake = Math.max(screenShake, 5);
         const foe = p.targetOwner;
         const walls = blocks.filter((b) => b.alive && b.owner === foe);
@@ -3624,7 +3622,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // Pre-rendered soft sprites for the defeat fire (smoke puff, warm glow), built
       // once so the fire doesn't create ~36 radial gradients every frame.
       const FX_SPRITE_R = 64;
-      let burstSmokeSprite = null;
       function makeRadialSprite(stops, innerR) {
         const c = document.createElement('canvas');
         c.width = c.height = FX_SPRITE_R * 2;
@@ -3866,6 +3863,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         sparks = [];
         trails = [];
         explosions = [];
+        puffs = [];
         lavaFuses = [];
         pinnedShots = [];
         spentShots = [];
@@ -4121,6 +4119,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // One hero falls per good hit at best, so big crews need more rounds to finish a battle.
         maxRounds = roundsForCrew(Math.max(pCrew.length, eCrew.length));
         queueWarmup();
+        fxWarmUp();
         syncStateToRN();
       }
 
@@ -4281,7 +4280,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }, delay + CANNON_CHARGE * 1000);
         });
         sfxPrepare([hitSound('goblin_bomber'), ...wallSoundsOf(foe), 'collapse']);
-        powerText(owner, '💣 HULL CANNON!', '#fb923c');
+        powerText(owner, 'HULL CANNON!', '#fb923c');
         postToRN({ type: 'SHOT_FIRED', owner, ammo: 'goblin_bomber' });
         syncStateToRN();
       }
@@ -4361,7 +4360,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
       }
 
-      // --- NEW: Muzzle blast (flash + ring + directional sparks + smoke puffs) ---
       const throwColor = (ammoId) =>
           ammoId === 'wizard' ? '#d946ef' :
           ammoId === 'goblin_bomber' ? '#f97316' :
@@ -4370,41 +4368,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ammoId === 'pyro_drake' ? '#f97316' :
           ammoId === 'venomfin_reaver' ? '#84cc16' :
           ammoId === 'kraken_corsair' ? '#2dd4bf' : '#fb923c';
-      function spawnMuzzleBlast(x, y, dirX, angleRad, ammoId) {
-        const col = throwColor(ammoId);
-        const fx = x + dirX * Math.cos(angleRad) * 18;
-        const fy = y - Math.sin(angleRad) * 18;
-        trails.push({ x: fx, y: fy, r: 36, color: col, life: 0.17, maxLife: 0.17, isFlash: true });
-        trails.push({ x: fx, y: fy, r: 8, maxR: 48, color: 'rgba(254,243,199,0.95)', life: 0.3, maxLife: 0.3, isRing: true });
-        for (let i = 0; i < 10; i++) {
-          if (sparks.length > 110) sparks.shift();
-          const a = angleRad + (Math.random() - 0.5) * 0.95;
-          const spd = 220 + Math.random() * 340;
-          sparks.push({
-            x: fx,
-            y: fy,
-            vx: Math.cos(a) * spd * dirX,
-            vy: -Math.sin(a) * spd,
-            life: 0.22 + Math.random() * 0.22,
-            maxLife: 0.44,
-            color: Math.random() < 0.5 ? '#fef08a' : col,
-          });
-        }
-        for (let i = 0; i < 4; i++) {
-          trails.push({
-            x: fx - dirX * 4,
-            y: fy + (Math.random() - 0.5) * 6,
-            vx: dirX * (30 + Math.random() * 70),
-            vy: -20 - Math.random() * 40,
-            r: 8,
-            maxR: 24 + Math.random() * 12,
-            life: 0.75,
-            maxLife: 0.75,
-            isSmoke: true,
-          });
-        }
-      }
-
+${BATTLE_FX}
       // ---------- Water (arena battles) ----------
       // Every castle rides the swell a little. Only the picture moves: walls, hits and the shot's
       // path stay put, and the swell calms down while the player aims. (A big wave is different:
@@ -4703,7 +4667,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           trails.push({ x: u.x, y: u.y - 20, r: 6, maxR: 38, color: 'rgba(56,189,248,0.9)', life: 0.55, maxLife: 0.55, isRing: true });
         }
         heroFx[team].zoneBoost = 1;
-        powerText(team, healed > 0 ? '💙 HEALED + POWER UP!' : '💙 POWER UP!', '#7dd3fc');
+        powerText(team, healed > 0 ? 'HEALED + POWER UP!' : 'POWER UP!', '#7dd3fc');
         syncStateToRN();
       }
       function inZone(team) {
@@ -4989,8 +4953,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
       }
 
+      let lastKnock = -9;
       function triggerImpact({ x, y, dirX, dirY, damage, targetOwner, castleHit, silent, ammoId }) {
         const dmgScale = Math.max(0.65, Math.min(1.65, damage / 60));
+        const blastK = 1.15; // the burst against the wall it hits
         // (A shot that went into the water already made its splash.)
         if (!silent && (castleHit || !isWater())) {
           const hitName = impactSound(ammoId, castleHit);
@@ -5061,12 +5027,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (ammoId === 'venomfin_reaver') {
           trails.push({ x, y, r: 24 * dmgScale, color: '#bef264', life: 0.16, maxLife: 0.16, isFlash: true });
           trails.push({ x, y, r: 10, maxR: 90 * dmgScale, color: 'rgba(163,230,53,0.9)', life: 0.45, maxLife: 0.45, isRing: true });
-          for (let i = 0; i < 22; i++) {
-            if (sparks.length > 120) sparks.shift();
-            const a = -Math.PI * Math.random();
-            const sp = (140 + Math.random() * 260) * dmgScale;
-            sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.5 + Math.random() * 0.3, maxLife: 0.8, color: ['#d9f99d', '#a3e635', '#65a30d', '#3f6212'][i % 4] });
-          }
+          fxDrops(x, y, ['#e4fca8', '#a3e635', '#65a30d', '#3f6212'], 26, 400 * dmgScale, -dirX, -dirY, 4.6, 3.2);
           for (let d = 0; d < 7; d++) {
             trails.push({ x: x + (Math.random() - 0.5) * 50, y: y + (Math.random() - 0.5) * 24, vx: (Math.random() - 0.5) * 50, vy: -20 - Math.random() * 30, r: 10, maxR: 34 + Math.random() * 12, life: 1.2, maxLife: 1.2, isDust: true, color: 'rgba(190,242,100,0.55)' });
           }
@@ -5090,25 +5051,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             const a = Math.random() * Math.PI * 2;
             trails.push({ x: x + Math.cos(a) * 22, y: y + Math.sin(a) * 22, r: 3, maxR: 5 + Math.random() * 6, color: 'rgba(204,251,241,0.9)', life: 0.35 + Math.random() * 0.2, maxLife: 0.55, isRing: true });
           }
-          for (let i = 0; i < 22; i++) {
-            if (sparks.length > 120) sparks.shift();
-            const a = -Math.PI * Math.random();
-            const sp = 120 + Math.random() * 200;
-            sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.45, maxLife: 0.6, color: ['#f0fdfa', '#99f6e4', '#c4b5fd', '#a3e635'][i % 4] });
-          }
+          fxDrops(x, y, ['#f0fdfa', '#99f6e4', '#c4b5fd', '#5eead4'], 22, 320, -dirX, -dirY, 3.6, 3.4);
           screenShake = Math.min(12, Math.max(screenShake, 5));
           shakeTime = 0;
           return;
         }
         // Kraken Corsair: its mine bursts in a spray of sea water (and its rolling wave is water only).
         if (ammoId === 'kraken_corsair' || ammoId === 'kraken_surge') {
-          const n = ammoId === 'kraken_surge' ? 14 : 18;
-          for (let i = 0; i < n; i++) {
-            if (sparks.length > 120) sparks.shift();
-            const a = -Math.PI * (0.1 + 0.8 * Math.random());
-            const sp = (180 + Math.random() * 280) * dmgScale;
-            sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.55, maxLife: 0.7, color: ['#f0fdfa', '#99f6e4', '#2dd4bf', '#0f766e'][i % 4] });
-          }
+          fxBlast('water', x, y, dmgScale * (ammoId === 'kraken_surge' ? 0.8 : 1), dirX, dirY, false);
           trails.push({ x, y, r: 10, maxR: 80 * dmgScale, color: 'rgba(153,246,228,0.9)', life: 0.45, maxLife: 0.45, isRing: true });
           trails.push({ x, y: y - 6, vx: 0, vy: -18, r: 14, maxR: 46, life: 0.8, maxLife: 0.8, isDust: true, color: 'rgba(240,253,250,0.7)' });
           screenShake = Math.min(16, Math.max(screenShake, (ammoId === 'kraken_surge' ? 4 : 6) + dmgScale * 4));
@@ -5120,14 +5070,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           trails.push({ x, y, r: 26 * dmgScale, color: '#e0f2fe', life: 0.18, maxLife: 0.18, isFlash: true });
           trails.push({ x, y, r: 12, maxR: 110 * dmgScale, color: 'rgba(186,230,253,0.95)', life: 0.5, maxLife: 0.5, isRing: true });
           trails.push({ x, y, r: 8, maxR: 70 * dmgScale, color: 'rgba(255,255,255,0.9)', life: 0.32, maxLife: 0.32, isRing: true });
-          for (let i = 0; i < 22; i++) {
-            if (sparks.length > 120) sparks.shift();
-            const a = Math.random() * Math.PI * 2;
-            const sp = (180 + Math.random() * 320) * dmgScale;
-            sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80, life: 0.35 + Math.random() * 0.3, maxLife: 0.65, color: ['#f0f9ff', '#bae6fd', '#7dd3fc', '#38bdf8'][i % 4] });
-          }
-          spawnDebris(x, y, '#bae6fd', Math.round(4 + dmgScale * 3), -dirX, -dirY);
-          spawnDebris(x, y, '#e0f2fe', 3, -dirX, -1);
+          fxBlast('ice', x, y, dmgScale * blastK, dirX, dirY, false);
           for (let d = 0; d < 8; d++) {
             trails.push({ x: x + (Math.random() - 0.5) * 50, y: y + (Math.random() - 0.5) * 30, vx: (Math.random() - 0.5) * 70, vy: -15 - Math.random() * 30, r: 10, maxR: 36 + Math.random() * 14, life: 1.1, maxLife: 1.1, isDust: true, color: 'rgba(224,242,254,0.7)' });
           }
@@ -5143,12 +5086,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // Magma Blaster does not blow up: its molten load splats on and melts in.
         if (ammoId === 'magma_blaster') {
           trails.push({ x, y, r: 18, color: '#f97316', life: 0.22, maxLife: 0.22, isFlash: true });
-          for (let i = 0; i < 16; i++) {
-            if (sparks.length > 120) sparks.shift();
-            const a = Math.atan2(-dirY, -dirX) + (Math.random() - 0.5) * 2.2;
-            const sp = 60 + Math.random() * 170;
-            sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, life: 0.5 + Math.random() * 0.35, maxLife: 0.85, color: ['#fde047', '#fb923c', '#ea580c', '#f97316'][i % 4] });
-          }
+          fxDrops(x, y, ['#ffd75a', '#fb8a1e', '#ea580c'], 20, 300, -dirX, -dirY, 5, 2.8);
+          for (let d = 0; d < 6; d++) addPuff('lava', x, y, (Math.random() - 0.5) * 110 - dirX * 50, (Math.random() - 0.5) * 90, { r0: 8, r1: 18 + Math.random() * 12, life: 0.35 + Math.random() * 0.2, rise: 50 });
           for (let d = 0; d < 6; d++) {
             trails.push({ x: x + (Math.random() - 0.5) * 30, y: y - 6, vx: (Math.random() - 0.5) * 30, vy: -50 - Math.random() * 40, r: 8, maxR: 30, life: 1.0, maxLife: 1.0, isDust: true, color: 'rgba(241,245,249,0.75)' });
           }
@@ -5164,27 +5103,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (DIG_IN[ammoId] || THUMP[ammoId]) {
           // A solid object does not blow up: a sharp knock, and dust of the wall it hit.
           const B = castleHit ? RIG_BURST[hitRigMat || hitMat] || RIG_BURST.wood : null;
-          trails.push({ x, y, r: 13 * dmgScale, color: '#fff7ed', life: 0.1, maxLife: 0.1, isFlash: true });
-          trails.push({ x, y, r: 8, maxR: 54 * dmgScale, color: 'rgba(255,247,237,0.85)', life: 0.26, maxLife: 0.26, isRing: true });
-          for (let d = 0; d < 5; d++) {
-            const a = Math.atan2(-dirY, -dirX) + (d - 2) * 0.55;
-            trails.push({ x, y, vx: Math.cos(a) * 85, vy: Math.sin(a) * 85 - 15, r: 8, maxR: 24 + Math.random() * 12, life: 0.6, maxLife: 0.6, isDust: true, color: B ? B.dust : dustColor() });
+          trails.push({ x, y, r: 15 * dmgScale, color: '#fff7ed', life: 0.08, maxLife: 0.08, isFlash: true });
+          fxAccent(ammoId, x, y, dirX, dirY);
+          // (one of a stream of little hits: only a little more dust each time)
+          const again = nowSec - lastKnock < 0.35;
+          lastKnock = nowSec;
+          for (let d = again ? 2 : 0; d < (again ? 4 : 6); d++) {
+            const a = Math.atan2(-dirY, -dirX) + (d - 2.5) * 0.5;
+            trails.push({ x, y, vx: Math.cos(a) * 120, vy: Math.sin(a) * 120 - 15, r: 8, maxR: 26 + Math.random() * 16, life: 0.75, maxLife: 0.75, isDust: true, color: B ? B.dust : dustColor() });
           }
         } else {
-          // 2. Multi-stage explosion with a softened burst and broken shockwave arcs.
-          explosions.push({
-            x,
-            y,
-            life: 1.0,
-            age: 0,
-            maxR: 62 * dmgScale,
-            scale: dmgScale,
-            rotation: Math.random() * Math.PI * 2,
-          });
-
-          // 2b. NEW: punchy white-hot flash + expanding shockwave ring on every hit
-          trails.push({ x, y, r: 24 * dmgScale, color: '#fb923c', life: 0.16, maxLife: 0.16, isFlash: true });
-          trails.push({ x, y, r: 12, maxR: 100 * dmgScale, color: 'rgba(254,215,170,0.95)', life: 0.42, maxLife: 0.42, isRing: true });
+          // 2. The burst, a little into the wall: fire, water, sand, ice or magic, as the object is.
+          explosions.push({ x: x + (castleHit ? dirX * 12 : 0), y, life: 1, age: 0, kind: fxKind({ id: ammoId, cannon: ammoId === 'cannon' }), scale: dmgScale * blastK, dirX, dirY });
         }
 
         // 2c. NEW: ground hits (misses) kick up a dirt / snow cloud instead of nothing
@@ -5210,18 +5140,14 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // 3. Material-specific directional sparks & dust (Step 4)
         // (a castle rig sparks only where it has metal: none off wood or brick)
         const rigBurst = hitRigMat ? RIG_BURST[hitRigMat] || RIG_BURST.wood : null;
-        const sparkCount = rigBurst ? Math.round(rigBurst.sparks * (0.6 + dmgScale * 0.4)) : Math.round(10 + dmgScale * 5);
+        const wallBurst = rigBurst || RIG_BURST[hitMat] || RIG_BURST.wood;
+        const sparkCount = castleHit ? Math.round(wallBurst.sparks * (0.6 + dmgScale * 0.4)) : 0;
         for (let i = 0; i < sparkCount; i++) {
           if (sparks.length > 110) sparks.shift();
           const spread = (Math.random() - 0.5) * 1.7;
           const baseAng = Math.atan2(-dirY, -dirX) + spread;
           const spd = (240 + Math.random() * 360) * dmgScale;
-          const sparkCol =
-            hitMat === 'reinforced' || hitMat === 'steel'
-              ? (Math.random() < 0.55 ? '#e0f2fe' : '#38bdf8')
-              : hitMat === 'stone' || hitMat === 'brick' || hitMat === 'marble'
-              ? (Math.random() < 0.5 ? '#fde047' : '#cbd5e1')
-              : (Math.random() < 0.5 ? '#fef08a' : '#fb923c');
+          const sparkCol = ['#fff3c4', '#ffd257', '#fb9a34'][i % 3];
           sparks.push({
             x,
             y,
@@ -5846,7 +5772,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (nowSec - u.diedAt < (u.flung ? 0.3 : RIP_AT) + RIP_DROP) continue;
           u.ripShown = true;
           screenShake = Math.max(screenShake, 4);
-          floatingTexts.push({ x: u.x, y: u.y - 34, text: '💀 R.I.P.', color: '#cbd5e1', vy: -28, life: 1.25, maxLife: 1.25, scale: 0.9 });
+          floatingTexts.push({ x: u.x, y: u.y - 34, text: 'R.I.P.', color: '#cbd5e1', vy: -28, life: 1.25, maxLife: 1.25, scale: 0.9 });
         }
       }
       function hurtCrew(u, dmg, color) {
@@ -5980,7 +5906,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const bitesLeft = Math.max(2, B.n - Math.round((B.acc / B.total) * B.n));
           hero.burn = { total: Math.max(bitesLeft, Math.round(left * 1.15)), t: 0, delay: 0.18, acc: 0, shown: 0, textAt: 0,
             bite: true, n: bitesLeft, dur: (FISH_SECS / FISH_BITES) * bitesLeft, dir: B.dir, lastBite: nowSec, ox: 0, oy: 0 };
-          floatingTexts.push({ x: hero.x, y: hero.y - 96, text: '🐟 GOT YOU!', color: '#c4b5fd', edge: '#4c1d95', life: 1.1, maxLife: 1.1, scale: 0.7 });
+          floatingTexts.push({ x: hero.x, y: hero.y - 96, text: 'GOT YOU!', color: '#c4b5fd', edge: '#4c1d95', life: 1.1, maxLife: 1.1, scale: 0.7 });
         } else fishLetGo(o, B);
       }
       // jaw: 0 = mouth wide open (as drawn), 1 = snapped shut. The lower jaw (a mouth-shaped
@@ -6123,7 +6049,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           // a "-N" every so often, not one per frame
           if (B.shown > 0 && (B.t - B.textAt > 0.6 || done || B.bite)) {
             B.textAt = B.t;
-            floatingTexts.push({ x: o.x + (B.bite ? (Math.random() - 0.5) * 16 : 0), y: o.y - 20 - (B.bite && o.ammo ? 40 : 0), text: (B.bite ? '-' : B.acid ? '🧪 -' : '🔥 -') + B.shown, color: B.bite ? '#c4b5fd' : B.acid ? '#a3e635' : '#fb923c', life: 1.1, maxLife: 1.1, scale: 0.75 });
+            floatingTexts.push({ x: o.x + (B.bite ? (Math.random() - 0.5) * 16 : 0), y: o.y - 20 - (B.bite && o.ammo ? 40 : 0), text: '-' + B.shown, color: B.bite ? '#c4b5fd' : B.acid ? '#a3e635' : '#fb923c', life: 1.1, maxLife: 1.1, scale: 0.75 });
             B.shown = 0;
           }
           if (done) {
@@ -6148,7 +6074,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           if (o.ammo) { if (hurtCrew(o, dmg, '#fb923c')) sfxLater('crew_down', 0.1); continue; }
           o.hp -= dmg;
           o.hurtAt = nowSec;
-          floatingTexts.push({ x: o.x, y: o.y - 20, text: '🔥 -' + dmg, color: '#fb923c', life: 1.1, maxLife: 1.1, scale: 0.75 });
+          floatingTexts.push({ x: o.x, y: o.y - 20, text: '-' + dmg, color: '#fb923c', life: 1.1, maxLife: 1.1, scale: 0.75 });
           if (o.hp <= 0) {
             o.hp = 0;
             o.alive = false;
@@ -6427,39 +6353,118 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         fire: ['#fca5a5', '#991b1b', 'rgba(153, 27, 27, 0.55)'],
         blind: ['#fde047', '#7c3aed', 'rgba(124, 58, 237, 0.7)'],
       };
-      function aimCone(origin, angle, len, r0, r1, fill) {
-        const c = Math.cos(angle);
-        const n = Math.sin(angle);
-        ctx.fillStyle = fill;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
-        ctx.lineWidth = 2;
+      // One world px of the guide on this screen: the view pulls back to show both sides, and the
+      // guide must not shrink to specks with it.
+      const aimUnit = () => Math.max(1, Math.min(1.9, 1.1 / Math.max(0.3, camZoom)));
+      // Does the enemy stand at this point? (a castle rocking on a wave: where it is now)
+      function aimMeets(x, y) {
+        if (Math.abs(x - enemyX) > 340) return false;
+        if (riding('enemy')) ({ x, y } = rideFrom('enemy', x, y));
+        const rig = isTeamWarRig('enemy');
+        if (!rig || y <= getRigDeckWorldY('enemy', x)) for (const b of blocks) if (b.alive && b.owner === 'enemy' && touchesBlock(b, x, y)) return true;
+        return crewUnits.some((u) => u.alive && u.owner === 'enemy' && Math.abs(x - u.x) < 28 && Math.abs(y - u.y) < 32);
+      }
+      // A beam of light along the first part of the flight, wide at the hand and narrowing.
+      function aimBeam(x, y, vx, vy, g, len, wide, col) {
+        const up = [], dn = [], sp = Math.hypot(vx, vy) || 1, N = 12, T = len / sp;
+        for (let i = 0; i <= N; i++) {
+          const t = (i / N) * T, cx = x + vx * t, cy = y + vy * t + 0.5 * g * t * t;
+          const uy = vy + g * t, l = Math.hypot(vx, uy) || 1, w = wide * (1 - 0.75 * (i / N));
+          up.push([cx - (uy / l) * w, cy + (vx / l) * w]);
+          dn.unshift([cx + (uy / l) * w, cy - (vx / l) * w]);
+        }
+        const q = fxRgb(col[0]), gr = ctx.createRadialGradient(x, y, 0, x, y, len);
+        gr.addColorStop(0, fxCol(q, 0.15));
+        gr.addColorStop(0.2, fxCol(q, 0.75));
+        gr.addColorStop(1, fxCol(q, 0));
+        ctx.fillStyle = gr;
         ctx.beginPath();
-        ctx.moveTo(origin.x + n * r0, origin.y + c * r0);
-        ctx.lineTo(origin.x + c * len + n * r1, origin.y - n * len + c * r1);
-        ctx.lineTo(origin.x + c * len - n * r1, origin.y - n * len - c * r1);
-        ctx.lineTo(origin.x - n * r0, origin.y - c * r0);
+        up.concat(dn).forEach((v, i) => (i ? ctx.lineTo(v[0], v[1]) : ctx.moveTo(v[0], v[1])));
         ctx.closePath();
         ctx.fill();
-        ctx.stroke();
       }
-      function aimDot(x, y, r, col) {
+      function aimDot(x, y, r, col, a = 1) {
+        ctx.globalAlpha = a;
+        ctx.fillStyle = col[1];
+        ctx.beginPath();
+        ctx.arc(x, y, r * 1.38, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = col[0];
-        ctx.strokeStyle = col[1];
-        ctx.lineWidth = Math.min(3, r * 0.5);
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.stroke();
+        ctx.globalAlpha = 1;
       }
-      // Dots along a flight from (x, y); stops at the ground and returns where it ended.
-      function aimDots(x, y, vx, vy, g, from, to, r0, shrink, col, step = 0.065) {
-        let end = { x, y, vx, vy, ground: false };
-        for (let t = from; t <= to; t += step) {
-          const px = x + vx * t;
-          const py = y + vy * t + 0.5 * g * t * t;
-          if (py > getSurfaceY(px)) return { x: end.x, y: end.y, vx, vy: vy + g * t, ground: true };
-          aimDot(px, py, Math.max(3.2, r0 - ((t - from) / step) * shrink), col);
-          end = { x: px, y: py, vx, vy: vy + g * t, ground: false };
+      // The spot the shot hits: a ring closing in on it. Down in the road / water: a flat one.
+      function aimMark(e, col, r) {
+        const u = aimUnit(), flat = e.ground ? 0.34 : 1, k = 1 + 0.12 * Math.sin(nowSec * 7);
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.scale(1, flat);
+        for (const [c, w] of [[col[1], 5.5], [col[0], 2.8]]) {
+          ctx.strokeStyle = c;
+          ctx.lineWidth = w * u;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * u * k, 0, Math.PI * 2);
+          if (!e.ground) for (let i = 0; i < 4; i++) {
+            const a = (i * Math.PI) / 2, n = Math.cos(a), m = Math.sin(a);
+            ctx.moveTo(n * r * u * k * 0.7, m * r * u * k * 0.7);
+            ctx.lineTo(n * r * u * k * 1.45, m * r * u * k * 1.45);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+        if (!e.ground) aimDot(e.x, e.y, 2.6 * u, col);
+      }
+      // The flight from (x, y) as dots that run along it, evenly spaced and smaller further on.
+      // It stops where the shot would: on a wall or hero of the enemy, or on the ground.
+      function aimDots(x, y, vx, vy, g, from, to, r0, shrink, col) {
+        const u = aimUnit(), dt = 0.012, gap = (r0 * 2.2 + 13) * u;
+        let end = { x, y, vx, vy, ground: false, wall: false }, run = 0;
+        const path = [];
+        for (let t = from; t <= to; t += dt) {
+          const px = x + vx * t, py = y + vy * t + 0.5 * g * t * t;
+          if (path.length) run += Math.hypot(px - end.x, py - end.y);
+          if (py > getSurfaceY(px)) { end = { ...end, vy: vy + g * t, ground: true }; break; }
+          end = { x: px, y: py, vx, vy: vy + g * t, ground: false, wall: false };
+          path.push([px, py, run]);
+          if (aimMeets(px, py)) { end.wall = true; break; }
+        }
+        const total = Math.max(1, run), sure = end.wall || end.ground;
+        for (let d = ((nowSec * 2.2) % 1) * gap, i = 0; d < total; d += gap) {
+          while (i < path.length - 1 && path[i][2] < d) i++;
+          const k = d / total;
+          // (cut short in the air: it fades out, it does not just stop)
+          const a = Math.min(1, d / (gap * 0.8) + 0.15) * (sure ? 1 : Math.min(1, (1 - k) * 3.2));
+          aimDot(path[i][0], path[i][1], Math.max(3, r0 * (1 - 0.45 * k)) * u, col, a);
+        }
+        return end;
+      }
+      // The same flight as one thin line (several shots at once: dots of all would be a muddle).
+      function aimLine(x, y, vx, vy, g, to, w, col) {
+        const u = aimUnit();
+        let end = { x, y, vx, vy, ground: false, wall: false };
+        const pts = [[x, y]];
+        for (let t = 0.03; t <= to; t += 0.012) {
+          const px = x + vx * t, py = y + vy * t + 0.5 * g * t * t;
+          if (py > getSurfaceY(px)) { end.ground = true; break; }
+          end = { x: px, y: py, vx, vy: vy + g * t, ground: false, wall: aimMeets(px, py) };
+          pts.push([px, py]);
+          if (end.wall) break;
+        }
+        const q = fxRgb(col[0]), dk = fxRgb(col[1]), sure = end.wall || end.ground;
+        for (const [c, lw, a] of [[dk, w + 3.4, 0.85], [q, w, 1]]) {
+          const gr = ctx.createLinearGradient(x, y, end.x, y);
+          gr.addColorStop(0, fxCol(c, a * 0.2));
+          gr.addColorStop(0.15, fxCol(c, a));
+          gr.addColorStop(0.65, fxCol(c, a));
+          gr.addColorStop(1, fxCol(c, sure ? a : 0));
+          ctx.strokeStyle = gr;
+          ctx.lineWidth = lw * u;
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          pts.forEach((v, i) => (i ? ctx.lineTo(v[0], v[1]) : ctx.moveTo(v[0], v[1])));
+          ctx.stroke();
         }
         return end;
       }
@@ -6482,28 +6487,36 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const pulse = 1 + Math.sin(nowSec * 7) * 0.08;
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.strokeStyle = col[0];
-        ctx.lineWidth = 3;
-        ctx.setLineDash([10, 9]);
-        ctx.lineDashOffset = -nowSec * 60;
-        ctx.beginPath();
-        ctx.moveTo(x, y - 420);
-        ctx.lineTo(x, y - 30);
-        ctx.stroke();
+        const u = aimUnit() * 0.92;
+        ctx.lineCap = 'round';
+        // (a dark edge under the light line: it has to show on a pale sky and a bright cave alike)
+        for (const [c, w] of [[col[1], 7], [col[0], 3]]) {
+          ctx.strokeStyle = c;
+          ctx.lineWidth = w * u;
+          ctx.setLineDash([10 * u, 11 * u]);
+          ctx.lineDashOffset = -nowSec * 60;
+          ctx.beginPath();
+          ctx.moveTo(x, y - 420);
+          ctx.lineTo(x, y - 34 * u);
+          ctx.stroke();
+        }
         ctx.setLineDash([]);
         ctx.fillStyle = col[2];
-        ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.arc(x, y, 30 * pulse, 0, Math.PI * 2);
+        ctx.arc(x, y, 26 * u * pulse, 0, Math.PI * 2);
         ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(x, y, 9, 0, Math.PI * 2);
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          ctx.moveTo(x + dx * 18, y + dy * 18);
-          ctx.lineTo(x + dx * 42, y + dy * 42);
+        for (const [c, w] of [[col[1], 7.5], [col[0], 3.6]]) {
+          ctx.strokeStyle = c;
+          ctx.lineWidth = w * u;
+          ctx.beginPath();
+          ctx.arc(x, y, 26 * u * pulse, 0, Math.PI * 2);
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            ctx.moveTo(x + dx * 15 * u, y + dy * 15 * u);
+            ctx.lineTo(x + dx * 37 * u, y + dy * 37 * u);
+          }
+          ctx.stroke();
         }
-        ctx.stroke();
+        aimDot(x, y, 4 * u, col, alpha);
         ctx.restore();
       }
       function drawAimGuide({ kind, origin, speed, rule, spread, sway, lvl }) {
@@ -6531,7 +6544,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         if (kind === 'sky') {
           // a short arrow straight up from the hero, and the mark over there
-          aimCone({ x: origin.x, y: origin.y - 14 }, Math.PI / 2, 70 + 30 * aimPower, 5, 13, col[2]);
+          aimBeam(origin.x, origin.y - 14, 0, -400, 0, 90 + 60 * aimPower, 15, col);
+          for (let i = 0; i < 3; i++) {
+            const k = (nowSec * 1.3 + i / 3) % 1;
+            aimDot(origin.x, origin.y - 24 - k * (70 + 50 * aimPower), (6.5 - 3 * k) * aimUnit(), col, Math.min(1, (1 - k) * 2.5));
+          }
           const sn = HERO_SKY_N[selectedAmmo];
           for (const off of doubleZone('player') ? [-ZONE_PAIR, ZONE_PAIR] : [0])
             for (let j = 0; j < (sn ? sn.n : 1); j++)
@@ -6542,47 +6559,52 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const n = HERO_BURST[selectedAmmo] ? (twice ? 2 : 1) : multiCount(selectedAmmo, lvl) * (twice ? 2 : 1);
           for (let i = 0; i < n; i++) {
             const a = angle + (i - (n - 1) / 2) * MULTI_SPREAD * (twice ? ZONE_FAN : 1);
-            aimCone(origin, a, len * 0.8, 2, 5, col[2]);
-            aimDots(origin.x, origin.y, Math.cos(a) * speed, -Math.sin(a) * speed, g, 0.065, 0.85, 5.5, 0.15, col);
+            const avx = Math.cos(a) * speed, avy = -Math.sin(a) * speed;
+            const e = n > 1 ? aimLine(origin.x, origin.y, avx, avy, g, 0.93, 2.6, col) : aimDots(origin.x, origin.y, avx, avy, g, 0.05, 0.93, 6.5, 0, col);
+            if (e.wall || e.ground) aimMark(e, col, n > 1 ? 7 : 11);
           }
         } else if (kind === 'pierce') {
-          // one thin laser with an arrow tip
-          const at = (t) => [origin.x + vx * t, origin.y + vy * t + 0.5 * g * t * t];
-          for (const [w, c] of [[9, col[1]], [4, col[0]]]) {
-            ctx.strokeStyle = c;
-            ctx.lineWidth = w;
-            ctx.beginPath();
-            ctx.moveTo(origin.x, origin.y);
-            for (let t = 0.04; t <= 0.85; t += 0.04) ctx.lineTo(...at(t));
-            ctx.stroke();
-          }
-          const [tx, ty] = at(0.86);
-          ctx.translate(tx, ty);
-          ctx.rotate(Math.atan2(vy + g * 0.86, vx));
+          // one straight line to the wall, and a short arrow on through it: this shot goes on
+          const e = aimLine(origin.x, origin.y, vx, vy, g, 0.93, 4, col);
+          const u = aimUnit();
+          ctx.save();
+          ctx.translate(e.x, e.y);
+          ctx.rotate(Math.atan2(e.vy, e.vx));
+          ctx.scale(u, u);
           ctx.fillStyle = col[0];
           ctx.strokeStyle = col[1];
           ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(20, 0);
-          ctx.lineTo(-10, -13);
-          ctx.lineTo(-4, 0);
-          ctx.lineTo(-10, 13);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
+          ctx.lineJoin = 'round';
+          for (const [dx, a] of e.wall ? [[8 + 4 * Math.sin(nowSec * 8), 1], [28 + 4 * Math.sin(nowSec * 8), 0.75]] : [[0, 1]]) {
+            ctx.globalAlpha = a;
+            ctx.beginPath();
+            ctx.moveTo(dx + 17, 0);
+            ctx.lineTo(dx - 7, -12);
+            ctx.lineTo(dx - 2, 0);
+            ctx.lineTo(dx - 7, 12);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.fill();
+          }
+          ctx.restore();
         } else if (kind === 'smash') {
-          aimCone(origin, angle, len * 0.85, 13, 34, col[2]);
-          // a straight flier (low gravity) shows a longer straight line
-          aimDots(origin.x, origin.y, vx, vy, g, 0.1, rule.gravity < 0.2 ? 0.55 : 0.72, 14, 0.7, col, 0.1);
+          aimBeam(origin.x, origin.y, vx, vy, g, len * 0.9, 24, col);
+          // heavy: big dots, the whole way like everyone's
+          const e = aimDots(origin.x, origin.y, vx, vy, g, 0.06, 0.93, 11, 0, col);
+          if (e.wall || e.ground) aimMark(e, col, 17);
         } else {
-          aimCone(origin, angle, len, 8, 22, col[2]);
+          aimBeam(origin.x, origin.y, vx, vy, g, len, 16, col);
           if (kind === 'split') {
             const t = splitTime(vy);
-            aimDots(origin.x, origin.y, vx, vy, g, 0.065, t - 0.03, 9, 0.35, col);
+            const e0 = aimDots(origin.x, origin.y, vx, vy, g, 0.065, t - 0.03, 8.5, 0, col);
+            if (e0.wall || e0.ground) { aimMark(e0, col, 13); ctx.restore(); return; }
             const x = origin.x + vx * t;
             const y = origin.y + vy * t + 0.5 * g * t * t;
-            for (const [kx, dv] of SHARDS) aimDots(x, y, vx * kx, vy + g * t + dv, g, 0.065, 0.4, 5.5, 0.2, col);
-            aimDot(x, y, 10, col);
+            for (const [kx, dv] of SHARDS) {
+              const e = aimLine(x, y, vx * kx, vy + g * t + dv, g, 0.42, 2.6, col);
+              if (e.wall || e.ground) aimMark(e, col, 7);
+            }
+            aimDot(x, y, 9 * aimUnit(), col);
           } else if (kind === 'bounce') {
             let at = { x: origin.x, y: origin.y, vx, vy };
             const low = getLowBox('enemy');
@@ -6595,7 +6617,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 if (at.vy + g * t > 0 && hy >= getSurfaceY(x) - 10) break;
                 if (meetsHull(low, 1, x - at.vx * 0.01, x, hy)) hull = { x, y: hy, t };
               }
-              aimDots(at.x, at.y, at.vx, at.vy, g, 0.065, hull ? hull.t : hop ? 0.5 : 2.2, hop ? 6 : 9, hop ? 0.2 : 0.28, col);
+              const e = aimDots(at.x, at.y, at.vx, at.vy, g, 0.065, hull ? hull.t : hop ? 0.5 : 2.2, hop ? 6 : 8.5, 0, col);
+              if (e.wall) { aimMark(e, col, 13); break; }
               if (hull) {
                 // an arrow shows it jumping up the hull
                 ctx.fillStyle = col[0];
@@ -6628,17 +6651,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               at = { x: at.x, y: y - 10, vx: out[0], vy: out[1] };
             }
           } else {
-            const e = aimDots(origin.x, origin.y, vx, vy, g, 0.065, 0.93 * reach, 9, 0.35 / reach, col);
-            if (kind === 'fire' && !e.ground) {
-              ctx.fillStyle = 'rgba(249, 115, 22, 0.35)';
-              ctx.strokeStyle = '#fb923c';
-              ctx.lineWidth = 3.5;
-              ctx.beginPath();
-              ctx.arc(e.x, e.y, 27 + Math.sin(nowSec * 8) * 2, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.stroke();
-              drawSmallFlame(e.x, e.y + 15, 36, 1);
-            }
+            const e = aimDots(origin.x, origin.y, vx, vy, g, 0.065, 0.93 * reach, 8.5, 0, col);
+            if (e.wall || e.ground) aimMark(e, col, 13);
+            // a fire shot: the spot will burn
+            if (kind === 'fire' && e.wall) drawSmallFlame(e.x, e.y + 12 * aimUnit(), 30 * aimUnit(), 1);
           }
         }
         ctx.restore();
@@ -6696,20 +6712,20 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           shooter.blind = 0; // one shot and this hero sees again
           a += (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.14) * bk;
           pw = Math.max(0.2, Math.min(1, pw * (1 - (0.2 - Math.random() * 0.35) * bk)));
-          powerText(owner, '😵 BLINDED!', '#e2e8f0');
+          powerText(owner, 'BLINDED!', '#e2e8f0');
         }
         if (fxT.cloaked > 0) {
           const missChance = Math.min(0.85, 0.55 + 0.06 * perkUp(fxT.cloaked));
           fxT.cloaked = 0;
           if (Math.random() < missChance) {
             a += (Math.random() < 0.5 ? -1 : 1) * (0.2 + Math.random() * 0.15);
-            powerText(target, '🌪️ LOST IN SAND!', '#fde68a');
+            powerText(target, 'LOST IN SAND!', '#fde68a');
           }
         }
         if (fxO.boosted > 0) {
           damage = Math.round(damage * (1.3 + 0.05 * perkUp(fxO.boosted)));
           fxO.boosted = 0;
-          powerText(owner, '🥁 THUNDER BOOST!', '#fb923c');
+          powerText(owner, 'THUNDER BOOST!', '#fb923c');
         }
         return { a, pw, damage };
       }
@@ -6717,7 +6733,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       function onHeroFired(owner, ammoId) {
         if (ammoId === 'dune_stalker') {
           heroFx[owner].cloaked = heroLevel(owner, 'dune_stalker');
-          powerText(owner, '🌪️ SANDSTORM CLOAK', '#fde68a');
+          powerText(owner, 'SANDSTORM CLOAK', '#fde68a');
           const p = teamTopPos(owner);
           for (let i = 0; i < 10; i++) {
             trails.push({ x: p.x + (Math.random() - 0.5) * 160, y: p.y + 40 + Math.random() * 80, r: 26 + Math.random() * 18, color: 'rgba(214,163,92,0.55)', life: 0.9, maxLife: 0.9 });
@@ -6751,7 +6767,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         let killed = 0;
         if (cfg.id === 'crome_prophet' && castleHit) {
           if (blindHeroesNear(hitX, hitY, targetOwner, cfg) > 0) {
-            powerText(targetOwner, '✨ MIRROR FLASH!', '#f8fafc');
+            powerText(targetOwner, 'MIRROR FLASH!', '#f8fafc');
             impactFlash = Math.max(impactFlash, 0.45);
           }
         } else if (cfg.id === 'water_keeper') {
@@ -6766,8 +6782,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             floatingTexts.push({ x: u.x, y: u.y - 58, text: '+' + add, color: '#4ade80', life: 1.1, maxLife: 1.1, scale: 0.72 });
             trails.push({ x: u.x, y: u.y - 20, r: 6, maxR: 34, color: 'rgba(56,189,248,0.85)', life: 0.5, maxLife: 0.5, isRing: true });
           }
-          powerText(shooter, healed > 0 ? '💧 HEALING SPRAY' : '💧 CREW AT FULL HP', '#7dd3fc');
-          for (let i = 0; i < 12; i++) spawnDebris(hitX, hitY, '#38bdf8', 1, (Math.random() - 0.5) * 2, -1);
+          powerText(shooter, healed > 0 ? 'HEALING SPRAY' : 'CREW AT FULL HP', '#7dd3fc');
+          
         } else if (cfg.id === 'wardrum_bruiser' && castleHit) {
           // shockwave rattles every enemy hero, and the drummer's crew fires harder next turn
           screenShake = Math.max(screenShake, 14);
@@ -6787,7 +6803,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             }
           }
           heroFx[shooter].boosted = cfg.lvl || 1;
-          powerText(shooter, '🥁 THUNDER BEAT!', '#fb923c');
+          powerText(shooter, 'THUNDER BEAT!', '#fb923c');
         } else if (cfg.id === 'frost_golem') {
           // Deep freeze: the heroes in the blast are frozen solid for their side's next turn.
           // A side always keeps one hero free to throw, so it never loses a whole turn and can
@@ -6812,16 +6828,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           for (const u of hit) {
             u.frozen = true;
             u.frozenAt = nowSec;
-            floatingTexts.push({ x: u.x, y: u.y - 62, text: '❄ FROZEN', color: '#7dd3fc', life: 1.2, maxLife: 1.2, scale: 0.75 });
+            floatingTexts.push({ x: u.x, y: u.y - 62, text: 'FROZEN', color: '#7dd3fc', life: 1.2, maxLife: 1.2, scale: 0.75 });
             for (let i = 0; i < 6; i++) sparks.push({ x: u.x, y: u.y - 10, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 160, life: 0.45, maxLife: 0.45, color: i % 2 ? '#e0f2fe' : '#7dd3fc' });
           }
           trails.push({ x: hitX, y: hitY, r: 12, maxR: R, color: 'rgba(186,230,253,0.9)', life: 0.5, maxLife: 0.5, isRing: true });
-          if (hit.length > 0) powerText(targetOwner, '❄ DEEP FREEZE x' + hit.length, '#7dd3fc');
-          else if (inArea.length > 0) powerText(targetOwner, '❄ LAST HERO RESISTS', '#bae6fd');
-          else if (sheltered.length > 0) powerText(targetOwner, '🧱 SHELTERED FROM THE FREEZE', '#bae6fd');
+          if (hit.length > 0) powerText(targetOwner, 'DEEP FREEZE x' + hit.length, '#7dd3fc');
+          else if (inArea.length > 0) powerText(targetOwner, 'LAST HERO RESISTS', '#bae6fd');
+          else if (sheltered.length > 0) powerText(targetOwner, 'SHELTERED FROM THE FREEZE', '#bae6fd');
         } else if (cfg.id === 'magnet_scavenger' && castleHit) {
           // the magnet charges the whole castle: a current runs through it and shocks every hero inside
-          powerText(targetOwner, '⚡ SHOCK CURRENT!', '#93c5fd');
+          powerText(targetOwner, 'SHOCK CURRENT!', '#93c5fd');
           for (let i = 0; i < 10; i++) {
             sparks.push({ x: hitX, y: hitY, vx: (Math.random() - 0.5) * 420, vy: -Math.random() * 380, life: 0.4, maxLife: 0.4, color: i % 2 ? '#e0f2fe' : '#60a5fa' });
           }
@@ -6835,7 +6851,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             u.hp -= shock;
             u.hurtAt = nowSec;
             u.shockAt = nowSec + delay;
-            floatingTexts.push({ x: u.x, y: u.y - 58, text: '⚡-' + shock, color: '#93c5fd', life: 1.0, maxLife: 1.0, scale: 0.7 });
+            floatingTexts.push({ x: u.x, y: u.y - 58, text: '-' + shock, color: '#93c5fd', life: 1.0, maxLife: 1.0, scale: 0.7 });
             if (u.hp <= 0) {
               u.hp = 0;
               u.alive = false;
@@ -6947,7 +6963,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         ctx.textAlign = 'center';
         ctx.fillStyle = '#ffffff';
         ctx.font = '900 17px system-ui, -apple-system, sans-serif';
-        ctx.fillText('😵 ' + title, 0, 1);
+        ctx.fillText(title, 0, 1);
         ctx.fillStyle = '#fef08a';
         ctx.font = '900 11px system-ui, -apple-system, sans-serif';
         ctx.fillText(note, 0, 16);
@@ -6958,8 +6974,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         for (const team of ['player', 'enemy']) {
           const f = heroFx[team];
           const tags = [];
-          if (f.cloaked) tags.push(['🌪️ CLOAKED', '#fde68a']);
-          if (f.boosted) tags.push(['🥁 BOOST', '#fb923c']);
+          if (f.cloaked) tags.push(['CLOAKED', '#fde68a']);
+          if (f.boosted) tags.push(['BOOST', '#fb923c']);
           if (!winner) drawBlindStars(team);
           if (!tags.length) continue;
           const p = teamTopPos(team);
@@ -7120,7 +7136,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         for (const dir of [-1, 1]) {
           tidalSurges.push({ x0: hitX, x1: hitX + dir * step, y: hitY, dir, t: KRAKEN_DELAY - SURGE_SECS - 0.02, owner: team, cfg: surgeCfg, base: team === 'enemy' ? enemyX : playerX });
         }
-        powerText(team, '🌊 TIDAL SURGE!', '#2dd4bf');
+        powerText(team, 'TIDAL SURGE!', '#2dd4bf');
       }
       // Kraken Corsair: the mine bursts into water first (spray, waves, the whole castle / tank
       // rocking like a boat in a swell); only then does it break what it hit.
@@ -7129,12 +7145,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const dmgScale = Math.max(0.65, Math.min(1.65, (cfg.damage || 60) / 60));
         trails.push({ x, y, r: 26 * dmgScale, color: '#ccfbf1', life: 0.16, maxLife: 0.16, isFlash: true });
         trails.push({ x, y, r: 14, maxR: 120 * dmgScale, color: 'rgba(240,253,250,0.95)', life: 0.5, maxLife: 0.5, isRing: true });
-        for (let i = 0; i < 26; i++) {
-          if (sparks.length > 120) sparks.shift();
-          const a = -Math.PI * (0.05 + 0.9 * Math.random());
-          const sp = (200 + Math.random() * 320) * dmgScale;
-          sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.6, maxLife: 0.75, color: ['#f0fdfa', '#99f6e4', '#2dd4bf', '#0f766e'][i % 4] });
-        }
+        fxBlast('water', x, y, dmgScale * 1.3, Math.sign(vx) || 1, 0, false);
         for (let d = 0; d < 8; d++) trails.push({ x: x + (Math.random() - 0.5) * 60, y: y + (Math.random() - 0.5) * 30, vx: (Math.random() - 0.5) * 80, vy: -30 - Math.random() * 40, r: 12, maxR: 40 + Math.random() * 14, life: 1, maxLife: 1, isDust: true, color: 'rgba(204,251,241,0.7)' });
         sfx('hit_water');
         screenShake = Math.min(16, Math.max(screenShake, 6 + dmgScale * 4));
@@ -7572,7 +7583,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           && (practiceMode || struckHero.hp <= pinDmg)) {
           hurtCrew(struckHero, Math.max(1, Math.ceil(struckHero.hp)), '#a5f3fc');
           sfxLater('crew_down', 0.1);
-          floatingTexts.push({ x: struckHero.x, y: struckHero.y - 80, text: pinMode === 'yank' ? '🪝 HOOKED!' : '📌 PINNED!', color: pinMode === 'yank' ? '#fcd34d' : '#a5f3fc', life: 1.4, maxLife: 1.4, scale: 1 });
+          floatingTexts.push({ x: struckHero.x, y: struckHero.y - 80, text: pinMode === 'yank' ? 'HOOKED!' : 'PINNED!', color: pinMode === 'yank' ? '#fcd34d' : '#a5f3fc', life: 1.4, maxLife: 1.4, scale: 1 });
           trails.push({ x: struckHero.x, y: struckHero.y, r: 10, maxR: 60, color: 'rgba(165,243,252,0.95)', life: 0.4, maxLife: 0.4, isRing: true });
           struckHero.carried = true;
           struckBox = null; // the shot is spent on the hero: it does not go on through a wall
@@ -7644,6 +7655,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
 
       function applyExplosion(hitX, hitY, targetOwner, cfg, velX = 0, velY = 0) {
+        blastKind = fxKind(cfg);
         const vLen = Math.hypot(velX, velY) || 1;
         const dirX = velX / vLen;
         const dirY = velY / vLen;
@@ -7892,7 +7904,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           damage: totalDmg > 0 ? totalDmg : cfg.damage * 0.5,
           targetOwner,
           castleHit,
-          ammoId: cfg.id,
+          ammoId: cfg.cannon || cfg.meteor ? 'cannon' : cfg.id,
         });
         // The impact is the hit sound; a block that actually breaks adds the
         // crack of its own material (wood splinters, stone rubble, iron clang).
@@ -7907,17 +7919,21 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (totalDmg > 0) {
           const isCrit = totalDmg >= 85;
           const isMega = totalDmg >= 150;
+          // Clear of the burst itself, and of the numbers of the shots just before it.
+          const ny = hitY - 62;
+          const side = [0, 52, -52, 96, -96, 140, -140].find((d) => !floatingTexts.some((f) => f.hit && f.maxLife - f.life < 0.75 && Math.abs(f.x - hitX - d) < 46 && Math.abs(f.y - ny) < 46));
           floatingTexts.push({
-            x: hitX + (Math.random() - 0.5) * 18,
-            y: hitY - 26,
-            text: (isCrit ? '💥 ' : '') + '-' + Math.min(totalDmg, 195),
+            hit: true,
+            x: hitX + (side || 0),
+            y: ny,
+            text: '-' + Math.min(totalDmg, 195),
             color: isMega ? '#fb923c' : isCrit ? '#facc15' : '#fef08a',
             edge: isMega ? '#7c2d12' : isCrit ? '#854d0e' : '#713f12',
             life: isCrit ? 1.35 : 1.15,
             maxLife: isCrit ? 1.35 : 1.15,
             scale: isMega ? 1.6 : isCrit ? 1.35 : 1,
           });
-          if (isCrit) floatingTexts.push({ x: hitX, y: hitY - 70, text: isMega ? 'MEGA HIT!' : 'CRITICAL!', color: isMega ? '#fdba74' : '#fde047', edge: '#7c2d12', life: 0.9, maxLife: 0.9, scale: 0.62 });
+          if (isCrit) floatingTexts.push({ x: hitX, y: hitY - 106, text: isMega ? 'MEGA HIT!' : 'CRITICAL!', color: isMega ? '#fdba74' : '#fde047', edge: '#7c2d12', life: 0.9, maxLife: 0.9, scale: 0.62 });
         }
         if (destroyedNow >= 2 || totalDmg >= 85) hitStop(totalDmg >= 150 || destroyedNow >= 4 ? 0.11 : 0.07);
         postToRN({ type: 'IMPACT', intensity: Math.min(1, cfg.blastRadius / 4), destroyedCount: destroyedNow });
@@ -8071,7 +8087,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         throwHold = THROW_HOLD;
         throwTeam = owner;
         // dust kicked up behind the feet as it steps into the throw
-        const thrower = shooterOf(owner);
+        const thrower = owner === 'enemy' ? enemyOnShow() : shooterOf(owner);
         if (thrower) {
           const f = rideTo(owner, thrower.x, thrower.y + 15);
           for (let i = 0; i < 5; i++) {
@@ -8370,7 +8386,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           moveFuelPct: Math.round(moveFuel * 100),
           zoomedOut: forceOverview,
           winner: winnerRevealTimer > 0 ? null : winner,
-          enemyBlocksDown: winner && winnerRevealTimer <= 0 ? blocks.filter((b) => b.owner === 'enemy' && !b.alive).length : undefined,
+          decided: winner,
+          enemyBlocksDown: winner ? blocks.filter((b) => b.owner === 'enemy' && !b.alive).length : undefined,
         });
       }
 
@@ -8425,7 +8442,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       }
       function pickHero(u) {
         if (u.alive && u.frozen) {
-          floatingTexts.push({ x: u.x, y: u.y - 60, text: '❄ FROZEN', color: '#7dd3fc', life: 0.9, maxLife: 0.9, scale: 0.7 });
+          floatingTexts.push({ x: u.x, y: u.y - 60, text: 'FROZEN', color: '#7dd3fc', life: 0.9, maxLife: 0.9, scale: 0.7 });
           sfx('back');
           return;
         }
@@ -8685,10 +8702,19 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         return (on > 0 && crewUnits.find((u) => u.alive && u.owner === team && u.ammo === ammo)) || null;
       }
 
-      // The enemy hero that is lifting its object or throwing it: seen even behind a whole wall.
-      function enemyOnShow() {
+      // The enemy hero that is lifting its object or throwing it.
+      function enemyThrower() {
         if (enemyWind) return crewUnits.find((u) => u.alive && u.owner === 'enemy' && u.ammo === enemyWind.ammo) || null;
         return shooterOf('enemy');
+      }
+      // The same hero, but only when its wall / box is gone: behind a whole one it stays hidden, and
+      // nothing (no close-up, no dust at its feet) may tell where it stands.
+      function enemyOnShow() {
+        const u = enemyThrower();
+        if (!u) return null;
+        if (isTeamWarRig('enemy')) return getRigSeatLocal('enemy', u.col, u.row).inBox ? null : u;
+        const wall = blockAt('enemy', u.col, u.row);
+        return wall && wall.alive ? null : u;
       }
 
       // --- 2D Drawing Helpers ---
@@ -9116,7 +9142,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
                 sparks.push({ x: q.x, y: q.y + q.size * 0.4, vx: q.dir * (40 + Math.random() * 80), vy: -30 - Math.random() * 60, life: 0.35, maxLife: 0.35, color: Math.random() < 0.5 ? '#d6d3d1' : '#a8a29e' });
               }
               if (trails.length < 240 && Math.random() < 0.25) {
-                trails.push({ x: q.x, y: q.y + q.size * 0.4, vx: q.dir * 20, vy: -20, r: 5, maxR: 16, life: 0.6, maxLife: 0.6, isSmoke: true });
+                trails.push({ x: q.x, y: q.y + q.size * 0.4, vx: q.dir * 20, vy: -20, r: 5, maxR: 16, life: 0.6, maxLife: 0.6, isDust: true, color: '#c9c2b8' });
               }
             } else {
               q.vy += 1500 * dt;
@@ -9144,7 +9170,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             screenShake = Math.max(screenShake, q.mode === 'yank' ? 7 : 5);
             spawnDebris(q.x, q.y + (q.mode === 'yank' ? q.size * 0.2 : 0), q.mode === 'yank' ? '#a8a29e' : '#94a3b8', q.mode === 'yank' ? 10 : 7, 0, -1);
             if (q.mode === 'yank') sfx('hit_ground');
-            floatingTexts.push({ x: q.x, y: q.y - 40, text: '💀 R.I.P.', color: '#cbd5e1', vy: -28, life: 1.25, maxLife: 1.25, scale: 1.05 });
+            floatingTexts.push({ x: q.x, y: q.y - 40, text: 'R.I.P.', color: '#cbd5e1', vy: -28, life: 1.25, maxLife: 1.25, scale: 1.05 });
           }
         }
         for (let i = lavaFuses.length - 1; i >= 0; i--) {
@@ -9467,27 +9493,13 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           }
 
           p.trailTimer += dt;
+          if (!p.splashed) fxTail(p);
           if (p.trailTimer > 0.016 && !p.splashed) {
             p.trailTimer = 0;
             if (p.cfg.cannon) {
               // cannon shell: a grey smoke wake that puffs up and fades
               trails.push({ x: p.x - p.vx * 0.01, y: p.y - p.vy * 0.01, vx: -p.vx * 0.03, vy: -18, r: 6, maxR: 16 + Math.random() * 6, life: 0.55, maxLife: 0.55, isSmoke: true });
-            } else trails.push({ x: p.x, y: p.y, r: p.cfg.id === 'goblin_bomber' ? 9 : 7, color: p.cfg.trailColor, life: 0.5 });
-            if (p.cfg.id === 'goblin_bomber' && !p.cfg.cannon && !p.cfg.meteor) {
-              trails.push({ x: p.x - p.vx * 0.015, y: p.y - p.vy * 0.015, r: 10, color: '#334155', life: 0.55 });
-            }
-            // light ember sparks falling off the shot
-            if (sparks.length < 110 && Math.random() < 0.35) {
-              sparks.push({
-                x: p.x,
-                y: p.y,
-                vx: (Math.random() - 0.5) * 50 - p.vx * 0.05,
-                vy: (Math.random() - 0.5) * 50,
-                life: 0.2 + Math.random() * 0.15,
-                maxLife: 0.35,
-                color: '#fde68a',
-              });
-            }
+            } else fxWake(p);
           }
 
           if (!p.splashed && isWater() && p.y >= getSurfaceY(p.x)) {
@@ -9657,6 +9669,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const throwBy = pendingShot ? pendingShot.owner : enemyWind ? 'enemy' : throwTeam;
         const throwing = pendingShot || enemyWind || (throwHold > 0 && projectiles.length > 0)
           ? (throwBy === 'enemy' ? enemyOnShow() : shooterOf('player')) : null;
+        // an enemy throwing from behind its wall: the view stays on its whole castle / tank
+        const hiddenThrow = !throwing && !!(pendingShot || enemyWind) && throwBy === 'enemy';
         if (heroFocus && (turn !== 'player' || isResolvingShot || practiceShotDone || winner || pendingShot || projectiles.length > 0 || (isAiming && aimHadDragged))) heroFocus = false;
         // Intro: both sides whole, the same distance from the middle of the screen, from the
         // moment they drive in until the first turn (castles and tanks alike).
@@ -9730,7 +9744,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             // (all of them: following only the first one made the view jump when it landed)
             targetCamX = projectiles.reduce((a, q) => a + q.x + (q.strike ? 0 : q.vx * 0.1), 0) / projectiles.length;
             targetCamZoom = 1.1;
-          } else if (isResolvingShot || practiceShotDone || (turnSettle > 0 && turn === 'player' && !isAiming && !heroFocus && moveDir === 0)) {
+          } else if (!hiddenThrow && (isResolvingShot || practiceShotDone || (turnSettle > 0 && turn === 'player' && !isAiming && !heroFocus && moveDir === 0))) {
             // Stay on the castle / tank that was hit, WHOLE, until it has finished coming apart
             // (and a moment after): no close-up while the blast and the pieces are still flying.
             // (a try stays there until it starts over; only then does the camera go to your hero)
@@ -9804,7 +9818,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         // Every change of view starts gently instead of with a jerk.
         if (!isResolvingShot && turnSettle > 0) turnSettle = Math.max(0, turnSettle - dt);
         const settling = !isResolvingShot && turnSettle > 0 && turn === 'player' && !isAiming && !heroFocus && moveDir === 0;
-        const camMode = introFrame ? 'in' : overview ? 'all' : spot ? 'strike' : throwing ? 'throw' : projectiles.length > 0 ? 'shot' : isResolvingShot || practiceShotDone || settling ? 'hit' : moveDir !== 0 ? 'move' : isAiming ? 'aim' : heroCam ? 'hero' : turn;
+        const camMode = introFrame ? 'in' : overview ? 'all' : spot ? 'strike' : throwing ? 'throw' : projectiles.length > 0 ? 'shot' : hiddenThrow ? turn : isResolvingShot || practiceShotDone || settling ? 'hit' : moveDir !== 0 ? 'move' : isAiming ? 'aim' : heroCam ? 'hero' : turn;
         if (camMode !== camModeWas) {
           // from the whole side after a hit into a turn's close-up: a slow, soft glide
           camEaseSecs = camModeWas === 'hit' && camMode === turn ? 1.1 : camMode === 'strike' ? 0.12 : camMode === 'throw' ? 0.15 : camModeWas === 'throw' ? 0.2 : 0.4;
@@ -9837,7 +9851,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         const rearOver = Math.min(BG_EDGE - 20, Math.max(0, 12 - (playerX - getHalfW('player'))));
         // (the own-tank close-up may pan as far as the painted backdrop goes, so a big castle that
         // needs a wider view is still centred on your tank instead of the middle of the field)
-        const camMinX = halfVisW - Math.max(rigFocusCam && camFocus === 'player' ? BG_EDGE - 20 : 0, rearOver, wide);
+        // (a view wider than the field: the right limit wins, or the picture's right end would show)
+        const camMinX = Math.min(camMaxX, halfVisW - Math.max(rigFocusCam && camFocus === 'player' ? BG_EDGE - 20 : 0, rearOver, wide));
         const clampedTargetX = Math.max(camMinX, Math.min(camMaxX, targetCamX));
         camX += (clampedTargetX - camX) * Math.min(1, (killCam ? realDt * 1.6 : dt) * 6.0 * camRate);
         camX = Math.max(rigFocusCam || rearOver > 0 || wide > 1 ? camMinX : Math.min(camX, halfVisW), Math.min(camMaxX, camX));
@@ -10755,7 +10770,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             let arrowAt = null;
             const pickedHero = team === 'player' ? crewUnits.find((u) => u.alive && u.owner === 'player' && u.ammo === selectedAmmo && !u.frozen) : null;
             const heroTags = [];
-            const showUnit = team === 'enemy' ? enemyOnShow() : null;
+            const throwingUnit = team === 'enemy' ? enemyThrower() : null;
             // the rest of the crew steps back into the shade while one of them throws
             const teamT = team === 'player' ? shootAnimTimer : enemyShootAnimTimer;
             const shadeK = teamT > 0 && shooterOf(team) ? Math.min(1, (THROW_T - teamT) / 0.1, teamT / 0.2) : 0;
@@ -10777,16 +10792,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               // Behind a wall that is still there (or still coming apart) only the part of the hero
               // in front of a torn hole shows, exactly in the shape of that hole.
               const roomOpen = team === 'player' && showCutaway;
-              // An enemy hero that is throwing is seen whole, in a window opened in its wall.
-              const onShow = team === 'enemy' && u === showUnit;
-              if (!roomOpen && !onShow && ((coverWall && coverWall.carving) || (!crewExposed && u.alive))) {
+              // (an enemy that throws is no exception: its shot comes out of the wall)
+              const isThrower = !!throwingUnit && u === throwingUnit;
+              if (!roomOpen && ((coverWall && coverWall.carving) || (!crewExposed && u.alive))) {
                 const peekClip = getHeroPeekClip(
                   u, team,
                   seatNow.lx,
                   seatNow.ly,
                 );
                 if (!peekClip) continue;
-                if (isWarRig && u.alive && !(nowSec - u.hurtAt < 0.55) && !(shooterOf(team) === u) && drawPeek(u, team, peekClip, rigSeatNow, moveBob)) continue;
+                if (isWarRig && u.alive && !(nowSec - u.hurtAt < 0.55) && !(shooterOf(team) === u) && !isThrower && drawPeek(u, team, peekClip, rigSeatNow, moveBob)) continue;
                 ctx.save();
                 ctx.clip(peekClip);
                 peekOn = true;
@@ -10824,18 +10839,6 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               } else {
                 ux = seatNow.lx;
                 uy = seatNow.ly - moveBob;
-                if (onShow && !crewExposed) {
-                  // the window: pops open as the hero lifts its object, shuts as the swing ends
-                  const k = enemyWind ? Math.min(1, enemyWind.t / 0.16) : Math.min(1, enemyShootAnimTimer / 0.14);
-                  const h0 = heroDrawSize(team), w = h0 * 1.45 * k, h = h0 * 1.32 * k;
-                  roundRectPath(ctx, ux - w / 2, uy + 17 - h, w, h, 7 * k);
-                  ctx.fillStyle = 'rgba(24,20,40,0.94)';
-                  ctx.fill();
-                  ctx.lineWidth = 2.5;
-                  ctx.strokeStyle = '#c9a26a';
-                  ctx.stroke();
-                  putSprite(ctx, heroGlow(true), ux, uy + 15 - h0 * 0.5, (h0 * 0.7 * k) / 32);
-                }
               }
               if (isWarRig && roomOpen && isSelected && rigSeatNow.inBox) {
                 drawRigLedge(ctx, ux, uy + 15, RIG_GEOM.boxW * getRigDims(team).k * 0.62, true);
@@ -11001,7 +11004,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               const relP = THROW_RELEASE / THROW_T;
               // the weight goes onto the back foot while it winds up
               const backK = isShootingNow && throwP < relP ? Math.sin(Math.min(1, throwP / relP) * Math.PI) : 0;
-              const windK = onShow && enemyWind ? Math.min(1, enemyWind.t / (ENEMY_WIND_T * 0.8)) : 0;
+              const windK = isThrower && enemyWind ? Math.min(1, enemyWind.t / (ENEMY_WIND_T * 0.8)) : 0;
               const stepK = isShootingNow && throwP > relP * 0.7 ? Math.sin(Math.min(1, (throwP - relP * 0.7) / (1 - relP * 0.7)) * Math.PI) : 0;
               // The rest of the crew backs the thrower up: while the shot is pulled back they lean
               // in towards the enemy (more with more pull), and the moment it leaves the hand
@@ -11214,7 +11217,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
               }
 
               // War rig: box frame over the hero, so only the window shows it (selected box glows)
-              if (isWarRig && rigSeatNow && rigSeatNow.inBox && !onShow && !(team === 'player' && showCutaway)) {
+              if (isWarRig && rigSeatNow && rigSeatNow.inBox && !(team === 'player' && showCutaway)) {
                 drawRigBoxFrame(team, u.col, u.row, moveBob);
                 if (isSelected) {
                   const p = getRigBoxPlace(team, u.col, u.row, moveBob);
@@ -11615,9 +11618,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             tr.x += tr.vx * dt;
             tr.y += tr.vy * dt;
             if (tr.vy > 0 && tr.y > tr.floor) { ctx.restore(); trails.splice(i, 1); continue; }
-            ctx.globalAlpha = 0.9;
+            // a drop, drawn out along its way, thinner as it goes
+            ctx.globalAlpha = Math.min(1, tr.life * 5) * 0.95;
+            const rr = tr.r * (0.55 + 0.45 * Math.min(1, tr.life / (tr.maxLife * 0.6)));
+            const sp = Math.hypot(tr.vx, tr.vy) || 1, a = Math.atan2(tr.vy, tr.vx), far = rr + Math.min(22, sp * 0.03);
             ctx.fillStyle = tr.color;
-            ctx.beginPath(); ctx.arc(tr.x, tr.y, tr.r, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath();
+            ctx.arc(tr.x, tr.y, rr, a - 1.6, a + 1.6);
+            ctx.lineTo(tr.x - Math.cos(a) * far, tr.y - Math.sin(a) * far);
+            ctx.closePath();
+            ctx.fill();
           } else if (tr.isRipple) {
             const q = 1 - tr.life / tr.maxLife;
             const rr = tr.r + (tr.maxR - tr.r) * (1 - (1 - q) * (1 - q));
@@ -11681,9 +11691,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             const fc = tr.color || '#fde047';
             const fs = sprite('fl' + fc, 64, 64, 32, 32, (g) => {
               const fg = g.createRadialGradient(0, 0, 0, 0, 0, 32);
-              fg.addColorStop(0, '#ffffff');
-              fg.addColorStop(0.35, fc);
-              fg.addColorStop(1, 'rgba(249, 115, 22, 0)');
+              const q = fxRgb(fc);
+              fg.addColorStop(0, q[3] < 1 ? fxCol(q, q[3]) : '#ffffff');
+              fg.addColorStop(0.3, fxCol(q, 0.75 * q[3]));
+              fg.addColorStop(0.62, fxCol(q, 0.22 * q[3]));
+              fg.addColorStop(1, fxCol(q, 0));
               g.fillStyle = fg;
               g.fillRect(-32, -32, 64, 64);
             }, 2);
@@ -11693,12 +11705,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             const prog = 1 - tr.life / tr.maxLife;
             const eased = 1 - Math.pow(1 - prog, 3);
             const rad = tr.r + (tr.maxR - tr.r) * eased;
-            ctx.globalAlpha = Math.max(0, (1 - prog) * 0.8);
-            ctx.strokeStyle = tr.color || '#fed7aa';
-            ctx.lineWidth = 1 + 5 * (1 - prog);
-            ctx.beginPath();
-            ctx.arc(tr.x, tr.y, rad, 0, Math.PI * 2);
-            ctx.stroke();
+            ctx.globalAlpha = Math.max(0, (1 - prog) * 0.85);
+            putSprite(ctx, fxRingPic(tr.color || '#fed7aa'), tr.x, tr.y, rad / 46);
           } else if (tr.isCone) {
             // cannon flame: a stretched flash pointing out of the barrel
             const prog = 1 - tr.life / tr.maxLife;
@@ -11721,15 +11729,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             tr.y += tr.vy * dt;
             const prog = 1 - tr.life / tr.maxLife;
             const rad = tr.r + (tr.maxR - tr.r) * prog;
-            ctx.globalAlpha = Math.max(0, (1 - prog) * 0.48);
-            putSprite(ctx, sprite('smoke', 64, 64, 32, 32, (g) => {
-              const sg = g.createRadialGradient(0, 0, 1, 0, 0, 32);
-              sg.addColorStop(0, 'rgba(30, 41, 59, 0.85)');
-              sg.addColorStop(0.55, 'rgba(51, 65, 85, 0.45)');
-              sg.addColorStop(1, 'rgba(51, 65, 85, 0)');
-              g.fillStyle = sg;
-              g.fillRect(-32, -32, 64, 64);
-            }, 2), tr.x, tr.y, rad / 32);
+            if (tr.v === undefined) { tr.v = Math.floor(Math.random() * 3); tr.rot = Math.random() * 6.28; }
+            fxPutPuff(tr.color || 'soot', tr.v, prog, tr.x, tr.y, rad * 1.15, tr.rot, Math.min(1, (1 - prog) * 2) * 0.75);
           } else if (tr.isDust) {
             tr.x += tr.vx * dt;
             tr.y += tr.vy * dt;
@@ -11737,9 +11738,8 @@ export const ENGINE_HTML = `<!DOCTYPE html>
             tr.vy *= Math.pow(0.35, dt);
             const prog = 1 - tr.life / tr.maxLife;
             const rad = tr.r + (tr.maxR - tr.r) * prog;
-            ctx.globalAlpha = 0.65 * (1 - prog);
-            ctx.fillStyle = tr.color || '#e2e8f0';
-            ctx.beginPath(); ctx.arc(tr.x, tr.y, rad, 0, Math.PI * 2); ctx.fill();
+            if (tr.v === undefined) { tr.v = Math.floor(Math.random() * 3); tr.rot = Math.random() * 6.28; }
+            fxPutPuff(tr.color || '#e2e8f0', tr.v, prog, tr.x, tr.y, rad * 1.2, tr.rot + prog * 0.5, Math.min(1, (1 - prog) * 2.2) * 0.9);
           } else {
             if (tr.vx) tr.x += tr.vx * dt;
             if (tr.vy) tr.y += tr.vy * dt;
@@ -11907,6 +11907,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         for (const p of projectiles) {
           if (p.splashed) continue; // under water
           if (p.meteor) { drawMeteor(p); continue; }
+          if (!p.rising) drawTail(p);
           if (p.chainFrom) drawChain(p.chainFrom.x, p.chainFrom.y, p.x, p.y);
           if (p.skyX !== undefined) drawSkyMark(p.skyX, p.targetOwner, GUIDE.sky, 0.75); // both sides see where it will land
           ctx.save();
@@ -11933,31 +11934,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const big = (p.size || 1) + (shotSize(p) * shotScale() - (p.size || 1)) * Math.min(1, p.age / 0.25);
           ctx.scale(big, big);
           if (relE) { const rs = 1 + (p.relS - 1) * relE; ctx.scale(rs, rs); }
-          if (p.gk < 1 && p.pierce !== undefined) {
-            // light streak behind a piercing shot
-            const a = Math.atan2(p.vy, p.vx);
-            ctx.lineCap = 'round';
-            for (const [w, l, al] of [[13, 74, 0.35], [5, 98, 0.9]]) {
-              ctx.globalAlpha = al;
-              ctx.strokeStyle = '#a5f3fc';
-              ctx.lineWidth = w;
-              ctx.beginPath();
-              ctx.moveTo(0, 0);
-              ctx.lineTo(-Math.cos(a) * l, -Math.sin(a) * l);
-              ctx.stroke();
-            }
-            ctx.globalAlpha = 1;
-          }
-
-          // NEW: soft additive glow so every shot reads clearly in flight
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = p.cfg.trailColor || '#fde68a';
-          ctx.globalAlpha = 0.22;
-          ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.fill();
-          ctx.globalAlpha = 0.3;
-          ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill();
+          // a soft light round it, so it reads clearly against any sky (a solid object only a hint)
+          ctx.globalAlpha = fxKind(p.cfg) === 'knock' ? 0.3 : 0.6;
+          putSprite(ctx, fxGlow(p.cfg.trailColor || '#fde68a'), 0, 0, 1.15);
           ctx.globalAlpha = 1;
-          ctx.globalCompositeOperation = 'source-over';
 
           drawShotBody(p, !!p.strike);
           ctx.restore();
@@ -11993,6 +11973,21 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ctx.lineTo(-hs * 0.65, hs);
           ctx.closePath();
           ctx.fillStyle = d.color;
+          if (d.shard) {
+            // a splinter: pointed at both ends, one side in the light
+            const w = d.size * d.slim;
+            ctx.beginPath();
+            ctx.moveTo(-d.size, 0); ctx.lineTo(-d.size * 0.1, -w); ctx.lineTo(d.size, 0); ctx.lineTo(-d.size * 0.1, w);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = d.shard;
+            ctx.beginPath();
+            ctx.moveTo(-d.size, 0); ctx.lineTo(d.size, 0); ctx.lineTo(-d.size * 0.1, w);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+            continue;
+          }
           ctx.fill();
           if (d.img) {
             ctx.save();
@@ -12011,14 +12006,25 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           const s = sparks[i];
           s.life -= simDt;
           if (s.life <= 0) { sparks.splice(i, 1); continue; }
+          if (s.glint) {
+            const slow = Math.exp(-3.2 * simDt), q = s.life / s.maxLife;
+            s.vx *= slow;
+            s.vy = s.vy * slow - 40 * simDt;
+            s.x += s.vx * simDt;
+            s.y += s.vy * simDt;
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, q * 2);
+            putSprite(ctx, fxStar(s.color), s.x, s.y, (s.glint / 11) * (0.55 + 0.45 * Math.sin(nowSec * 16 + s.ph)) * Math.min(1, q * 1.6 + 0.2));
+            ctx.restore();
+            continue;
+          }
           s.vy += GRAVITY * 0.65 * simDt;
           s.x += s.vx * simDt;
           s.y += s.vy * simDt;
           ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
           ctx.globalAlpha = Math.min(1, s.life / s.maxLife * 1.5);
           ctx.strokeStyle = s.color;
-          ctx.lineWidth = 2.6;
+          ctx.lineWidth = 1.2 + 1.6 * Math.min(1, s.life / s.maxLife);
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(s.x, s.y);
@@ -12099,86 +12105,18 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
         drawSpent();
 
-        // 9. Multi-stage impact flash, fire, broken shockwave arcs and dispersing smoke.
+        // 9. Bursts: each lights up once, then its puffs live on their own.
         for (let i = explosions.length - 1; i >= 0; i--) {
           const ex = explosions[i];
-          const rotation = ex.rotation || 0;
+          if (!ex.lit) {
+            ex.lit = true;
+            fxBlast(ex.kind || 'fire', ex.x, ex.y, ex.scale || 1, ex.dirX || 0, ex.dirY === undefined ? 1 : ex.dirY, !!ex.small);
+          }
           ex.age = (ex.age || 0) + dt;
           ex.life = Math.max(0, 1 - ex.age / 0.9);
-          if (ex.life <= 0) { explosions.splice(i, 1); continue; }
-          const prog = ex.age / 0.9;
-
-          ctx.save();
-          // Smoke: rolls out of the fire, rises and thins.
-          if (!burstSmokeSprite) burstSmokeSprite = makeRadialSprite([[0, 'rgba(30, 30, 32, 0.7)'], [0.58, 'rgba(51, 65, 85, 0.32)'], [1, 'rgba(51, 65, 85, 0)']], 0);
-          const out = 1 - Math.pow(1 - Math.min(1, ex.age / 0.5), 3);
-          const big = (ex.scale || 1) >= 0.62;
-          const puffs = big ? 6 : 3;
-          for (let p = 0; p < puffs; p++) {
-            const wob = Math.sin(rotation * 5 + p * 2.7);
-            const ang = (p / puffs) * Math.PI * 2 + rotation;
-            const smx = ex.x + Math.cos(ang) * ex.maxR * (0.22 + 0.4 * out) + wob * prog * 10;
-            const smy = ex.y + Math.sin(ang) * ex.maxR * (0.16 + 0.26 * out) - prog * prog * 46 - prog * 12;
-            const sr = ex.maxR * (0.3 + 0.1 * wob + 0.42 * out);
-            ctx.globalAlpha = Math.max(0, Math.min(1, ex.age / 0.12) * (1 - prog) * 0.85);
-            ctx.drawImage(burstSmokeSprite, smx - sr, smy - sr, sr * 2, sr * 2);
-          }
-
-          // Fire: a ball of rolling flame that swells fast, climbs and burns out from the edges.
-          if (ex.age < 0.5) {
-            const f = ex.age / 0.5;
-            const swell = 1 - Math.pow(1 - Math.min(1, f * 2.4), 3);
-            const fire = sprite('fire', 64, 64, 32, 32, (g) => {
-              const fg = g.createRadialGradient(0, 0, 0, 0, 0, 32);
-              fg.addColorStop(0, 'rgba(255, 251, 224, 1)');
-              fg.addColorStop(0.24, 'rgba(253, 224, 71, 0.98)');
-              fg.addColorStop(0.52, 'rgba(249, 115, 22, 0.9)');
-              fg.addColorStop(0.78, 'rgba(153, 27, 27, 0.5)');
-              fg.addColorStop(1, 'rgba(87, 20, 16, 0)');
-              g.fillStyle = fg;
-              g.fillRect(-32, -32, 64, 64);
-            }, 2);
-            const tongues = big ? 7 : 4;
-            for (let p = 0; p < tongues; p++) {
-              const wob = Math.sin(rotation * 7 + p * 3.1);
-              const ang = (p / tongues) * Math.PI * 2 + rotation * 1.7;
-              const burn = Math.max(0, 1 - f * (1.05 + 0.35 * Math.abs(wob)));
-              if (burn <= 0) continue;
-              const reach = p === 0 ? 0 : ex.maxR * (0.34 + 0.14 * wob) * swell;
-              const fr = ex.maxR * (p === 0 ? 0.95 : 0.56 + 0.12 * wob) * swell * (0.45 + 0.55 * burn);
-              ctx.globalAlpha = Math.min(1, burn * 1.5);
-              putSprite(ctx, fire, ex.x + Math.cos(ang) * reach, ex.y + Math.sin(ang) * reach * 0.8 - f * f * 34, fr / 32);
-            }
-          }
-
-          // Stage 1: Crisp 80ms white-yellow impact flash (0.5x -> 1.5x)
-          if (ex.age < 0.085) {
-            const flProg = ex.age / 0.085;
-            ctx.globalCompositeOperation = 'lighter';
-            ctx.globalAlpha = 0.72 * (1 - flProg);
-            ctx.fillStyle = '#fde68a';
-            ctx.beginPath();
-            ctx.ellipse(ex.x, ex.y, ex.maxR * (0.48 + flProg * 0.82), ex.maxR * (0.36 + flProg * 0.65), rotation, 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          // Stage 2: Broken arcs instead of a clean circular ring.
-          if (ex.age < 0.25) {
-            const swProg = ex.age / 0.25;
-            ctx.globalCompositeOperation = 'source-over';
-            ctx.globalAlpha = 0.34 * (1 - swProg);
-            ctx.strokeStyle = '#fed7aa';
-            ctx.lineWidth = 2.2 * (1 - swProg * 0.5);
-            const ringR = ex.maxR * (0.4 + swProg * 1.15);
-            for (let arc = 0; arc < 3; arc++) {
-              const start = rotation + arc * (Math.PI * 2 / 3) + swProg * 0.25;
-              ctx.beginPath();
-              ctx.arc(ex.x, ex.y, ringR, start, start + 0.42 + arc * 0.06);
-              ctx.stroke();
-            }
-          }
-          ctx.restore();
+          if (ex.life <= 0) explosions.splice(i, 1);
         }
+        drawPuffs(simDt);
 
         // Ambient Floating Arena Motes (Pollen / Snow / Embers / Crystal Sparkles)
         const baseAmbientTheme = (currentArena && currentArena.theme ? currentArena.theme : 'jungle').replace('madmax_', '');

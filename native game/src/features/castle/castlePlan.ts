@@ -248,3 +248,22 @@ export function getRoomBox({ art, w, h, y, wall: [x0, y0, x1, y1] }: CastlePlace
   const end = hidden ? y1 + 14 : y1 - foot * k;
   return { x: x0 + left * k, y: y0 + top * k, w: x1 - x0 - (left + right) * k, h: end - y0 - top * k };
 }
+
+/**
+ * The inner wall behind every hero (Units screen): each room's box, reaching over to the room beside
+ * it and down to the ones under it, so together they are one wall with no gaps.
+ */
+export function getInnerWalls(places: CastlePlace[]) {
+  const rooms = places.map((p) => ({ p, ...getRoomBox(p) }));
+  return rooms.map(({ p, x, y, w, h }) => {
+    let [x0, x1, y1] = [x, x + w, y + h];
+    for (const q of rooms) {
+      const [qx0, , qx1] = q.p.wall;
+      if (q.p.row === p.row) {
+        if (Math.abs(qx1 - p.wall[0]) < 5) x0 = Math.min(x0, qx1 - 3);
+        if (Math.abs(qx0 - p.wall[2]) < 5) x1 = Math.max(x1, qx0 + 3);
+      } else if (q.p.row === p.row - 1 && q.x < x + w && q.x + q.w > x) y1 = Math.max(y1, q.y + 2);
+    }
+    return { x: x0, y, w: x1 - x0, h: y1 - y };
+  });
+}

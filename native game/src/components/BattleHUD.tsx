@@ -215,7 +215,7 @@ const NO_CREW: NonNullable<BattleState['enemyCrew']> = [];
 /** Angle and power while aiming; redraws on its own, many times a second. */
 const AimNumbers: React.FC<{ style: any }> = ({ style }) => {
   const aim = useAim();
-  return <Text style={style}>{`⚡ ${aim.powerPct}%   ${aim.angleDeg > 2 ? '↗' : aim.angleDeg < -2 ? '↘' : '→'} ${aim.angleDeg}°`}</Text>;
+  return <Text style={style}>{`${aim.powerPct}%   ${aim.angleDeg > 2 ? '↗' : aim.angleDeg < -2 ? '↘' : '→'} ${aim.angleDeg}°`}</Text>;
 };
 
 const useHudStyles = () => {
@@ -249,7 +249,7 @@ const CrewCard = memo<{ id: AmmoType; level: number; selected: boolean; frozen?:
         {/* Frozen by a Frost Golem: iced over, cannot throw this turn */}
         {frozen && (
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'rgba(125,211,252,0.55)', borderWidth: 2, borderColor: '#e0f2fe', borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ fontSize: s(18), color: '#f0f9ff' }}>❄</Text>
+            <Text style={{ fontSize: s(8), fontWeight: '900', color: '#0c4a6e' }} numberOfLines={1}>FROZEN</Text>
           </View>
         )}
         {/* 4 White Corner Selection Brackets (reference style) */}
@@ -470,10 +470,10 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
             />
             <Text style={styles.turnChipText}>
               {state.isResolvingShot
-                ? '⚡ FIRING'
+                ? 'FIRING'
                 : state.turn === 'player'
-                ? `⏱ ${state.turnSecondsLeft}s`
-                : '🤖 ENEMY'}
+                ? `${state.turnSecondsLeft}s`
+                : 'ENEMY'}
             </Text>
           </View>
         </View>
@@ -483,7 +483,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
 
       {goal && !state.winner && (
         <View style={[styles.goalChip, goal.ok ? styles.goalChipOn : styles.goalChipOff]} pointerEvents="none">
-          <Text style={styles.goalChipText} numberOfLines={1}>{`${goal.ok ? '🎯' : '✕'} ${goal.text}${goal.ok ? `  +${goal.coins}` : ''}`}</Text>
+          <Text style={styles.goalChipText} numberOfLines={1}>{`${goal.ok ? '' : '✕ '}${goal.text}${goal.ok ? `  +${goal.coins}` : ''}`}</Text>
           {goal.ok && <ResIcon name="coin" size={14} style={{ marginLeft: 3 }} />}
         </View>
       )}

@@ -173,6 +173,8 @@ export type WebToRNMessage =
       zoomedOut?: boolean;
       moveFuelPct?: number;
       winner: TurnOwner | null;
+      /** Who won, sent the moment it is clear: `winner` follows when the result is to be shown. */
+      decided?: TurnOwner | null;
       /** Enemy blocks destroyed this battle (sent once the battle is over, for Daily Tasks). */
       enemyBlocksDown?: number;
     }

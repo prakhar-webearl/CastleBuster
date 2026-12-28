@@ -10,6 +10,7 @@ import { PowerIcon } from './PowerIcons';
 import { BATTLE_POWERS_ON, GemPack, PowerPack } from '../features/economy/gemShop';
 import { GemShopPopup, GemShopTab } from './GemShopPopup';
 import { ClaimStamp, FlyKey, RewardFlyLayer, useRewardFly, ViewNode } from './RewardFly';
+import { QuestReportPopup, ReportIcon } from './QuestReportPopup';
 import { RewardPopup } from './RewardPopup';
 import { lookOf } from './TrophyRoadScreen';
 import { arenasForMode } from '../features/arenas/arenaRules';
@@ -24,6 +25,7 @@ import {
   TaskProgress,
   TIER_NAMES,
 } from '../features/economy/dailyTasks';
+import { QuestHistory } from '../features/economy/questHistory';
 import { formatAmount } from '../utils/formatAmount';
 
 /** Clipboard with tick: the QUESTS button icon on the home page. */
@@ -134,10 +136,14 @@ interface Props {
   trophies: number;
   daily: DailyTasksState;
   weekly: DailyTasksState;
+  /** The lists before them, for the weekly report. */
+  history: QuestHistory;
   /** These return true when the reward was really paid (then it flies to the counters). */
   onClaimDaily: (id: string) => boolean;
   onClaimWeekly: (id: string) => boolean;
   onClaimBonus: () => boolean;
+  /** The bonus chest was collected: its reward is flying to the counters. */
+  onBonusCollected: () => void;
   /** Gem shop, opened by the "+" on the counters. */
   powerInv: { shield: number; bomb: number };
   onBuyGemPack: (pack: GemPack) => void;
@@ -196,8 +202,9 @@ function ClaimButton({ height, shine }: { height: number; shine: Animated.Value 
   );
 }
 
-export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, daily, weekly, onClaimDaily, onClaimWeekly, onClaimBonus, powerInv, onBuyGemPack, onBuyPowerPack, onBack }) => {
+export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, daily, weekly, history, onClaimDaily, onClaimWeekly, onClaimBonus, onBonusCollected, powerInv, onBuyGemPack, onBuyPowerPack, onBack }) => {
   const [shopOpen, setShopOpen] = useState<GemShopTab | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
   const { s, fs } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const [now, setNow] = useState(Date.now());
@@ -235,11 +242,11 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
 
   const reward = useRewardFly();
   const rewardRefs = useRef<Record<string, ViewNode | null>>({}); // reward icons on the cards
-  // A claimed reward comes out of a chest the player taps open (as on the trophy road); then it
-  // flies to the counters from the card it was claimed on.
+  // A quest's reward is written on its card, so it flies straight to the counters. Only the bonus
+  // comes out of a chest the player taps open first (as on the trophy road).
   const [chest, setChest] = useState<{ coins: number; wood: number; gems: number; from: ViewNode | null } | null>(null);
-  // One claim at a time: the next one waits until this chest is collected and its reward is counted.
-  // (the ref also stops two fingers, or a second tap before the chest shows)
+  // One claim at a time: the next one waits until this reward is counted.
+  // (the ref also stops two fingers, or a second tap before the screen changes)
   const claiming = !!chest || reward.pending.coins + reward.pending.wood + reward.pending.gems > 0;
   const claimLock = useRef(false);
   useEffect(() => { claimLock.current = claiming; }, [claiming]);
@@ -247,15 +254,17 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
     if (claimLock.current || claiming || !claim()) return;
     claimLock.current = true;
     justClaimed.current.add(key);
-    openChest(r, rewardRefs.current[key] ?? null);
+    const got = { coins: r.coins ?? 0, wood: r.wood ?? 0, gems: r.gems ?? 0 };
+    const from = rewardRefs.current[key] ?? null;
+    if (key === 'bonus') setChest({ ...got, from });
+    else reward.fly(got, from);
   };
-  const openChest = (r: { coins?: number; wood?: number; gems?: number }, from: ViewNode | null) =>
-    setChest({ coins: r.coins ?? 0, wood: r.wood ?? 0, gems: r.gems ?? 0, from });
   const collectChest = () => {
     if (!chest) return;
     const { coins: c, wood: w, gems: g, from } = chest;
     setChest(null);
     reward.fly({ coins: c, wood: w, gems: g }, from);
+    onBonusCollected();
   };
   const chestLook = useMemo(() => {
     const list = arenasForMode('castle');
@@ -269,7 +278,7 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
   const bonusReady = !daily.bonusClaimed && daily.tasks.length > 0 && dailyClaimed === daily.tasks.length;
 
   const renderTile = (t: TaskProgress, weeklyTile: boolean) => {
-    const def = getTaskDef(t.id);
+    const def = getTaskDef(t);
     if (!def) return null;
     const r = getTaskReward(def, trophies);
     const done = t.have >= def.target;
@@ -381,6 +390,10 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
         {res('coins', <CoinIcon size={s(28)} />, coins)}
         {res('wood', <WoodIcon size={s(28)} />, wood)}
         {res('gems', <GemIcon size={s(28)} />, gems)}
+        <TouchableOpacity style={styles.reportBtn} disabled={!!chest} onPress={() => setReportOpen(true)} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Quest report">
+          <ReportIcon size={s(16)} />
+          <OutlineText style={styles.reportText} strokeWidth={s(1.1)}>REPORT</OutlineText>
+        </TouchableOpacity>
         <View style={styles.tierPill}>
           <Text style={styles.tierStars}>{'★'.repeat(tier)}<Text style={styles.tierStarsOff}>{'★'.repeat(4 - tier)}</Text></Text>
           <Text style={styles.tierName}>{TIER_NAMES[tier]}</Text>
@@ -454,6 +467,7 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
         onBuyPowerPack={onBuyPowerPack}
         onClose={() => setShopOpen(null)}
       />
+      {reportOpen && <QuestReportPopup daily={daily} weekly={weekly} history={history} trophies={trophies} onClose={() => setReportOpen(false)} />}
       <RewardFlyLayer flights={reward.flights} size={s(26)} onEnd={reward.endFlight} />
     </View>
   );
@@ -473,8 +487,13 @@ const RAW_STYLES = StyleSheet.create({
   },
   resPlusText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', lineHeight: 12 },
   resText: { color: '#FFFFFF', fontSize: 17 },
+  reportBtn: {
+    marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, height: 30,
+    borderRadius: 8, backgroundColor: '#0B5FC4', borderWidth: 1.5, borderColor: '#7CC4FF',
+  },
+  reportText: { color: '#FFFFFF', fontSize: 12.5 },
   tierPill: {
-    marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, height: 26,
+    flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, height: 26,
     borderRadius: 8, backgroundColor: 'rgba(8,12,40,0.55)', borderWidth: 1.5, borderColor: '#E8A21A',
   },
   tierStars: { color: '#FFC21A', fontSize: 12, fontWeight: '900' },

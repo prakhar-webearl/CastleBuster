@@ -1,4 +1,3 @@
-import { GEMS_PER_CARD } from '../features/economy/gemShop';
 import HeroUpgradePopup, { Stopwatch } from './HeroUpgradePopup';
 import { HeroTrainFx, TrainBar, TrainCardFx } from './HeroTrainFx';
 import { paintedBgFor } from '../features/arenas/paintedBackgrounds';
@@ -13,6 +12,7 @@ import { StandingHero } from './HeroCard';
 import { HeroCardsModal } from './HeroCardsModal';
 import HeroTryModal from './HeroTryModal';
 import { PopupFrame } from './GamePopup';
+import { Ledge } from './InnerWall';
 import RimImage from './RimImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
@@ -31,6 +31,7 @@ import {
   HERO_POWERS,
   getUnitStatsForLevel,
   getUpgradeCost,
+  UPGRADE_RULES,
   SLOT_COORDS,
   OwnedUnit,
   HeroTraining,
@@ -96,8 +97,6 @@ const CREW_PORTRAITS: Record<AmmoType, any> = {
   snail_warrior: require('../../assets/heroes/castle/crew_snail_warrior.webp'),
 };
 
-/** The castle's opened rooms: a dark brick wall behind every hero. */
-const BRICK_TILE = require('../../assets/cars/rig_brick_tile.png');
 /** Biggest size of the castle picture (design units per picture px), and the least size of a hero in it (picture px). */
 const CASTLE_MAX_K = 0.55;
 const HERO_MIN = 62;
@@ -1091,7 +1090,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                 if (Math.abs(w - castleArea.w) > 1 || Math.abs(h - castleArea.h) > 1) setCastleArea({ w, h });
               }}
             >
-              {/* The home screen's castle with every block opened up: a room with its hero. */}
+              {/* The home screen's castle opened up, as on your turn in battle: one dark wall, a ledge for every hero. */}
               {castleK > 0 && (
                 <View style={{ width: CASTLE_ART.hullW * castleK, height: castleTall * castleK, overflow: 'hidden' }}>
                   <CastleView
@@ -1101,22 +1100,15 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                       const slotIdx = slotOf(cell);
                       const unitId = equippedIds[slotIdx];
                       const picked = (moveSlot === slotIdx && !!unitId) || dragGhost?.over === slotIdx;
-                      const ledge = Math.max(2, 7 * castleK);
+                      const ledgeW = w * 0.8;
+                      const feet = h - Math.max(3, ledgeW * 0.09) * 1.8;
                       const heroSz = Math.max(Math.min(w, h), HERO_MIN * castleK);
                       return (
                         <>
-                          <View style={styles.room}>
-                            <Image source={BRICK_TILE} style={styles.roomBricks} resizeMode="repeat" />
-                            <View style={styles.roomShade} />
-                          </View>
-                          {/* Same small wall ledge as in battle */}
-                          <View style={[styles.wallLedge, { height: ledge }, picked && styles.wallLedgePicked]}>
-                            <View style={styles.wallLedgeShine} />
-                          </View>
+                          <Ledge cx={w / 2} top={feet} w={ledgeW} selected={picked} />
                           {unitId && (
-                            <RimImage source={CREW_PORTRAITS[unitId]} size={heroSz} style={{ position: 'absolute', left: (w - heroSz) / 2, bottom: ledge - heroSz * 0.05, width: heroSz, height: heroSz }} />
+                            <RimImage source={CREW_PORTRAITS[unitId]} size={heroSz} style={{ position: 'absolute', left: (w - heroSz) / 2, top: feet - heroSz * 0.97, width: heroSz, height: heroSz }} />
                           )}
-                          {picked && <View style={styles.spotPicked} />}
                         </>
                       );
                     }}
@@ -1329,7 +1321,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         maxLevel={maxLevel}
         coins={coins}
         gems={gems}
-        gemsPerCard={GEMS_PER_CARD}
+        gemsPerCard={UPGRADE_RULES.gemsPerCard}
         onClose={() => setShowUpgradeModal(false)}
         onBuyCards={
           onBuyCards && selectedOwned
@@ -1447,21 +1439,7 @@ const RAW_STYLES = {
   equipCtaText: { color: '#FFFFFF', fontSize: 12, letterSpacing: 0.4 },
 
   realBoatWrap: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
-  room: {
-    position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, overflow: 'hidden',
-    backgroundColor: '#1A1410', borderWidth: 1, borderColor: '#5A381E', borderRadius: 2,
-  },
-  roomBricks: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' },
-  roomShade: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'rgba(12,8,6,0.35)' },
   roomTouch: { width: '100%', height: '100%' },
-  wallLedge: { position: 'absolute', left: 2, right: 2, bottom: 0, backgroundColor: '#8A5229', borderRadius: 1 },
-  wallLedgePicked: { backgroundColor: '#F59E0B' },
-  spotPicked: {
-    position: 'absolute', top: 0, bottom: 0, left: 0, right: 0,
-    borderWidth: 2, borderColor: '#FFD23F', borderRadius: 4,
-  },
-  wallLedgeShine: { height: 1, marginHorizontal: 1, backgroundColor: 'rgba(255,214,150,0.45)' },
-
   noticeOverlay: { position: 'absolute', top: 44, left: 10, right: 10, zIndex: 20 },
   noticePill: {
     backgroundColor: 'rgba(127, 29, 29, 0.96)', borderWidth: 2, borderColor: '#f87171',

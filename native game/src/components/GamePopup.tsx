@@ -98,9 +98,15 @@ export const ConfirmPopup: React.FC<{
  * A message with one OK button (daily reward, quests done, equip rules). Drawn over the screen
  * and not as a Modal: it can come up while another popup is open, and iOS shows only one Modal.
  */
-export const NoticePopup: React.FC<{ title: string; message: string; onClose: () => void }> = ({ title, message, onClose }) => (
+export const NoticePopup: React.FC<{
+  title: string;
+  message: string;
+  onClose: () => void;
+  /** A second, green button before OK (open a link). */
+  action?: { text: string; onPress: () => void };
+}> = ({ title, message, onClose, action }) => (
   <View style={[RAW_STYLES.backdrop, RAW_STYLES.overScreen]}>
-    <MessageCard title={title} message={message} onClose={onClose} buttons={[{ text: 'OK', onPress: onClose, look: GREEN }]} />
+    <MessageCard title={title} message={message} onClose={onClose} buttons={[...(action ? [{ ...action, look: GREEN }] : []), { text: 'OK', onPress: onClose, look: GREEN }]} />
   </View>
 );
 

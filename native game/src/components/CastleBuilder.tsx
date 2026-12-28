@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, View, useWindowDimensions } from 'react-native';
+import { Animated, BackHandler, Image, View, useWindowDimensions } from 'react-native';
 import { paintedBgFor, PAINTED_DOCK_BGS, PAINTED_ROAD_BGS } from '../features/arenas/paintedBackgrounds';
 
 /** Rows of every painted lake + dock picture (picture pixels): its height and the waterline. */
@@ -11,6 +11,7 @@ const TOP_BAR_FREE = 30;
 const HULL_FOAM = require('../../assets/backgrounds/hull_foam.webp');
 import { TouchableOpacity } from './SoundTouchable';
 import BlockPopup from './BlockPopup';
+import { NoticePopup } from './GamePopup';
 import CastleLevelsPopup from './CastleLevelsPopup';
 import RigLevelsPopup from './RigLevelsPopup';
 import { buildFinishGems, buildSeconds, BUILD_WEIGHT, formatBuildTime } from '../features/castle/buildTimes';
@@ -290,7 +291,6 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const rigLeftSec = Math.max(0, ...Object.values(rigBuild).map((b) => (b.end > nowMs ? Math.ceil((b.end - nowMs) / 1000) : 0)));
   const rigBuilderBusy = rigLeftSec > 0;
   const rigBusyTime = formatBuildTime(rigLeftSec);
-  const rigBusyMsg = `🔨 Builder is busy (${rigBusyTime}). Wait, or finish the build with gems.`;
   // Castle (arena): up to three builders, one block each. Busy = every hired builder has a job;
   // the time shown is until the first of them is free.
   const jobs = castleJobs(castle, nowMs);
@@ -298,10 +298,6 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const builderBusy = freeSlot < 0;
   const builderLeftSec = builderBusy ? Math.min(...jobs.map((c) => Math.ceil((c.buildEndsAt! - nowMs) / 1000))) : 0;
   const busyTime = formatBuildTime(builderLeftSec);
-  const busyMsg =
-    arenaBuilders < ARENA_BUILDER_COUNT
-      ? `🔨 All builders are busy (${busyTime}). Hire another builder with gems, or finish a build.`
-      : `🔨 All 3 builders are busy (${busyTime}). Wait, or finish a build with gems.`;
   /** Portrait for the build / upgrade popup: the builder who would take the job. */
   const nextBuilderImg = ARENA_BUILDER_PORTRAITS[Math.max(0, freeSlot)];
   const jobOf = (slot: number) => jobs.find((c) => (c.builderSlot ?? 0) === slot);
@@ -323,6 +319,50 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2000);
   };
+
+  // Why something can't be built or upgraded right now, in a popup; `action` is the way out of it.
+  const [why, setWhy] = useState<{ title: string; message: string; action?: { text: string; run: () => void } } | null>(null);
+  const whyOpen = !!why;
+  useEffect(() => {
+    if (!whyOpen) return;
+    // the phone's back button closes the popup, not the page
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setWhy(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [whyOpen]);
+  const whyShort = (cost: { coins: number; wood: number }) => {
+    const lines = [
+      coins < cost.coins && `You need ${cost.coins} coins, you have ${coins}.`,
+      wood < cost.wood && `You need ${cost.wood} wood, you have ${wood}.`,
+    ].filter(Boolean);
+    const noCoins = coins < cost.coins;
+    setWhy({
+      title: lines.length > 1 ? 'Not Enough Resources' : noCoins ? 'Not Enough Coins' : 'Not Enough Wood',
+      message: `${lines.join('\n')}\nWin battles to earn more, or buy it with gems.`,
+      action: { text: noCoins ? 'Get Coins' : 'Get Wood', run: () => setShopOpen(noCoins ? 'coins' : 'wood') },
+    });
+  };
+  const whyRigBusy = () => {
+    const job = Object.keys(rigBuild).map(Number).find((i) => rigBuild[i].end > nowMs);
+    setWhy({
+      title: 'Builder Is Busy',
+      message: `The builder is working on another piece.\nFree in ${rigBusyTime}. Wait, or finish it now with gems.`,
+      action: job === undefined ? undefined : { text: 'Finish Now', run: () => setFinishJob({ kind: 'rig', index: job }) },
+    });
+  };
+  const whyCastleBusy = () => {
+    const canHire = arenaBuilders < ARENA_BUILDER_COUNT;
+    setWhy({
+      title: arenaBuilders > 1 ? 'All Builders Are Busy' : 'Builder Is Busy',
+      message: `${arenaBuilders > 1 ? 'The first one is' : 'The builder is'} free in ${busyTime}.\n${canHire ? 'Wait, or hire one more builder to build at the same time.' : 'Wait, or finish a build now with gems.'}`,
+      action: canHire
+        ? { text: 'Hire Builder', run: () => setHireSlot(arenaBuilders) }
+        : soonestJob && { text: 'Finish Now', run: () => setFinishJob({ kind: 'castle', col: soonestJob.col, row: soonestJob.row }) },
+    });
+  };
+  const whyRigWeak = (reason: string) => setWhy({ title: 'Base Too Weak', message: `${reason}\nTap a block of the War Rig to upgrade it.` });
 
   const stats = computeCastleStats(castle, castleArenaId);
   // Castle full for its level: the next level (a few arenas on) allows more blocks.
@@ -379,30 +419,34 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const mmLabel = (arenaId: number) => `Mad Max ${Math.floor((arenaId - 29) / 10) + 1}.${((arenaId - 29) % 10) + 1}`;
   const addRigBox = (cell?: number) => {
     if (cell !== undefined && weakCells.includes(cell)) {
-      showToast(weakReason(cell));
+      whyRigWeak(weakReason(cell));
       return;
     }
     if (baseTooWeak) {
-      showToast(weakReason(weakCells[0]));
+      whyRigWeak(weakReason(weakCells[0]));
       return;
     }
     if (addArena === null) return;
     if (!addArenaOk) {
-      showToast(
+      setWhy(
         levelCapped
-          ? `War Rig Level ${rigLevel} allows ${rigMaxPieces} pieces. Level ${rigLevel + 1} (${getRigMaxPieces(addArena)} pieces) unlocks at ${mmLabel(addArena)}.`
-          : `Next floor unlocks at ${mmLabel(addArena)} (Arena ${addArena}).`
+          ? {
+              title: `War Rig Level ${rigLevel} Is Full`,
+              message: `All ${rigMaxPieces} pieces of this level are built.\nReach ${mmLabel(addArena)} to open Level ${rigLevel + 1} with ${getRigMaxPieces(addArena)} pieces.`,
+              action: { text: 'See Levels', run: () => setLevelsOpen(true) },
+            }
+          : { title: 'Next Floor Locked', message: `The next floor opens at ${mmLabel(addArena)}.\nWin battles to get there.` }
       );
       return;
     }
     const target = cell ?? ghostCells[0];
     const cost = getRigBuildCost(warRigBoxes, target);
     if (rigBuilderBusy) {
-      showToast(rigBusyMsg);
+      whyRigBusy();
       return;
     }
     if (coins < cost.coins || wood < cost.wood) {
-      showToast(`Need ${cost.coins} coins and ${cost.wood} wood.`);
+      whyShort(cost);
       return;
     }
     onAddRigBox?.(target);
@@ -422,15 +466,18 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const upgradeSelBox = () => {
     if (rigBoxSel === null || !selMat || !selUp) return;
     if (selUpLockArena !== null) {
-      showToast(`LV ${getRigBoxLevel(selUp.next)} ${RIG_MATERIAL_LABEL[selUp.next]} unlocks at ${mmLabel(selUpLockArena)}`);
+      setWhy({
+        title: 'Upgrade Locked',
+        message: `Level ${getRigBoxLevel(selUp.next)} (${RIG_MATERIAL_LABEL[selUp.next]}) opens at ${mmLabel(selUpLockArena)}.\nWin battles to get there.`,
+      });
       return;
     }
     if (rigBuilderBusy) {
-      showToast(rigBusyMsg);
+      whyRigBusy();
       return;
     }
     if (coins < selUp.coins || wood < selUp.wood) {
-      showToast(`Need ${selUp.coins} coins and ${selUp.wood} wood.`);
+      whyShort(selUp);
       return;
     }
     onUpgradeRigBox?.(rigBoxSel);
@@ -541,17 +588,32 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           // not over a block still being built: its finish button is there
           .filter((g) => !((getCastleCell(castle, g.col, g.row - 1)?.buildEndsAt ?? 0) > nowMs));
   const pressCastleGhost = (col: number, row: number) => {
-    if (builderBusy) {
-      showToast(busyMsg);
-      return;
-    }
+    // the rules first: waiting for a builder or getting wood would not help against them
     const check = canBuildSlot(castle, col, row, stats.maxBlocks);
     if (!check.ok) {
-      showToast(
+      setWhy(
         castleCapped
-          ? `Castle Level ${stats.level} allows ${stats.maxBlocks} blocks. Level ${stats.level + 1} (${CASTLE_LEVEL_BLOCKS[stats.level]} blocks) unlocks at Arena ${castleNextArena}.`
-          : `${check.reason}.`
+          ? {
+              title: `Castle Level ${stats.level} Is Full`,
+              message: `All ${stats.maxBlocks} blocks of this level are built.\nReach Arena ${castleNextArena} to open Level ${stats.level + 1} with ${CASTLE_LEVEL_BLOCKS[stats.level]} blocks.`,
+              action: { text: 'See Levels', run: () => setLevelsOpen(true) },
+            }
+          : castleWeak.length > 0
+            ? {
+                title: 'Castle Too Weak',
+                message: `The blocks below can't carry more yet.\n${weakBlocksText(castle, castleWeak)}.`,
+                action: { text: 'Go Upgrade', run: () => setTab('upgrading') },
+              }
+            : { title: "Can't Build Here Yet", message: `${check.reason}.` }
       );
+      return;
+    }
+    if (builderBusy) {
+      whyCastleBusy();
+      return;
+    }
+    if (wood < CHEAPEST_BLOCK_WOOD) {
+      whyShort({ coins: 0, wood: CHEAPEST_BLOCK_WOOD });
       return;
     }
     setBuildTarget({ col, row });
@@ -1261,6 +1323,20 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         onBuyPowerPack={onBuyPowerPack}
         onClose={() => setShopOpen(null)}
       />
+      {why && (
+        <NoticePopup
+          title={why.title}
+          message={why.message}
+          onClose={() => setWhy(null)}
+          action={why.action && {
+            text: why.action.text,
+            onPress: () => {
+              setWhy(null);
+              why.action?.run();
+            },
+          }}
+        />
+      )}
     </View>
   );
 };

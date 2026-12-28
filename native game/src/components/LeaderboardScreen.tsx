@@ -1,35 +1,19 @@
-import React, { useMemo } from 'react';
-import { Image, ImageBackground, ScrollView, View } from 'react-native';
+import React, { useEffect, useMemo } from 'react';
+import { ActivityIndicator, Image, ImageBackground, ScrollView, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
-import type { ImageSourcePropType } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
 import { GameText, HudStrokeText as OutlineText } from './GameText';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { IconLabel, ResIcon } from './MenuIcons';
+import { useRanking } from '../store/rankingStore';
 import { AmmoType } from '../types/game';
 import { CREW_PORTRAITS } from './VsMatchupBanner';
 
-interface LeaderboardEntry {
-  id: string;
-  name: string;
-  trophies: number;
-  avatar: ImageSourcePropType;
-  accent: string;
-  isPlayer?: boolean;
-}
-
-const DEMO_PLAYERS: LeaderboardEntry[] = [
-  { id: 'storm-forge', name: 'StormForge', trophies: 14820, avatar: require('../../assets/heroes/castle/crew_iron_ball.webp'), accent: '#5CB4D4' },
-  { id: 'ember-queen', name: 'EmberQueen', trophies: 13240, avatar: require('../../assets/heroes/castle/crew_pyro_drake.webp'), accent: '#FB7185' },
-  { id: 'frost-hawk', name: 'FrostHawk', trophies: 11910, avatar: require('../../assets/heroes/castle/crew_frost_golem.webp'), accent: '#96CEE3' },
-  { id: 'siege-master', name: 'SiegeMaster', trophies: 10880, avatar: require('../../assets/heroes/castle/crew_goblin_bomber.webp'), accent: '#F59E0B' },
-  { id: 'night-arrow', name: 'NightArrow', trophies: 9560, avatar: require('../../assets/heroes/castle/crew_archer.webp'), accent: '#4ADE80' },
-  { id: 'arcane-ace', name: 'ArcaneAce', trophies: 8210, avatar: require('../../assets/heroes/castle/crew_wizard.webp'), accent: '#A4CDDC' },
-  { id: 'golden-ram', name: 'GoldenRam', trophies: 7040, avatar: require('../../assets/heroes/castle/crew_iron_ball.webp'), accent: '#FACC15' },
-  { id: 'crimson-fang', name: 'CrimsonFang', trophies: 6120, avatar: require('../../assets/heroes/castle/crew_pyro_drake.webp'), accent: '#F87171' },
-  { id: 'stone-wall', name: 'StoneWall', trophies: 4980, avatar: require('../../assets/heroes/castle/crew_frost_golem.webp'), accent: '#94AEB8' },
-];
+const ACCENTS = ['#FACC15', '#CBDBE1', '#FB923C', '#5CB4D4', '#FB7185', '#4ADE80', '#A4CDDC', '#F59E0B'];
+const accentOf = (rank: number) => ACCENTS[(rank - 1) % ACCENTS.length];
+/** Players without a picture, or with a hero this version does not know, get the first hero. */
+const portraitOf = (avatar: string | null) => CREW_PORTRAITS[avatar as AmmoType] ?? CREW_PORTRAITS.iron_ball;
 
 interface LeaderboardScreenProps {
   playerName: string;
@@ -42,27 +26,14 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ playerName
   const { s, fs, width, height } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const isLandscape = width > height;
-  const rankings = useMemo(
-    () =>
-      [
-        ...DEMO_PLAYERS,
-        {
-          id: 'commander',
-          name: playerName,
-          trophies,
-          avatar: CREW_PORTRAITS[playerAvatar],
-          accent: '#5CB4D4',
-          isPlayer: true,
-        },
-      ]
-        .sort((a, b) => b.trophies - a.trophies)
-        .slice(0, 10),
-    [trophies, playerName, playerAvatar]
-  );
-  const podium = rankings.slice(0, 3);
-  const currentRank = rankings.findIndex((entry) => entry.isPlayer) + 1;
-  const listEntries = rankings.slice(3).filter((entry) => !entry.isPlayer);
-  const podiumOrder = [podium[1], podium[0], podium[2]];
+  const { ranking, state, refresh } = useRanking();
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+  const top = ranking?.top ?? [];
+  const myRank = ranking?.me.rank ?? null;
+  const podiumOrder = [2, 1, 3].map((rank) => ({ rank, entry: top[rank - 1] }));
+  const loading = state === 'loading';
 
   return (
     <ImageBackground
@@ -80,9 +51,11 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ playerName
             <OutlineText style={styles.title} strokeWidth={s(1.6)}>HALL OF CHAMPIONS</OutlineText>
             <GameText style={styles.subtitle}>TOP COMMANDERS • BY TROPHIES</GameText>
           </View>
-          <LinearGradient colors={['#F59E0B', '#C2571A']} style={styles.demoBadge}>
-            <OutlineText style={styles.demoBadgeText} strokeWidth={s(1)}>DEMO DATA</OutlineText>
-          </LinearGradient>
+          {ranking && ranking.total > 0 && (
+            <LinearGradient colors={['#F59E0B', '#C2571A']} style={styles.countBadge}>
+              <OutlineText style={styles.countBadgeText} strokeWidth={s(1)}>{`${ranking.total.toLocaleString()} ${ranking.total === 1 ? 'PLAYER' : 'PLAYERS'}`}</OutlineText>
+            </LinearGradient>
+          )}
           <TouchableOpacity
             style={styles.homeBtn}
             sound="back"
@@ -104,7 +77,7 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ playerName
           >
             <View style={styles.panelHeader}>
               <View>
-                <GameText style={styles.panelTitle}>SEASON 01 · CHAMPIONS</GameText>
+                <GameText style={styles.panelTitle}>TOP 3 CHAMPIONS</GameText>
                 <GameText style={styles.panelSubtitle}>THE STRONGEST COMMANDERS</GameText>
               </View>
               <View style={styles.trophyMark}>
@@ -113,13 +86,13 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ playerName
             </View>
 
             <View style={styles.podiumRow}>
-              {podiumOrder.map((entry) => {
-                const rank = rankings.findIndex((item) => item.id === entry.id) + 1;
+              {podiumOrder.map(({ rank, entry }) => {
+                if (!entry) return <View key={rank} style={styles.podiumSlot} />;
                 return (
-                  <View key={entry.id} style={styles.podiumSlot}>
-                    <View style={[styles.avatarFrame, { borderColor: entry.accent }, rank === 1 && styles.winnerAvatarFrame]}>
+                  <View key={rank} style={styles.podiumSlot}>
+                    <View style={[styles.avatarFrame, { borderColor: accentOf(rank) }, rank === 1 && styles.winnerAvatarFrame]}>
                       <Image
-                        source={entry.avatar}
+                        source={portraitOf(entry.avatar)}
                         style={[styles.avatar, rank === 1 && styles.winnerAvatar]}
                         resizeMode="contain"
                       />
@@ -153,45 +126,62 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ playerName
               <GameText style={styles.panelTitle}>RANKINGS</GameText>
               <GameText style={styles.columnTitle}>TROPHIES</GameText>
             </View>
-            <ScrollView style={styles.listScroll} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
-              {listEntries.map((entry) => {
-                const rank = rankings.findIndex((item) => item.id === entry.id) + 1;
-                return (
+            {top.length === 0 ? (
+              <View style={styles.empty}>
+                {loading ? (
+                  <>
+                    <ActivityIndicator color="#FDE68A" />
+                    <GameText style={styles.emptyText}>Loading players... this can take a minute.</GameText>
+                  </>
+                ) : (
+                  <GameText style={styles.emptyText}>
+                    {ranking ? 'Nobody has trophies yet. Win a battle and be the first!' : 'Ranking could not load. Check your internet and try again.'}
+                  </GameText>
+                )}
+              </View>
+            ) : (
+              <ScrollView style={styles.listScroll} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
+                {top.slice(3).map((entry) => (
                   <LinearGradient
-                    key={entry.id}
-                    colors={['rgba(18, 26, 56, 0.95)', 'rgba(11, 16, 36, 0.96)']}
-                    style={styles.listRow}
+                    key={entry.rank}
+                    colors={entry.rank === myRank ? ['#175073', '#0D314B'] : ['rgba(18, 26, 56, 0.95)', 'rgba(11, 16, 36, 0.96)']}
+                    style={[styles.listRow, entry.rank === myRank && styles.listRowMine]}
                   >
-                    <GameText style={styles.listRank}>#{rank}</GameText>
-                    <View style={[styles.listAvatarFrame, { borderColor: entry.accent }]}>
-                      <Image source={entry.avatar} style={styles.listAvatar} resizeMode="contain" />
+                    <GameText style={styles.listRank}>#{entry.rank}</GameText>
+                    <View style={[styles.listAvatarFrame, { borderColor: accentOf(entry.rank) }]}>
+                      <Image source={portraitOf(entry.avatar)} style={styles.listAvatar} resizeMode="contain" />
                     </View>
                     <GameText style={styles.listName} numberOfLines={1}>{entry.name}</GameText>
                     <GameText style={styles.listScore} numberOfLines={1}>{entry.trophies.toLocaleString()}</GameText>
                   </LinearGradient>
-                );
-              })}
-            </ScrollView>
+                ))}
+              </ScrollView>
+            )}
           </LinearGradient>
         </View>
 
-        {currentRank > 3 && (
+        {ranking && (
           <LinearGradient colors={['#175073', '#0D314B']} style={styles.playerRank}>
             <View style={styles.playerRankBadge}>
-              <GameText style={styles.playerRankNumber}>#{currentRank}</GameText>
+              <GameText style={styles.playerRankNumber}>{myRank ? `#${myRank.toLocaleString()}` : '-'}</GameText>
             </View>
             <View style={styles.playerAvatarFrame}>
               <Image source={CREW_PORTRAITS[playerAvatar]} style={styles.playerAvatar} resizeMode="contain" />
             </View>
             <View style={styles.playerRankCopy}>
-              <GameText style={styles.playerRankLabel}>YOUR POSITION · SAMPLE BOARD</GameText>
+              <GameText style={styles.playerRankLabel}>{myRank ? 'YOUR POSITION' : 'WIN TROPHIES TO GET A RANK'}</GameText>
               <GameText style={styles.playerName} numberOfLines={1}>{playerName}</GameText>
             </View>
             <IconLabel icon="trophy" size={s(12)} textStyle={styles.playerScore} TextComponent={GameText}>{trophies.toLocaleString()}</IconLabel>
           </LinearGradient>
         )}
 
-        <GameText style={styles.disclaimer}>SAMPLE RANKINGS · ONLINE LEADERBOARD NOT CONNECTED</GameText>
+        {state === 'old' && (
+          <TouchableOpacity style={styles.retry} onPress={refresh} activeOpacity={0.85} accessibilityRole="button">
+            <GameText style={styles.retryText}>{ranking ? 'OFFLINE · THIS IS THE LAST SAVED LIST · TAP TO TRY AGAIN' : 'TAP TO TRY AGAIN'}</GameText>
+          </TouchableOpacity>
+        )}
+        {loading && top.length > 0 && <GameText style={styles.updating}>UPDATING...</GameText>}
       </LinearGradient>
     </ImageBackground>
   );
@@ -211,12 +201,12 @@ const RAW_STYLES = {
   headerCopy: { flex: 1, gap: 1 },
   title: { fontSize: 20, letterSpacing: 1.35, color: '#FFFFFF' },
   subtitle: { color: '#94A3B8', fontSize: 9, letterSpacing: 0.8 },
-  demoBadge: {
+  countBadge: {
     paddingHorizontal: 10, paddingVertical: 5, borderRadius: 7,
     transform: [{ skewX: '-6deg' }],
     borderWidth: 2, borderColor: '#080B14',
   },
-  demoBadgeText: { color: '#FFFFFF', fontSize: 9.5 },
+  countBadgeText: { color: '#FFFFFF', fontSize: 9.5 },
   content: { flex: 1, gap: 10, minHeight: 0 },
   panel: {
     backgroundColor: '#161C38', borderRadius: 12, borderWidth: 2, borderBottomWidth: 4,
@@ -276,7 +266,8 @@ const RAW_STYLES = {
     paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8,
     backgroundColor: '#0F1630', borderWidth: 1.5, borderColor: '#060812',
   },
-  listRank: { width: 25, color: '#FFFFFF', fontSize: 10.5 },
+  listRowMine: { borderColor: '#5CB4D4' },
+  listRank: { width: 28, color: '#FFFFFF', fontSize: 10.5 },
   listAvatarFrame: {
     width: 30, height: 30, borderRadius: 8, backgroundColor: '#0A1022',
     borderWidth: 1.5, justifyContent: 'center', alignItems: 'center',
@@ -303,8 +294,9 @@ const RAW_STYLES = {
   playerRankLabel: { color: '#E1EFF4', fontSize: 8 },
   playerName: { color: '#FFFFFF', fontSize: 11 },
   playerScore: { color: '#FDE68A', fontSize: 10 },
-  disclaimer: {
-    color: '#CBDBE1', fontSize: 8, textAlign: 'center',
-    backgroundColor: 'rgba(5,16,20, 0.72)', paddingVertical: 3, borderRadius: 7,
-  },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 12 },
+  emptyText: { color: '#CBDBE1', fontSize: 11, textAlign: 'center' },
+  retry: { backgroundColor: '#C2571A', borderRadius: 7, paddingVertical: 7 },
+  retryText: { color: '#FFFFFF', fontSize: 9.5, textAlign: 'center' },
+  updating: { color: '#CBDBE1', fontSize: 8, textAlign: 'center' },
 } as const;

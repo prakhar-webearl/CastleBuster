@@ -4,14 +4,32 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { TouchableOpacity } from './SoundTouchable';
 import { HudStrokeText as OutlineText } from './GameText';
+import { NoticePopup } from './GamePopup';
 import { ResIcon } from './MenuIcons';
 import { FlyKey, RewardFlyLayer, useRewardFly, ViewNode } from './RewardFly';
+import { playSfx } from '../audio/sfx';
+import { claimDaily, useDailyAmounts } from '../store/dailyReward';
+import { hasGift, isUnread, shownMails, useMail, WELCOME_ID } from '../store/mailStore';
 import { formatAmount } from '../utils/formatAmount';
+import { buzz } from '../utils/haptics';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 
 const MAILBOX_GIFT_ICON = require('../../assets/common/icons/mailbox_gift.png');
 
 type Amounts = Record<FlyKey, number>;
+interface Message {
+  id: string;
+  title: string;
+  body: string;
+  category: 'important' | 'event' | 'vote';
+  unread: boolean;
+  /** The reward waits, or is being asked for. */
+  gift: 'none' | 'ready' | 'taken';
+  reward: Amounts | null;
+  /** The whole text can be opened. */
+  opens?: boolean;
+}
+const DAILY_ID = 'daily';
 const RES = [['coins', 'coin'], ['wood', 'wood'], ['gems', 'gem']] as const;
 
 type FilterKey = 'all' | 'unread' | 'important' | 'event' | 'vote';
@@ -20,12 +38,8 @@ interface MailboxModalProps {
   visible: boolean;
   dailyReady: boolean;
   dailyLabel: string;
-  /** What the daily reward gives. */
-  dailyReward: Amounts;
   /** What the player has now: a claimed reward flies to these counters. */
   have: Amounts;
-  /** True when the reward was really paid. */
-  onClaimDaily?: () => boolean;
   onClose: () => void;
 }
 
@@ -33,25 +47,49 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
   visible,
   dailyReady,
   dailyLabel,
-  dailyReward,
   have,
-  onClaimDaily,
   onClose,
 }) => {
   const { s, fs } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const [filter, setFilter] = useState<FilterKey>('all');
-  const [welcomeRead, setWelcomeRead] = useState(false);
+  const { mails, read, claimed, claiming, markRead, claim, refresh } = useMail();
+  const dailyReward = useDailyAmounts();
+  const [dailyBusy, setDailyBusy] = useState(false);
+  const [opened, setOpened] = useState<{ title: string; message: string } | null>(null);
+  // opened: anything new?
+  useEffect(() => {
+    if (visible) refresh();
+    else setOpened(null);
+  }, [visible, refresh]);
 
   const reward = useRewardFly();
-  const dailyBox = useRef<ViewNode>(null);
-  const listBox = useRef<ViewNode>(null); // (Claim All while the filter hides the daily message)
-  const claimed = useRef(false); // (stops a second tap before the button changes)
-  useEffect(() => { claimed.current = false; }, [dailyReady]);
-  const claimDaily = () => {
-    if (!dailyReady || claimed.current || !onClaimDaily?.()) return;
-    claimed.current = true;
-    reward.fly(dailyReward, dailyBox.current ?? listBox.current);
+  const boxes = useRef<Record<string, ViewNode | null>>({}); // the reward on each card
+  const listBox = useRef<ViewNode>(null); // (Claim All while the filter hides the message)
+  const shown = useRef(visible); // (an answer can come after the mailbox was closed)
+  shown.current = visible;
+  const got = (id: string, amounts: Amounts) => {
+    playSfx('claim');
+    buzz('reward');
+    if (shown.current) reward.fly(amounts, boxes.current[id] ?? listBox.current);
+  };
+  const dailyAsked = useRef(false); // (stops a second tap before the button changes)
+  const takeDaily = async () => {
+    if (!dailyReady || dailyAsked.current) return;
+    dailyAsked.current = true;
+    setDailyBusy(true);
+    const amounts = await claimDaily();
+    dailyAsked.current = false;
+    setDailyBusy(false);
+    if (amounts) got(DAILY_ID, amounts);
+  };
+  /** False when the server can not be reached. */
+  const takeGift = async (id: string) => {
+    const result = await claim(id);
+    if (result === 'ended') setOpened({ title: 'Gift', message: 'Sorry, this gift has ended.' });
+    else if (result === 'offline') setOpened({ title: 'No Connection', message: 'Could not reach the server. Your gift is safe here, please try again in a little while.' });
+    else if (result) got(id, result);
+    return result !== 'offline';
   };
   // closed while the icons were still flying: they are not shown again next time
   const { flights, endFlight } = reward;
@@ -60,51 +98,68 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, flights]);
 
-  const unreadCount = (dailyReady ? 1 : 0) + (welcomeRead ? 0 : 1);
-  const importantCount = dailyReady ? 1 : 0;
-
-  const messages = [
+  const messages: Message[] = [
     {
-      id: 'daily',
+      id: DAILY_ID,
       title: 'Daily Reward!',
       body: dailyReady ? 'Your daily supply drop is ready!' : `Next reward in ${dailyLabel}`,
-      category: 'important' as const,
+      category: 'important',
       unread: dailyReady,
-      claimed: !dailyReady,
-      reward: dailyReward as Amounts | null,
-      onAction: claimDaily,
-      actionLabel: dailyReady ? 'Claim' : 'Read',
+      gift: dailyReady ? 'ready' : 'taken',
+      reward: dailyReward,
     },
+    ...shownMails(mails, claimed).map((m): Message => ({
+      id: m.id,
+      title: m.title,
+      body: m.body,
+      category: m.category,
+      unread: isUnread(m, { read, claimed }),
+      gift: !m.reward ? 'none' : hasGift(m, claimed) ? 'ready' : 'taken',
+      reward: m.reward,
+      opens: true,
+    })),
     {
-      id: 'welcome',
+      id: WELCOME_ID,
       title: 'Welcome to your Mailbox!',
       body: 'Hey Busters!\n...',
-      category: 'event' as const,
-      unread: !welcomeRead,
-      claimed: welcomeRead,
+      category: 'event',
+      unread: !read.includes(WELCOME_ID),
+      gift: 'none',
       reward: null,
-      onAction: () => setWelcomeRead(true),
-      actionLabel: 'Read',
     },
   ];
+  const isBusy = (id: string) => (id === DAILY_ID ? dailyBusy : claiming.includes(id));
+  const open = (msg: Message) => {
+    markRead(msg.id);
+    if (msg.opens) setOpened({ title: msg.title, message: msg.body });
+  };
+  const press = (msg: Message) => {
+    if (msg.gift === 'none') open(msg);
+    else if (msg.id === DAILY_ID) takeDaily();
+    else takeGift(msg.id);
+  };
 
-  const visibleMessages = messages.filter((m) => {
-    if (filter === 'all') return true;
-    if (filter === 'unread') return m.unread;
-    return m.category === filter;
-  });
+  // the number on a filter is always how many messages it lists
+  const listed = (key: FilterKey) =>
+    messages.filter((m) => key === 'all' || (key === 'unread' ? m.unread : m.category === key));
+  const visibleMessages = listed(filter);
 
-  const filters: { key: Exclude<FilterKey, 'all'>; label: string; count: number }[] = [
-    { key: 'unread', label: 'Unread', count: unreadCount },
-    { key: 'important', label: 'Important', count: importantCount },
-    { key: 'event', label: 'Event', count: welcomeRead ? 0 : 1 },
-    { key: 'vote', label: 'Vote', count: 0 },
+  const filters: { key: Exclude<FilterKey, 'all'>; label: string }[] = [
+    { key: 'unread', label: 'Unread' },
+    { key: 'important', label: 'Important' },
+    { key: 'event', label: 'Event' },
+    { key: 'vote', label: 'Vote' },
   ];
 
-  const canClaimAll = dailyReady || !welcomeRead;
-  const handleClaimAll = () => {
-    claimDaily();
-    setWelcomeRead(true);
+  // only when a reward is really waiting
+  const waiting = messages.filter((m) => m.gift === 'ready');
+  const canClaimAll = waiting.length > 0 && !waiting.some((m) => isBusy(m.id));
+  const claimAll = async () => {
+    await takeDaily();
+    for (const m of waiting) {
+      // (no server: one message is enough)
+      if (m.id !== DAILY_ID && !(await takeGift(m.id))) return;
+    }
   };
 
   return (
@@ -158,7 +213,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                       >
                         <OutlineText style={styles.filterLabel} strokeWidth={s(1.1)}>{f.label}</OutlineText>
                         <View style={styles.filterCountBox}>
-                          <OutlineText style={styles.filterCount} strokeWidth={s(1)}>{f.count}</OutlineText>
+                          <OutlineText style={styles.filterCount} strokeWidth={s(1)}>{listed(f.key).length}</OutlineText>
                         </View>
                       </LinearGradient>
                     </TouchableOpacity>
@@ -169,7 +224,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
               <TouchableOpacity
                 activeOpacity={0.85}
                 disabled={!canClaimAll}
-                onPress={handleClaimAll}
+                onPress={claimAll}
                 style={[styles.claimAllBtn, !canClaimAll && styles.claimAllOff]}
               >
                 <LinearGradient
@@ -196,21 +251,21 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                       <View style={styles.msgIconWrap}>
                         <Image source={MAILBOX_GIFT_ICON} style={{ width: s(42), height: s(42) }} resizeMode="contain" />
                       </View>
-                      <View style={styles.msgBody}>
+                      <Pressable style={styles.msgBody} disabled={!msg.opens} onPress={() => open(msg)}>
                         <OutlineText style={styles.msgTitle} strokeWidth={s(1.3)} numberOfLines={1}>{msg.title}</OutlineText>
                         <OutlineText style={styles.msgSub} strokeWidth={s(1)} numberOfLines={2}>{msg.body}</OutlineText>
-                      </View>
+                      </Pressable>
                       {msg.reward && (
                         <View style={styles.msgRewardsCol}>
                           <OutlineText style={styles.rewardsLabel} strokeWidth={s(1)}>Rewards</OutlineText>
-                          <View ref={dailyBox} collapsable={false} style={styles.rewardBox}>
+                          <View ref={(node) => { boxes.current[msg.id] = node; }} collapsable={false} style={styles.rewardBox}>
                             {RES.map(([key, icon]) => (
                               <View key={key} style={styles.rewardItem}>
                                 <ResIcon name={icon} size={s(20)} />
                                 <OutlineText style={styles.rewardVal} strokeWidth={s(1.1)}>{String(msg.reward?.[key] ?? 0)}</OutlineText>
                               </View>
                             ))}
-                            {msg.claimed && (
+                            {msg.gift === 'taken' && (
                               <Svg width={s(22)} height={s(22)} viewBox="0 0 24 24" style={styles.checkOverlay}>
                                 <Path d="M 4,13 L 9,18 L 20,6" fill="none" stroke="#060810" strokeWidth={5.5} strokeLinecap="round" strokeLinejoin="round" />
                                 <Path d="M 4,13 L 9,18 L 20,6" fill="none" stroke="#4ADE80" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
@@ -221,14 +276,15 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                       )}
                       <TouchableOpacity
                         activeOpacity={0.85}
-                        onPress={msg.onAction}
+                        disabled={!msg.unread || isBusy(msg.id)}
+                        onPress={() => press(msg)}
                         style={styles.readBtn}
                       >
                         <LinearGradient
-                          colors={msg.actionLabel === 'Claim' ? ['#A6F038', '#52C41A'] : ['#FFE259', '#F59E0B']}
+                          colors={!msg.unread || isBusy(msg.id) ? ['#646D80', '#414857'] : msg.gift === 'ready' ? ['#A6F038', '#52C41A'] : ['#FFE259', '#F59E0B']}
                           style={styles.readBtnFill}
                         >
-                          <OutlineText style={styles.readBtnText} strokeWidth={s(1.3)}>{msg.actionLabel}</OutlineText>
+                          <OutlineText style={styles.readBtnText} strokeWidth={s(1.3)}>{isBusy(msg.id) ? '...' : msg.gift === 'none' ? 'Read' : msg.gift === 'ready' ? 'Claim' : 'Claimed'}</OutlineText>
                         </LinearGradient>
                       </TouchableOpacity>
                     </LinearGradient>
@@ -239,6 +295,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
           </LinearGradient>
         </View>
         <RewardFlyLayer flights={flights} size={s(26)} onEnd={endFlight} />
+        {opened && <NoticePopup {...opened} onClose={() => setOpened(null)} />}
       </View>
     </Modal>
   );

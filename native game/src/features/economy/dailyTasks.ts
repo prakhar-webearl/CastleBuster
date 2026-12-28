@@ -5,6 +5,10 @@
  *
  * Four stars by trophies: a new player gets small quests and small rewards, a pro gets
  * bigger quests and bigger rewards. The star is fixed when the day's list is made.
+ *
+ * Within the star every list is made for the player (`newTask`): how many battles a day they play,
+ * how many they win, and what is left to build on their castle and tank and to upgrade on their
+ * heroes. A bigger job pays more, a smaller one less. Nothing in a list can be impossible to do.
  */
 
 import { BATTLE_POWERS_ON } from './gemShop';
@@ -65,10 +69,10 @@ const KINDS: Record<TaskKind, KindSpec> = {
   claim_cards: { band: 'easy', target: [1, 1, 1, 1], title: () => 'Claim hero cards', base: { coins: 40, wood: 20 } },
   powers: { band: 'easy', target: [1, 1, 2, 2], title: (n) => (n > 1 ? `Use ${n} powers in battle` : 'Use a power in battle'), base: {}, gems: [1, 1, 2, 2] },
   // battle: just play
-  play: { band: 'battle', target: [2, 3, 4, 5], title: (n) => `Play ${n} battles`, base: { coins: 80 } },
+  play: { band: 'battle', target: [2, 3, 4, 5], title: (n) => (n > 1 ? `Play ${n} battles` : 'Play a battle'), base: { coins: 80 } },
   // hard: needs good battles
   win: { band: 'hard', target: [1, 2, 3, 3], title: (n) => (n > 1 ? `Win ${n} battles` : 'Win a battle'), base: { coins: 70, wood: 30 }, gems: [0, 1, 1, 2] },
-  heroes_down: { band: 'hard', target: [2, 4, 6, 9], title: (n) => `Knock out ${n} enemy heroes`, base: { coins: 90 }, gems: [0, 0, 1, 2] },
+  heroes_down: { band: 'hard', target: [2, 4, 6, 9], title: (n) => (n > 1 ? `Knock out ${n} enemy heroes` : 'Knock out an enemy hero'), base: { coins: 90 }, gems: [0, 0, 1, 2] },
   blocks: { band: 'hard', target: [10, 25, 40, 60], title: (n) => `Destroy ${n} enemy blocks`, base: { wood: 70 }, gems: [0, 0, 1, 2] },
   // Mad Max: only in the list once Mad Max is open, and only Mad Max play counts
   mm_win: { band: 'madmax', target: [1, 2, 2, 3], title: (n) => (n > 1 ? `Win ${n} Mad Max battles` : 'Win a Mad Max battle'), base: { coins: 90, wood: 40 }, gems: [1, 1, 1, 2] },
@@ -114,8 +118,11 @@ for (const kind of Object.keys(KINDS) as TaskKind[]) {
 }
 for (const d of LEGACY_TASKS) ALL_DEFS[d.id] = d;
 
-export function getTaskDef(id: string): TaskDef | undefined {
-  return ALL_DEFS[id];
+/** A quest of the player's list, with the target and reward it was handed out with. */
+export function getTaskDef(t: TaskProgress): TaskDef | undefined {
+  const def = ALL_DEFS[t.id];
+  if (!def || !t.target || !t.reward) return def; // (a list from before quests were made for the player)
+  return { ...def, target: t.target, title: KINDS[def.kind].title(t.target), reward: t.reward };
 }
 
 /** Coins / wood / gems a quest pays (old quests still grow with trophies, as before). */
@@ -140,15 +147,26 @@ export function getDailyBonus(state: DailyTasksState): { coins: number; gems: nu
 }
 
 // ---- Day list ----------------------------------------------------------------
-export interface TaskProgress { id: string; have: number; claimed: boolean }
+export interface TaskProgress {
+  id: string;
+  have: number;
+  claimed: boolean;
+  /** Made for the player with the list (missing on old saves: the star's own numbers). */
+  target?: number;
+  reward?: TaskReward;
+}
 export interface DailyTasksState {
   day: string;
   tasks: TaskProgress[];
   bonusClaimed: boolean;
   /** Star of the day's list (missing on old saves = 1). */
   tier?: QuestTier;
+  /** Battles the player had played when the day's list was made. */
+  battles?: number;
+  /** Battles a day they play, the last days counting most. */
+  pace?: number;
 }
-/** What the day's list is made from: the player's trophies, and whether they have a power to use. */
+/** What a list is made from. What is missing counts as "normal" or "plenty". */
 export interface QuestContext {
   trophies: number;
   hasPowers: boolean;
@@ -158,6 +176,54 @@ export interface QuestContext {
   upgradesLeft?: number;
   /** Hero cards can still be won (missing = yes). */
   cardsLeft?: boolean;
+  /** Blocks that can still be built or upgraded in the player's arena: castle, and War Rig. */
+  castleJobs?: number;
+  rigJobs?: number;
+  /** Castle builders: more of them get more done. */
+  builders?: number;
+  /** Finished battles so far. */
+  battles?: number;
+  /** Battles a day (kept with the daily list). */
+  pace?: number;
+  /** Part of the last battles that was won, 0..1 (missing = too few battles to tell). */
+  winRate?: number;
+}
+
+// ---- Made for the player ---------------------------------------------------------
+const between = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+
+/** Jobs of this kind the player can still do at all. */
+function jobsLeft(kind: TaskKind, ctx: QuestContext): number {
+  if (kind === 'build') return ctx.castleJobs ?? Infinity;
+  if (kind === 'mm_build') return ctx.rigJobs ?? Infinity;
+  if (kind === 'upgrade_hero') return ctx.upgradesLeft ?? Infinity;
+  return Infinity;
+}
+
+/** The star's target, made bigger or smaller for this player. */
+function targetFor(kind: TaskKind, base: number, tier: QuestTier, ctx: QuestContext): number {
+  const often = between((ctx.pace ?? KINDS.play.target[tier - 1]) / KINDS.play.target[tier - 1], 0.5, 2);
+  const well = between((ctx.winRate ?? 0.5) / 0.5, 0.6, 1.4);
+  const both = between(often * well, 0.5, 2);
+  let n = base;
+  if (kind === 'play') n = base * often;
+  else if (kind === 'win' || kind === 'heroes_down' || kind === 'blocks') n = base * both;
+  else if (kind === 'mm_win') n = base * well; // (how often they play Mad Max is not known)
+  else if (kind === 'build') n = base + (ctx.builders ?? 1) - 1;
+  if (kind === 'blocks') n = Math.round(n / 5) * 5;
+  return between(Math.round(n), 1, jobsLeft(kind, ctx));
+}
+
+/** A quest for a new list. Its reward grows and shrinks with its target. */
+function newTask(id: string, ctx: QuestContext, tier: QuestTier): TaskProgress {
+  const { kind, target: base, reward } = ALL_DEFS[id];
+  const target = targetFor(kind, base, tier, ctx);
+  const k = target / base;
+  const mine: TaskReward = {};
+  if (reward.coins) mine.coins = Math.max(5, Math.round((reward.coins * k) / 5) * 5);
+  if (reward.wood) mine.wood = Math.max(5, Math.round((reward.wood * k) / 5) * 5);
+  if (reward.gems) mine.gems = Math.max(1, Math.round(reward.gems * k));
+  return { id, have: 0, claimed: false, target, reward: mine };
 }
 
 /** Local calendar day, e.g. 2026-12-18 (quests change at local midnight). */
@@ -189,7 +255,7 @@ export function pickTasksForDay(day: string, ctx: QuestContext): { tier: QuestTi
   const kinds = Object.keys(KINDS) as TaskKind[];
   // no "use a power" quest for someone with no power to use
   const easy = kinds.filter((k) => KINDS[k].band === 'easy' && (k !== 'powers' || ctx.hasPowers)
-    && (k !== 'upgrade_hero' || KINDS[k].target[tier - 1] <= (ctx.upgradesLeft ?? Infinity))
+    && jobsLeft(k, ctx) > 0
     && (k !== 'claim_cards' || ctx.cardsLeft !== false));
   const hard = kinds.filter((k) => KINDS[k].band === 'hard');
   const take = (list: TaskKind[], n: number) => {
@@ -203,13 +269,28 @@ export function pickTasksForDay(day: string, ctx: QuestContext): { tier: QuestTi
   const chosen: TaskKind[] = ctx.madMaxOpen
     ? [...take(easy, 1), 'play', ...take(hard, 2), 'mm_win', 'mm_build']
     : [...take(easy, 2), 'play', ...take(hard, 3)];
-  return { tier, tasks: chosen.map((k) => ({ id: tieredDef(k, tier).id, have: 0, claimed: false })) };
+  // (a castle, tank or heroes with nothing left to do: other quests take their places)
+  const doable = chosen.filter((k) => jobsLeft(k, ctx) > 0);
+  doable.push(...take([...easy, ...hard].filter((k) => !doable.includes(k)), DAILY_COUNT - doable.length));
+  return { tier, tasks: doable.map((k) => newTask(`${k}_t${tier}`, ctx, tier)) };
 }
 
-export function freshDailyTasks(ctx: QuestContext, now = Date.now()): DailyTasksState {
+/** Battles a day, from what was played since the last list (half of it from the days before). */
+function newPace(last: DailyTasksState | null | undefined, battles: number | undefined, now: number): number | undefined {
+  if (!last || last.battles === undefined || battles === undefined) return last?.pace;
+  const [y, m, d] = last.day.split('-').map(Number);
+  const days = Math.max(1, Math.floor((now - new Date(y, m - 1, d).getTime()) / 86400000));
+  const played = Math.max(0, battles - last.battles) / days;
+  const pace = last.pace === undefined ? played : (last.pace + played) / 2;
+  return Number.isFinite(pace) ? Math.round(pace * 100) / 100 : undefined;
+}
+
+/** A new day's list; `last` is the list before it. */
+export function freshDailyTasks(ctx: QuestContext, now = Date.now(), last?: DailyTasksState | null): DailyTasksState {
   const day = todayKey(now);
-  const { tier, tasks } = pickTasksForDay(day, ctx);
-  return { day, tasks, bonusClaimed: false, tier };
+  const pace = newPace(last, ctx.battles, now);
+  const { tier, tasks } = pickTasksForDay(day, { ...ctx, pace });
+  return { day, tasks, bonusClaimed: false, tier, battles: ctx.battles, pace };
 }
 
 /** Empty list used until the save is loaded (any roll replaces it). */
@@ -222,19 +303,19 @@ export function rollDailyTasks(state: DailyTasksState | null | undefined, ctx: Q
     state.day !== todayKey(now) ||
     !Array.isArray(state.tasks) ||
     state.tasks.length === 0 ||
-    state.tasks.some((t) => !getTaskDef(t.id))
+    state.tasks.some((t) => !getTaskDef(t))
   ) {
-    return freshDailyTasks(ctx, now);
+    return freshDailyTasks(ctx, now, state);
   }
   // powers are off: an unfinished "use a power" quest can't be done, so another one takes its place
-  if (!BATTLE_POWERS_ON && state.tasks.some((t) => getTaskDef(t.id)?.kind === 'powers' && !isTaskDone(t))) {
-    state = { ...state, tasks: state.tasks.filter((t) => getTaskDef(t.id)?.kind !== 'powers' || isTaskDone(t)) };
+  if (!BATTLE_POWERS_ON && state.tasks.some((t) => getTaskDef(t)?.kind === 'powers' && !isTaskDone(t))) {
+    state = { ...state, tasks: state.tasks.filter((t) => getTaskDef(t)?.kind !== 'powers' || isTaskDone(t)) };
   }
   // an older, shorter list of today: keep its quests and progress, fill up with new ones
   if (state.tasks.length < DAILY_COUNT) {
     const fresh = freshDailyTasks(ctx, now);
-    const haveKinds = new Set(state.tasks.map((t) => getTaskDef(t.id)?.kind));
-    const extra = fresh.tasks.filter((t) => !haveKinds.has(getTaskDef(t.id)?.kind)).slice(0, DAILY_COUNT - state.tasks.length);
+    const haveKinds = new Set(state.tasks.map((t) => getTaskDef(t)?.kind));
+    const extra = fresh.tasks.filter((t) => !haveKinds.has(getTaskDef(t)?.kind)).slice(0, DAILY_COUNT - state.tasks.length);
     if (!extra.length) return state; // (a short day: no more quests this player can do)
     return { ...state, tier: state.tier ?? fresh.tier, tasks: [...state.tasks, ...extra] };
   }
@@ -247,7 +328,7 @@ export function bumpDailyTasks(state: DailyTasksState, kind: TaskKind, amount: n
   if (amount <= 0) return cur;
   let changed = cur !== state;
   const tasks = cur.tasks.map((t) => {
-    const def = getTaskDef(t.id);
+    const def = getTaskDef(t);
     if (!def || def.kind !== kind || t.have >= def.target) return t;
     changed = true;
     return { ...t, have: Math.min(def.target, t.have + amount) };
@@ -256,7 +337,7 @@ export function bumpDailyTasks(state: DailyTasksState, kind: TaskKind, amount: n
 }
 
 export function isTaskDone(t: TaskProgress): boolean {
-  const def = getTaskDef(t.id);
+  const def = getTaskDef(t);
   return !!def && t.have >= def.target;
 }
 
@@ -269,17 +350,17 @@ export function dailyTasksReadyCount(state: DailyTasksState): number {
 }
 
 // ---- Weekly Quests -------------------------------------------------------------
-interface WeeklySpec { kind: TaskKind; target: [number, number, number, number]; title: (n: number) => string; reward: (tier: QuestTier) => TaskReward }
+interface WeeklySpec { kind: TaskKind; target: [number, number, number, number]; reward: (tier: QuestTier) => TaskReward }
 const WEEKLY: WeeklySpec[] = [
-  { kind: 'win', target: [6, 10, 15, 20], title: (n) => `Win ${n} battles`, reward: (t) => ({ gems: [8, 10, 14, 18][t - 1] }) },
-  { kind: 'upgrade_hero', target: [3, 5, 8, 12], title: (n) => `Upgrade heroes ${n} times`, reward: (t) => ({ coins: [250, 400, 650, 900][t - 1] }) },
-  { kind: 'build', target: [5, 8, 12, 15], title: (n) => `Build or upgrade ${n} blocks`, reward: (t) => ({ wood: [150, 250, 400, 550][t - 1] }) },
-  { kind: 'play', target: [15, 25, 40, 60], title: (n) => `Play ${n} battles`, reward: (t) => ({ coins: [400, 650, 1000, 1400][t - 1] }) },
-  { kind: 'heroes_down', target: [15, 30, 45, 60], title: (n) => `Knock out ${n} enemy heroes`, reward: (t) => ({ wood: [200, 320, 500, 700][t - 1] }) },
-  { kind: 'blocks', target: [80, 150, 250, 350], title: (n) => `Destroy ${n} enemy blocks`, reward: (t) => ({ gems: [5, 7, 9, 12][t - 1] }) },
+  { kind: 'win', target: [6, 10, 15, 20], reward: (t) => ({ gems: [8, 10, 14, 18][t - 1] }) },
+  { kind: 'upgrade_hero', target: [3, 5, 8, 12], reward: (t) => ({ coins: [250, 400, 650, 900][t - 1] }) },
+  { kind: 'build', target: [5, 8, 12, 15], reward: (t) => ({ wood: [150, 250, 400, 550][t - 1] }) },
+  { kind: 'play', target: [15, 25, 40, 60], reward: (t) => ({ coins: [400, 650, 1000, 1400][t - 1] }) },
+  { kind: 'heroes_down', target: [15, 30, 45, 60], reward: (t) => ({ wood: [200, 320, 500, 700][t - 1] }) },
+  { kind: 'blocks', target: [80, 150, 250, 350], reward: (t) => ({ gems: [5, 7, 9, 12][t - 1] }) },
   // Mad Max (only once it is open): they take the places of the hero and block quests
-  { kind: 'mm_win', target: [4, 6, 10, 14], title: (n) => `Win ${n} Mad Max battles`, reward: (t) => ({ gems: [6, 8, 11, 15][t - 1] }) },
-  { kind: 'mm_build', target: [4, 6, 10, 12], title: (n) => `Build or upgrade ${n} tank blocks`, reward: (t) => ({ wood: [180, 300, 450, 600][t - 1] }) },
+  { kind: 'mm_win', target: [4, 6, 10, 14], reward: (t) => ({ gems: [6, 8, 11, 15][t - 1] }) },
+  { kind: 'mm_build', target: [4, 6, 10, 12], reward: (t) => ({ wood: [180, 300, 450, 600][t - 1] }) },
 ];
 const WEEKLY_PLAIN: TaskKind[] = ['win', 'upgrade_hero', 'build', 'play', 'heroes_down', 'blocks'];
 const WEEKLY_MADMAX: TaskKind[] = ['win', 'upgrade_hero', 'build', 'play', 'mm_win', 'mm_build'];
@@ -287,7 +368,7 @@ for (const w of WEEKLY) {
   for (const tier of [1, 2, 3, 4] as QuestTier[]) {
     const target = w.target[tier - 1];
     const id = `wk_${w.kind}_t${tier}`;
-    ALL_DEFS[id] = { id, kind: w.kind, target, title: w.title(target), reward: w.reward(tier) };
+    ALL_DEFS[id] = { id, kind: w.kind, target, title: KINDS[w.kind].title(target), reward: w.reward(tier) };
   }
 }
 
@@ -306,22 +387,16 @@ export function nextWeekAt(now = Date.now()): number {
 
 export function freshWeeklyQuests(ctx: QuestContext, now = Date.now()): DailyTasksState {
   const tier = questTierFor(ctx.trophies);
-  return {
-    day: weekKey(now),
-    tier,
-    bonusClaimed: false,
-    // (heroes nearly all at the top level: a battle quest takes the upgrade quest's place)
-    tasks: (ctx.madMaxOpen ? WEEKLY_MADMAX : WEEKLY_PLAIN).map((kind) =>
-      kind === 'upgrade_hero' && (WEEKLY.find((w) => w.kind === kind)?.target[tier - 1] ?? 0) > (ctx.upgradesLeft ?? Infinity)
-        ? (ctx.madMaxOpen ? 'heroes_down' : null)
-        : kind
-    ).filter((kind): kind is TaskKind => kind !== null).map((kind) => ({ id: `wk_${kind}_t${tier}`, have: 0, claimed: false })),
-  };
+  const list = ctx.madMaxOpen ? WEEKLY_MADMAX : WEEKLY_PLAIN;
+  const kinds = list.filter((k) => jobsLeft(k, ctx) > 0);
+  // (nothing left to build or upgrade: with Mad Max open, battle quests take those places)
+  kinds.push(...WEEKLY_PLAIN.filter((k) => !list.includes(k)).slice(0, list.length - kinds.length));
+  return { day: weekKey(now), tier, bonusClaimed: false, tasks: kinds.map((k) => newTask(`wk_${k}_t${tier}`, ctx, tier)) };
 }
 
 /** Same state if it is still this week, a new week's list otherwise. */
 export function rollWeeklyQuests(state: DailyTasksState | null | undefined, ctx: QuestContext, now = Date.now()): DailyTasksState {
-  if (!state || state.day !== weekKey(now) || !Array.isArray(state.tasks) || state.tasks.length === 0 || state.tasks.some((t) => !getTaskDef(t.id))) {
+  if (!state || state.day !== weekKey(now) || !Array.isArray(state.tasks) || state.tasks.length === 0 || state.tasks.some((t) => !getTaskDef(t))) {
     return freshWeeklyQuests(ctx, now);
   }
   return state;
@@ -332,7 +407,7 @@ export function bumpWeeklyQuests(state: DailyTasksState, kind: TaskKind, amount:
   if (amount <= 0) return cur;
   let changed = cur !== state;
   const tasks = cur.tasks.map((t) => {
-    const def = getTaskDef(t.id);
+    const def = getTaskDef(t);
     if (!def || def.kind !== kind || t.have >= def.target) return t;
     changed = true;
     return { ...t, have: Math.min(def.target, t.have + amount) };

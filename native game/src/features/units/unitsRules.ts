@@ -12,9 +12,24 @@ export type SlotUnlockState =
   | { status: 'open' }
   | { status: 'lockedByCastle'; reason: string };
 
+/**
+ * What upgrades cost, the same for every hero; lists go by step (level 1 to 2, 2 to 3, ...). The
+ * server can change these at the game's start (heroTuning.ts), so read them when they are needed.
+ */
+export const UPGRADE_RULES = {
+  cards: [2, 4, 8, 16],
+  coins: [80, 160, 240, 320],
+  trainSeconds: [10, 30, 120, 300],
+  /** Gems for one missing hero card. */
+  gemsPerCard: 2,
+  /** To finish a training right now: 1 gem for this many seconds left. */
+  secondsPerGem: 10,
+};
+
 export function getUpgradeCost(level: number): { cards: number; coins: number } {
-  const cards = Math.min(20, Math.pow(2, level));
-  const coins = level * 80;
+  // (past the last step, at the highest level, the numbers are only shown)
+  const cards = UPGRADE_RULES.cards[level - 1] ?? Math.min(20, Math.pow(2, level));
+  const coins = UPGRADE_RULES.coins[level - 1] ?? level * 80;
   return { cards, coins };
 }
 
@@ -57,19 +72,19 @@ export interface HeroTraining {
   end: number;
 }
 
-/** Seconds of training to go from `level` to the next one: 10s, 30s, 2m, 5m, then 10m. */
-const TRAIN_SECONDS = [10, 30, 120, 300, 600];
+/** Seconds of training to go from `level` to the next one. */
 export function getTrainSeconds(level: number): number {
-  return TRAIN_SECONDS[Math.max(0, Math.min(TRAIN_SECONDS.length - 1, level - 1))];
+  const { trainSeconds } = UPGRADE_RULES;
+  return trainSeconds[Math.max(0, level - 1)] ?? 600;
 }
 export function getTrainSecondsForSteps(level: number, steps: number): number {
   let t = 0;
   for (let i = 0; i < steps; i++) t += getTrainSeconds(level + i);
   return t;
 }
-/** Gems to finish a training right now: 1 gem per 10 seconds left (at least 1). */
+/** Gems to finish a training right now (at least 1). */
 export function trainFinishGems(secondsLeft: number): number {
-  return Math.max(1, Math.ceil(secondsLeft / 10));
+  return Math.max(1, Math.ceil(secondsLeft / UPGRADE_RULES.secondsPerGem));
 }
 /** "45s", "2m 05s", "1h 02m" */
 export function formatTrainTime(sec: number): string {

@@ -4,12 +4,18 @@ import { OwnedUnit } from '../features/units/unitsRules';
 import { WarRigId } from '../features/castle/warRigsConfig';
 import { AmmoType, CastleCell } from '../types/game';
 import { DailyTasksState } from '../features/economy/dailyTasks';
+import { QuestHistory } from '../features/economy/questHistory';
 import { PlayerProfile } from '../features/profile';
+import type { OpenBattle } from '../store/battleResult';
+import type { DailyClaim } from '../store/dailyReward';
+import type { MailMarks } from '../store/mailStore';
 
 export const STORAGE_KEY = 'ironfort_save_v1';
 
 export interface PersistedGameProgress {
   trophies: number;
+  /** The most trophies the player ever had. */
+  bestTrophies?: number;
   coins: number;
   wood: number;
   gems: number;
@@ -39,6 +45,8 @@ export interface PersistedGameProgress {
   /** Finished battles (every 5th is a boss) and wins in a row. */
   battlesPlayed?: number;
   winStreak?: number;
+  /** The battle being played, so closing the game in it still counts. */
+  openBattle?: OpenBattle | null;
   /** One-time Mad Max welcome bonus already paid out. */
   madMaxBonusClaimed?: boolean;
   /** Mad Max level trophies (the castle level keeps using `trophies`). */
@@ -50,10 +58,16 @@ export interface PersistedGameProgress {
   equipByMode?: Partial<Record<'castle' | 'madmax', (string | null)[]>>;
   /** Epoch ms of the last Daily Reward claim (0 = never). */
   lastDailyClaimAt?: number;
+  /** A daily reward the server may not know about yet. */
+  dailyClaim?: DailyClaim | null;
+  /** Mailbox: ids of the messages read and the gifts taken. */
+  mail?: MailMarks;
   /** Today's Daily Tasks and their progress (a new list each local day). */
   dailyTasks?: DailyTasksState;
   /** This week's Weekly Quests and their progress (a new list each Monday). */
   weeklyQuests?: DailyTasksState;
+  /** The quests before them and the rewards collected (weekly report). */
+  questHistory?: QuestHistory;
   /** Name, picture, banner and shown heroes picked on the Profile page. */
   profile?: PlayerProfile;
 }

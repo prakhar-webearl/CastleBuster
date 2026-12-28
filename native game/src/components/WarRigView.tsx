@@ -1,6 +1,8 @@
 import React from 'react';
 import RimImage from './RimImage';
 import { Image, ImageSourcePropType, StyleProp, Text, View, ViewStyle } from 'react-native';
+import BuildingFx, { getBuildRise } from './BuildingFx';
+import { DARK, InnerWall, Ledge } from './InnerWall';
 import PartImage from './PartImage';
 import { TouchableOpacity } from './SoundTouchable';
 import { RIG_GEOM, RIG_PART_SPRITES } from '../features/castle/warRigParts';
@@ -9,9 +11,6 @@ import { getRigLayout, isRigTowerTopCell, RigBoxes, WAR_RIG_PLAYER_FLIP } from '
 import { RIG_BIG_TOWERS, RIG_CAP_ART_H, RIG_CAP_GEOM } from '../features/castle/rigCaps';
 
 const BRICK_TILE = require('../../assets/cars/rig_brick_tile.png');
-/** Crew screen: a black copy laid over each castle piece darkens it but keeps its design. */
-const DARK = { tintColor: '#07070a', opacity: 0.72 };
-import BuildingFx, { getBuildRise } from './BuildingFx';
 
 interface Props {
   boxes: RigBoxes;
@@ -87,24 +86,6 @@ export function getWarRigContainWidth(boxes: RigBoxes, maxW: number, maxH: numbe
   const layout = getRigLayout(boxes);
   const k = Math.min(maxW / layout.width, maxH / layout.height);
   return layout.width * k;
-}
-
-/** Small wooden ledge a hero stands on (top surface at `top`). */
-function Ledge({ cx, top, w, selected }: { cx: number; top: number; w: number; selected?: boolean }) {
-  const t = Math.max(3, w * 0.09);
-  return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: cx - w / 2, top, width: w, height: t * 2.6 }}>
-      <View style={{ position: 'absolute', left: w * 0.18 - 2, top: t, width: 4, height: t * 1.5, backgroundColor: '#3c2616', borderWidth: 1, borderColor: '#8A5A32' }} />
-      <View style={{ position: 'absolute', right: w * 0.18 - 2, top: t, width: 4, height: t * 1.5, backgroundColor: '#3c2616', borderWidth: 1, borderColor: '#8A5A32' }} />
-      <View
-        style={{
-          position: 'absolute', left: 0, right: 0, top: 0, height: t, borderRadius: 2,
-          backgroundColor: selected ? '#d97706' : '#7c4a26',
-          borderWidth: selected ? 1.6 : 1.2, borderColor: selected ? '#fde047' : '#8A5A32',
-        }}
-      />
-    </View>
-  );
 }
 
 /** The player's war rig: the tank hull with its deck boxes, assembled from part sprites. */
@@ -301,21 +282,13 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
             if (gap > 0 && gap < RIG_GEOM.rowStep * 0.6) down = Math.max(down, gap + 1);
           }
           return (
-            <View
+            <InnerWall
               key={`brick_${p.cell}`}
-              pointerEvents="none"
-              style={{
-                position: 'absolute',
-                left: (p.x + 6) * k,
-                top: (p.y + 8) * k,
-                width: (p.w - 12 + right) * k,
-                height: (p.h - 12 + down) * k,
-                overflow: 'hidden',
-                backgroundColor: '#1b1a1f',
-              }}
-            >
-              <Image source={BRICK_TILE} style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' }} resizeMode="repeat" />
-            </View>
+              x={(p.x + 6) * k}
+              y={(p.y + 8) * k}
+              w={(p.w - 12 + right) * k}
+              h={(p.h - 12 + down) * k}
+            />
           );
         })}
       {/* Seats: a hero window in every block, tower window and wing; builder work; tap targets. */}

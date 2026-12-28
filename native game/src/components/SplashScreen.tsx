@@ -1,20 +1,25 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, View } from 'react-native';
 import { AppText as Text } from './GameText';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { NATIVE_DRIVER } from '../utils/animation';
 
 interface SplashScreenProps {
+  /** Picture from the server, saved on the phone; null = the game's own. */
+  posterUri: string | null;
   onFinish: () => void;
 }
 
 const SPLASH_ART = require('../../assets/splash-screen.webp');
 
-export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
+export const SplashScreen: React.FC<SplashScreenProps> = ({ posterUri, onFinish }) => {
   const { s, fs } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const progress = useRef(new Animated.Value(0)).current;
   const opacity = useRef(new Animated.Value(1)).current;
+
+  // the poster of this start: it never changes while on screen, and a broken file shows the game's own
+  const [poster, setPoster] = useState(posterUri);
 
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
@@ -44,13 +49,18 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
   return (
     <Animated.View style={[styles.root, { opacity }]}>
       <Image source={SPLASH_ART} style={styles.bgImage} resizeMode="cover" />
+      {poster && <Image source={{ uri: poster }} style={styles.bgImage} resizeMode="cover" fadeDuration={0} onError={() => setPoster(null)} />}
       <View style={styles.bg}>
-        {/* Top Game Title Emblem */}
+        {/* Top Game Title Emblem (a poster brings its own text) */}
         <View style={styles.titleWrap}>
-          <View style={styles.titleBadge}>
-            <Text style={styles.titleText}>IRONFORT</Text>
-          </View>
-          <Text style={styles.taglineText}>ROLLING FORTRESS ARTILLERY</Text>
+          {!poster && (
+            <>
+              <View style={styles.titleBadge}>
+                <Text style={styles.titleText}>IRONFORT</Text>
+              </View>
+              <Text style={styles.taglineText}>ROLLING FORTRESS ARTILLERY</Text>
+            </>
+          )}
         </View>
 
         {/* Bottom Loading Bar */}

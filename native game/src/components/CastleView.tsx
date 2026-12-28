@@ -1,12 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Image, ImageSourcePropType, StyleProp, View, ViewStyle } from 'react-native';
-import { CastlePart, getCastlePlan, getFreeBox, getRoomBox } from '../features/castle/castlePlan';
+import { CastlePart, getCastlePlan, getFreeBox, getInnerWalls, getRoomBox } from '../features/castle/castlePlan';
 import { getCastleCell, getPlaceName } from '../features/castle/castleRules';
 import { currentCastle, isUpgrading } from '../features/castle/inProgress';
 import geometry from '../game/castleGeometry.json';
 import { BlockMaterial, CastleCell } from '../types/game';
 import BuildingFx, { getBuildRise } from './BuildingFx';
 import { CASTLE_BLOCK_ART, CASTLE_HULL_ART, CASTLE_TOWER_ART } from './castleArt';
+import { DARK, InnerWall } from './InnerWall';
 import PartImage from './PartImage';
 import { TouchableOpacity } from './SoundTouchable';
 
@@ -123,7 +124,7 @@ interface Props {
   /** Extra content over a block under construction. */
   renderBuilding?: (cell: CastleCell, remSec: number) => React.ReactNode;
   onPressBuilding?: (cell: CastleCell, remSec: number) => void;
-  /** Opens every block up (Units screen): what is in its room, drawn with the block. `w` and `h` are screen px. */
+  /** Opens the whole castle up (Units screen), one dark brick wall inside: what is in each block's room. `w` and `h` are screen px. */
   renderRoom?: (cell: CastleCell, w: number, h: number) => React.ReactNode;
   /** A touch area of your own over a block's wall, in place of onPressBlock. */
   renderTouch?: (cell: CastleCell) => React.ReactNode;
@@ -164,21 +165,27 @@ export default function CastleView({
         // a new block fills in when it is done
         const opacity = solidity(getCastleCell(art, b.col, b.row)!);
         const part = (p: CastlePart) => (
-          <PartImage source={getPartArt(material, p.art)} style={[at(p.x, p.y, p.w, p.h), { opacity }]} />
+          <>
+            <PartImage source={getPartArt(material, p.art)} style={[at(p.x, p.y, p.w, p.h), { opacity }]} />
+            {renderRoom && <Image source={getPartArt(material, p.art)} style={[at(p.x, p.y, p.w, p.h) as object, DARK]} resizeMode="stretch" fadeDuration={0} />}
+          </>
         );
         return (
           <View key={`${b.row}${b.col}`} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: i + 1 }}>
             {b.back && part(b.back)}
             {part(b)}
             {b.front && part(b.front)}
-            {renderRoom && (() => {
-              const r = getRoomBox(b);
-              return <View pointerEvents="none" style={at(r.x, r.y, r.w, r.h)}>{renderRoom(getCastleCell(castle, b.col, b.row)!, r.w * k, r.h * k)}</View>;
-            })()}
           </View>
         );
       })}
       </View>
+      {renderRoom && getInnerWalls(plan.places).map((r, i) => (
+        <InnerWall key={`wall_${plan.places[i].col}_${plan.places[i].row}`} x={(r.x - A.hullX) * k} y={(r.y - top) * k} w={r.w * k} h={r.h * k} />
+      ))}
+      {renderRoom && cells.map(({ place, c }) => {
+        const r = getRoomBox(place);
+        return <View key={`room_${c.col}_${c.row}`} pointerEvents="none" style={at(r.x, r.y, r.w, r.h)}>{renderRoom(c, r.w * k, r.h * k)}</View>;
+      })}
       {litWindows && cells.map(({ place: p, c }, i) => {
         const w = WINDOWS[p.art];
         if (!w || isBuilding(c)) return null;

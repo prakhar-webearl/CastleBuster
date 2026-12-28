@@ -49,7 +49,3 @@ export const POWER_PACKS: PowerPack[] = [
   { id: 'bomb_1', kind: 'bomb', amount: 1, gems: 6 },
   { id: 'bomb_3', kind: 'bomb', amount: 3, gems: 15, tag: 'SAVE 3' },
 ];
-
-
-/** Units: each hero card still missing for the next upgrade. */
-export const GEMS_PER_CARD = 2;
