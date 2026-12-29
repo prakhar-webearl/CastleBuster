@@ -5,9 +5,9 @@ import { NativeModules } from 'react-native';
 // │  'local'       = aapke computer wala server                 │
 // │  'production'  = Render wala (deploy kiya hua) server       │
 // └─────────────────────────────────────────────────────────────┘
-const SERVER: 'local' | 'production' = 'local';
+const SERVER: 'local' | 'production' = 'production';
 
-const PRODUCTION_URL = 'https://game-api-0tgi.onrender.com';
+const PRODUCTION_URL = 'https://game-api-009m.onrender.com';
 
 const LOCAL_PORT = 8000;
 // Khaali rakho: computer ka IP apne aap mil jata hai (wahi jisse `expo start` chal raha hai).

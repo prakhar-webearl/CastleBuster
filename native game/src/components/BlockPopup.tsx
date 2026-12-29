@@ -80,7 +80,12 @@ function Plus({ size }: { size: number }) {
   );
 }
 
-export default function BlockPopup(p: BlockPopupProps) {
+export default function BlockPopup(props: BlockPopupProps) {
+  // While it fades out it keeps what it last showed: starting a build makes the builder busy, and
+  // the closing popup must not turn into "Finish Now" for a moment.
+  const shown = React.useRef(props);
+  if (props.visible) shown.current = props;
+  const p = props.visible ? props : { ...shown.current, visible: false };
   const { s, fs } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const short = (need: number | undefined, have: number) => !!need && have < need;

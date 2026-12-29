@@ -1796,9 +1796,86 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         }
         return false;
       }
+      // --- What is left of a broken front ---
+      // Bricks that are gone leave an opening: a shot flies through it, and lands only on what stands.
+      function toComp(team, x, y) { // a world point in the side's picture
+        const ox = team === 'player' ? playerX : enemyX, pose = getRestPose(ox, team);
+        const a = isTeamWarRig(team) ? pose.slope : 0, c = Math.cos(a), n = Math.sin(a), dx = x - ox, dy = y - pose.y;
+        return { x: playerComp.width / 2 + dx * c + dy * n, y: playerComp.height - 6 - dx * n + dy * c };
+      }
+      function fromComp(team, px, py) {
+        const ox = team === 'player' ? playerX : enemyX, pose = getRestPose(ox, team);
+        const a = isTeamWarRig(team) ? pose.slope : 0, c = Math.cos(a), n = Math.sin(a), lx = px - playerComp.width / 2, ly = py - playerComp.height + 6;
+        return { x: ox + lx * c - ly * n, y: pose.y + lx * n + ly * c };
+      }
+      // How far a brick is from a point of the picture (0 = on it).
+      function brickOff(q, at) {
+        if (!q.box) {
+          const xs = q.pts.map((v) => v.x), ys = q.pts.map((v) => v.y);
+          q.box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+        }
+        const [x0, y0, x1, y1] = q.box;
+        return Math.hypot(Math.max(0, x0 - at.x, at.x - x1), Math.max(0, y0 - at.y, at.y - y1));
+      }
+      // Is this brick still up? (a castle's loose bits fall too, and its towers are slimmer than their frame)
+      function brickUp(b, q) {
+        if (!b.alive || q.gone) return false;
+        if (isTeamWarRig(b.owner)) return true;
+        brickOff(q, q.pts[0]);
+        const [x0, y0, x1, y1] = q.box, out = castleOutline[b.owner], open = holeGrid[b.owner];
+        for (const [u, v] of [[0.5, 0.5], [0.25, 0.3], [0.75, 0.3], [0.25, 0.7], [0.75, 0.7]]) {
+          const i = Math.floor((y0 + (y1 - y0) * v) * 0.25) * FLOOD_W + Math.floor((x0 + (x1 - x0) * u) * 0.25);
+          if (out[i] === 1 && open[i] === 0) return true;
+        }
+        return false;
+      }
+      // Does something of this block's front stand within r of a world point?
+      function frontNear(b, x, y, r) {
+        if (!b.bricks) return true;
+        const at = toComp(b.owner, x, y);
+        return b.bricks.some((q) => brickOff(q, at) <= r && brickUp(b, q));
+      }
+      // A world point in an opening: bricks fell out there and none is left.
+      function openAt(team, x, y) {
+        const at = toComp(team, x, y);
+        let gone = false;
+        for (const b of blocks) {
+          if (b.owner !== team || !b.bricks) continue;
+          for (const q of b.bricks) if (brickOff(q, at) === 0) { if (brickUp(b, q)) return false; gone = true; }
+        }
+        return gone;
+      }
+      // The standing part of a block nearest its middle (its middle, while the front is whole).
+      function woodSpot(b) {
+        if (!b.bricks) return { x: b.x, y: b.y };
+        const at = toComp(b.owner, b.x, b.y);
+        let best = null, bd = Infinity;
+        for (const q of b.bricks) {
+          const d = brickOff(q, at);
+          if (d < bd && brickUp(b, q)) { bd = d; best = q; }
+        }
+        return best ? fromComp(b.owner, (best.box[0] + best.box[2]) / 2, (best.box[1] + best.box[3]) / 2) : { x: b.x, y: b.y };
+      }
+      // Can a shot get at this hero, or does its wall still cover it?
+      function heroOpen(u) {
+        const w = blocks.find((b) => b.owner === u.owner && b.col === u.col && b.row === u.row);
+        if (!w || !w.alive || w.hiddenByHole || u.exposedByHole) return true;
+        return isTeamWarRig(u.owner) && openAt(u.owner, u.x, u.y - 10);
+      }
+      const SHOT_R = 9; // how close a shot has to pass to a broken front's bricks to hit them
       // Does a shot here touch this piece? Boxes by their size, a wing or tower by its own picture
       // (so nothing stops in the empty air under a wing or beside a slim tower).
       function touchesBlock(b, x, y) {
+        if (!touchesArea(b, x, y)) return false;
+        if (b.bricks) return frontNear(b, x, y, SHOT_R);
+        // (a tower's picture belongs to all its floors: what fell out of another floor is open here too)
+        const tower = (o) => o.rigPart === 'tower' || isHiddenRigBox(o);
+        if (!isTeamWarRig(b.owner) || !tower(b)) return true;
+        const at = toComp(b.owner, x, y);
+        const floors = blocks.filter((o) => o !== b && o.owner === b.owner && o.col === b.col && o.bricks && tower(o));
+        return !floors.some((o) => o.bricks.some((q) => brickOff(q, at) === 0 && !brickUp(o, q)));
+      }
+      function touchesArea(b, x, y) {
         const rig = isTeamWarRig(b.owner);
         const inBox = Math.abs(x - b.x) < b.w * 0.52 + 12 && Math.abs(y - b.y) < b.h * 0.52 + 12;
         if (!rig) return inBox;
@@ -6362,7 +6439,7 @@ ${BATTLE_FX}
         if (riding('enemy')) ({ x, y } = rideFrom('enemy', x, y));
         const rig = isTeamWarRig('enemy');
         if (!rig || y <= getRigDeckWorldY('enemy', x)) for (const b of blocks) if (b.alive && b.owner === 'enemy' && touchesBlock(b, x, y)) return true;
-        return crewUnits.some((u) => u.alive && u.owner === 'enemy' && Math.abs(x - u.x) < 28 && Math.abs(y - u.y) < 32);
+        return crewUnits.some((u) => u.alive && u.owner === 'enemy' && Math.abs(x - u.x) < 28 && Math.abs(y - u.y) < 32 && heroOpen(u));
       }
       // A beam of light along the first part of the flight, wide at the hand and narrowing.
       function aimBeam(x, y, vx, vy, g, len, wide, col) {
@@ -6483,7 +6560,12 @@ ${BATTLE_FX}
       // Landing mark of a sky drop, on the ground or on the top of what stands there.
       function drawSkyMark(x, team, col, alpha) {
         let y = getSurfaceY(x);
-        for (const b of blocks) if (b.alive && b.owner === team && Math.abs(x - b.x) < b.w * 0.52 + 12) y = Math.min(y, b.y - b.h * 0.5);
+        for (const b of blocks) {
+          if (!b.alive || b.owner !== team || Math.abs(x - b.x) >= b.w * 0.52 + 12) continue;
+          if (!b.bricks) { y = Math.min(y, b.y - b.h * 0.5); continue; }
+          // (a broken front: down to its first brick that still stands under the mark)
+          for (let v = b.y - b.h * 0.5; v < Math.min(y, b.y + b.h * 0.5); v += 5) if (frontNear(b, x, v, SHOT_R)) { y = v; break; }
+        }
         const pulse = 1 + Math.sin(nowSec * 7) * 0.08;
         ctx.save();
         ctx.globalAlpha = alpha;
@@ -6684,7 +6766,7 @@ ${BATTLE_FX}
             if (y <= deckY && touchesBlock(b, x, y)) return { x, y, hit: true };
           }
           for (const u of heroes) {
-            if (Math.abs(x - u.x) < 28 && Math.abs(y - u.y) < 32) return { x, y, hit: true };
+            if (Math.abs(x - u.x) < 28 && Math.abs(y - u.y) < 32 && heroOpen(u)) return { x, y, hit: true };
           }
         }
         return { x, y, hit: false };
@@ -7297,7 +7379,8 @@ ${BATTLE_FX}
           for (let i = 0; i < 141; i++) {
             let n = 0;
             for (let r = 0; r < 5; r++) if (px[(r * 141 + i) * 4 + 3] > 90) n++;
-            if (n >= 3) return i - 50;
+            // (not the back wall seen through an opening: the shot is past that)
+            if (n >= 3 && !openAt(team, x + ux * (i - 50), y + uy * (i - 50))) return i - 50;
           }
         } catch (e) { return 0; }
         return null;
@@ -7322,6 +7405,8 @@ ${BATTLE_FX}
             x = p.x + (flat === null ? 0 : flat - (dig ? 4 : 9)) * (ux < 0 ? -1 : 1);
             y = Math.min(p.y, box.y + box.h * 0.5);
           }
+          // (slid off onto a bare back wall: it stays by the wood it touched)
+          if (box.bricks && !frontNear(box, x, y, 14)) { x = p.x; y = p.y; }
           box.hurtAt = nowSec;
           box.hurtDir = p.vx >= 0 ? 1 : -1;
           box.knockAt = nowSec;
@@ -7703,6 +7788,7 @@ ${BATTLE_FX}
         for (const b of blocks) {
           if (!b.alive || b.owner !== targetOwner) continue;
           if (Math.abs(hitX - b.x) >= b.w * 0.52 + 12 || Math.abs(hitY - b.y) >= b.h * 0.52 + 12) continue;
+          if (!frontNear(b, hitX, hitY, 28)) continue; // (in its opening, nothing of it was touched)
           const d = blockHitDist(b, hitX, hitY);
           // (blocks differ in size: the one the point is on wins over a nearer centre)
           const rank = isTeamWarRig(targetOwner) ? d : d + offWall(b, hitX, hitY) * 20;
@@ -7739,8 +7825,9 @@ ${BATTLE_FX}
           if (direct) { latchFish(direct, heroEach, dirX, 0, 0); n++; }
           for (let k = 0; spots.length && n < FISH_SCHOOL; k++) {
             const o = spots[k % spots.length];
-            const ox = o.ammo ? 0 : (Math.random() - 0.5) * o.w * 0.6;
-            const oy = o.ammo ? 0 : (Math.random() - 0.5) * o.h * 0.55;
+            let ox = o.ammo ? 0 : (Math.random() - 0.5) * o.w * 0.6;
+            let oy = o.ammo ? 0 : (Math.random() - 0.5) * o.h * 0.55;
+            if (!o.ammo && !frontNear(o, o.x + ox, o.y + oy, 4)) { const at = woodSpot(o); ox = at.x - o.x; oy = at.y - o.y; } // (it bites wood, not an opening)
             fishLeaps.push({ x0: hitX, y0: hitY, o, ox, oy, t: -n * 0.07, dur: 0.42 + Math.random() * 0.22,
               dmg: o.ammo ? heroEach : boxEach, dir: Math.random() < 0.5 ? 1 : -1, spin: (Math.random() - 0.5) * 9 });
             n++;
@@ -8238,7 +8325,7 @@ ${BATTLE_FX}
         } else if (style === 'breaker' && blockTargets.length > 0) {
           const low = Math.min(...blockTargets.map((b) => b.row));
           t = blockTargets.filter((b) => b.row === low).sort((a, b) => b.col - a.col)[0];
-          marks = [t];
+          marks = [woodSpot(t)];
         } else if (style === 'bomber') {
           // the spot with the most walls and heroes around it
           const all = blockTargets.concat(crewTargets);
@@ -8246,6 +8333,8 @@ ${BATTLE_FX}
           t = [...targets].sort((a, b) => around(b) - around(a))[0];
         }
 
+        // (a broken block: at the part that still stands)
+        if (t.bricks) t = { ...t, ...woodSpot(t) };
         const origin = getShooterPos('enemy', aiAmmo);
         const dx = Math.abs(origin.x - t.x);
         const dy = origin.y - t.y; // + is up
@@ -9532,7 +9621,7 @@ ${BATTLE_FX}
               if (!b.alive || b.owner !== p.targetOwner || !clearOfWall || (p.cfg.skip && p.cfg.skip.has(b))) continue;
               if (p.y > rigDeckY) continue;
               // (a sky drop crashes into the top of the box before it goes off)
-              if (p.skyX === undefined ? !(isTeamWarRig(b.owner) && !isRigBox(b)) && touchesBlock(b, p.x, p.y) : Math.abs(p.x - b.x) < b.w * 0.52 + 12 && Math.abs(p.y - b.y) < b.h * 0.25) {
+              if (p.skyX === undefined ? !(isTeamWarRig(b.owner) && !isRigBox(b)) && touchesBlock(b, p.x, p.y) : Math.abs(p.x - b.x) < b.w * 0.52 + 12 && Math.abs(p.y - b.y) < b.h * (b.bricks ? 0.52 : 0.25) && frontNear(b, p.x, p.y, SHOT_R)) {
                 hit = true;
                 struckBox = b;
                 break;
@@ -9553,7 +9642,7 @@ ${BATTLE_FX}
             if (!hit) {
               for (const u of crewUnits) {
                 if (!u.alive || u.owner !== p.targetOwner) continue;
-                if (Math.abs(p.x - u.x) < 28 && Math.abs(p.y - u.y) < 32) {
+                if (Math.abs(p.x - u.x) < 28 && Math.abs(p.y - u.y) < 32 && (p.cfg.through || heroOpen(u))) {
                   hit = true;
                   struckHero = u;
                   u.directAt = nowSec;

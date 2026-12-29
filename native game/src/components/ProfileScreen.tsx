@@ -9,13 +9,20 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Polygon, Rect, Stop } from 'react-native-svg';
 import { accountId, useAccount } from '../store/accountStore';
+import { buyBanner } from '../store/buyBanner';
+import { useWallet } from '../store/walletStore';
+import { playSfx } from '../audio/sfx';
 import { copyText } from '../utils/copyText';
 import { PlayerProfile, PROFILE_BADGE_IDS, PROFILE_BADGE_MAX, PROFILE_NAME_MAX, ProfileBadgeId, toggleBadge } from '../features/profile';
+import { Banner, FREE_BANNERS, getBanner, hasBanner, PREMIUM_BANNERS } from '../features/banners';
+import { getPlayerRank } from '../features/ranks';
 import unitsConfigJson from '../features/units/unitsConfig.json';
 import { ALL_HERO_IDS, getHeroWorld, OwnedUnit } from '../features/units/unitsRules';
 import { AmmoType } from '../types/game';
 import { AppText as Text, GAME_FONT, GameText, HudStrokeText as OutlineText } from './GameText';
-import { ResIcon } from './MenuIcons';
+import { BannerFill } from './BannerFill';
+import { GemIcon, ICON_IMAGES, ResIcon, TrophyIcon } from './MenuIcons';
+import { RankBadge } from './RankBadge';
 import { TouchableOpacity } from './SoundTouchable';
 import { CREW_PORTRAITS } from './VsMatchupBanner';
 
@@ -26,7 +33,6 @@ const PROFILE_ICONS = {
   winrate: require('../../assets/profile_icons/winrate.png'),
   streak: require('../../assets/profile_icons/streak.png'),
   beststreak: require('../../assets/profile_icons/beststreak.png'),
-  trophy: require('../../assets/profile_icons/trophy.png'),
   playtime: require('../../assets/profile_icons/playtime.png'),
   history: require('../../assets/profile_icons/history.png'),
   treasureHunt: require('../../assets/profile_icons/treasure_hunt.png'),
@@ -70,12 +76,6 @@ const CopySvg = () => (
     <Path d="M4 16V4h12" stroke="#CBD5E1" strokeWidth={2} strokeLinecap="round" />
   </Svg>
 );
-const TrophySvg = ({ size = 14 }: { size?: number }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path d="M7 4h10v6a5 5 0 0 1-10 0V4z" fill="#FACC15" stroke="#78350F" strokeWidth={1.5} />
-    <Path d="M12 15v4M8 19h8" stroke="#FACC15" strokeWidth={2} strokeLinecap="round" />
-  </Svg>
-);
 const CrownSvg = ({ size = 24 }: { size?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Path d="M3 18h18l-2-10-4.5 4L12 6l-2.5 6L5 8l-2 10z" fill="#FACC15" stroke="#78350F" strokeWidth={1.6} />
@@ -102,15 +102,8 @@ const AVATAR_CHOICES: { id: AmmoType; name: string; src: any }[] = (['castle', '
   .flatMap((world) => ALL_HERO_IDS.filter((id) => getHeroWorld(id) === world))
   .map((id) => ({ id, name: HERO_NAMES[id]?.name ?? id, src: CREW_PORTRAITS[id] }));
 
-const BANNER_COLORS = [
-  { id: 'blue', colors: ['#175073', '#0D314B'] as const, border: '#3B82AA' },
-  { id: 'green', colors: ['#15803D', '#166534'] as const, border: '#4ADE80' },
-  { id: 'purple', colors: ['#7E22CE', '#581C87'] as const, border: '#C084FC' },
-  { id: 'gold', colors: ['#CA8A04', '#A16207'] as const, border: '#FACC15' },
-];
-
 const BADGE_ART: Record<ProfileBadgeId, any> = {
-  1: PROFILE_ICONS.trophy,
+  1: ICON_IMAGES.trophy,
   10: PROFILE_ICONS.battles,
   100: null, // (the castle icon)
   1000: PROFILE_ICONS.wins,
@@ -146,6 +139,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [subView, setSubView] = useState<'main' | 'customize' | 'emotes'>('main');
   const [customTab, setCustomTab] = useState<'avatars' | 'banners' | 'badges'>('avatars');
   const { name, banner: selectedBanner, badges } = profile;
+  const gems = useWallet((w) => w.gems);
+  // a premium banner looked at on the card, not bought yet
+  const [tried, setTried] = useState<string | null>(null);
+  const triedBanner = tried ? getBanner(tried) : null;
+  const missingGems = Math.max(0, (triedBanner?.gems ?? 0) - gems);
+  const pickBanner = (id: string) => {
+    if (!hasBanner(id, profile.banners)) return setTried(id);
+    setTried(null);
+    onChangeProfile({ banner: id });
+  };
+  const buyTried = () => {
+    if (!tried || !buyBanner(tried)) return;
+    playSfx('unlock');
+    setTried(null);
+  };
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(name);
   const [nameBefore, setNameBefore] = useState(name);
@@ -172,25 +180,22 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const totalBattles = recentResults.length;
   const winRate = totalBattles > 0 ? Math.round((wins / totalBattles) * 100) : 100;
 
-  const bannerDef = BANNER_COLORS.find((b) => b.id === selectedBanner) ?? BANNER_COLORS[0];
+  const bannerDef = triedBanner ?? getBanner(selectedBanner);
+  const rank = getPlayerRank(trophies);
   const avatarDef = AVATAR_CHOICES.find((a) => a.id === selectedAvatar) ?? AVATAR_CHOICES[0];
 
   const renderBannerCard = (showEdit: boolean) => (
-    <LinearGradient
-      colors={bannerDef.colors}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 0, y: 1 }}
-      style={styles.bannerCard}
-    >
+    <View style={styles.bannerCard}>
+      <BannerFill banner={bannerDef} radius={9} />
       <View style={[styles.bannerInnerBevel, { borderColor: bannerDef.border }]} pointerEvents="none" />
-      <View style={styles.bannerWatermark} pointerEvents="none">
+      {!bannerDef.image && (<View style={styles.bannerWatermark} pointerEvents="none">
         <Svg width={18} height={18} viewBox="0 0 24 24" style={{ opacity: 0.55 }}>
           <Polygon points="12,2 15.5,9 15.5,16 18,19 14,18 12,21 10,18 6,19 8.5,16 8.5,9" fill="#092136" transform="rotate(38 12 12)" />
         </Svg>
         <Svg width={18} height={18} viewBox="0 0 24 24" style={{ opacity: 0.55 }}>
           <Polygon points="12,2 15.5,9 15.5,16 18,19 14,18 12,21 10,18 6,19 8.5,16 8.5,9" fill="#092136" transform="rotate(38 12 12)" />
         </Svg>
-      </View>
+      </View>)}
       {showEdit && (
         <TouchableOpacity style={styles.editCornerBtn} onPress={() => setSubView('customize')}>
           <PencilSvg />
@@ -203,17 +208,47 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <OutlineText style={styles.bannerName} strokeWidth={1.5} numberOfLines={1}>{name}</OutlineText>
         <View style={styles.bannerMetaRow}>
           <View style={styles.bannerGemRow}>
-            <View style={styles.bannerGem} />
-            <OutlineText style={styles.bannerRank} strokeWidth={1}>{`Vanguard`}</OutlineText>
+            <RankBadge rank={rank} size={18} />
+            <OutlineText style={styles.bannerRank} strokeWidth={1}>{rank.name}</OutlineText>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <TrophySvg size={13} />
+            <TrophyIcon size={14} />
             <OutlineText style={styles.bannerTrophy} strokeWidth={1.1}>{trophies}</OutlineText>
           </View>
         </View>
       </View>
-    </LinearGradient>
+    </View>
   );
+
+  const renderBannerPick = (b: Banner) => {
+    const owned = hasBanner(b.id, profile.banners);
+    const worn = selectedBanner === b.id;
+    return (
+      <TouchableOpacity
+        key={b.id}
+        style={[styles.bannerPick, worn && styles.avItemActive, tried === b.id && styles.bannerPickTried]}
+        onPress={() => pickBanner(b.id)}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel={owned ? `Banner ${b.name}` : `Banner ${b.name}, ${b.gems} gems`}
+      >
+        <BannerFill banner={b} radius={7.5} />
+        {b.gems ? <OutlineText style={styles.bannerPickName} strokeWidth={1.2}>{b.name}</OutlineText> : null}
+        {!owned && (
+          <View style={styles.bannerPrice}>
+            <ResIcon name="lock" size={11} />
+            <GemIcon size={14} />
+            <OutlineText style={styles.bannerPriceTxt} strokeWidth={1.1}>{b.gems}</OutlineText>
+          </View>
+        )}
+        {worn && (
+          <View style={styles.avCheckBadge}>
+            <Text style={styles.heroCheckTxt}>✓</Text>
+          </View>
+        )}
+      </TouchableOpacity>
+    );
+  };
 
   if (subView === 'customize') {
     const unlockedAvatars = AVATAR_CHOICES.filter((av) => unlockedHeroIds.includes(av.id));
@@ -227,7 +262,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </View>
         <View style={styles.heroTopSlantBar} pointerEvents="none" />
 
-        <TouchableOpacity style={styles.heroPickerBackBtn} sound="back" onPress={() => setSubView('main')} activeOpacity={0.85}>
+        <TouchableOpacity style={styles.heroPickerBackBtn} sound="back" onPress={() => { setTried(null); setSubView('main'); }} activeOpacity={0.85}>
           <LinearGradient colors={['#384152', '#1C212C']} style={styles.homeBtnGrad}>
             <ResIcon name="back" size={22} style={{ transform: [{ skewX: '10deg' }] }} />
           </LinearGradient>
@@ -235,6 +270,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         <View style={styles.custHeaderCenter} pointerEvents="none">
           <OutlineText style={styles.heroMainTitle} strokeWidth={2}>CUSTOMIZE PROFILE</OutlineText>
+        </View>
+        <View style={styles.gemCount} pointerEvents="none">
+          <GemIcon size={20} />
+          <OutlineText style={styles.gemCountTxt} strokeWidth={1.4}>{gems}</OutlineText>
         </View>
 
         <View style={styles.subBody}>
@@ -254,6 +293,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       hitSlop={5}
                       accessibilityLabel={id ? `Remove badge ${id}` : 'Add a badge'}
                       onPress={() => {
+                        setTried(null);
                         setCustomTab('badges');
                         if (id) onChangeProfile({ badges: toggleBadge(badges, id) });
                       }}
@@ -290,12 +330,37 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </TouchableOpacity>
             )}
 
-            <View style={styles.unlockWrap}>
-              <OutlineText style={styles.secLabel} strokeWidth={1.5}>UNLOCK CONDITION:</OutlineText>
-              <View style={styles.unlockBox}>
-                <Text style={styles.unlockHint}>Play IronFort</Text>
+            {triedBanner ? (
+              <View style={styles.unlockWrap}>
+                <OutlineText style={styles.secLabel} strokeWidth={1.5}>{triedBanner.name.toUpperCase()}</OutlineText>
+                <View style={[styles.unlockBox, styles.buyBox]}>
+                  <TouchableOpacity
+                    style={styles.buyBtn}
+                    onPress={buyTried}
+                    disabled={missingGems > 0}
+                    activeOpacity={0.88}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Buy ${triedBanner.name} for ${triedBanner.gems} gems`}
+                  >
+                    <LinearGradient colors={missingGems ? ['#5B6579', '#3A4254'] : ['#A6F038', '#52C41A']} style={styles.buyBtnFill}>
+                      <OutlineText style={styles.buyTxt} strokeWidth={1.4}>BUY</OutlineText>
+                      <GemIcon size={18} />
+                      <OutlineText style={styles.buyTxt} strokeWidth={1.4}>{triedBanner.gems}</OutlineText>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                  <OutlineText style={[styles.buyHint, missingGems > 0 && styles.buyHintRed]} strokeWidth={1}>
+                    {missingGems ? `You need ${missingGems} more gems` : 'Yours forever'}
+                  </OutlineText>
+                </View>
               </View>
-            </View>
+            ) : (
+              <View style={styles.unlockWrap}>
+                <OutlineText style={styles.secLabel} strokeWidth={1.5}>UNLOCK CONDITION:</OutlineText>
+                <View style={styles.unlockBox}>
+                  <Text style={styles.unlockHint}>Play IronFort</Text>
+                </View>
+              </View>
+            )}
           </View>
 
           <View style={styles.subRight}>
@@ -306,7 +371,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <TouchableOpacity
                     key={t}
                     style={[styles.tabBtn, active && styles.tabBtnActive]}
-                    onPress={() => setCustomTab(t)}
+                    onPress={() => { setTried(null); setCustomTab(t); }}
                     activeOpacity={0.85}
                   >
                     <LinearGradient
@@ -359,16 +424,17 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 </>
               )}
 
-              {customTab === 'banners' &&
-                BANNER_COLORS.map((b) => (
-                  <TouchableOpacity
-                    key={b.id}
-                    style={[styles.bannerPick, selectedBanner === b.id && styles.avItemActive]}
-                    onPress={() => onChangeProfile({ banner: b.id })}
-                  >
-                    <LinearGradient colors={b.colors} style={styles.bannerPickFill} />
-                  </TouchableOpacity>
-                ))}
+              {customTab === 'banners' && (
+                <>
+                  {FREE_BANNERS.map(renderBannerPick)}
+                  <View style={styles.premDivider}>
+                    <View style={styles.premLine} />
+                    <OutlineText style={styles.premTitle} strokeWidth={1.2}>Premium</OutlineText>
+                    <View style={styles.premLine} />
+                  </View>
+                  {PREMIUM_BANNERS.map(renderBannerPick)}
+                </>
+              )}
 
               {customTab === 'badges' &&
                 PROFILE_BADGE_IDS.map((id) => {
@@ -645,7 +711,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </View>
             </View>
             <View style={styles.recordRow}>
-              <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.trophy} style={styles.statIcon} resizeMode="contain" /></View>
+              <View style={styles.recIconWrap}><Image source={ICON_IMAGES.trophy} style={styles.statIcon} resizeMode="contain" /></View>
               <View style={styles.recBody}>
                 <OutlineText style={styles.recLabel} strokeWidth={1.2}>HIGHEST TROPHIES</OutlineText>
                 <OutlineText style={styles.recVal} strokeWidth={1.4}>{trophies}</OutlineText>
@@ -747,10 +813,6 @@ const styles = StyleSheet.create({
   bannerName: { color: '#FFFFFF', fontSize: 17 },
   bannerMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
   bannerGemRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  bannerGem: {
-    width: 10, height: 10, borderRadius: 2.5, transform: [{ rotate: '45deg' }],
-    backgroundColor: '#54C8FF', borderWidth: 1.5, borderColor: '#1B6CA8',
-  },
   bannerRank: { color: '#E2E8F0', fontSize: 11.5 },
   bannerTrophy: { color: '#FFD23F', fontSize: 13 },
   emotesCard: {
@@ -910,8 +972,22 @@ const styles = StyleSheet.create({
   premLine: { flex: 1, height: 1.5, backgroundColor: 'rgba(148, 163, 184, 0.3)' },
   premTitle: { color: '#FFFFFF', fontSize: 12 },
   avImg: { width: 54, height: 54 },
-  bannerPick: { width: '47%', height: 54, borderRadius: 10, borderWidth: 2, borderColor: '#334155', overflow: 'hidden' },
-  bannerPickFill: { flex: 1 },
+  bannerPick: { width: '47%', height: 54, borderRadius: 10, borderWidth: 2, borderColor: '#334155', justifyContent: 'flex-end' },
+  bannerPickTried: { borderColor: '#FFD23F', borderWidth: 2.5 },
+  bannerPickName: { color: '#FFFFFF', fontSize: 12, marginLeft: 7, marginBottom: 4 },
+  bannerPrice: {
+    position: 'absolute', top: 4, right: 4, flexDirection: 'row', alignItems: 'center', gap: 3,
+    backgroundColor: 'rgba(8, 14, 38, 0.78)', borderRadius: 7, paddingHorizontal: 6, paddingVertical: 2,
+  },
+  bannerPriceTxt: { color: '#FFFFFF', fontSize: 11.5 },
+  gemCount: { position: 'absolute', top: 14, left: 24, zIndex: 10, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  gemCountTxt: { color: '#FFFFFF', fontSize: 16 },
+  buyBox: { alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10 },
+  buyBtn: { alignSelf: 'stretch', borderRadius: 8, overflow: 'hidden' },
+  buyBtnFill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 7 },
+  buyTxt: { color: '#FFFFFF', fontSize: 16 },
+  buyHint: { color: '#CBD5E1', fontSize: 11.5 },
+  buyHintRed: { color: '#FF9A8A' },
   badgeItem: {
     width: 72, height: 72, borderRadius: 10, backgroundColor: '#1E293B',
     borderWidth: 2, borderColor: '#090C12',

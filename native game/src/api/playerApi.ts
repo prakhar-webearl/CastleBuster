@@ -8,7 +8,7 @@ import { GuestAnswer, ProfileAnswer, ProfileBody, RankingAnswer } from './types'
 /** This phone's own secret key: the server gives the same player back for the same key. */
 const INSTALL_KEY = 'ironfort_install_key_v1';
 /** Kept per server, so changing between local and production never mixes the players up. */
-const TOKEN_KEY = `ironfort_token_v1:${API_URL}`;
+export const TOKEN_KEY = `ironfort_token_v1:${API_URL}`;
 
 async function installKey(): Promise<string> {
   const saved = await AsyncStorage.getItem(INSTALL_KEY);

@@ -31,3 +31,17 @@ export function rigJobsLeft(boxes: RigBoxes, arenaId: number): number {
   }
   return jobs;
 }
+
+/** Can a castle block be upgraded right now: its next level is open, the coins are there and it is not being built? */
+export const canUpgradeCastle = (castle: CastleCell[], arenaId: number, coins: number, now = Date.now()): boolean =>
+  castle.some((c) => {
+    const up = BLOCK_UPGRADES[c.material];
+    return !!up && !((c.buildEndsAt ?? 0) > now) && arenaId >= (TIER_ARENAS[up.next] ?? 1) && coins >= up.cost;
+  });
+
+/** The same for a piece of the War Rig (its one builder must be free: ask that first). */
+export const canUpgradeRig = (boxes: RigBoxes, arenaId: number, coins: number, wood: number): boolean =>
+  boxes.some((box) => {
+    const up = box && RIG_NEXT_MATERIAL[box as RigBoxMaterial];
+    return !!up && arenaId >= RIG_MATERIAL_UNLOCK_ARENA[up.next] && coins >= up.coins && wood >= up.wood;
+  });

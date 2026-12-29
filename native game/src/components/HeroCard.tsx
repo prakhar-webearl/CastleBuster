@@ -21,14 +21,15 @@ const LOCKED = { frame: '#59607F', art: ['#444B6B', '#1E2238'] as const, strip: 
  * Where the hero really is in his picture: [picture w, h, left, top, right, bottom] px. Some
  * pictures have empty space over the head, so the cards size and place by this instead: every
  * hero is as tall as the others, heads and feet on one line. (Mad Max pictures have no empty space.)
+ * These must match the picture files: when a portrait is replaced, measure it again.
  */
 const HERO_BOX: Partial<Record<AmmoType, readonly [number, number, number, number, number, number]>> = {
-  iron_ball: [264, 346, 6, 0, 258, 344],
-  goblin_bomber: [290, 346, 5, 2, 283, 344],
-  archer: [308, 346, 5, 1, 301, 345],
-  wizard: [302, 346, 4, 1, 297, 345],
-  frost_golem: [264, 346, 5, 16, 259, 346],
-  pyro_drake: [264, 346, 5, 75, 259, 346],
+  iron_ball: [274, 358, 0, 0, 273, 357],
+  goblin_bomber: [138, 172, 0, 0, 136, 172],
+  archer: [305, 357, 0, 0, 305, 357],
+  wizard: [144, 178, 0, 0, 144, 178],
+  frost_golem: [281, 373, 0, 0, 281, 373],
+  pyro_drake: [311, 344, 0, 0, 311, 344],
   venomfin_reaver: [264, 346, 4, 101, 260, 341], // top = his fin: the axe he shoulders rises over the others' heads
   kraken_corsair: [464, 524, 1, 1, 463, 523],
   lurefin_siren: [347, 430, 0, 0, 347, 429],
@@ -66,6 +67,8 @@ interface HeroCardProps {
   footColor?: string;
   /** The foot is a price: show a coin before it. */
   footCoin?: boolean;
+  /** Word before that price, saying what it is for ("UNLOCK"). */
+  footLabel?: string;
   /** Number of cards in this stack ("x3"). */
   count?: number;
   ribbon?: string;
@@ -79,7 +82,7 @@ const CARD_ZOOM: Partial<Record<AmmoType, number>> = { wizard: 1.14, frost_golem
 const CARD_SHAPE = '3,24 81,15 81,116 3,116';
 
 /** One hero as a card: he stands in front of a slanted rarity plate, name on a black strip, progress or an action below. */
-export const HeroCard: React.FC<HeroCardProps> = ({ heroId, width, level, have, need, foot, footColor = '#1E9E3A', footCoin, count, ribbon, locked }) => {
+export const HeroCard: React.FC<HeroCardProps> = ({ heroId, width, level, have, need, foot, footColor = '#1E9E3A', footCoin, footLabel, count, ribbon, locked }) => {
   const def = (unitsConfig.units as Record<string, { name: string; rarity?: string }>)[heroId];
   const look = locked ? LOCKED : LOOK[def?.rarity ?? 'common'] ?? LOOK.common;
   const k = width / 84;
@@ -129,6 +132,7 @@ export const HeroCard: React.FC<HeroCardProps> = ({ heroId, width, level, have, 
             }}
           />
         ) : null}
+        {footLabel ? <GameText style={{ fontSize: 7.6 * k, lineHeight: 11 * k, color: '#FFFFFF' }}>{footLabel}</GameText> : null}
         {footCoin ? <ResIcon name="coin" size={9 * k} /> : null}
         <GameText style={{ fontSize: 8.2 * k, lineHeight: 11 * k, color: '#FFFFFF' }} numberOfLines={1}>
           {foot ?? (need !== undefined ? `${have ?? 0}/${need}` : '')}

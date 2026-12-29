@@ -10,10 +10,12 @@ const CASTLE_MAX_K = 0.46;
 const TOP_BAR_FREE = 30;
 const HULL_FOAM = require('../../assets/backgrounds/hull_foam.webp');
 import { TouchableOpacity } from './SoundTouchable';
+import LoadGate, { GatedImage } from './LoadGate';
 import BlockPopup from './BlockPopup';
 import { NoticePopup } from './GamePopup';
 import CastleLevelsPopup from './CastleLevelsPopup';
 import RigLevelsPopup from './RigLevelsPopup';
+import { canUpgradeCastle, canUpgradeRig } from '../features/castle/jobsLeft';
 import { buildFinishGems, buildSeconds, BUILD_WEIGHT, formatBuildTime } from '../features/castle/buildTimes';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -261,7 +263,10 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
       if (w > 0 && h > 0) set({ x, y, w, h });
     });
   };
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  // The time is read at every draw, not kept from the last tick: a build finished with gems is over
+  // at once (a kept time still saw a second left, and showed "1 gem" for a moment).
+  const [, tick] = useState(0);
+  const nowMs = Date.now();
   const [buildTarget, setBuildTarget] = useState<{ col: number; row: number } | null>(null);
   const [inspectTarget, setInspectTarget] = useState<CastleCell | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -283,7 +288,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const hasBuilding = castle.some((c) => c.buildEndsAt && c.buildEndsAt > nowMs) || Object.values(rigBuild).some((b) => b.end > nowMs);
   useEffect(() => {
     if (!hasBuilding) return;
-    const id = setInterval(() => setNowMs(Date.now()), 250);
+    const id = setInterval(() => tick((n) => n + 1), 250);
     return () => clearInterval(id);
   }, [hasBuilding]);
 
@@ -575,7 +580,11 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
       )}
     </View>
   );
-  const hasUpgradable = castle.some((c) => !!BLOCK_UPGRADES[c.material]);
+  // Red dot on the Upgrading tab: only when an upgrade can be started this moment (a free builder,
+  // the next level open in this arena, and enough to pay for it).
+  const hasUpgradable = selectedRig === 'war_rig'
+    ? !rigBuilderBusy && canUpgradeRig(warRigBoxes, rigArenaId, coins, wood)
+    : !builderBusy && canUpgradeCastle(castle, arenaIndex, coins, nowMs);
   // A new block is always a Timber Wall; the higher levels come one step at a time by upgrading it.
   const allDefs = (Object.values(castleConfig.blocks) as any[]).filter((d) => d.tier === 'wood');
 
@@ -659,8 +668,9 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
 
   return (
     <View style={styles.outerRoot} ref={rootRef} onLayout={() => measure(rootRef, setRootBox)}>
+      <LoadGate ready={!!rootBox && !!stageBox}>
       {/* Arena background, crisp like the reference art */}
-      <Image source={paintedBgFor(arenaTheme)} style={styles.bgImage} resizeMode="cover" />
+      <GatedImage source={paintedBgFor(arenaTheme)} style={styles.bgImage} resizeMode="cover" />
       <View style={styles.container}>
         {/* Top chunky resource bar + home */}
         <View style={styles.topBar} pointerEvents="box-none">
@@ -892,13 +902,13 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               <>
                 {/* lake + dock in front of the hull, lined up with the background picture */}
                 <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: onLake.waterTop, bottom: 0, overflow: 'hidden', zIndex: 5 }}>
-                  <Image
+                  <GatedImage
                     source={onLake.dock.src}
                     style={{ position: 'absolute', left: onLake.picLeft, top: -DOCK_PIC.water * onLake.k, width: onLake.dock.w * onLake.k, height: DOCK_PIC.h * onLake.k }}
                     resizeMode="stretch"
                   />
                 </View>
-                <Image
+                <GatedImage
                   source={HULL_FOAM}
                   pointerEvents="none"
                   style={{ position: 'absolute', alignSelf: 'center', top: onLake.waterTop - s(9), width: castleSpace.shipW * castleK * 1.18, height: s(16), zIndex: 6, opacity: 0.9 }}
@@ -1315,6 +1325,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           </View>
         </>
       )}
+      </LoadGate>
       <GemShopPopup
         open={shopOpen}
         gems={gems}

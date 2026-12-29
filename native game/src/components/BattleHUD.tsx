@@ -476,6 +476,24 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
                 : 'ENEMY'}
             </Text>
           </View>
+          {/* under the timer, in the same column, so they never lie over each other */}
+          {state.isAiming ? (
+            <View style={styles.aimBadge} pointerEvents="none">
+              <AimNumbers style={styles.aimText} />
+            </View>
+          ) : isPlayerTurn && state.round === 1 && battlesPlayed < HINT_BATTLES ? (
+            <View style={styles.hintPill} pointerEvents="none">
+              <View style={styles.hintStep}>
+                <GameText style={styles.hintKey}>TAP</GameText>
+                <GameText style={styles.hintText}>a hero</GameText>
+              </View>
+              <View style={styles.hintDot} />
+              <View style={styles.hintStep}>
+                <GameText style={styles.hintKey}>DRAG</GameText>
+                <GameText style={styles.hintText}>to aim & fire!</GameText>
+              </View>
+            </View>
+          ) : null}
         </View>
       </View>
 
@@ -495,25 +513,6 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
         {/* Home and sound buttons removed from battle (not needed here). */}
         <View />
 
-        {state.isAiming ? (
-          <View style={styles.aimBadge} pointerEvents="none">
-            <AimNumbers style={styles.aimText} />
-          </View>
-        ) : isPlayerTurn && state.round === 1 && battlesPlayed < HINT_BATTLES ? (
-          <View style={styles.hintPill} pointerEvents="none">
-            <View style={styles.hintStep}>
-              <GameText style={styles.hintKey}>TAP</GameText>
-              <GameText style={styles.hintText}>a hero</GameText>
-            </View>
-            <View style={styles.hintDot} />
-            <View style={styles.hintStep}>
-              <GameText style={styles.hintKey}>DRAG</GameText>
-              <GameText style={styles.hintText}>to aim & fire!</GameText>
-            </View>
-          </View>
-        ) : (
-          <View />
-        )}
 
         <View />
       </View>
@@ -853,7 +852,7 @@ const RAW_STYLES = {
     textAlign: 'center',
   },
   aimBadge: {
-    alignSelf: 'flex-start',
+    marginTop: 6,
     backgroundColor: 'rgba(15, 23, 42, 0.85)',
     paddingHorizontal: 14,
     paddingVertical: 6,
@@ -867,7 +866,7 @@ const RAW_STYLES = {
     fontWeight: '900',
   },
   hintPill: {
-    alignSelf: 'flex-start',
+    marginTop: 6,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -877,7 +876,6 @@ const RAW_STYLES = {
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 12,
-    marginTop: 20,
   },
   hintStep: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   // the action word sits on its own small gold tag

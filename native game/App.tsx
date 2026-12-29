@@ -311,6 +311,8 @@ function SafeGameFrame({ children }: { children: React.ReactNode }) {
 
 function GameApp() {
   const [phase, setPhase] = useState<GamePhase>('menu');
+  // hero whose details the Units screen opens with (null = none)
+  const [unitsHero, setUnitsHero] = useState<AmmoType | null>(null);
   // (read inside engine messages, which arrive in a callback made earlier)
   const phaseRef = useRef<GamePhase>(phase);
   phaseRef.current = phase;
@@ -443,9 +445,10 @@ function GameApp() {
   const ownedUnitsRef = useRef<OwnedUnit[]>(ownedUnits);
   ownedUnitsRef.current = ownedUnits;
   const [storageReady, setStorageReady] = useState<boolean>(false);
+  const serverConfig = useConfig((c) => c.config); // (a notice can come in while the home page is open)
   useEffect(() => {
     if (phase === 'menu' && !showSplash && !homeRewardFx) setServerNotice((shown) => shown ?? nextNotice());
-  }, [phase, showSplash, homeRewardFx]);
+  }, [phase, showSplash, homeRewardFx, serverConfig]);
   // Castle heroes only fight in the castle arenas, Mad Max heroes only on the War Rig.
   // Whatever put a wrong hero in the line-up (an old save, a purchase), it is taken out here.
   const crewSeats = gameMode === 'madmax' ? rigSeatCount(warRigBoxes) : CASTLE_CREW_SLOTS;
@@ -1651,10 +1654,14 @@ function GameApp() {
           onToggleSetting={handleToggleSetting}
           onSelectArena={setSelectedArena}
           onOpenBuilder={() => setPhase('builder')}
-          onOpenUnits={() => setPhase('units')}
+          onOpenUnits={(heroId) => {
+            setUnitsHero(heroId ?? null);
+            setPhase('units');
+          }}
           onOpenRoad={() => setPhase('road')}
           onOpenLeaderboard={() => setPhase('leaderboard')}
           playerName={profile.name}
+          playerBanner={profile.banner}
           playerAvatar={profileAvatar}
           onOpenProfile={() => setPhase('profile')}
           battlesToBoss={battlesToBoss(battlesPlayed)}
@@ -1846,6 +1853,7 @@ function GameApp() {
             buzz('reward');
             setOwnedUnits((prev) => prev.map((u) => (u.defId === unitId ? { ...u, cards: u.cards + cards } : u)));
           }}
+          initialHero={unitsHero}
           onOpenCastle={() => setPhase('builder')}
           onBack={() => setPhase('menu')}
         />

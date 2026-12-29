@@ -30,6 +30,10 @@ import { BATTLE_POWERS_ON, GemPack, PowerPack } from '../features/economy/gemSho
 import { GrantedCard } from '../features/units/heroCards';
 import { HeroCard, HeroCardBack } from './HeroCard';
 import { HeroSky, HeroTouch } from './HeroTouch';
+import { getBanner } from '../features/banners';
+import { getPlayerRank } from '../features/ranks';
+import { BannerFill } from './BannerFill';
+import { RankBadge } from './RankBadge';
 import { HeroCardsModal } from './HeroCardsModal';
 import { GemShopPopup, GemShopTab } from './GemShopPopup';
 import { MailboxModal } from './MailboxModal';
@@ -675,12 +679,14 @@ interface MainMenuProps {
   onToggleSetting?: (key: 'performance' | 'notifications') => void;
   onSelectArena: (arena: ArenaPreset) => void;
   onOpenBuilder: () => void;
-  onOpenUnits: () => void;
+  onOpenUnits: (heroId?: AmmoType) => void;
   onOpenRoad: () => void;
   onOpenLeaderboard: () => void;
   onOpenProfile?: () => void;
   /** Name and picture picked on the Profile page. */
   playerName?: string;
+  /** The card's banner, picked there too. */
+  playerBanner?: string;
   playerAvatar?: AmmoType;
   unitsBadgeCount?: number;
   castleBadgeCount?: number;
@@ -739,6 +745,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onOpenLeaderboard,
   onOpenProfile,
   playerName = 'Commander',
+  playerBanner = 'blue',
   playerAvatar = 'iron_ball',
   unitsBadgeCount = 0,
   castleBadgeCount = 0,
@@ -835,6 +842,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const shownCoins = coins - fxPending.coins;
   const shownWood = wood - fxPending.wood;
   const shownTrophies = Math.max(0, trophies - fxPending.trophies);
+  const rank = getPlayerRank(shownTrophies);
+  const banner = getBanner(playerBanner);
   const [crewModalOpen, setCrewModalOpen] = useState(false);
   const [cardsOpen, setCardsOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState<GemShopTab | null>(null);
@@ -1380,28 +1389,26 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Open profile"
           >
-            <LinearGradient
-              colors={PLAYER_NAVY}
-              style={styles.playerCardGrad}
-            >
-              <View style={styles.playerInnerBevel} pointerEvents="none" />
+            <View style={styles.playerCardGrad}>
+              <BannerFill banner={banner} radius={0} />
+              <View style={[styles.playerInnerBevel, { borderColor: banner.border }]} pointerEvents="none" />
               <View style={styles.playerAvatarFrame}>
                 <Image source={CREW_SPRITES[playerAvatar]} style={styles.playerAvatarImg} resizeMode="contain" />
               </View>
               <View style={styles.playerInfo}>
-                <View style={styles.playerWatermarkWrap} pointerEvents="none">
+                {!banner.image && (<View style={styles.playerWatermarkWrap} pointerEvents="none">
                   <Svg width={s(19)} height={s(19)} viewBox="0 0 24 24" style={{ opacity: 0.65 }}>
                     <Polygon points="12,2 15.5,9 15.5,16 18,19 14,18 12,21 10,18 6,19 8.5,16 8.5,9" fill="#092136" transform="rotate(38 12 12)" />
                   </Svg>
                   <Svg width={s(19)} height={s(19)} viewBox="0 0 24 24" style={{ opacity: 0.65 }}>
                     <Polygon points="12,2 15.5,9 15.5,16 18,19 14,18 12,21 10,18 6,19 8.5,16 8.5,9" fill="#092136" transform="rotate(38 12 12)" />
                   </Svg>
-                </View>
+                </View>)}
                 <OutlineText style={styles.playerName} strokeWidth={s(1.6)} numberOfLines={1}>{playerName.toUpperCase()}</OutlineText>
                 <View style={styles.playerMetaRow}>
                   <View style={styles.playerRankWrap}>
-                    <View style={styles.rankGem} />
-                    <OutlineText style={styles.playerRankText} strokeWidth={s(1.1)} numberOfLines={1}>VANGUARD</OutlineText>
+                    <RankBadge rank={rank} size={s(17)} />
+                    <OutlineText style={styles.playerRankText} strokeWidth={s(1.1)} numberOfLines={1}>{rank.name.toUpperCase()}</OutlineText>
                   </View>
                   <Animated.View
                     ref={fxRefs.trophies}
@@ -1417,7 +1424,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                   </Animated.View>
                 </View>
               </View>
-            </LinearGradient>
+            </View>
           </TouchableOpacity>
 
           <View style={styles.topCenter} pointerEvents="box-none">
@@ -1981,7 +1988,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             <OutlineText style={[styles.sideLabel, railBtnH < 40 && styles.sideLabelSmall]} strokeWidth={s(1.5)}>{isRigMode ? 'WAR RIG' : 'CASTLE'}</OutlineText>
           </TouchableOpacity>
 
-          <TouchableOpacity style={[styles.sideBtn, { height: s(railBtnH) }]} onPress={onOpenUnits} activeOpacity={0.9}>
+          <TouchableOpacity style={[styles.sideBtn, { height: s(railBtnH) }]} onPress={() => onOpenUnits()} activeOpacity={0.9}>
             <TileFill colors={TILE.units} style={styles.fillR9} />
             {unitsBadgeCount > 0 && (
               <Animated.View style={[styles.redBadge, { transform: [{ skewX: '6deg' }, { scale: badgePulse }] }]}>
@@ -2345,8 +2352,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 // rewards, red only for badges, and BATTLE the one bright gold button.
 // Home HUD: dark navy tiles with a light slate-blue edge (never a black border).
 const NAVY = ['#252934', '#12151C'] as const;
-const PLAYER_NAVY = ['#175073', '#0D314B'] as const;
-const PLAYER_EDGE = '#3B82AA';
 const RES_BG = ['#154763', '#0D2D42'] as const;
 const TILE = {
   resource: RES_BG,
@@ -2398,7 +2403,7 @@ const RAW_STYLES = {
   },
   playerInnerBevel: {
     position: 'absolute', top: 2, left: 2, right: 2, bottom: 2,
-    borderRadius: 7, borderWidth: 1.5, borderColor: PLAYER_EDGE,
+    borderRadius: 7, borderWidth: 1.5,
   },
   playerAvatarFrame: {
     width: 48, height: 48, borderRadius: 8,
@@ -2420,10 +2425,6 @@ const RAW_STYLES = {
   playerName: { fontSize: 16, color: '#FFFFFF', letterSpacing: 0.4 },
   playerMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   playerRankWrap: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  rankGem: {
-    width: 11, height: 11, borderRadius: 3, transform: [{ rotate: '45deg' }],
-    backgroundColor: '#54C8FF', borderWidth: 1.5, borderColor: '#1B6CA8',
-  },
   playerRankText: { color: '#FFFFFF', fontSize: 10.5 },
   playerTrophyVal: { fontSize: 12, color: '#FFD23F' },
 

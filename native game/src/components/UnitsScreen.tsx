@@ -165,6 +165,8 @@ interface UnitsScreenProps {
   /** Gems, and buying the hero cards still missing for the next upgrade. */
   gems?: number;
   onBuyCards?: (unitId: AmmoType, cards: number, gemCost: number) => void;
+  /** Hero whose details are open when the screen appears (a card tapped on the home screen). */
+  initialHero?: AmmoType | null;
   onOpenCastle: () => void;
   onBack: () => void;
 }
@@ -205,13 +207,14 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   onFinishTraining,
   gems = 0,
   onBuyCards,
+  initialHero = null,
   onOpenCastle,
   onBack,
 }) => {
   const { s, fs, scale } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
 
-  const [selectedUnitId, setSelectedUnitId] = useState<AmmoType | null>(null);
+  const [selectedUnitId, setSelectedUnitId] = useState<AmmoType | null>(initialHero);
   // TRY: practice match with the hero shown in the detail panel
   const [tryHero, setTryHero] = useState<AmmoType | null>(null);
   const [pickingSlotIdx, setPickingSlotIdx] = useState<number | null>(null);
@@ -1541,7 +1544,8 @@ const RAW_STYLES = {
   descIconWrap: { width: 38, height: 38, justifyContent: 'center', alignItems: 'center' },
   descIcon: { width: 40, height: 42 },
   descDivider: { width: 2, alignSelf: 'stretch', backgroundColor: '#0659BD', borderRadius: 1 },
-  descText: { flex: 1, color: '#FFFFFF', fontSize: 10.5, lineHeight: 13.5 },
+  // no flex here: two texts sharing the height cut the second line of the first one
+  descText: { color: '#FFFFFF', fontSize: 10.5, lineHeight: 13.5 },
   descTextLong: { fontSize: 9.5, lineHeight: 12 },
 
   // ================= RIGHT PANE =================

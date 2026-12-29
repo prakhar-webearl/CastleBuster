@@ -24,7 +24,8 @@ interface Props {
   claimedIds: string[];
   /** Claims the given cards and returns what was really given. */
   onClaim: (heroIds: AmmoType[]) => GrantedCard[];
-  onOpenUnits: () => void;
+  /** Goes to the Units screen, with this hero's details open. */
+  onOpenUnits: (heroId?: AmmoType) => void;
   onClose: () => void;
   /** Units screen: tapping a card opens that hero there instead of going to Units. */
   onPickHero?: (heroId: AmmoType) => void;
@@ -61,7 +62,7 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
   const openHero = (id: AmmoType) => {
     close();
     if (onPickHero) onPickHero(id);
-    else onOpenUnits();
+    else onOpenUnits(id);
   };
 
   return (
@@ -86,6 +87,7 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
                         need={u ? getUpgradeCost(u.level).cards : undefined}
                         foot={c.isNew ? String(getHeroUnlockRequirement(c.heroId).unlockCoins) : undefined}
                         footCoin={c.isNew}
+                        footLabel={c.isNew ? 'UNLOCK' : undefined}
                         footColor="#2C8FC4"
                       />
                     </CardFlip>
@@ -96,7 +98,7 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
             </ScrollView>
             <View style={styles.btnRow}>
               {opened.some((c) => c.isNew) && (
-                <TouchableOpacity style={styles.btn} onPress={() => { close(); onOpenUnits(); }} activeOpacity={0.85}>
+                <TouchableOpacity style={styles.btn} onPress={() => { close(); onOpenUnits(opened.find((c) => c.isNew)?.heroId); }} activeOpacity={0.85}>
                   <LinearGradient colors={['#35B5FF', '#0D6BE8']} style={styles.btnFill}>
                     <GameText style={[styles.btnText, { transform: [{ skewX: '6deg' }] }]}>GO TO UNITS</GameText>
                   </LinearGradient>
@@ -155,6 +157,7 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
                       locked={!claimed}
                       foot={claimed ? String(unlockCoins) : unlockArena >= 28 ? `MAD MAX ${unlockArena - 27}` : `ARENA ${unlockArena + 1}`}
                       footCoin={claimed}
+                      footLabel={claimed ? 'UNLOCK' : undefined}
                       footColor={claimed ? '#2C8FC4' : '#3A4163'}
                     />
                   </TouchableOpacity>
@@ -222,8 +225,9 @@ const RAW_STYLES = {
     overflow: 'hidden', transform: [{ skewX: '-10deg' }],
   },
   closeFill: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingRight: 14 },
-  scroll: { flex: 1, alignSelf: 'center', marginTop: HEADER_H - 2 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', rowGap: 12, paddingTop: 6, paddingBottom: 14 },
+  // starts a little higher than the cards: an axe or a hat rises over its card and must not be cut
+  scroll: { flex: 1, alignSelf: 'center', marginTop: HEADER_H - 8 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', rowGap: 12, paddingTop: 12, paddingBottom: 14 },
   claimAll: {
     borderRadius: 7, borderWidth: 2, borderColor: '#256B0B', overflow: 'hidden', transform: [{ skewX: '-6deg' }],
   },
