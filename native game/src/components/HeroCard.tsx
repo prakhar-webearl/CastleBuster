@@ -35,6 +35,12 @@ const HERO_BOX: Partial<Record<AmmoType, readonly [number, number, number, numbe
   lurefin_siren: [347, 430, 0, 0, 347, 429],
 };
 
+/** Width : height of the hero's drawn body (without the empty space around it). */
+export const heroBodyRatio = (heroId: AmmoType): number => {
+  const box = HERO_BOX[heroId];
+  return box ? (box[4] - box[2]) / (box[5] - box[3]) : 1;
+};
+
 /** Hero standing at the bottom centre of a `width` wide box, exactly `height` tall. */
 export const StandingHero: React.FC<{ heroId: AmmoType; width: number; height: number }> = ({ heroId, width, height }) => {
   const box = HERO_BOX[heroId];

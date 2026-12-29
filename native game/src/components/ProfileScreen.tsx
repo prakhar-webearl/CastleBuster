@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Image,
   ScrollView,
@@ -10,13 +10,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Polygon, Rect, Stop } from 'react-native-svg';
 import { accountId, useAccount } from '../store/accountStore';
 import { buyBanner } from '../store/buyBanner';
+import { uncountedSec } from '../store/playClock';
+import { usePlayer } from '../store/playerStore';
 import { useWallet } from '../store/walletStore';
 import { playSfx } from '../audio/sfx';
 import { copyText } from '../utils/copyText';
+import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { PlayerProfile, PROFILE_BADGE_IDS, PROFILE_BADGE_MAX, PROFILE_NAME_MAX, ProfileBadgeId, toggleBadge } from '../features/profile';
+import { bestUnits } from '../features/battleRecord';
 import { Banner, FREE_BANNERS, getBanner, hasBanner, PREMIUM_BANNERS } from '../features/banners';
 import { getPlayerRank } from '../features/ranks';
 import unitsConfigJson from '../features/units/unitsConfig.json';
+import { cardColors } from '../features/units/rarityColors';
 import { ALL_HERO_IDS, getHeroWorld, OwnedUnit } from '../features/units/unitsRules';
 import { AmmoType } from '../types/game';
 import { AppText as Text, GAME_FONT, GameText, HudStrokeText as OutlineText } from './GameText';
@@ -38,8 +43,8 @@ const PROFILE_ICONS = {
   treasureHunt: require('../../assets/profile_icons/treasure_hunt.png'),
 } as const;
 
-const PencilSvg = () => (
-  <Svg width={13} height={13} viewBox="0 0 24 24" fill="none">
+const PencilSvg = ({ size }: { size: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Path d="M4 20h4l10-10-4-4L4 16v4z" fill="#1E293B" stroke="#080B14" strokeWidth={1.6} />
   </Svg>
 );
@@ -70,8 +75,8 @@ const SkullEmblemSvg = ({ size = 28 }: { size?: number }) => (
     <Path d="M10 15h4" stroke="#080B14" strokeWidth={1.4} strokeLinecap="round" />
   </Svg>
 );
-const CopySvg = () => (
-  <Svg width={15} height={15} viewBox="0 0 24 24" fill="none">
+const CopySvg = ({ size }: { size: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Rect x={8} y={8} width={12} height={12} rx={2} fill="#FFFFFF" stroke="#080B14" strokeWidth={1.5} />
     <Path d="M4 16V4h12" stroke="#CBD5E1" strokeWidth={2} strokeLinecap="round" />
   </Svg>
@@ -122,7 +127,6 @@ interface ProfileScreenProps {
   trophies: number;
   ownedUnits: OwnedUnit[];
   equippedIds: (AmmoType | null)[];
-  recentResults: ('win' | 'loss')[];
   onBack: () => void;
 }
 
@@ -133,9 +137,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   trophies,
   ownedUnits,
   equippedIds,
-  recentResults,
   onBack,
 }) => {
+  const { s, fs, scale } = useResponsive();
+  const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const [subView, setSubView] = useState<'main' | 'customize' | 'emotes'>('main');
   const [customTab, setCustomTab] = useState<'avatars' | 'banners' | 'badges'>('avatars');
   const { name, banner: selectedBanner, badges } = profile;
@@ -175,10 +180,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const accountCode = useAccount((a) => a.code);
   const myId = accountCode && accountId(name, accountCode);
 
-  const wins = recentResults.filter((r) => r === 'win').length;
-  const losses = recentResults.filter((r) => r === 'loss').length;
-  const totalBattles = recentResults.length;
-  const winRate = totalBattles > 0 ? Math.round((wins / totalBattles) * 100) : 100;
+  const record = usePlayer((p) => p.record);
+  const winStreak = usePlayer((p) => p.winStreak);
+  const bestTrophies = usePlayer((p) => p.bestTrophies);
+  const { wins, losses, bestStreak } = record;
+  const totalBattles = wins + losses;
+  const topUnits = bestUnits(record, 2);
+  const playMin = Math.floor((record.playSec + uncountedSec()) / 60);
+  const winRate = totalBattles > 0 ? Math.round((wins / totalBattles) * 100) : 0;
 
   const bannerDef = triedBanner ?? getBanner(selectedBanner);
   const rank = getPlayerRank(trophies);
@@ -186,34 +195,34 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   const renderBannerCard = (showEdit: boolean) => (
     <View style={styles.bannerCard}>
-      <BannerFill banner={bannerDef} radius={9} />
+      <BannerFill banner={bannerDef} radius={s(9)} />
       <View style={[styles.bannerInnerBevel, { borderColor: bannerDef.border }]} pointerEvents="none" />
       {!bannerDef.image && (<View style={styles.bannerWatermark} pointerEvents="none">
-        <Svg width={18} height={18} viewBox="0 0 24 24" style={{ opacity: 0.55 }}>
+        <Svg width={s(18)} height={s(18)} viewBox="0 0 24 24" style={{ opacity: 0.55 }}>
           <Polygon points="12,2 15.5,9 15.5,16 18,19 14,18 12,21 10,18 6,19 8.5,16 8.5,9" fill="#092136" transform="rotate(38 12 12)" />
         </Svg>
-        <Svg width={18} height={18} viewBox="0 0 24 24" style={{ opacity: 0.55 }}>
+        <Svg width={s(18)} height={s(18)} viewBox="0 0 24 24" style={{ opacity: 0.55 }}>
           <Polygon points="12,2 15.5,9 15.5,16 18,19 14,18 12,21 10,18 6,19 8.5,16 8.5,9" fill="#092136" transform="rotate(38 12 12)" />
         </Svg>
       </View>)}
       {showEdit && (
         <TouchableOpacity style={styles.editCornerBtn} onPress={() => setSubView('customize')}>
-          <PencilSvg />
+          <PencilSvg size={s(13)} />
         </TouchableOpacity>
       )}
       <View style={styles.bannerAvatarBox}>
         <Image source={avatarDef.src} style={styles.bannerAvatarImg} resizeMode="contain" />
       </View>
       <View style={{ flex: 1, transform: [{ skewX: '6deg' }] }}>
-        <OutlineText style={styles.bannerName} strokeWidth={1.5} numberOfLines={1}>{name}</OutlineText>
+        <OutlineText style={styles.bannerName} strokeWidth={1.5 * scale} numberOfLines={1}>{name}</OutlineText>
         <View style={styles.bannerMetaRow}>
           <View style={styles.bannerGemRow}>
-            <RankBadge rank={rank} size={18} />
-            <OutlineText style={styles.bannerRank} strokeWidth={1}>{rank.name}</OutlineText>
+            <RankBadge rank={rank} size={s(18)} />
+            <OutlineText style={styles.bannerRank} strokeWidth={1 * scale}>{rank.name}</OutlineText>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <TrophyIcon size={14} />
-            <OutlineText style={styles.bannerTrophy} strokeWidth={1.1}>{trophies}</OutlineText>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: s(4) }}>
+            <TrophyIcon size={s(14)} />
+            <OutlineText style={styles.bannerTrophy} strokeWidth={1.1 * scale}>{trophies}</OutlineText>
           </View>
         </View>
       </View>
@@ -232,13 +241,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         accessibilityRole="button"
         accessibilityLabel={owned ? `Banner ${b.name}` : `Banner ${b.name}, ${b.gems} gems`}
       >
-        <BannerFill banner={b} radius={7.5} />
-        {b.gems ? <OutlineText style={styles.bannerPickName} strokeWidth={1.2}>{b.name}</OutlineText> : null}
+        <BannerFill banner={b} radius={s(7.5)} />
+        {b.gems ? <OutlineText style={styles.bannerPickName} strokeWidth={1.2 * scale}>{b.name}</OutlineText> : null}
         {!owned && (
           <View style={styles.bannerPrice}>
-            <ResIcon name="lock" size={11} />
-            <GemIcon size={14} />
-            <OutlineText style={styles.bannerPriceTxt} strokeWidth={1.1}>{b.gems}</OutlineText>
+            <ResIcon name="lock" size={s(11)} />
+            <GemIcon size={s(14)} />
+            <OutlineText style={styles.bannerPriceTxt} strokeWidth={1.1 * scale}>{b.gems}</OutlineText>
           </View>
         )}
         {worn && (
@@ -264,21 +273,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         <TouchableOpacity style={styles.heroPickerBackBtn} sound="back" onPress={() => { setTried(null); setSubView('main'); }} activeOpacity={0.85}>
           <LinearGradient colors={['#384152', '#1C212C']} style={styles.homeBtnGrad}>
-            <ResIcon name="back" size={22} style={{ transform: [{ skewX: '10deg' }] }} />
+            <ResIcon name="back" size={s(22)} style={{ transform: [{ skewX: '10deg' }] }} />
           </LinearGradient>
         </TouchableOpacity>
 
         <View style={styles.custHeaderCenter} pointerEvents="none">
-          <OutlineText style={styles.heroMainTitle} strokeWidth={2}>CUSTOMIZE PROFILE</OutlineText>
+          <OutlineText style={styles.heroMainTitle} strokeWidth={2 * scale}>CUSTOMIZE PROFILE</OutlineText>
         </View>
         <View style={styles.gemCount} pointerEvents="none">
-          <GemIcon size={20} />
-          <OutlineText style={styles.gemCountTxt} strokeWidth={1.4}>{gems}</OutlineText>
+          <GemIcon size={s(20)} />
+          <OutlineText style={styles.gemCountTxt} strokeWidth={1.4 * scale}>{gems}</OutlineText>
         </View>
 
         <View style={styles.subBody}>
           <View style={styles.subLeft}>
-            <OutlineText style={styles.secLabel} strokeWidth={1.6}>PREVIEW</OutlineText>
+            <OutlineText style={styles.secLabel} strokeWidth={1.6 * scale}>PREVIEW</OutlineText>
             <View>
               {renderBannerCard(false)}
               {/* a worn badge: tap takes it off; an empty place opens the badges */}
@@ -298,7 +307,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                         if (id) onChangeProfile({ badges: toggleBadge(badges, id) });
                       }}
                     >
-                      {id ? <BadgeIcon id={id} size={22} /> : <OutlineText style={styles.previewShieldPlus} strokeWidth={1.2}>+</OutlineText>}
+                      {id ? <BadgeIcon id={id} size={s(22)} /> : <OutlineText style={styles.previewShieldPlus} strokeWidth={1.2 * scale}>+</OutlineText>}
                     </TouchableOpacity>
                   );
                 })}
@@ -325,14 +334,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             ) : (
               <TouchableOpacity style={styles.changeNameBtn} onPress={startNameEdit} activeOpacity={0.85}>
                 <LinearGradient colors={['#384152', '#1C212C']} style={styles.changeNameGrad}>
-                  <OutlineText style={styles.changeNameTxt} strokeWidth={1.2}>Change Name</OutlineText>
+                  <OutlineText style={styles.changeNameTxt} strokeWidth={1.2 * scale}>Change Name</OutlineText>
                 </LinearGradient>
               </TouchableOpacity>
             )}
 
             {triedBanner ? (
               <View style={styles.unlockWrap}>
-                <OutlineText style={styles.secLabel} strokeWidth={1.5}>{triedBanner.name.toUpperCase()}</OutlineText>
+                <OutlineText style={styles.secLabel} strokeWidth={1.5 * scale}>{triedBanner.name.toUpperCase()}</OutlineText>
                 <View style={[styles.unlockBox, styles.buyBox]}>
                   <TouchableOpacity
                     style={styles.buyBtn}
@@ -343,19 +352,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     accessibilityLabel={`Buy ${triedBanner.name} for ${triedBanner.gems} gems`}
                   >
                     <LinearGradient colors={missingGems ? ['#5B6579', '#3A4254'] : ['#A6F038', '#52C41A']} style={styles.buyBtnFill}>
-                      <OutlineText style={styles.buyTxt} strokeWidth={1.4}>BUY</OutlineText>
-                      <GemIcon size={18} />
-                      <OutlineText style={styles.buyTxt} strokeWidth={1.4}>{triedBanner.gems}</OutlineText>
+                      <OutlineText style={styles.buyTxt} strokeWidth={1.4 * scale}>BUY</OutlineText>
+                      <GemIcon size={s(18)} />
+                      <OutlineText style={styles.buyTxt} strokeWidth={1.4 * scale}>{triedBanner.gems}</OutlineText>
                     </LinearGradient>
                   </TouchableOpacity>
-                  <OutlineText style={[styles.buyHint, missingGems > 0 && styles.buyHintRed]} strokeWidth={1}>
+                  <OutlineText style={[styles.buyHint, missingGems > 0 && styles.buyHintRed]} strokeWidth={1 * scale}>
                     {missingGems ? `You need ${missingGems} more gems` : 'Yours forever'}
                   </OutlineText>
                 </View>
               </View>
             ) : (
               <View style={styles.unlockWrap}>
-                <OutlineText style={styles.secLabel} strokeWidth={1.5}>UNLOCK CONDITION:</OutlineText>
+                <OutlineText style={styles.secLabel} strokeWidth={1.5 * scale}>UNLOCK CONDITION:</OutlineText>
                 <View style={styles.unlockBox}>
                   <Text style={styles.unlockHint}>Play IronFort</Text>
                 </View>
@@ -378,7 +387,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       colors={active ? ['#2CB4FF', '#0265D2'] : ['#0C4B9E', '#072E6E']}
                       style={styles.tabGrad}
                     >
-                      <OutlineText style={styles.tabTxt} strokeWidth={1.3}>{t.toUpperCase()}</OutlineText>
+                      <OutlineText style={styles.tabTxt} strokeWidth={1.3 * scale}>{t.toUpperCase()}</OutlineText>
                     </LinearGradient>
                   </TouchableOpacity>
                 );
@@ -409,7 +418,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   {lockedAvatars.length > 0 && (
                     <View style={styles.premDivider}>
                       <View style={styles.premLine} />
-                      <OutlineText style={styles.premTitle} strokeWidth={1.2}>Premium</OutlineText>
+                      <OutlineText style={styles.premTitle} strokeWidth={1.2 * scale}>Premium</OutlineText>
                       <View style={styles.premLine} />
                     </View>
                   )}
@@ -417,7 +426,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     <View key={av.id} style={[styles.avItem, styles.avItemLocked]}>
                       <Image source={av.src} style={styles.avImg} resizeMode="contain" />
                       <View style={styles.heroLockOverlay}>
-                        <ResIcon name="lock" size={14} />
+                        <ResIcon name="lock" size={s(14)} />
                       </View>
                     </View>
                   ))}
@@ -429,7 +438,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   {FREE_BANNERS.map(renderBannerPick)}
                   <View style={styles.premDivider}>
                     <View style={styles.premLine} />
-                    <OutlineText style={styles.premTitle} strokeWidth={1.2}>Premium</OutlineText>
+                    <OutlineText style={styles.premTitle} strokeWidth={1.2 * scale}>Premium</OutlineText>
                     <View style={styles.premLine} />
                   </View>
                   {PREMIUM_BANNERS.map(renderBannerPick)}
@@ -447,8 +456,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       activeOpacity={0.85}
                       accessibilityLabel={`Badge ${id}`}
                     >
-                      <BadgeIcon id={id} size={34} />
-                      <OutlineText style={styles.badgeTxt} strokeWidth={1.2}>{id}</OutlineText>
+                      <BadgeIcon id={id} size={s(34)} />
+                      <OutlineText style={styles.badgeTxt} strokeWidth={1.2 * scale}>{id}</OutlineText>
                       {worn && (
                         <View style={styles.avCheckBadge}>
                           <Text style={styles.heroCheckTxt}>✓</Text>
@@ -478,13 +487,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         <TouchableOpacity style={styles.heroPickerBackBtn} sound="back" onPress={() => setSubView('main')} activeOpacity={0.85}>
           <LinearGradient colors={['#384152', '#1C212C']} style={styles.homeBtnGrad}>
-            <ResIcon name="back" size={22} style={{ transform: [{ skewX: '10deg' }] }} />
+            <ResIcon name="back" size={s(22)} style={{ transform: [{ skewX: '10deg' }] }} />
           </LinearGradient>
         </TouchableOpacity>
 
         <View style={styles.heroHeaderCenter}>
-          <OutlineText style={styles.heroMainTitle} strokeWidth={2}>SELECT HEROES</OutlineText>
-          <OutlineText style={styles.emoteSub} strokeWidth={1.2}>Select Unlocked Heroes to display on Profile</OutlineText>
+          <OutlineText style={styles.heroMainTitle} strokeWidth={2 * scale}>SELECT HEROES</OutlineText>
+          <OutlineText style={styles.emoteSub} strokeWidth={1.2 * scale}>Select Unlocked Heroes to display on Profile</OutlineText>
         </View>
 
         <View style={styles.emoteEquippedRow}>
@@ -504,7 +513,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </View>
 
         <View style={styles.emotePoolBox}>
-          <OutlineText style={styles.heroPoolTitle} strokeWidth={1.4}>Unlocked Heroes</OutlineText>
+          <OutlineText style={styles.heroPoolTitle} strokeWidth={1.4 * scale}>Unlocked Heroes</OutlineText>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.emotePoolGrid}>
             {AVATAR_CHOICES.map((av) => {
               const isUnlocked = unlockedHeroIds.includes(av.id);
@@ -535,7 +544,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   )}
                   {!isUnlocked && (
                     <View style={styles.heroLockOverlay}>
-                      <ResIcon name="lock" size={14} />
+                      <ResIcon name="lock" size={s(14)} />
                     </View>
                   )}
                 </TouchableOpacity>
@@ -549,13 +558,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
   return (
     <View style={styles.root}>
-      {/* Diagonal split background: deep royal-navy left, vibrant royal-blue right */}
+      {/* Diagonal split background: the game's dark navy left, its lighter navy (as on the units page) right */}
       <LinearGradient colors={['#242D59', '#161C3B']} style={StyleSheet.absoluteFill} pointerEvents="none" />
       <Svg style={StyleSheet.absoluteFill} viewBox="0 0 1000 1000" preserveAspectRatio="none" pointerEvents="none">
         <Defs>
           <SvgGrad id="profR" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#0066EA" />
-            <Stop offset="1" stopColor="#0044B8" />
+            <Stop offset="0" stopColor="#3A4A8C" />
+            <Stop offset="1" stopColor="#27316A" />
           </SvgGrad>
         </Defs>
         <Polygon points="480,0 1000,0 1000,1000 430,1000" fill="url(#profR)" />
@@ -568,13 +577,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       </View>
 
       <View style={styles.leftCol}>
-        <OutlineText style={styles.secLabel} strokeWidth={1.6}>PROFILE</OutlineText>
+        <OutlineText style={styles.secLabel} strokeWidth={1.6 * scale}>PROFILE</OutlineText>
         <View>
           {renderBannerCard(true)}
           {badges.length > 0 && (
             <View style={styles.previewShieldRow} pointerEvents="none">
               {badges.map((id) => (
-                <View key={id} style={[styles.previewShieldSlot, styles.badgeSlotOn]}><BadgeIcon id={id} size={22} /></View>
+                <View key={id} style={[styles.previewShieldSlot, styles.badgeSlotOn]}><BadgeIcon id={id} size={s(22)} /></View>
               ))}
             </View>
           )}
@@ -582,7 +591,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         <View style={styles.emotesCard}>
           <TouchableOpacity style={styles.editCornerBtn} onPress={() => setSubView('emotes')}>
-            <PencilSvg />
+            <PencilSvg size={s(13)} />
           </TouchableOpacity>
           <View style={styles.emotesRow}>
             {(equippedEmotes.filter((id) => unlockedHeroIds.includes(id)).length > 0
@@ -600,9 +609,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </View>
 
         <View style={styles.accountWrap}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <OutlineText style={styles.secLabel} strokeWidth={1.5}>ACCOUNT</OutlineText>
-            {myId ? <OutlineText style={styles.linkedTxt} strokeWidth={1.2}>LINKED!</OutlineText> : null}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: s(8) }}>
+            <OutlineText style={styles.secLabel} strokeWidth={1.5 * scale}>ACCOUNT</OutlineText>
+            {myId ? <OutlineText style={styles.linkedTxt} strokeWidth={1.2 * scale}>LINKED!</OutlineText> : null}
           </View>
           <TouchableOpacity
             style={styles.idBox}
@@ -613,16 +622,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               setTimeout(() => setCopied(false), 1500);
             }}
           >
-            <View style={{ marginLeft: -18, transform: [{ skewX: '4deg' }] }}>
-              <IdCardSvg size={26} />
+            <View style={{ marginLeft: -s(18), transform: [{ skewX: '4deg' }] }}>
+              <IdCardSvg size={s(26)} />
             </View>
             <View style={{ flex: 1, transform: [{ skewX: '4deg' }] }}>
-              <OutlineText style={styles.idLabel} strokeWidth={1}>ID</OutlineText>
+              <OutlineText style={styles.idLabel} strokeWidth={1 * scale}>ID</OutlineText>
               <Text style={styles.idVal} numberOfLines={1}>
                 {copied ? 'Copied!' : myId || 'Go online to get your ID'}
               </Text>
             </View>
-            {myId ? <View style={{ transform: [{ skewX: '4deg' }] }}><CopySvg /></View> : null}
+            {myId ? <View style={{ transform: [{ skewX: '4deg' }] }}><CopySvg size={s(15)} /></View> : null}
           </TouchableOpacity>
         </View>
       </View>
@@ -630,13 +639,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       <View style={styles.rightCol}>
         <TouchableOpacity style={styles.homeBtn} sound="back" onPress={onBack} activeOpacity={0.85}>
           <LinearGradient colors={['#384152', '#1C212C']} style={styles.homeBtnGrad}>
-            <ResIcon name="home" size={24} style={{ transform: [{ skewX: '10deg' }] }} />
+            <ResIcon name="home" size={s(24)} style={{ transform: [{ skewX: '10deg' }] }} />
           </LinearGradient>
         </TouchableOpacity>
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.rightScroll}>
           <View style={styles.sectionBox}>
-            <OutlineText style={styles.recordTitle} strokeWidth={1.6}>EQUIPPED UNITS</OutlineText>
+            <OutlineText style={styles.recordTitle} strokeWidth={1.6 * scale}>EQUIPPED UNITS</OutlineText>
             <View style={styles.eqUnitsRow}>
               {equippedIds
                 .filter((id): id is AmmoType => !!id)
@@ -645,15 +654,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   const av = AVATAR_CHOICES.find((a) => a.id === id);
                   return (
                     <View key={`${id}_${idx}`} style={styles.eqUnitCard}>
-                      <LinearGradient colors={['#78E23C', '#349C22']} style={styles.eqUnitFace}>
+                      <LinearGradient colors={cardColors(id)} style={styles.eqUnitFace}>
+                        <View style={styles.eqUnitHalo} pointerEvents="none" />
                         {av ? (
                           <Image source={av.src} style={styles.eqUnitImg} resizeMode="contain" />
                         ) : (
-                          <Text style={{ fontSize: 24 }}>🛡️</Text>
+                          <Text style={{ fontSize: fs(24) }}>🛡️</Text>
                         )}
                         <View style={styles.eqUnitLvlWrap}>
-                          <OutlineText style={styles.eqUnitLvlTag} strokeWidth={1.1}>LVL</OutlineText>
-                          <OutlineText style={styles.eqUnitLvl} strokeWidth={1.4}>{u?.level ?? 1}</OutlineText>
+                          <OutlineText style={styles.eqUnitLvlTag} strokeWidth={1.1 * scale}>LVL</OutlineText>
+                          <OutlineText style={styles.eqUnitLvl} strokeWidth={1.4 * scale}>{u?.level ?? 1}</OutlineText>
                         </View>
                       </LinearGradient>
                     </View>
@@ -663,112 +673,106 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           </View>
 
           <View style={styles.recordSection}>
-            <OutlineText style={styles.recordTitle} strokeWidth={1.6}>BATTLE RECORD</OutlineText>
+            <OutlineText style={styles.recordTitle} strokeWidth={1.6 * scale}>BATTLE RECORD</OutlineText>
             <View style={styles.recordRow}>
               <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.battles} style={styles.statIcon} resizeMode="contain" /></View>
               <View style={styles.recBody}>
-                <OutlineText style={styles.recLabel} strokeWidth={1.2}>TOTAL BATTLES</OutlineText>
-                <OutlineText style={styles.recVal} strokeWidth={1.4}>{totalBattles}</OutlineText>
+                <OutlineText style={styles.recLabel} strokeWidth={1.2 * scale}>TOTAL BATTLES</OutlineText>
+                <OutlineText style={styles.recVal} strokeWidth={1.4 * scale}>{totalBattles}</OutlineText>
               </View>
             </View>
             <View style={styles.recordSplit}>
               <View style={[styles.recordRow, { flex: 1 }]}>
                 <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.wins} style={styles.statIcon} resizeMode="contain" /></View>
                 <View style={styles.recBody}>
-                  <OutlineText style={styles.recLabel} strokeWidth={1.2}>WINS</OutlineText>
-                  <OutlineText style={styles.recVal} strokeWidth={1.4}>{wins}</OutlineText>
+                  <OutlineText style={styles.recLabel} strokeWidth={1.2 * scale}>WINS</OutlineText>
+                  <OutlineText style={styles.recVal} strokeWidth={1.4 * scale}>{wins}</OutlineText>
                 </View>
               </View>
               <View style={[styles.recordRow, { flex: 1 }]}>
                 <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.losses} style={styles.statIcon} resizeMode="contain" /></View>
                 <View style={styles.recBody}>
-                  <OutlineText style={styles.recLabel} strokeWidth={1.2}>LOSSES</OutlineText>
-                  <OutlineText style={styles.recVal} strokeWidth={1.4}>{losses}</OutlineText>
+                  <OutlineText style={styles.recLabel} strokeWidth={1.2 * scale}>LOSSES</OutlineText>
+                  <OutlineText style={styles.recVal} strokeWidth={1.4 * scale}>{losses}</OutlineText>
                 </View>
               </View>
             </View>
             <View style={styles.recordRow}>
               <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.winrate} style={styles.statIcon} resizeMode="contain" /></View>
               <View style={styles.recBody}>
-                <OutlineText style={styles.recLabel} strokeWidth={1.2}>WIN RATE</OutlineText>
-                <OutlineText style={styles.recVal} strokeWidth={1.4}>{winRate}%</OutlineText>
+                <OutlineText style={styles.recLabel} strokeWidth={1.2 * scale}>WIN RATE</OutlineText>
+                <OutlineText style={styles.recVal} strokeWidth={1.4 * scale}>{winRate}%</OutlineText>
               </View>
             </View>
             <View style={styles.recordSplit}>
               <View style={[styles.recordRow, { flex: 1 }]}>
                 <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.streak} style={styles.statIcon} resizeMode="contain" /></View>
                 <View style={styles.recBody}>
-                  <OutlineText style={styles.recLabel} strokeWidth={1.2}>WIN STREAK</OutlineText>
-                  <OutlineText style={styles.recVal} strokeWidth={1.4}>{wins > 0 ? Math.min(wins, 2) : 0}</OutlineText>
+                  <OutlineText style={styles.recLabel} strokeWidth={1.2 * scale}>WIN STREAK</OutlineText>
+                  <OutlineText style={styles.recVal} strokeWidth={1.4 * scale}>{winStreak}</OutlineText>
                 </View>
               </View>
               <View style={[styles.recordRow, { flex: 1 }]}>
                 <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.beststreak} style={styles.statIcon} resizeMode="contain" /></View>
                 <View style={styles.recBody}>
-                  <OutlineText style={styles.recLabel} strokeWidth={1.2}>BEST STREAK</OutlineText>
-                  <OutlineText style={styles.recVal} strokeWidth={1.4}>{wins > 0 ? Math.min(wins, 3) : 0}</OutlineText>
+                  <OutlineText style={styles.recLabel} strokeWidth={1.2 * scale}>BEST STREAK</OutlineText>
+                  <OutlineText style={styles.recVal} strokeWidth={1.4 * scale}>{bestStreak}</OutlineText>
                 </View>
               </View>
             </View>
             <View style={styles.recordRow}>
               <View style={styles.recIconWrap}><Image source={ICON_IMAGES.trophy} style={styles.statIcon} resizeMode="contain" /></View>
               <View style={styles.recBody}>
-                <OutlineText style={styles.recLabel} strokeWidth={1.2}>HIGHEST TROPHIES</OutlineText>
-                <OutlineText style={styles.recVal} strokeWidth={1.4}>{trophies}</OutlineText>
+                <OutlineText style={styles.recLabel} strokeWidth={1.2 * scale}>HIGHEST TROPHIES</OutlineText>
+                <OutlineText style={styles.recVal} strokeWidth={1.4 * scale}>{Math.max(bestTrophies, trophies)}</OutlineText>
               </View>
             </View>
             <View style={styles.recordRow}>
               <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.playtime} style={styles.statIcon} resizeMode="contain" /></View>
               <View style={styles.recBody}>
-                <OutlineText style={styles.recLabel} strokeWidth={1.2}>PLAYTIME</OutlineText>
-                <OutlineText style={styles.recVal} strokeWidth={1.4}>{`${Math.floor((totalBattles * 3) / 60)}h ${String((totalBattles * 3) % 60).padStart(2, '0')}m`}</OutlineText>
+                <OutlineText style={styles.recLabel} strokeWidth={1.2 * scale}>PLAYTIME</OutlineText>
+                <OutlineText style={styles.recVal} strokeWidth={1.4 * scale}>{`${Math.floor(playMin / 60)}h ${String(playMin % 60).padStart(2, '0')}m`}</OutlineText>
               </View>
             </View>
           </View>
 
           <View style={styles.recordSection}>
-            <OutlineText style={styles.recordTitle} strokeWidth={1.6}>BEST UNITS</OutlineText>
-            {(() => {
-              const topUnits = [...ownedUnits]
-                .sort((a, b) => b.level - a.level || b.cards - a.cards)
-                .slice(0, 2);
-              const list = topUnits.length > 0
-                ? topUnits.map((u, idx) => {
-                    const av = AVATAR_CHOICES.find((a) => a.id === u.defId) ?? AVATAR_CHOICES[idx];
-                    return { id: u.defId, name: av?.name ?? u.defId, src: av?.src, mvp: Math.max(1, wins > 0 ? Math.max(1, wins - idx * 2) : u.level * 2) };
-                  })
-                : AVATAR_CHOICES.slice(0, 2).map((av, idx) => ({ id: av.id, name: av.name, src: av.src, mvp: idx === 0 ? 6 : 2 }));
-              return list.map((item) => (
-                <View key={item.id} style={styles.recordRow}>
+            <OutlineText style={styles.recordTitle} strokeWidth={1.6 * scale}>BEST UNITS</OutlineText>
+            {topUnits.length === 0 ? (
+              <OutlineText style={styles.recEmpty} strokeWidth={1.2 * scale}>Play a battle to find your best units!</OutlineText>
+            ) : topUnits.map(({ id, mvp }) => {
+              const av = AVATAR_CHOICES.find((a) => a.id === id);
+              return (
+                <View key={id} style={styles.recordRow}>
                   <View style={styles.recIconWrap}>
-                    {item.src ? <Image source={item.src} style={styles.bestUnitImg} resizeMode="contain" /> : null}
+                    {av ? <Image source={av.src} style={styles.bestUnitImg} resizeMode="contain" /> : null}
                   </View>
-                  <OutlineText style={styles.bestUnitName} strokeWidth={1.3}>{item.name}</OutlineText>
-                  <OutlineText style={styles.bestUnitMvp} strokeWidth={1.1}>{`(MVP ${item.mvp} times)`}</OutlineText>
+                  <OutlineText style={styles.bestUnitName} strokeWidth={1.3 * scale}>{av?.name ?? id}</OutlineText>
+                  <OutlineText style={styles.bestUnitMvp} strokeWidth={1.1 * scale}>{`(MVP ${mvp} ${mvp === 1 ? 'time' : 'times'})`}</OutlineText>
                 </View>
-              ));
-            })()}
+              );
+            })}
           </View>
 
           <View style={styles.recordSection}>
-            <OutlineText style={styles.recordTitle} strokeWidth={1.6}>TOURNAMENT</OutlineText>
+            <OutlineText style={styles.recordTitle} strokeWidth={1.6 * scale}>TOURNAMENT</OutlineText>
             <View style={styles.tourneyRow}>
               <View style={styles.tourneyClip}>
                 <View style={styles.tourneyRankPill}>
-                  <OutlineText style={[styles.recVal, { transform: [{ skewX: '10deg' }] }]} strokeWidth={1.3}>-</OutlineText>
+                  <OutlineText style={[styles.recVal, { transform: [{ skewX: '10deg' }] }]} strokeWidth={1.3 * scale}>-</OutlineText>
                 </View>
               </View>
               <View style={styles.recBody}>
-                <OutlineText style={[styles.recLabel, { color: '#FFD03B' }]} strokeWidth={1.2}>TREASURE HUNT</OutlineText>
-                <OutlineText style={styles.tourneyDate} strokeWidth={1.2}>25.12.2026</OutlineText>
+                <OutlineText style={[styles.recLabel, { color: '#FFD03B' }]} strokeWidth={1.2 * scale}>TREASURE HUNT</OutlineText>
+                <OutlineText style={styles.tourneyDate} strokeWidth={1.2 * scale}>25.12.2026</OutlineText>
               </View>
               <Image source={PROFILE_ICONS.treasureHunt} style={styles.tourneyEmblem} resizeMode="contain" />
             </View>
             <View style={styles.recordRow}>
               <View style={styles.recIconWrap}><Image source={PROFILE_ICONS.history} style={styles.statIcon} resizeMode="contain" /></View>
               <View style={styles.recBody}>
-                <OutlineText style={styles.recLabel} strokeWidth={1.2}>HISTORY</OutlineText>
-                <OutlineText style={styles.recVal} strokeWidth={1.4}>Last 10</OutlineText>
+                <OutlineText style={styles.recLabel} strokeWidth={1.2 * scale}>HISTORY</OutlineText>
+                <OutlineText style={styles.recVal} strokeWidth={1.4 * scale}>Last 10</OutlineText>
               </View>
               <Text style={styles.dropArrow}>▼</Text>
             </View>
@@ -779,7 +783,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const RAW_STYLES = {
   root: { flex: 1, flexDirection: 'row' },
   bgChecker: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row', flexWrap: 'wrap' },
   bgCheckCell: { width: '12.5%', height: '16.67%' },
@@ -853,10 +857,10 @@ const styles = StyleSheet.create({
   homeIcon: { fontSize: 18 },
   rightScroll: { paddingTop: 22, gap: 18, paddingBottom: 20, paddingLeft: 14 },
   sectionBox: {
-    backgroundColor: 'rgba(6, 22, 62, 0.42)', borderRadius: 10, paddingHorizontal: 12, paddingTop: 4, paddingBottom: 12, gap: 10,
+    backgroundColor: 'rgba(10, 14, 40, 0.42)', borderRadius: 10, paddingHorizontal: 12, paddingTop: 4, paddingBottom: 12, gap: 10,
   },
   recordSection: {
-    backgroundColor: 'rgba(6, 22, 62, 0.42)', borderRadius: 10,
+    backgroundColor: 'rgba(10, 14, 40, 0.42)', borderRadius: 10,
     paddingHorizontal: 18, paddingTop: 4, paddingBottom: 14, gap: 14, marginTop: 4,
   },
   recordTitle: { color: '#FFFFFF', fontSize: 18, textAlign: 'center', letterSpacing: 0.6, marginTop: -13, marginBottom: 2 },
@@ -869,6 +873,9 @@ const styles = StyleSheet.create({
   eqUnitFace: {
     flex: 1, borderRadius: 5, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
   },
+  eqUnitHalo: {
+    position: 'absolute', top: 16, width: 50, height: 50, borderRadius: 25, backgroundColor: 'rgba(255, 255, 255, 0.22)',
+  },
   eqUnitLvlWrap: {
     position: 'absolute', top: 2, right: 4, flexDirection: 'row', alignItems: 'baseline', gap: 2,
   },
@@ -877,7 +884,7 @@ const styles = StyleSheet.create({
   eqUnitImg: { width: 54, height: 60, marginTop: 10 },
   recordRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8, height: 38,
-    backgroundColor: 'rgba(4, 16, 48, 0.78)', borderRadius: 6, paddingHorizontal: 10,
+    backgroundColor: 'rgba(10, 14, 36, 0.78)', borderRadius: 6, paddingHorizontal: 10,
   },
   recIconWrap: { marginLeft: -18 },
   statIcon: { width: 32, height: 32 },
@@ -885,18 +892,19 @@ const styles = StyleSheet.create({
   recordSplit: { flexDirection: 'row', gap: 18 },
   recLabel: { color: '#CBD5E1', fontSize: 12, letterSpacing: 0.4, marginTop: -14, marginBottom: 2 },
   recVal: { color: '#FFFFFF', fontSize: 19, lineHeight: 21 },
+  recEmpty: { color: '#CBD5E1', fontSize: 13, textAlign: 'center' },
   bestUnitImg: { width: 32, height: 32 },
   bestUnitName: { flex: 1, color: '#FFFFFF', fontSize: 16 },
   bestUnitMvp: { color: '#FFD03B', fontSize: 13 },
   tourneyRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10, height: 42,
-    backgroundColor: 'rgba(4, 16, 48, 0.78)', borderRadius: 6, paddingRight: 10, overflow: 'visible',
+    backgroundColor: 'rgba(10, 14, 36, 0.78)', borderRadius: 6, paddingRight: 10, overflow: 'visible',
   },
   tourneyClip: {
     width: 72, height: '100%', borderTopLeftRadius: 6, borderBottomLeftRadius: 6, overflow: 'hidden',
   },
   tourneyRankPill: {
-    width: 68, height: '100%', backgroundColor: '#1E88E5',
+    width: 68, height: '100%', backgroundColor: '#3A4A8C',
     alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-10deg' }], marginLeft: -6, paddingLeft: 6,
   },
   tourneyEmblem: { width: 34, height: 34 },
@@ -935,7 +943,7 @@ const styles = StyleSheet.create({
   changeNameTxt: { color: '#FFFFFF', fontSize: 13, transform: [{ skewX: '8deg' }] },
   nameEditRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   nameInput: {
-    flex: 1, backgroundColor: '#0F172A', color: '#FFFFFF', borderRadius: 8,
+    flex: 1, backgroundColor: '#0F172A', color: '#FFFFFF', fontSize: 14, borderRadius: 8,
     paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: '#38BDF8',
   },
   nameSaveBtn: { backgroundColor: '#22C55E', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
@@ -1039,4 +1047,4 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '6deg' }],
   },
   heroCheckTxt: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
-});
+} as const;

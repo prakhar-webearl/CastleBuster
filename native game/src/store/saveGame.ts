@@ -10,6 +10,7 @@ import {
   RIG_LEVELS,
   rigBoxesFromLegacyLevel,
 } from '../features/castle/warRigsConfig';
+import { readRecord } from '../features/battleRecord';
 import { readProfile } from '../features/profile';
 import { readPendingCards } from '../features/units/heroCards';
 import { legacyCastleSlots } from '../features/units/unitsRules';
@@ -29,7 +30,7 @@ import { useWallet } from './walletStore';
 /** Puts a save (also one from an older version of the game) into the stores. */
 export function applySave(saved: Partial<PersistedGameProgress>): void {
   const { load: loadWallet, setPowerInv } = useWallet.getState();
-  const { setProfile, setTrophies, setBestTrophies, setGameMode, setRecentResults, setRecentEnemyTeams, setBattlesPlayed, setWinStreak, setOpenBattle } = usePlayer.getState();
+  const { setProfile, setTrophies, setBestTrophies, setGameMode, setRecentResults, setRecentEnemyTeams, setBattlesPlayed, setWinStreak, setRecord, setOpenBattle } = usePlayer.getState();
   const { setPlayerCastle, setArenaBuilders, setSelectedRig, setWarRigBoxes, setRigBuild, setRigCrewBoxes } = useCastle.getState();
   const { setOwnedUnits, setEquippedIds, setEquipByMode, setHeroTraining, setPendingCards } = useHeroes.getState();
   const { setDailyTasks, setWeeklyQuests, setQuestHistory, setClaimedRewardIds, setLastDailyClaimAt, setDailyClaim, setMadMaxBonusClaimed } = useQuests.getState();
@@ -101,6 +102,7 @@ export function applySave(saved: Partial<PersistedGameProgress>): void {
   }
   if (typeof saved.battlesPlayed === 'number') setBattlesPlayed(Math.max(0, Math.floor(saved.battlesPlayed) || 0));
   if (typeof saved.winStreak === 'number') setWinStreak(Math.max(0, Math.floor(saved.winStreak) || 0));
+  setRecord(readRecord(saved.record, saved.recentResults, saved.winStreak));
   setOpenBattle(readOpenBattle(saved.openBattle));
   if (saved.madMaxBonusClaimed === true) setMadMaxBonusClaimed(true);
   if (typeof saved.lastDailyClaimAt === 'number') setLastDailyClaimAt(saved.lastDailyClaimAt);
@@ -115,7 +117,7 @@ export function applySave(saved: Partial<PersistedGameProgress>): void {
 /** Everything that is saved, as it is right now. */
 export function currentSave(): PersistedGameProgress {
   const { coins, wood, gems, powerInv } = useWallet.getState();
-  const { trophies, bestTrophies, gameMode, recentResults, recentEnemyTeams, battlesPlayed, winStreak, openBattle, profile } = usePlayer.getState();
+  const { trophies, bestTrophies, gameMode, recentResults, recentEnemyTeams, battlesPlayed, winStreak, record, openBattle, profile } = usePlayer.getState();
   const { playerCastle, selectedRig, warRigBoxes, rigCrewBoxes, rigBuild, arenaBuilders } = useCastle.getState();
   const { ownedUnits, heroTraining, equippedIds, equipByMode, pendingCards } = useHeroes.getState();
   const { claimedRewardIds, madMaxBonusClaimed, lastDailyClaimAt, dailyClaim, dailyTasks, weeklyQuests, questHistory } = useQuests.getState();
@@ -145,6 +147,7 @@ export function currentSave(): PersistedGameProgress {
     recentEnemyTeams,
     battlesPlayed,
     winStreak,
+    record,
     openBattle,
     madMaxBonusClaimed,
     lastDailyClaimAt,

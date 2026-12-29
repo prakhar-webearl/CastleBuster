@@ -25,9 +25,11 @@ import { nextNotice, useConfig } from './src/store/configStore';
 import { STARTING_LINE_UP, STARTING_UNITS, useHeroes } from './src/store/heroStore';
 import { usePlayer } from './src/store/playerStore';
 import { questCtx, useQuests } from './src/store/questStore';
+import { EMPTY_RECORD } from './src/features/battleRecord';
 import { withCurrent } from './src/features/economy/questHistory';
 import { BattleResult, leftBattle, settleBattle } from './src/store/battleResult';
 import { loadSavedGame, startAutoSave } from './src/store/saveGame';
+import { startPlayClock } from './src/store/playClock';
 import { startServerSync } from './src/store/serverSync';
 import { useSettingsCopy } from './src/store/settingsStore';
 import { useWallet } from './src/store/walletStore';
@@ -151,7 +153,7 @@ const NativeWebView = WebView as unknown as React.ComponentType<any>;
 
 // The game's state lives in src/store. These functions never change, so no hook has to list them.
 const { earn, spend, reset: resetWallet, setPowerInv } = useWallet.getState();
-const { setProfile, setTrophies, setBestTrophies, setGameMode, setRecentResults, setRecentEnemyTeams, setBattlesPlayed, setWinStreak, setOpenBattle } = usePlayer.getState();
+const { setProfile, setTrophies, setBestTrophies, setGameMode, setRecentResults, setRecentEnemyTeams, setBattlesPlayed, setWinStreak, setRecord, setOpenBattle } = usePlayer.getState();
 const { setPlayerCastle, setArenaBuilders, setSelectedRig, setWarRigBoxes, setRigBuild, setRigCrewBoxes } = useCastle.getState();
 const { setOwnedUnits, setEquippedIds, setEquipByMode, setHeroTraining, setPendingCards } = useHeroes.getState();
 const { setDailyTasks, setWeeklyQuests, setQuestHistory, setClaimedRewardIds, setLastDailyClaimAt, setDailyClaim, setMadMaxBonusClaimed, bumpTask } = useQuests.getState();
@@ -485,16 +487,19 @@ function GameApp() {
   useEffect(() => {
     let active = true;
     let stopSaving: (() => void) | undefined;
+    let stopClock: (() => void) | undefined;
     let stopSync: (() => void) | undefined;
     loadSavedGame().then((closed) => {
       if (!active) return;
       setClosedBattle(closed);
       setStorageReady(true);
       stopSaving = startAutoSave();
+      stopClock = startPlayClock(); // (before the sync: leaving the game counts the time first, then sends it)
       stopSync = startServerSync();
     });
     return () => {
       active = false;
+      stopClock?.();
       stopSaving?.();
       stopSync?.();
     };
@@ -1029,6 +1034,7 @@ function GameApp() {
         // the game before the result screen loses nothing. It is paid when that screen opens.
         if (msg.decided && !rewardAppliedRef.current && !decidedRef.current && phaseRef.current === 'playing') {
           const win = msg.decided === 'player';
+          const mvp = msg.mvp ?? null;
           const tasks: BattleResult['tasks'] = {
             play: 1,
             heroes_down: (msg.enemyCrew ?? []).filter((u) => !u.alive).length,
@@ -1059,7 +1065,7 @@ function GameApp() {
             decidedRef.current = {
               bonus,
               result: {
-                win, tasks, cards,
+                win, mvp, tasks, cards,
                 trophies: Math.round(activeMatchArena.trophyReward * mult),
                 coins: baseCoins + bonus.coins + (cardsWon - dealt) * SPARE_CARD_COINS,
                 wood: Math.round(activeMatchArena.woodReward * mult),
@@ -1068,7 +1074,7 @@ function GameApp() {
               },
             };
           } else {
-            decidedRef.current = { bonus: null, result: { ...leftBattle(battleLoss), coins: 15, wood: 5, tasks } };
+            decidedRef.current = { bonus: null, result: { ...leftBattle(battleLoss), coins: 15, wood: 5, mvp, tasks } };
           }
           const { result } = decidedRef.current;
           setOpenBattle({ loss: battleLoss, result });
@@ -1494,8 +1500,8 @@ function GameApp() {
     setPhase('menu');
   }, [sendToEngine]);
 
-  // The mode button beside BATTLE goes straight to the other mode. This runs once the clouds
-  // (WorldSwitch) cover the home page: each mode has its own crew line-up.
+  // The mode button beside BATTLE goes straight to the other mode. This runs once the gate
+  // (WorldSwitch) covers the home page: each mode has its own crew line-up.
   const chooseLevel = useCallback(
     (m: GameMode) => {
       if (m === 'madmax' && !madMaxUnlocked) return;
@@ -1716,6 +1722,7 @@ function GameApp() {
               setRecentEnemyTeams([]);
               setBattlesPlayed(0);
               setWinStreak(0);
+              setRecord(EMPTY_RECORD);
               setMadMaxBonusClaimed(false);
               setLastDailyClaimAt(0);
               setDailyClaim(null);
@@ -1749,7 +1756,6 @@ function GameApp() {
           trophies={trophies}
           ownedUnits={ownedUnits}
           equippedIds={equippedIds}
-          recentResults={recentResults}
           onBack={() => setPhase('menu')}
         />
         {noticeOverlay}

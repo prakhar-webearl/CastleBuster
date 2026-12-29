@@ -8,7 +8,7 @@ import { heroPerkText } from '../features/units/heroPerks';
 import { getThrowInfo } from '../features/units/throwTypes';
 import { isHeroCardClaimed } from '../features/units/heroCards';
 import { TouchableOpacity } from './SoundTouchable';
-import { StandingHero } from './HeroCard';
+import { heroBodyRatio, StandingHero } from './HeroCard';
 import { HeroCardsModal } from './HeroCardsModal';
 import HeroTryModal from './HeroTryModal';
 import { PopupFrame } from './GamePopup';
@@ -19,6 +19,7 @@ import { FlatFill } from './FlatFill';
 import Svg, { Circle, Ellipse, Path, Polygon, Rect } from 'react-native-svg';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import unitsConfig from '../features/units/unitsConfig.json';
+import { cardColors } from '../features/units/rarityColors';
 import {
   getHeroWorld,
   getBlastRadiusForLevel,
@@ -109,12 +110,6 @@ const RARITY_STYLE: Record<string, { label: string; color: string }> = {
 };
 
 /** Card fills per rarity: common rust-bronze (Rust & Steel theme), rare blue, epic purple, legendary gold. */
-const RARITY_GRAD: Record<string, readonly [string, string]> = {
-  common: ['#D98B45', '#8A4318'],
-  rare: ['#53B6FF', '#1E5BC8'],
-  epic: ['#B880FF', '#6630C4'],
-  legendary: ['#FFD64D', '#E0820F'],
-};
 const LOCKED_GRAD = ['#14192E', '#0B0F1E'] as const;
 
 const ROLE_LABEL: Record<string, string> = {
@@ -211,7 +206,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   onOpenCastle,
   onBack,
 }) => {
-  const { s, fs, scale } = useResponsive();
+  const { s, fs, scale, width: winW } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
 
   const [selectedUnitId, setSelectedUnitId] = useState<AmmoType | null>(initialHero);
@@ -250,10 +245,6 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   const totalCards = ownedUnits.reduce((sum, u) => sum + u.cards, 0);
   const unitDef = (id: AmmoType | string | null) =>
     id ? ((unitsConfig.units as Record<string, any>)[id] as any) : null;
-  const rarityKey = (id: AmmoType | string | null) => {
-    const r = String(unitDef(id)?.rarity ?? 'common');
-    return RARITY_GRAD[r] ? r : 'common';
-  };
 
   const showNotice = (msg: string) => {
     setNoticeMsg(msg);
@@ -503,7 +494,11 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
     setPickingSlotIdx(slotIdx);
   };
 
-  const heroH = heroBox.h * (selectedUnitId === 'venomfin_reaver' ? 0.8 : 0.97);
+  // (on a tall tablet the free width is the limit, or a wide hero would stand over the stats)
+  const heroH = Math.min(
+    heroBox.h * (selectedUnitId === 'venomfin_reaver' ? 0.8 : 0.97),
+    heroBox.w / heroBodyRatio(selectedUnitId ?? 'iron_ball'),
+  );
   const selectedOwned = selectedUnitId ? ownedUnits.find((u) => u.defId === selectedUnitId) : null;
   const selectedDef = unitDef(selectedUnitId);
   const selectedStats = selectedUnitId ? getUnitStatsForLevel(selectedUnitId, selectedOwned?.level ?? 1) : null;
@@ -623,7 +618,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         activeOpacity={0.85}
       >
         <View style={styles.collFace}>
-          <LinearGradient colors={wrongWorld ? ['#6C7587', '#3E4554'] : RARITY_GRAD[rarityKey(heroId)]} style={styles.tileFill} pointerEvents="none" />
+          <LinearGradient colors={wrongWorld ? ['#6C7587', '#3E4554'] : cardColors(heroId)} style={styles.tileFill} pointerEvents="none" />
           <View style={styles.collChecker} pointerEvents="none">
             <View style={[styles.collStripe, { left: 0 }]} />
             <View style={[styles.collStripe, { right: 0 }]} />
@@ -653,6 +648,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
     );
   };
 
+  // beside an open hero the crew panel is slim: its title takes the size that stops before the home button
+  const slimTitle = Math.min(fs(20), Math.floor((winW * 0.4 - s(128)) / 11));
   const isTraining = !!heroTraining && heroTraining.id === selectedUnitId; // the hero shown is being upgraded
   const isUnitSelected = Boolean(selectedUnitId && selectedDef && selectedStats);
 
@@ -1170,7 +1167,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         <View style={styles.rightHeader}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: s(6) }}>
             <ResIcon name="statDamage" size={s(26)} />
-            <GameText style={[styles.rightTitle, { color: '#FFFFFF', letterSpacing: 0.6 }]}>{`EQUIPPED CREW  ${battleCrew.filter(Boolean).length}/${isRig ? rigBoxTotal : CASTLE_HERO_SLOTS}`}</GameText>
+            <GameText style={[styles.rightTitle, { color: '#FFFFFF', letterSpacing: 0.6 }, isUnitSelected && { fontSize: slimTitle }]}>{`EQUIPPED CREW  ${battleCrew.filter(Boolean).length}/${isRig ? rigBoxTotal : CASTLE_HERO_SLOTS}`}</GameText>
           </View>
           <TouchableOpacity
             style={styles.homeBtn}
@@ -1245,7 +1242,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                   activeOpacity={0.88}
                 >
                   <View style={styles.cardFace}>
-                    <LinearGradient colors={RARITY_GRAD[rarityKey(owned.defId)]} style={styles.tileFill} pointerEvents="none" />
+                    <LinearGradient colors={cardColors(owned.defId)} style={styles.tileFill} pointerEvents="none" />
                     <View style={styles.cardHalo} pointerEvents="none" />
                     <Image source={HERO_ICONS[owned.defId]} style={styles.cardPortrait} resizeMode="contain" />
                     <View style={styles.lvlBadge}>
@@ -1376,7 +1373,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                     }}
                     activeOpacity={0.85}
                   >
-                    <LinearGradient colors={RARITY_GRAD[rarityKey(u.defId)]} style={styles.tileFill} pointerEvents="none" />
+                    <LinearGradient colors={cardColors(u.defId)} style={styles.tileFill} pointerEvents="none" />
                     <Image source={HERO_ICONS[u.defId]} style={styles.pickImg} resizeMode="contain" />
                     <OutlineText style={styles.pickLvl} strokeWidth={s(1.2)}>{`LVL ${u.level}`}</OutlineText>
                     {already ? (

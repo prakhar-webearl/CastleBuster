@@ -198,7 +198,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
           const f0 = sp.x1 - half;
           const f1 = sp.x1 + half;
           if (f1 < v0 || f0 > v1) continue;
-          const dpr = window.devicePixelRatio || 1;
+          const dpr = canvas.height / H;
           if (!mmLayer) mmLayer = document.createElement('canvas');
           const pw = Math.round(W * dpr);
           const ph = Math.round(H * dpr);
@@ -225,6 +225,11 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
       }
       const THEME_CYCLE = ['jungle', 'desert', 'snow', 'lava', 'jungle', 'crystal', 'desert', 'lava'];
       const MADMAX_KEYS = ['madmax_jungle', 'madmax_snow', 'madmax_crystal', 'madmax_lava'];
+
+      // The map is drawn for a phone's height. A taller screen (tablet) shows the same map bigger,
+      // so the painted sky always reaches the top edge.
+      const MAP_H = 415;
+      const mapK = () => Math.max(1, window.innerHeight / MAP_H);
 
       const canvas = document.getElementById('road');
       const ctx = canvas.getContext('2d');
@@ -258,7 +263,8 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         canvas.width = Math.round(window.innerWidth * dpr);
         canvas.height = Math.round(window.innerHeight * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const k = dpr * mapK();
+        ctx.setTransform(k, 0, 0, k, 0, 0);
       }
       window.addEventListener('resize', resize);
       resize();
@@ -804,8 +810,8 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
 
       function render(now) {
         requestAnimationFrame(render);
-        const W = window.innerWidth;
-        const H = window.innerHeight;
+        const W = window.innerWidth / mapK();
+        const H = window.innerHeight / mapK();
 
         if (!isDragging) {
           if (targetScrollX !== null) {
@@ -1119,13 +1125,13 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         isDragging = true;
         targetScrollX = null;
         velX = 0;
-        dragStartX = e.clientX;
+        dragStartX = e.clientX / mapK();
         dragStartScroll = scrollX;
         dragMoved = 0;
       });
       canvas.addEventListener('pointermove', (e) => {
         if (!isDragging) return;
-        const dx = dragStartX - e.clientX;
+        const dx = dragStartX - e.clientX / mapK();
         dragMoved = Math.max(dragMoved, Math.abs(dx));
         const next = dragStartScroll + dx;
         velX = next - scrollX;
@@ -1135,8 +1141,10 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
         if (!isDragging) return;
         isDragging = false;
         if (dragMoved < 10) {
+          const tx = e.clientX / mapK();
+          const ty = e.clientY / mapK();
           for (const hb of hitBoxes) {
-            if (e.clientX >= hb.x && e.clientX <= hb.x + hb.w && e.clientY >= hb.y && e.clientY <= hb.y + hb.h) {
+            if (tx >= hb.x && tx <= hb.x + hb.w && ty >= hb.y && ty <= hb.y + hb.h) {
               if (hb.canClaim) postToRN({ type: 'CLAIM_REWARD', reward: hb.rw });
               else postToRN({ type: 'ARENA_INFO', arena: hb.arena });
               break;
@@ -1185,7 +1193,7 @@ export const TROPHY_ROAD_HTML = `<!DOCTYPE html>
               }
             }
             if (msg.glide || firstSync) {
-              targetScrollX = Math.max(0, trophyToX(trophies) - window.innerWidth * 0.45);
+              targetScrollX = Math.max(0, trophyToX(trophies) - (window.innerWidth / mapK()) * 0.45);
             }
           }
         } catch (err) {}

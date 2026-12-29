@@ -6,6 +6,7 @@ import { AmmoType, CastleCell } from '../types/game';
 import { DailyTasksState } from '../features/economy/dailyTasks';
 import { QuestHistory } from '../features/economy/questHistory';
 import { PlayerProfile } from '../features/profile';
+import type { BattleRecord } from '../features/battleRecord';
 import type { OpenBattle } from '../store/battleResult';
 import type { DailyClaim } from '../store/dailyReward';
 import type { MailMarks } from '../store/mailStore';
@@ -45,6 +46,8 @@ export interface PersistedGameProgress {
   /** Finished battles (every 5th is a boss) and wins in a row. */
   battlesPlayed?: number;
   winStreak?: number;
+  /** All battles so far: wins, losses, best streak, playtime, best heroes. */
+  record?: BattleRecord;
   /** The battle being played, so closing the game in it still counts. */
   openBattle?: OpenBattle | null;
   /** One-time Mad Max welcome bonus already paid out. */

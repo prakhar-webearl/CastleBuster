@@ -47,7 +47,7 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
   onMenu,
   onMvpTop,
 }) => {
-  const { s, fs, height } = useResponsive();
+  const { s, fs, width, height } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
 
   const isVictory = winner === 'player';
@@ -154,7 +154,7 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
                   </GameText>
                 </View>
                 <View style={styles.mvpStatsRow}>
-                  <View style={styles.mvpStatPill}>
+                  <View style={[styles.mvpStatPill, width < 700 && { flex: 1.4 }]}>
                     <GameText style={styles.mvpStatLabel}>Damage</GameText>
                     <GameText style={styles.mvpStatValue}>{Math.min(100, Math.max(35, blocksDestroyed * 14))}%</GameText>
                   </View>

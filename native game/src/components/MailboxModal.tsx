@@ -193,7 +193,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
             </Svg>
           </TouchableOpacity>
 
-          <LinearGradient colors={['#0C3FA1', '#07286D']} style={styles.card}>
+          <LinearGradient colors={['#242E56', '#161C3A']} style={styles.card}>
             {/* Left Filter Sidebar */}
             <View style={styles.leftCol}>
               <View style={styles.filterBox}>
@@ -208,7 +208,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                       style={[styles.filterPill, active && styles.filterPillActive]}
                     >
                       <LinearGradient
-                        colors={active ? ['#1EA8FF', '#0C6FD4'] : ['#1475B8', '#0D5082']}
+                        colors={active ? ['#5468B8', '#3A4A8C'] : ['#323E74', '#232C58']}
                         style={styles.filterFill}
                       >
                         <OutlineText style={styles.filterLabel} strokeWidth={s(1.1)}>{f.label}</OutlineText>
@@ -245,7 +245,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                   visibleMessages.map((msg) => (
                     <LinearGradient
                       key={msg.id}
-                      colors={['#0A95FF', '#0666DB']}
+                      colors={['#3A4A8C', '#27316A']}
                       style={styles.msgCard}
                     >
                       <View style={styles.msgIconWrap}>
@@ -316,7 +316,7 @@ const RAW_STYLES = StyleSheet.create({
   haveRow: { position: 'absolute', top: 24, right: 40, zIndex: 5, flexDirection: 'row', gap: 8 },
   havePill: {
     height: 26, minWidth: 74, flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 4, paddingRight: 10,
-    borderRadius: 7, backgroundColor: 'rgba(5, 18, 56, 0.9)', borderWidth: 1.5, borderColor: '#4E86E0',
+    borderRadius: 7, backgroundColor: 'rgba(10, 14, 36, 0.9)', borderWidth: 1.5, borderColor: '#4A5678',
   },
   haveText: { color: '#FFFFFF', fontSize: 14 },
   haveTextUp: { color: '#7CFF6B' },
@@ -332,7 +332,7 @@ const RAW_STYLES = StyleSheet.create({
   },
   leftCol: { width: 150, justifyContent: 'space-between', gap: 10 },
   filterBox: {
-    backgroundColor: 'rgba(5, 22, 66, 0.72)', borderRadius: 8, padding: 8, gap: 6,
+    backgroundColor: 'rgba(10, 14, 36, 0.6)', borderRadius: 8, padding: 8, gap: 6,
     borderWidth: 1.5, borderColor: '#060810',
   },
   filterTitle: { color: '#FFFFFF', fontSize: 12, textAlign: 'center', marginBottom: 2 },
@@ -359,7 +359,7 @@ const RAW_STYLES = StyleSheet.create({
   claimAllFill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   claimAllText: { color: '#FFFFFF', fontSize: 14, transform: [{ skewX: '6deg' }] },
   rightCol: {
-    flex: 1, backgroundColor: 'rgba(5, 24, 72, 0.78)', borderRadius: 8,
+    flex: 1, backgroundColor: 'rgba(10, 14, 36, 0.6)', borderRadius: 8,
     borderWidth: 1.5, borderColor: '#060810', padding: 10,
   },
   msgList: { gap: 10 },
@@ -377,7 +377,7 @@ const RAW_STYLES = StyleSheet.create({
   msgRewardsCol: { alignItems: 'center', gap: 2, transform: [{ skewX: '4deg' }] },
   rewardsLabel: { color: '#FFD03B', fontSize: 10 },
   rewardBox: {
-    height: 40, paddingHorizontal: 6, borderRadius: 6, backgroundColor: 'rgba(5, 24, 72, 0.65)',
+    height: 40, paddingHorizontal: 6, borderRadius: 6, backgroundColor: 'rgba(10, 14, 36, 0.6)',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
   },

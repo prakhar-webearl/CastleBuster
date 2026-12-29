@@ -3493,6 +3493,16 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       const PORTAL_RX = 22, PORTAL_RY = 64; // half width / height of the drawn oval
       let shootAnimTimer = 0;
       let lastShooterAmmo = null;
+      // Best hero of the battle: what the enemy lost since the last look goes to the hero who
+      // threw last (null = the power shell, that is nobody's).
+      let hitBy = null;
+      let hitSeen = null;
+      let hitDone = {};
+      function countHit(enemyHp) {
+        if (hitBy && hitSeen !== null && enemyHp < hitSeen) hitDone[hitBy] = (hitDone[hitBy] || 0) + hitSeen - enemyHp;
+        hitSeen = enemyHp;
+      }
+      const bestHitter = () => Object.keys(hitDone).sort((a, b) => hitDone[b] - hitDone[a])[0] || null;
       let enemyShootAnimTimer = 0;
       let lastEnemyShooterAmmo = null;
       // Throw timing (s): whole swing, and when in it the hand lets go of the shot.
@@ -4055,6 +4065,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         resultTween = null;
         defeatBurn = 0;
         blocksDestroyed = 0;
+        hitBy = null;
+        hitSeen = null;
+        hitDone = {};
         playerShieldActive = false;
         enemyShieldActive = false;
         heroFx = { player: { cloaked: 0, boosted: 0 }, enemy: { cloaked: 0, boosted: 0 } };
@@ -4303,6 +4316,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           ...Object.values(ammoConfigs).map((c) => (c && typeof c.damage === 'number' ? c.damage : 0)),
           ...crewUnits.filter((u) => u.alive && typeof u.damage === 'number').map((u) => u.damage),
         );
+        if (owner === 'player') hitBy = null;
         const muzzles = hullMuzzles(owner);
         const twin = muzzles.length > 1;
         const base = ammoConfigs.goblin_bomber;
@@ -8085,6 +8099,7 @@ ${BATTLE_FX}
         if (owner === 'player') {
           shootAnimTimer = THROW_T;
           lastShooterAmmo = ammoId;
+          hitBy = ammoId;
         } else {
           enemyShootAnimTimer = THROW_T;
           lastEnemyShooterAmmo = ammoId;
@@ -8427,6 +8442,8 @@ ${BATTLE_FX}
           else { eHp += hp; eMax += u.maxHp; if (u.alive) eCrewAlive++; }
         }
 
+        countHit(eHp);
+
         // End the match ONLY when all crew units of one side are eliminated (fallback to blocks if no crew exist)
         const hasPlayerCrew = crewUnits.some((u) => u.owner === 'player');
         const hasEnemyCrew = crewUnits.some((u) => u.owner === 'enemy');
@@ -8477,6 +8494,7 @@ ${BATTLE_FX}
           winner: winnerRevealTimer > 0 ? null : winner,
           decided: winner,
           enemyBlocksDown: winner ? blocks.filter((b) => b.owner === 'enemy' && !b.alive).length : undefined,
+          mvp: winner ? bestHitter() : undefined,
         });
       }
 
@@ -9724,14 +9742,16 @@ ${BATTLE_FX}
           if (!isTeamWarRig(team)) {
             // As close as it can be with the head of the highest hero still under the top HUD.
             const head = Math.min(CAMERA_FOCUS_Y, ...crewUnits.filter((u) => u.owner === team).map((u) => u.y + 15 - heroDrawSize(team)));
-            const room = CAMERA_FOCUS_Y - (46 - viewOffsetY) / viewScale;
+            // (the HUD grows with the screen on tablets, up to 1.55x, as in responsive.ts)
+            const hudK = Math.max(1, Math.min(1.55, window.innerWidth / 844, window.innerHeight / 390));
+            const room = CAMERA_FOCUS_Y - (46 * hudK - viewOffsetY) / viewScale;
             const zoom = Math.max(1.2, Math.min(2.0, room / Math.max(1, CAMERA_FOCUS_Y - head)));
             // A low castle is lifted, so its lowest heroes stand above the hero cards and the finger
             // has room to pull down (as far as the top HUD and the water in front allow).
             const visBottom = (window.innerHeight - viewOffsetY) / viewScale;
             const feet = Math.max(0, ...crewUnits.filter((u) => u.owner === team).map((u) => u.y));
             const lift = Math.min(
-              feet - (visBottom - 92 / viewScale - CAMERA_FOCUS_Y) / zoom - CAMERA_FOCUS_Y,
+              feet - (visBottom - (92 * hudK) / viewScale - CAMERA_FOCUS_Y) / zoom - CAMERA_FOCUS_Y,
               head + room / zoom - CAMERA_FOCUS_Y,
               getSurfaceY(cx) + OVERVIEW_WATER - (visBottom - CAMERA_FOCUS_Y) / zoom - CAMERA_FOCUS_Y,
             );

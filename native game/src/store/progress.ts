@@ -1,4 +1,5 @@
 import { arenasForMode, GameMode, getAllRewards, getArenaForTrophies, getMadmaxArenaNumber, MADMAX_UNLOCK_TROPHIES } from '../features/arenas/arenaRules';
+import { bestUnits } from '../features/battleRecord';
 import { getCastleLevel } from '../features/castle/castleRules';
 import { getRigLevel, rigPieceCount } from '../features/castle/warRigsConfig';
 import { heroCardId } from '../features/units/heroCards';
@@ -34,6 +35,8 @@ export interface PlayerProgress {
   bestTrophies: number;
   battles: number;
   winStreak: number;
+  /** The Profile page's battle record. */
+  record: { wins: number; losses: number; bestStreak: number; playSec: number; bestUnits: { id: string; mvp: number }[] };
   coins: number;
   wood: number;
   gems: number;
@@ -43,7 +46,7 @@ export interface PlayerProgress {
 
 /** The player at a glance, worked out from the stores. It goes to the server with every backup. */
 export function playerProgress(): PlayerProgress {
-  const { trophies, bestTrophies, gameMode, battlesPlayed, winStreak } = usePlayer.getState();
+  const { trophies, bestTrophies, gameMode, battlesPlayed, winStreak, record } = usePlayer.getState();
   const { coins, wood, gems } = useWallet.getState();
   const { ownedUnits, pendingCards } = useHeroes.getState();
   const { playerCastle, warRigBoxes } = useCastle.getState();
@@ -76,7 +79,9 @@ export function playerProgress(): PlayerProgress {
     };
   };
 
+  const { wins, losses, bestStreak, playSec } = record;
   return {
+    record: { wins, losses, bestStreak, playSec, bestUnits: bestUnits(record, 5) },
     mode: gameMode, trophies, bestTrophies, battles: battlesPlayed, winStreak, coins, wood, gems,
     castle: modeProgress('castle'),
     madmax: modeProgress('madmax'),

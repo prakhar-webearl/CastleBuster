@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { GameMode } from '../features/arenas/arenaRules';
+import { BattleRecord, EMPTY_RECORD } from '../features/battleRecord';
 import { DEFAULT_PROFILE, PlayerProfile } from '../features/profile';
 import type { OpenBattle } from './battleResult';
 import { Setter, setter } from './setter';
@@ -19,6 +20,8 @@ interface PlayerStore {
   /** Every 5th battle is a boss. */
   battlesPlayed: number;
   winStreak: number;
+  /** All battles so far, for the Profile page. */
+  record: BattleRecord;
   /** The battle being played (null = none). */
   openBattle: OpenBattle | null;
   setProfile: Setter<PlayerProfile>;
@@ -29,6 +32,7 @@ interface PlayerStore {
   setRecentEnemyTeams: Setter<string[]>;
   setBattlesPlayed: Setter<number>;
   setWinStreak: Setter<number>;
+  setRecord: Setter<BattleRecord>;
   setOpenBattle: Setter<OpenBattle | null>;
 }
 
@@ -42,6 +46,7 @@ export const usePlayer = create<PlayerStore>()((set) => ({
   recentEnemyTeams: [],
   battlesPlayed: 0,
   winStreak: 0,
+  record: EMPTY_RECORD,
   openBattle: null,
   setProfile: setter(set, 'profile'),
   setTrophies: (next) =>
@@ -55,5 +60,6 @@ export const usePlayer = create<PlayerStore>()((set) => ({
   setRecentEnemyTeams: setter(set, 'recentEnemyTeams'),
   setBattlesPlayed: setter(set, 'battlesPlayed'),
   setWinStreak: setter(set, 'winStreak'),
+  setRecord: setter(set, 'record'),
   setOpenBattle: setter(set, 'openBattle'),
 }));

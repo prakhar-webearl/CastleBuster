@@ -2,21 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AmmoType } from '../types/game';
-import unitsConfig from '../features/units/unitsConfig.json';
 import { ALL_HERO_IDS } from '../features/units/unitsRules';
 import { useResponsive } from '../utils/responsive';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { GameText, OutlineText } from './GameText';
+import { cardColors } from '../features/units/rarityColors';
 import { TrophyIcon } from './MenuIcons';
 import { CREW_PORTRAITS } from './VsMatchupBanner';
 
-const RARITY_GRAD: Record<string, readonly [string, string]> = {
-  common: ['#D98B45', '#8A4318'],
-  rare: ['#53B6FF', '#1E5BC8'],
-  epic: ['#B880FF', '#6630C4'],
-  legendary: ['#FFD64D', '#E0820F'],
-};
-const rarityOf = (id: AmmoType) => String((unitsConfig.units as Record<string, any>)[id]?.rarity ?? 'common');
 
 const SEARCH_MS = 1700; // shuffling "searching" phase
 const FOUND_MS = 1000; // minimum "Opponent Found!" hold (it also waits for the battle to load)
@@ -174,7 +167,7 @@ export default function MatchmakingScreen(props: Props) {
     <View style={[styles.crewGrid, { width: cardW, gap }]}>
       {list.map((id, i) => (
         <View key={`${id}_${i}`} style={[styles.tile, { width: tile, height: tile, borderRadius: Math.max(4, tile * 0.14), borderWidth: tile < 34 ? 1.5 : 2.5 }]}>
-          <LinearGradient colors={RARITY_GRAD[rarityOf(id)] ?? RARITY_GRAD.common} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
+          <LinearGradient colors={cardColors(id)} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
           <Image source={CREW_PORTRAITS[id]} style={[styles.tileImg, dim && { opacity: 0.5 }]} resizeMode="contain" />
         </View>
       ))}

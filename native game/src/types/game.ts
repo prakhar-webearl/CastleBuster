@@ -177,6 +177,8 @@ export type WebToRNMessage =
       decided?: TurnOwner | null;
       /** Enemy blocks destroyed this battle (sent once the battle is over, for Daily Tasks). */
       enemyBlocksDown?: number;
+      /** The player's hero who did the most damage (sent once the battle is over). */
+      mvp?: AmmoType | null;
     }
   | { type: 'MOVE_SOUND'; moving: boolean; intensity?: number; water?: boolean }
   | { type: 'FPS_UPDATE'; fps: number };

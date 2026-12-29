@@ -1320,7 +1320,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               {rigBuildHint}
             </Text>
           </View>
-          <View style={styles.rigActionDock} pointerEvents="box-none">
+          {/* (on a narrow phone it gets a little slimmer, clear of the Building / Upgrading tabs) */}
+          <View style={[styles.rigActionDock, { width: Math.min(s(240), screenW / 2 - s(174)) }]} pointerEvents="box-none">
             {renderRigActions(true)}
           </View>
         </>

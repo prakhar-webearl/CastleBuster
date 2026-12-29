@@ -43,7 +43,9 @@ import SettingsPanel from './SettingsPanel';
 import { PAINTED_DOCK_BGS, PAINTED_ROAD_BGS } from '../features/arenas/paintedBackgrounds';
 import { formatAmount } from '../utils/formatAmount';
 
-const PLAYER_CASTLE_SPRITE = require('../../assets/castle/levels/icon.webp');
+// the full castle / tank, every block at its last level (Stone)
+const CASTLE_MAX_ICON = require('../../assets/common/icons/castle_max.webp');
+const TANK_MAX_ICON = require('../../assets/common/icons/tank_max.webp');
 /**
  * Jungle home on the water: one painted picture with the lake and the dock already in it.
  * Rows of that picture (art px): the castle's waterline sits in the lake just behind the dock,
@@ -1273,7 +1275,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   // shrink to fit the room left under the top-right icons, so nothing overlaps on short phones.
   const designH = rootSize.h > 0 ? rootSize.h / uiScale : winH / uiScale;
   const designW = rootSize.w > 0 ? rootSize.w / uiScale : width / uiScale;
-  const RAIL_BOTTOM = 144 + (winStreak > 0 && nextStreakPct > 0 ? 26 : 0);
+  const hasStreak = winStreak > 0 && nextStreakPct > 0;
+  const RAIL_BOTTOM = 144;
   const RAIL_TOP_MIN = 82; // under Ranking / Mail / Settings (16 padding + 48 tile + 18 clearance)
   const railRoom = Math.max(110, designH - RAIL_BOTTOM - RAIL_TOP_MIN);
   const RAIL_POP = 15;
@@ -2087,16 +2090,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </View>
 
           <View pointerEvents="box-none" style={styles.battleDock}>
-            <View pointerEvents="none" style={styles.extraRow}>
-              {winStreak > 0 && nextStreakPct > 0 && (
-                <View style={[styles.extraPill, styles.extraStreak]}>
-                  <OutlineText style={styles.extraText}>{`🔥 ${winStreak} WIN${winStreak > 1 ? 'S' : ''}  NEXT +${nextStreakPct}%`}</OutlineText>
-                </View>
-              )}
-            </View>
             <View pointerEvents="none" style={styles.winGroup}>
-              <View style={[styles.bossTab, battlesToBoss === 0 && styles.extraBossNow]}>
-                <OutlineText style={styles.bossTabText} strokeWidth={s(1.2)}>{battlesToBoss === 0 ? 'BOSS BATTLE!' : `BOSS IN ${battlesToBoss}`}</OutlineText>
+              {/* Two tabs on the same strip: a win streak takes no height of its own, so the buttons above keep their size. */}
+              <View style={styles.winTabs}>
+                {hasStreak && (
+                  <View style={[styles.bossTab, styles.winTabPair, styles.streakTab]}>
+                    <OutlineText style={styles.winTabPairText} strokeWidth={s(1.1)}>{`🔥 ${winStreak} WIN${winStreak > 1 ? 'S' : ''}  NEXT +${nextStreakPct}%`}</OutlineText>
+                  </View>
+                )}
+                <View style={[styles.bossTab, hasStreak && styles.winTabPair, battlesToBoss === 0 && styles.extraBossNow]}>
+                  <OutlineText style={hasStreak ? styles.winTabPairText : styles.bossTabText} strokeWidth={s(1.2)}>{battlesToBoss === 0 ? 'BOSS BATTLE!' : `BOSS IN ${battlesToBoss}`}</OutlineText>
+                </View>
               </View>
               <View style={styles.winPill}>
                 <OutlineText style={styles.winLabel} strokeWidth={s(1.1)}>WIN</OutlineText>
@@ -2116,34 +2120,26 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </View>
             <View style={styles.battleRow}>
             {canSwitchLevel && (
-              <Pressable
+              <TouchableOpacity
                 sound="select"
-                style={({ pressed }) => [styles.levelBtn, pressed && styles.pressedSkew]}
+                style={[styles.shopBtn, styles.levelBtn]}
                 onPress={onSwitchLevel}
+                activeOpacity={0.9}
                 accessibilityRole="button"
                 accessibilityLabel={gameMode === 'madmax' ? 'Go to Castle' : 'Go to Mad Max'}
               >
-                <LinearGradient
-                  colors={NAVY}
-                  style={styles.levelBtnGrad}
-                >
-                  <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 1.5, backgroundColor: 'rgba(255,255,255,0.16)' }} pointerEvents="none" />
-                  {/* Icon of the level you switch TO: war rig for Mad Max, castle for Castle. */}
-                  <View style={styles.levelBtnIconWrap} pointerEvents="none">
-                    {gameMode === 'madmax' ? (
-                      <Image source={PLAYER_CASTLE_SPRITE} style={styles.levelBtnCastle} resizeMode="contain" />
-                    ) : (
-                      <WarRigView boxes={shownRig} width={getWarRigFitWidth(shownRig, s(58), s(28))} />
-                    )}
-                  </View>
-                  <View style={styles.levelBtnSwap} pointerEvents="none">
-                    <Text style={styles.levelBtnSwapText}>⇄</Text>
-                  </View>
-                  <OutlineText style={styles.levelBtnText} strokeWidth={s(1.5)}>
-                    {gameMode === 'madmax' ? 'CASTLE' : 'MAD MAX'}
-                  </OutlineText>
-                </LinearGradient>
-              </Pressable>
+                <TileFill colors={TILE.units} style={styles.fillR9} />
+                {/* What you switch TO, at its highest level: the tank for Mad Max, the castle for Castle. */}
+                <View style={[styles.shopIcon, styles.levelBtnIcon]} pointerEvents="none">
+                  <Image source={gameMode === 'madmax' ? CASTLE_MAX_ICON : TANK_MAX_ICON} style={styles.levelBtnIconImg} resizeMode="contain" />
+                </View>
+                <View style={styles.levelBtnSwap} pointerEvents="none">
+                  <Text style={styles.levelBtnSwapText}>⇄</Text>
+                </View>
+                <OutlineText style={[styles.shopLabel, styles.questLabel, styles.levelBtnText]} strokeWidth={s(1.5)}>
+                  {gameMode === 'madmax' ? 'CASTLE' : 'MAD MAX'}
+                </OutlineText>
+              </TouchableOpacity>
             )}
             <Animated.View ref={battleBtnRef} style={{ transform: [{ scale: battlePulse }] }}>
               <Pressable
@@ -2153,7 +2149,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Battle"
               >
-                <Svg width={s(184)} height={s(54)} viewBox="0 0 184 54" style={styles.battleSvgBg} pointerEvents="none">
+                <Svg width={s(184)} height={s(64)} viewBox="0 0 184 64" style={styles.battleSvgBg} pointerEvents="none">
                   <Defs>
                     <SvgGrad id="btBevel" x1="0" y1="0" x2="0" y2="1">
                       <Stop offset="0" stopColor="#FFFAD4" />
@@ -2166,29 +2162,20 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     </SvgGrad>
                   </Defs>
                   {/* 3D bottom shadow lip */}
-                  <Polygon points="8,3 176,3 183,10 183,45 176,52 8,52 1,45 1,10" fill="#3E1900" />
+                  <Polygon points="8,3 176,3 183,10 183,55 176,62 8,62 1,55 1,10" fill="#3E1900" />
                   {/* Dark brown outer outline */}
-                  <Polygon points="8,1 176,1 183,8 183,42 176,49 8,49 1,42 1,8" fill="#5C2800" />
+                  <Polygon points="8,1 176,1 183,8 183,52 176,59 8,59 1,52 1,8" fill="#5C2800" />
                   {/* Bright gold chamfered bevel */}
-                  <Polygon points="8.5,2.5 175.5,2.5 181.5,8.5 181.5,41.5 175.5,47.5 8.5,47.5 2.5,41.5 2.5,8.5" fill="url(#btBevel)" />
+                  <Polygon points="8.5,2.5 175.5,2.5 181.5,8.5 181.5,51.5 175.5,57.5 8.5,57.5 2.5,51.5 2.5,8.5" fill="url(#btBevel)" />
                   {/* Inner golden-orange face */}
-                  <Polygon points="10,5 174,5 179,10 179,40 174,45 10,45 5,40 5,10" fill="url(#btFace)" stroke="#C26A06" strokeWidth={1} />
+                  <Polygon points="10,5 174,5 179,10 179,50 174,55 10,55 5,50 5,10" fill="url(#btFace)" stroke="#C26A06" strokeWidth={1} />
                   {/* Soft curved diagonal gloss */}
-                  <Path d="M 10,5.5 L 174,5.5 L 178.5,10 L 178.5,26 Q 130,30 90,18 Q 50,8 5.5,14 L 5.5,10 Z" fill="rgba(255,255,255,0.22)" />
+                  <Path d="M 10,5.5 L 174,5.5 L 178.5,10 L 178.5,31 Q 130,35 90,21 Q 50,9 5.5,16 L 5.5,10 Z" fill="rgba(255,255,255,0.22)" />
                 </Svg>
                 <View style={styles.battleContent}>
-                  <View style={styles.battleSwords}><SwordsIcon size={s(28)} /></View>
+                  <View style={styles.battleSwords}><SwordsIcon size={s(32)} /></View>
                   <OutlineText style={styles.battleBtnText} strokeWidth={s(1.6)} strokeColor="#5C2800">BATTLE</OutlineText>
                 </View>
-                <Svg width={s(24)} height={s(24)} viewBox="0 0 24 24" style={styles.battleSparkleTop} pointerEvents="none">
-                  <Polygon points="12,0 14.5,9.5 24,12 14.5,14.5 12,24 9.5,14.5 0,12 9.5,9.5" fill="rgba(255,255,255,0.8)" />
-                </Svg>
-                <Svg width={s(14)} height={s(14)} viewBox="0 0 24 24" style={styles.battleSparkleBotR} pointerEvents="none">
-                  <Polygon points="12,0 14.5,9.5 24,12 14.5,14.5 12,24 9.5,14.5 0,12 9.5,9.5" fill="rgba(255,248,200,0.9)" />
-                </Svg>
-                <Svg width={s(13)} height={s(13)} viewBox="0 0 24 24" style={styles.battleSparkleBotL} pointerEvents="none">
-                  <Polygon points="12,0 14.5,9.5 24,12 14.5,14.5 12,24 9.5,14.5 0,12 9.5,9.5" fill="rgba(255,248,200,0.9)" />
-                </Svg>
               </Pressable>
             </Animated.View>
             </View>
@@ -2716,39 +2703,32 @@ const RAW_STYLES = {
 
   battleDock: { alignItems: 'flex-end', gap: 6 },
   battleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  levelBtn: {
-    borderRadius: 10, borderWidth: 2, borderColor: '#0A0C10',
-    borderBottomWidth: 4, borderBottomColor: '#050608',
-    transform: [{ skewX: '-6deg' }],
-  },
-  levelBtnGrad: {
-    width: 86, height: 58, borderRadius: 8, overflow: 'hidden',
-    justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 4, gap: 2,
-  },
-  levelBtnIconWrap: { height: 32, width: 70, alignItems: 'center', justifyContent: 'flex-end', transform: [{ skewX: '6deg' }] },
-  levelBtnCastle: { width: 44, height: 32 },
+  // a little lower than SHOP / QUESTS: its icon rises out of the top like theirs, but stays under the WIN strip
+  levelBtn: { width: 90, height: 56, paddingBottom: 2 },
+  levelBtnIcon: { top: -14 },
+  levelBtnIconImg: { width: 56, height: 44 },
   levelBtnSwap: {
     position: 'absolute', top: 3, right: 3, width: 18, height: 18, borderRadius: 6,
     backgroundColor: '#1E2532', borderWidth: 1, borderColor: '#0A0C10',
     alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '6deg' }],
   },
   levelBtnSwapText: { color: '#FFE588', fontSize: 11, fontWeight: '900', lineHeight: 13 },
-  levelBtnText: { color: '#FFFFFF', fontSize: 11.5, letterSpacing: 0.4, transform: [{ skewX: '6deg' }] },
-  extraRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 },
-  extraPill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 8, borderWidth: 2 },
-  extraStreak: { backgroundColor: '#C2621F', borderColor: '#FFD68A' },
+  levelBtnText: { fontSize: 14.5 },
   extraBoss: { backgroundColor: '#1F4A5B', borderColor: '#6FBAD2' },
   extraBossNow: { backgroundColor: '#C92F2F', borderColor: '#FFB9B0' },
-  extraText: { color: '#FFFFFF', fontSize: 10.5 },
   winGroup: { alignItems: 'center' },
+  winTabs: { flexDirection: 'row', paddingHorizontal: 10, alignItems: 'flex-end', gap: 4, marginBottom: -2, zIndex: 2 },
+  streakTab: { backgroundColor: '#C2621F', borderColor: '#FFD68A' },
+  winTabPair: { paddingHorizontal: 7 },
+  winTabPairText: { color: '#FFFFFF', fontSize: 10.5, letterSpacing: 0.2 },
   bossTab: {
-    marginBottom: -2, zIndex: 2, paddingHorizontal: 16, paddingTop: 2, paddingBottom: 3,
+    paddingHorizontal: 16, paddingTop: 2, paddingBottom: 3,
     borderTopLeftRadius: 8, borderTopRightRadius: 8,
     backgroundColor: '#512EA8', borderWidth: 2, borderBottomWidth: 0, borderColor: '#8F72FF',
   },
   bossTabText: { color: '#FFFFFF', fontSize: 12, letterSpacing: 0.4 },
   winPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
+    alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12,
     backgroundColor: '#361D7A',
     borderWidth: 2, borderColor: '#8F72FF', borderRadius: 10,
     paddingHorizontal: 14, paddingVertical: 4,
@@ -2757,7 +2737,7 @@ const RAW_STYLES = {
   winItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   winText: { color: '#FFFFFF', fontSize: 13, letterSpacing: 0.25 },
   battleBtn: {
-    width: 184, height: 54,
+    width: 184, height: 64,
     justifyContent: 'center', alignItems: 'center',
     transform: [{ skewX: '-6deg' }],
   },
@@ -2768,10 +2748,7 @@ const RAW_STYLES = {
     gap: 8, marginTop: -2,
   },
   battleSwords: { marginLeft: -4, transform: [{ skewX: '6deg' }] },
-  battleBtnText: { color: '#FFE98A', fontSize: 22, letterSpacing: 1.2 },
-  battleSparkleTop: { position: 'absolute', top: -8, right: 18, zIndex: 5 },
-  battleSparkleBotR: { position: 'absolute', bottom: 4, right: 8, zIndex: 5 },
-  battleSparkleBotL: { position: 'absolute', bottom: 8, left: -6, zIndex: 5 },
+  battleBtnText: { color: '#FFE98A', fontSize: 24, letterSpacing: 1.2 },
 
   // ================= MODALS =================
   modalBackdrop: {

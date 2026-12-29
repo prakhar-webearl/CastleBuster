@@ -21,7 +21,9 @@ const DriveButton: React.FC<{ dir: -1 | 1; disabled: boolean; onDrive: (dir: -1 
   dir,
   disabled,
   onDrive,
-}) => (
+}) => {
+  const { s } = useResponsive();
+  return (
   <Pressable
     onPressIn={() => onDrive(dir)} // (out of fuel: the battle says so)
     onPressOut={() => onDrive(0)}
@@ -31,9 +33,9 @@ const DriveButton: React.FC<{ dir: -1 | 1; disabled: boolean; onDrive: (dir: -1 
     style={{ opacity: disabled ? 0.42 : 1 }}
   >
     {({ pressed }) => (
-      <View style={[driveStyles.base, pressed && !disabled && driveStyles.basePressed]}>
-        <View style={[driveStyles.face, pressed && !disabled && driveStyles.facePressed]}>
-          <Svg width={17} height={17} viewBox="0 0 24 24">
+      <View style={[driveStyles.base, { width: s(42), height: s(42) }, pressed && !disabled && driveStyles.basePressed]}>
+        <View style={[driveStyles.face, { borderRadius: s(11) }, pressed && !disabled && driveStyles.facePressed]}>
+          <Svg width={s(17)} height={s(17)} viewBox="0 0 24 24">
             <Path
               d={dir < 0 ? 'M15.5 4 L7 12 L15.5 20' : 'M8.5 4 L17 12 L8.5 20'}
               stroke="#92400E"
@@ -55,14 +57,14 @@ const DriveButton: React.FC<{ dir: -1 | 1; disabled: boolean; onDrive: (dir: -1 
       </View>
     )}
   </Pressable>
-);
+  );
+};
 
 const driveStyles = {
-  base: { width: 42, height: 42 },
+  base: {},
   basePressed: { transform: [{ scale: 0.94 }] },
   face: {
     flex: 1,
-    borderRadius: 11,
     backgroundColor: '#f59e0b',
     borderWidth: 2,
     borderColor: '#fcd34d',
@@ -74,7 +76,9 @@ const driveStyles = {
 };
 
 /** Magnifier button: "-" shows both forts, "+" goes back to your own. */
-const ZoomButton: React.FC<{ zoomedOut: boolean; onPress: () => void }> = ({ zoomedOut, onPress }) => (
+const ZoomButton: React.FC<{ zoomedOut: boolean; onPress: () => void }> = ({ zoomedOut, onPress }) => {
+  const { s } = useResponsive();
+  return (
   <SoundPressable
     onPress={onPress}
     accessibilityRole="button"
@@ -82,9 +86,9 @@ const ZoomButton: React.FC<{ zoomedOut: boolean; onPress: () => void }> = ({ zoo
     hitSlop={6}
   >
     {({ pressed }) => (
-      <View style={[driveStyles.base, zoomStyles.base, pressed && driveStyles.basePressed]}>
-        <View style={[driveStyles.face, zoomedOut ? zoomStyles.faceOn : zoomStyles.face]}>
-          <Svg width={22} height={22} viewBox="0 0 28 28">
+      <View style={[driveStyles.base, { width: s(38), height: s(38) }, pressed && driveStyles.basePressed]}>
+        <View style={[driveStyles.face, { borderRadius: s(11) }, zoomedOut ? zoomStyles.faceOn : zoomStyles.face]}>
+          <Svg width={s(22)} height={s(22)} viewBox="0 0 28 28">
             <Path d="M17.5 17.5 L24 24" stroke="#075985" strokeWidth={7.5} strokeLinecap="round" />
             <Path d="M18.5 18.5 L24 24" stroke="#fbbf24" strokeWidth={4} strokeLinecap="round" />
             <Circle cx={11.5} cy={11.5} r={9.6} fill="#075985" />
@@ -101,10 +105,10 @@ const ZoomButton: React.FC<{ zoomedOut: boolean; onPress: () => void }> = ({ zoo
       </View>
     )}
   </SoundPressable>
-);
+  );
+};
 
 const zoomStyles = {
-  base: { width: 38, height: 38 },
   face: { backgroundColor: '#0284c7', borderColor: '#7dd3fc' },
   faceOn: { backgroundColor: '#16a34a', borderColor: '#86efac' },
 };
@@ -502,7 +506,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
       {goal && !state.winner && (
         <View style={[styles.goalChip, goal.ok ? styles.goalChipOn : styles.goalChipOff]} pointerEvents="none">
           <Text style={styles.goalChipText} numberOfLines={1}>{`${goal.ok ? '' : '✕ '}${goal.text}${goal.ok ? `  +${goal.coins}` : ''}`}</Text>
-          {goal.ok && <ResIcon name="coin" size={14} style={{ marginLeft: 3 }} />}
+          {goal.ok && <ResIcon name="coin" size={s(14)} style={{ marginLeft: s(3) }} />}
         </View>
       )}
 
