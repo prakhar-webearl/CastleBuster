@@ -273,7 +273,7 @@ export const RewardPopup: React.FC<RewardPopupProps> = ({ chest, tier = BODIES.l
         <View style={[styles.bottom, { bottom: s(12) }]}>
           <Rise delay={700 + count * 160} from={s(8)}>
             <TouchableOpacity onPress={onDone} activeOpacity={0.85} style={[styles.collect, { borderRadius: s(8) }]}>
-              <LinearGradient colors={['#A6F038', '#52C41A']} style={[styles.collectFill, { paddingHorizontal: s(44), paddingVertical: s(7) }]}>
+              <LinearGradient colors={['#BDF56C', '#76D944']} style={[styles.collectFill, { paddingHorizontal: s(44), paddingVertical: s(7) }]}>
                 <OutlineText style={{ fontSize: fs(18), color: '#FFFFFF', transform: [{ skewX: '6deg' }] }} strokeColor="#256B0B" strokeWidth={s(1.2)}>COLLECT</OutlineText>
               </LinearGradient>
             </TouchableOpacity>
@@ -331,5 +331,5 @@ const styles = StyleSheet.create({
   tileShine: { position: 'absolute', left: 0, right: 0, top: 0, height: '45%', backgroundColor: 'rgba(255,255,255,0.08)' },
   bottom: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   collect: { borderWidth: 2, borderColor: '#E4FFD0', overflow: 'hidden', transform: [{ skewX: '-6deg' }] },
-  collectFill: { borderBottomWidth: 3, borderBottomColor: '#2B7D0C' },
+  collectFill: { borderBottomWidth: 2, borderBottomColor: '#4FAE2A' },
 });

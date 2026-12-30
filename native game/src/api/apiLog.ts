@@ -1,5 +1,5 @@
 const MAX_TEXT = 400;
-const SECRET = /token|installkey/i;
+const SECRET = /token|installkey|password|email/i;
 
 const short = (value: unknown): string => {
   if (value === undefined) return '';

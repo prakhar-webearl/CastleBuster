@@ -8,7 +8,8 @@ import { AppText as Text, HudStrokeText as OutlineText } from './GameText';
 import { CastleIcon, ChestIcon, CoinIcon, GemIcon, ICON_IMAGES, KnightIcon, SwordsIcon, TrophyIcon, WoodIcon } from './MenuIcons';
 import { PowerIcon } from './PowerIcons';
 import { BATTLE_POWERS_ON, GemPack, PowerPack } from '../features/economy/gemShop';
-import { GemShopPopup, GemShopTab } from './GemShopPopup';
+import { ShopScreen, ShopTab } from './ShopScreen';
+import { Later } from './Later';
 import { ClaimStamp, FlyKey, RewardFlyLayer, useRewardFly, ViewNode } from './RewardFly';
 import { QuestReportPopup, ReportIcon } from './QuestReportPopup';
 import { RewardPopup } from './RewardPopup';
@@ -91,8 +92,8 @@ function ArtBadge({ kind, size }: { kind: 'up' | 'down'; size: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 32 32">
       <Circle cx={16} cy={16} r={15} fill="#FFFFFF" />
-      <Circle cx={16} cy={16} r={12.6} fill={up ? '#1C8A2A' : '#A81D16'} />
-      <Circle cx={16} cy={15} r={11.6} fill={up ? '#4FD13F' : '#FF5145'} />
+      <Circle cx={16} cy={16} r={12.6} fill={up ? '#3AA848' : '#A81D16'} />
+      <Circle cx={16} cy={15} r={11.6} fill={up ? '#74DF67' : '#FF5145'} />
       {up ? (
         <Path d="M16 6.6 L23.6 14.8 H19.4 V22.6 H12.6 V14.8 H8.4 Z" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={1.2} strokeLinejoin="round" />
       ) : (
@@ -188,7 +189,7 @@ function ClaimButton({ height, shine }: { height: number; shine: Animated.Value 
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
     >
       <View style={{ flex: 1, marginBottom: lip, borderRadius: radius * 0.75, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-        <LinearGradient colors={['#A6F75C', '#3DBB35']} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={['#BFFA88', '#62CF5B']} style={StyleSheet.absoluteFill} />
         <View style={{ position: 'absolute', left: 3, right: 3, top: 2, height: '36%', borderRadius: radius * 0.6, backgroundColor: 'rgba(255,255,255,0.32)' }} />
         <Animated.View
           style={{
@@ -203,7 +204,7 @@ function ClaimButton({ height, shine }: { height: number; shine: Animated.Value 
 }
 
 export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, daily, weekly, history, onClaimDaily, onClaimWeekly, onClaimBonus, onBonusCollected, powerInv, onBuyGemPack, onBuyPowerPack, onBack }) => {
-  const [shopOpen, setShopOpen] = useState<GemShopTab | null>(null);
+  const [shopOpen, setShopOpen] = useState<ShopTab | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const { s, fs } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
@@ -367,7 +368,7 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
     <TouchableOpacity
       activeOpacity={0.85}
       hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-      onPress={() => setShopOpen(key === 'wood' ? 'wood' : 'coins')}
+      onPress={() => setShopOpen(key)}
       accessibilityRole="button"
       accessibilityLabel={key === 'gems' ? 'Open the gem shop' : `Get more ${key}`}
     >
@@ -444,14 +445,14 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
         <View style={styles.section}>
           <OutlineText style={styles.refresh} strokeWidth={s(1)}>{`Refreshes in: ${timeLeft(nextMidnight(now), now)}`}</OutlineText>
           <View style={styles.sectionHead}><OutlineText style={styles.sectionTitle} strokeWidth={s(1.2)}>DAILY QUESTS</OutlineText></View>
-          {grid(daily.tasks, false)}
+          <Later>{grid(daily.tasks, false)}</Later>
         </View>
 
         {/* weekly */}
         <View style={styles.section}>
           <OutlineText style={styles.refresh} strokeWidth={s(1)}>{`Refreshes in: ${timeLeft(nextWeekAt(now), now)}`}</OutlineText>
           <View style={styles.sectionHead}><OutlineText style={styles.sectionTitle} strokeWidth={s(1.2)}>WEEKLY QUESTS</OutlineText></View>
-          {grid(weekly.tasks, true)}
+          <Later step={2}>{grid(weekly.tasks, true)}</Later>
         </View>
       </ScrollView>
 
@@ -459,7 +460,7 @@ export const QuestsScreen: React.FC<Props> = ({ coins, wood, gems, trophies, dai
         {chest && <RewardPopup chest look={chestLook} coins={chest.coins} wood={chest.wood} gems={chest.gems} cards={[]} onDone={collectChest} />}
       </Modal>
       {/* (never together with the chest: iOS shows only one Modal) */}
-      <GemShopPopup
+      <ShopScreen
         open={chest ? null : shopOpen}
         gems={gems}
         powerInv={powerInv}
@@ -483,7 +484,7 @@ const RAW_STYLES = StyleSheet.create({
   res: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   resPlus: {
     position: 'absolute', left: -3, bottom: -3, width: 14, height: 14, borderRadius: 7,
-    backgroundColor: '#2ED14B', borderWidth: 1.5, borderColor: '#B8F5C2', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#58DE70', borderWidth: 1.5, borderColor: '#B8F5C2', alignItems: 'center', justifyContent: 'center',
   },
   resPlusText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', lineHeight: 12 },
   resText: { color: '#FFFFFF', fontSize: 17 },
@@ -501,7 +502,7 @@ const RAW_STYLES = StyleSheet.create({
   tierName: { color: '#F5E2B8', fontSize: 10, fontWeight: '900', letterSpacing: 0.4 },
   homeBtn: {
     width: 94, height: 42, marginTop: 6, marginRight: -12, borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
-    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 3,
+    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 2,
     borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderBottomColor: '#090C12',
     overflow: 'hidden', transform: [{ skewX: '-10deg' }],
   },

@@ -1,6 +1,7 @@
 import React from 'react';
 import RimImage from './RimImage';
-import { Image, ImageSourcePropType, StyleProp, Text, View, ViewStyle } from 'react-native';
+import { Image, ImageSourcePropType, StyleProp, View, ViewStyle } from 'react-native';
+import { BuildSpot } from './BuildSpot';
 import BuildingFx, { getBuildRise } from './BuildingFx';
 import { DARK, InnerWall, Ledge } from './InnerWall';
 import PartImage from './PartImage';
@@ -10,6 +11,8 @@ import { RigBuildView } from '../features/castle/inProgress';
 import { getRigLayout, isRigTowerTopCell, RigBoxes, WAR_RIG_PLAYER_FLIP } from '../features/castle/warRigsConfig';
 import { RIG_BIG_TOWERS, RIG_CAP_ART_H, RIG_CAP_GEOM } from '../features/castle/rigCaps';
 
+/** The builder at work and his countdown stand over the "+" places next to them. */
+const WORKING = { zIndex: 3 } as const;
 const BRICK_TILE = require('../../assets/cars/rig_brick_tile.png');
 
 interface Props {
@@ -24,6 +27,8 @@ interface Props {
   onPressGhost?: (cell: number) => void;
   /** "+" slots the base is still too weak for: drawn locked (a tap still calls onPressGhost). */
   lockedGhosts?: number[];
+  /** "+" slots that can't be built right now (builder busy, no coins or wood): drawn grey. */
+  waitingGhosts?: number[];
   style?: StyleProp<ViewStyle>;
   /** Crew portraits seated inside boxes, keyed by box index. */
   occupants?: Record<number, ImageSourcePropType | undefined>;
@@ -89,7 +94,7 @@ export function getWarRigContainWidth(boxes: RigBoxes, maxW: number, maxH: numbe
 }
 
 /** The player's war rig: the tank hull with its deck boxes, assembled from part sprites. */
-export default function WarRigView({ boxes, width, onPressBox, selectedIndex, ghostCells, onPressGhost, lockedGhosts, style, occupants, showSeats, emptySeats, ledgeSeats, building, onLongPressBox, onPressOutBox, registerSeat }: Props) {
+export default function WarRigView({ boxes, width, onPressBox, selectedIndex, ghostCells, onPressGhost, lockedGhosts, waitingGhosts, style, occupants, showSeats, emptySeats, ledgeSeats, building, onLongPressBox, onPressOutBox, registerSeat }: Props) {
   const layout = getRigLayout(boxes, onPressGhost ? ghostCells ?? [] : []);
   const extraTop = 0;
   // a new piece is faded while it is built; an upgraded one stays solid in its old look
@@ -324,14 +329,14 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
           </>
         );
         if (!onPressBox) {
-          return hero || b || emptySeats || ledgeSeats ? <View key={`seat_${seat.cell}`} style={abs(seat)} pointerEvents="none">{inner}</View> : null;
+          return hero || b || emptySeats || ledgeSeats ? <View key={`seat_${seat.cell}`} style={[abs(seat), b && WORKING]} pointerEvents="none">{inner}</View> : null;
         }
         return (
           <TouchableOpacity
             key={`seat_${seat.cell}`}
             ref={registerSeat ? (v) => registerSeat(seat.cell, v as unknown as React.ComponentRef<typeof View> | null) : undefined}
             activeOpacity={0.8}
-            style={abs(seat)}
+            style={[abs(seat), b && WORKING]}
             onPress={() => onPressBox(seat.cell)}
             onLongPress={onLongPressBox ? () => onLongPressBox(seat.cell) : undefined}
             delayLongPress={260}
@@ -362,7 +367,7 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
             key={`tw_${cap.index}`}
             ref={registerSeat ? (v) => registerSeat(cap.topCell, v as unknown as React.ComponentRef<typeof View> | null) : undefined}
             activeOpacity={0.8}
-            style={abs(q)}
+            style={[abs(q), b && WORKING]}
             onPress={() => onPressBox(cap.topCell)}
             onLongPress={onLongPressBox ? () => onLongPressBox(cap.topCell) : undefined}
             delayLongPress={260}
@@ -371,59 +376,26 @@ export default function WarRigView({ boxes, width, onPressBox, selectedIndex, gh
             {inner}
           </TouchableOpacity>
         ) : (
-          <View key={`tw_${cap.index}`} pointerEvents="none" style={abs(q)}>
+          <View key={`tw_${cap.index}`} pointerEvents="none" style={[abs(q), b && WORKING]}>
             {inner}
           </View>
         );
       })}
-      {layout.ghosts.map((ghost) => lockedGhosts?.includes(ghost.cell) ? (
+      {layout.ghosts.map((ghost) => (
         <TouchableOpacity
           key={`ghost_${ghost.cell}`}
           activeOpacity={0.8}
           onPress={() => onPressGhost?.(ghost.cell)}
-          style={{
-            position: 'absolute',
-            left: ghost.x * k,
-            top: (ghost.y + extraTop) * k,
-            width: ghost.w * k,
-            height: ghost.h * k,
-            borderWidth: 2,
-            borderStyle: 'dashed',
-            borderColor: 'rgba(251,146,60,0.9)',
-            borderRadius: 6,
-            backgroundColor: 'rgba(15,23,42,0.35)',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
+          accessibilityRole="button"
+          accessibilityLabel="Build a War Rig piece"
+          style={{ position: 'absolute', left: ghost.x * k, top: (ghost.y + extraTop) * k, width: ghost.w * k, height: ghost.h * k }}
         >
-          <View style={{ width: '34%', aspectRatio: 1, borderRadius: 999, backgroundColor: '#64748B', borderWidth: 2, borderColor: '#FB923C', alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ fontSize: Math.max(8, ghost.w * k * 0.16) }}>🔒</Text>
-          </View>
-        </TouchableOpacity>
-      ) : (
-        <TouchableOpacity
-          key={`ghost_${ghost.cell}`}
-          activeOpacity={0.8}
-          onPress={() => onPressGhost?.(ghost.cell)}
-          style={{
-            position: 'absolute',
-            left: ghost.x * k,
-            top: (ghost.y + extraTop) * k,
-            width: ghost.w * k,
-            height: ghost.h * k,
-            borderWidth: 2,
-            borderStyle: 'dashed',
-            borderColor: 'rgba(255,255,255,0.85)',
-            borderRadius: 6,
-            backgroundColor: 'rgba(255,255,255,0.12)',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <View style={{ width: '34%', aspectRatio: 1, borderRadius: 999, backgroundColor: '#3ecf5c', borderWidth: 2, borderColor: '#1F7A2C', alignItems: 'center', justifyContent: 'center' }}>
-            <View style={{ position: 'absolute', width: '56%', height: '16%', backgroundColor: '#fff', borderRadius: 2 }} />
-            <View style={{ position: 'absolute', width: '16%', height: '56%', backgroundColor: '#fff', borderRadius: 2 }} />
-          </View>
+          <BuildSpot
+            w={ghost.w * k}
+            h={ghost.h * k}
+            btn={Math.min(ghost.w, ghost.h) * k * 0.47}
+            look={lockedGhosts?.includes(ghost.cell) ? 'locked' : waitingGhosts?.includes(ghost.cell) ? 'wait' : 'ready'}
+          />
         </TouchableOpacity>
       ))}
     </View>

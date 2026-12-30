@@ -6,6 +6,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Later } from './Later';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Polygon, Rect, Stop } from 'react-native-svg';
 import { accountId, useAccount } from '../store/accountStore';
@@ -116,6 +117,8 @@ const BADGE_ART: Record<ProfileBadgeId, any> = {
 const BadgeIcon = ({ id, size }: { id: ProfileBadgeId; size: number }) =>
   BADGE_ART[id] ? <Image source={BADGE_ART[id]} style={{ width: size, height: size }} resizeMode="contain" /> : <ResIcon name="castle" size={size} />;
 
+/** Face of the hero tiles: the game's dark button, a little lighter so dark heroes stay visible. */
+const HERO_BTN = ['#56648F', '#262E4C'] as const;
 const EMOTE_POOL = ['😈', '😂', '💀', '😭', '😡', '🔥', '😎', '👑', '💥', '🛡️', '⚔️', '🎉'];
 
 interface ProfileScreenProps {
@@ -206,7 +209,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </Svg>
       </View>)}
       {showEdit && (
-        <TouchableOpacity style={styles.editCornerBtn} onPress={() => setSubView('customize')}>
+        <TouchableOpacity style={styles.editCornerBtn} hitSlop={12} accessibilityLabel="Edit profile" onPress={() => setSubView('customize')}>
           <PencilSvg size={s(13)} />
         </TouchableOpacity>
       )}
@@ -351,7 +354,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     accessibilityRole="button"
                     accessibilityLabel={`Buy ${triedBanner.name} for ${triedBanner.gems} gems`}
                   >
-                    <LinearGradient colors={missingGems ? ['#5B6579', '#3A4254'] : ['#A6F038', '#52C41A']} style={styles.buyBtnFill}>
+                    <LinearGradient colors={missingGems ? ['#5B6579', '#3A4254'] : ['#BDF56C', '#76D944']} style={styles.buyBtnFill}>
                       <OutlineText style={styles.buyTxt} strokeWidth={1.4 * scale}>BUY</OutlineText>
                       <GemIcon size={s(18)} />
                       <OutlineText style={styles.buyTxt} strokeWidth={1.4 * scale}>{triedBanner.gems}</OutlineText>
@@ -503,7 +506,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             return (
               <View key={idx} style={[styles.emoteSlot, !av && styles.emoteSlotEmpty]}>
                 {av ? (
-                  <Image source={av.src} style={styles.heroBadgeImg} resizeMode="contain" />
+                  <>
+                    <LinearGradient colors={HERO_BTN} style={styles.heroBtnFace} pointerEvents="none" />
+                    <Image source={av.src} style={styles.heroBadgeImg} resizeMode="contain" />
+                  </>
                 ) : (
                   <Text style={styles.emoteEmptyPlus}>—</Text>
                 )}
@@ -536,6 +542,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     if (next.length > 0) onChangeProfile({ heroes: next });
                   }}
                 >
+                  <LinearGradient colors={HERO_BTN} style={styles.heroBtnFace} pointerEvents="none" />
                   <Image source={av.src} style={styles.heroPickImg} resizeMode="contain" />
                   {isSelected && (
                     <View style={styles.heroCheckBadge}>
@@ -590,7 +597,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </View>
 
         <View style={styles.emotesCard}>
-          <TouchableOpacity style={styles.editCornerBtn} onPress={() => setSubView('emotes')}>
+          <TouchableOpacity style={styles.editCornerBtn} hitSlop={12} accessibilityLabel="Choose heroes to show" onPress={() => setSubView('emotes')}>
             <PencilSvg size={s(13)} />
           </TouchableOpacity>
           <View style={styles.emotesRow}>
@@ -601,6 +608,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               const av = AVATAR_CHOICES.find((a) => a.id === id);
               return (
                 <View key={`${id}_${i}`} style={styles.emoteMini}>
+                  <LinearGradient colors={HERO_BTN} style={styles.heroBtnFace} pointerEvents="none" />
                   {av ? <Image source={av.src} style={styles.heroMiniImg} resizeMode="contain" /> : null}
                 </View>
               );
@@ -672,6 +680,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </View>
           </View>
 
+          <Later>
           <View style={styles.recordSection}>
             <OutlineText style={styles.recordTitle} strokeWidth={1.6 * scale}>BATTLE RECORD</OutlineText>
             <View style={styles.recordRow}>
@@ -777,6 +786,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <Text style={styles.dropArrow}>▼</Text>
             </View>
           </View>
+          </Later>
         </ScrollView>
       </View>
     </View>
@@ -793,7 +803,7 @@ const RAW_STYLES = {
   secLabel: { color: '#FFFFFF', fontSize: 16, letterSpacing: 0.6, marginBottom: 4 },
   bannerCard: {
     flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, paddingRight: 14,
-    borderRadius: 11, borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#0A1522',
+    borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#0A1522',
     transform: [{ skewX: '-6deg' }],
   },
   bannerInnerBevel: {
@@ -821,17 +831,18 @@ const RAW_STYLES = {
   bannerTrophy: { color: '#FFD23F', fontSize: 13 },
   emotesCard: {
     alignSelf: 'flex-start', width: '82%',
-    backgroundColor: 'rgba(10, 14, 30, 0.72)', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14,
+    backgroundColor: 'rgba(10, 14, 30, 0.72)', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 6,
     borderWidth: 1.5, borderColor: '#080B14', transform: [{ skewX: '-3deg' }],
   },
-  emotesRow: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 10, transform: [{ skewX: '3deg' }] },
+  emotesRow: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', columnGap: 5, rowGap: 16, paddingTop: 8, transform: [{ skewX: '3deg' }] },
   emoteMini: {
-    width: 46, height: 42, borderRadius: 8, backgroundColor: '#F8FAFC',
-    borderWidth: 1.5, borderColor: '#080B14',
-    justifyContent: 'center', alignItems: 'center', overflow: 'hidden',
+    width: 44, height: 40, borderRadius: 8, borderWidth: 1.5, borderColor: '#0A0C10', borderBottomWidth: 2.5, borderBottomColor: '#050608',
+    alignItems: 'center', justifyContent: 'flex-end', transform: [{ skewX: '-6deg' }],
   },
-  heroMiniImg: { width: 40, height: 40 },
-  heroBadgeImg: { width: 46, height: 46 },
+  heroBtnFace: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 6 },
+  // the hero stands on the tile and rises out of its top edge, like the icons on the home buttons
+  heroMiniImg: { width: 42, height: 46, transform: [{ skewX: '6deg' }] },
+  heroBadgeImg: { width: 56, height: 58, transform: [{ skewX: '6deg' }] },
   heroLockOverlay: {
     position: 'absolute', right: 2, top: 2,
     backgroundColor: 'rgba(15,23,42,0.75)', borderRadius: 6, padding: 2,
@@ -849,7 +860,7 @@ const RAW_STYLES = {
   homeBtn: {
     position: 'absolute', top: 6, right: -12, zIndex: 20,
     width: 86, height: 40, borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
-    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 3,
+    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 2,
     borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderBottomColor: '#090C12',
     overflow: 'hidden', transform: [{ skewX: '-10deg' }],
   },
@@ -868,7 +879,7 @@ const RAW_STYLES = {
   eqUnitsRow: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 10 },
   eqUnitCard: {
     width: 66, height: 86, borderRadius: 8, backgroundColor: '#FFFFFF',
-    padding: 2.5, borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#080B14',
+    padding: 2.5, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#080B14',
   },
   eqUnitFace: {
     flex: 1, borderRadius: 5, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
@@ -935,7 +946,7 @@ const RAW_STYLES = {
   badgeSlotOn: { backgroundColor: '#1D3F9E', borderColor: '#FACC15' },
   previewShieldPlus: { color: '#FFFFFF', fontSize: 13 },
   changeNameBtn: {
-    alignSelf: 'flex-start', borderRadius: 7, borderWidth: 1.5, borderBottomWidth: 3,
+    alignSelf: 'flex-start', borderRadius: 7, borderWidth: 1.5, borderBottomWidth: 2,
     borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderRightColor: '#090C12', borderBottomColor: '#090C12',
     overflow: 'hidden', transform: [{ skewX: '-8deg' }],
   },
@@ -946,7 +957,7 @@ const RAW_STYLES = {
     flex: 1, backgroundColor: '#0F172A', color: '#FFFFFF', fontSize: 14, borderRadius: 8,
     paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1, borderColor: '#38BDF8',
   },
-  nameSaveBtn: { backgroundColor: '#22C55E', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  nameSaveBtn: { backgroundColor: '#4DD681', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
   nameSaveTxt: { color: '#FFFFFF', fontSize: 11 },
   unlockWrap: { gap: 4, marginTop: 4 },
   unlockBox: {
@@ -955,7 +966,7 @@ const RAW_STYLES = {
   unlockHint: { color: '#CBD5E1', fontSize: 12, fontWeight: '700' },
   tabRow: { flexDirection: 'row', gap: 10 },
   tabBtn: {
-    flex: 1, borderRadius: 7, borderWidth: 1.5, borderBottomWidth: 3.5,
+    flex: 1, borderRadius: 7, borderWidth: 1.5, borderBottomWidth: 2.5,
     borderColor: '#2563EB', borderBottomColor: '#090C12',
     overflow: 'hidden', transform: [{ skewX: '-8deg' }],
   },
@@ -967,11 +978,11 @@ const RAW_STYLES = {
     width: 72, height: 72, borderRadius: 10, backgroundColor: '#1E293B',
     borderWidth: 2, borderColor: '#090C12', justifyContent: 'center', alignItems: 'center',
   },
-  avItemActive: { borderColor: '#22C55E', borderWidth: 2.5 },
+  avItemActive: { borderColor: '#4DD681', borderWidth: 2.5 },
   avItemLocked: { opacity: 0.48, backgroundColor: '#0F172A' },
   avCheckBadge: {
     position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 10,
-    backgroundColor: '#22C55E', borderWidth: 2, borderColor: '#0A0D14',
+    backgroundColor: '#4DD681', borderWidth: 2, borderColor: '#0A0D14',
     alignItems: 'center', justifyContent: 'center',
   },
   premDivider: {
@@ -1010,21 +1021,21 @@ const RAW_STYLES = {
   heroPickerBackBtn: {
     position: 'absolute', top: 6, right: -12, zIndex: 20,
     width: 86, height: 38, borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
-    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 3,
+    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 2,
     borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderBottomColor: '#090C12',
     overflow: 'hidden', transform: [{ skewX: '-10deg' }],
   },
   heroHeaderCenter: { alignItems: 'center', gap: 4, marginTop: 2 },
   heroMainTitle: { color: '#FFFFFF', fontSize: 27, letterSpacing: 1.2 },
   emoteSub: { color: '#E2E8F0', fontSize: 13 },
-  emoteEquippedRow: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 2 },
+  emoteEquippedRow: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 10 },
   emoteSlot: {
-    width: 64, height: 52, borderRadius: 10, backgroundColor: '#FFFFFF',
-    justifyContent: 'center', alignItems: 'center', borderWidth: 2.5, borderColor: '#0A0D14',
-    transform: [{ skewX: '-6deg' }],
+    width: 64, height: 50, borderRadius: 10, borderWidth: 1.5, borderColor: '#0A0C10', borderBottomWidth: 2.5, borderBottomColor: '#050608',
+    justifyContent: 'flex-end', alignItems: 'center', transform: [{ skewX: '-6deg' }],
   },
   emoteSlotEmpty: {
     backgroundColor: 'rgba(15, 23, 42, 0.55)', borderColor: 'rgba(148, 163, 184, 0.4)', borderStyle: 'dashed',
+    borderBottomWidth: 2, borderBottomColor: 'rgba(148, 163, 184, 0.4)', justifyContent: 'center',
   },
   emoteEmptyPlus: { color: 'rgba(148, 163, 184, 0.55)', fontSize: 16, fontWeight: '900' },
   emotePoolBox: {
@@ -1032,18 +1043,17 @@ const RAW_STYLES = {
     paddingVertical: 14, paddingHorizontal: 20, alignItems: 'center', gap: 12,
   },
   heroPoolTitle: { color: '#FFFFFF', fontSize: 15, letterSpacing: 0.4 },
-  emotePoolGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 14, paddingVertical: 6 },
+  emotePoolGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 12, rowGap: 22, paddingTop: 16, paddingBottom: 10, paddingHorizontal: 6 },
   heroPickTile: {
-    width: 68, height: 56, borderRadius: 10, backgroundColor: '#FFFFFF',
-    borderWidth: 2.5, borderColor: '#0A0D14', alignItems: 'center', justifyContent: 'center',
-    transform: [{ skewX: '-6deg' }],
+    width: 68, height: 54, borderRadius: 10, borderWidth: 1.5, borderColor: '#0A0C10', borderBottomWidth: 2.5, borderBottomColor: '#050608',
+    alignItems: 'center', justifyContent: 'flex-end', transform: [{ skewX: '-6deg' }],
   },
-  heroPickTileLocked: { opacity: 0.48, backgroundColor: '#94A3B8', borderColor: '#1E293B' },
-  heroPickTileActive: { borderColor: '#22C55E', borderWidth: 3 },
-  heroPickImg: { width: 46, height: 46, transform: [{ skewX: '6deg' }] },
+  heroPickTileLocked: { opacity: 0.45 },
+  heroPickTileActive: { borderColor: '#4DD681', borderBottomColor: '#15803D' },
+  heroPickImg: { width: 56, height: 60, transform: [{ skewX: '6deg' }] },
   heroCheckBadge: {
     position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 10,
-    backgroundColor: '#22C55E', borderWidth: 2, borderColor: '#0A0D14',
+    backgroundColor: '#4DD681', borderWidth: 2, borderColor: '#0A0D14',
     alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '6deg' }],
   },
   heroCheckTxt: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },

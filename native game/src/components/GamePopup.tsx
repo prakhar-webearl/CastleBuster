@@ -6,7 +6,7 @@ import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { HudStrokeText as OutlineText } from './GameText';
 import { TouchableOpacity } from './SoundTouchable';
 
-const GREEN = { colors: ['#A6F038', '#52C41A'], lip: '#2B7D0C' } as const;
+const GREEN = { colors: ['#BDF56C', '#76D944'], lip: '#4FAE2A' } as const;
 const RED = { colors: ['#FF7A5C', '#D9352B'], lip: '#8E1A14' } as const;
 interface PopupButton { text: string; onPress: () => void; look: typeof GREEN | typeof RED }
 
@@ -56,7 +56,7 @@ const MessageCard: React.FC<{ title: string; message: string; buttons: PopupButt
           {buttons.map(({ text, onPress, look }) => (
             <TouchableOpacity key={text} style={styles.btn} onPress={onPress} activeOpacity={0.88} accessibilityRole="button" accessibilityLabel={text}>
               <LinearGradient colors={look.colors} style={[styles.btnFill, { borderBottomColor: look.lip }]}>
-                <OutlineText style={styles.btnText} strokeWidth={s(1.4)} numberOfLines={1}>{text}</OutlineText>
+                <OutlineText style={styles.btnText} strokeWidth={s(1)} numberOfLines={1}>{text}</OutlineText>
               </LinearGradient>
             </TouchableOpacity>
           ))}
@@ -120,7 +120,7 @@ const RAW_STYLES = StyleSheet.create({
   tab: {
     position: 'absolute', top: 0, zIndex: 2, minWidth: 160, height: 36, paddingHorizontal: 22,
     backgroundColor: '#060810', borderTopLeftRadius: 10, borderTopRightRadius: 10,
-    borderWidth: 2, borderBottomWidth: 0, borderColor: '#04060B',
+    borderWidth: 1.5, borderBottomWidth: 0, borderColor: '#04060B',
     alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-6deg' }],
   },
   tabText: { fontSize: 18, color: '#FFFFFF', transform: [{ skewX: '6deg' }] },
@@ -131,13 +131,13 @@ const RAW_STYLES = StyleSheet.create({
   buttons: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'center', gap: 14 },
   btn: {
     width: 160, height: 50, borderRadius: 8, overflow: 'hidden',
-    borderWidth: 2, borderBottomWidth: 4, borderColor: '#080B14', transform: [{ skewX: '-6deg' }],
+    borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#080B14', transform: [{ skewX: '-6deg' }],
   },
-  btnFill: { flex: 1, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3 },
+  btnFill: { flex: 1, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2 },
   btnText: { fontSize: 17, color: '#FFFFFF', transform: [{ skewX: '6deg' }] },
   close: {
     position: 'absolute', top: 12, right: -20, width: 38, height: 38, borderRadius: 8, zIndex: 3,
-    backgroundColor: '#252B3D', borderWidth: 2, borderBottomWidth: 3.5,
+    backgroundColor: '#252B3D', borderWidth: 1.5, borderBottomWidth: 2.5,
     borderColor: '#060810', borderTopColor: '#4A5678',
     transform: [{ skewX: '-6deg' }], alignItems: 'center', justifyContent: 'center',
   },

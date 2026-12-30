@@ -1,5 +1,6 @@
 import { arenasForMode, GameMode, getAllRewards, getArenaForTrophies, getMadmaxArenaNumber, MADMAX_UNLOCK_TROPHIES } from '../features/arenas/arenaRules';
 import { bestUnits } from '../features/battleRecord';
+import { castleJobs } from '../features/castle/arenaBuilders';
 import { getCastleLevel } from '../features/castle/castleRules';
 import { getRigLevel, rigPieceCount } from '../features/castle/warRigsConfig';
 import { heroCardId } from '../features/units/heroCards';
@@ -40,6 +41,8 @@ export interface PlayerProgress {
   coins: number;
   wood: number;
   gems: number;
+  /** The castle's builder. Times in ms: `upgradeEndsAt` = going up a level, `busyUntil` = that or a block (null = free). */
+  builder: { level: number; upgradeEndsAt: number | null; busyUntil: number | null };
   castle: ModeProgress;
   madmax: ModeProgress;
 }
@@ -49,7 +52,7 @@ export function playerProgress(): PlayerProgress {
   const { trophies, bestTrophies, gameMode, battlesPlayed, winStreak, record } = usePlayer.getState();
   const { coins, wood, gems } = useWallet.getState();
   const { ownedUnits, pendingCards } = useHeroes.getState();
-  const { playerCastle, warRigBoxes } = useCastle.getState();
+  const { playerCastle, warRigBoxes, builderLevel, builderUpgrade } = useCastle.getState();
   // (as on the map: the road card of a hero the player has counts as collected)
   const claimed = new Set([...useQuests.getState().claimedRewardIds, ...ownedUnits.map((u) => heroCardId(u.defId))]);
 
@@ -79,10 +82,14 @@ export function playerProgress(): PlayerProgress {
     };
   };
 
+  const now = Date.now();
+  const upgradeEndsAt = builderUpgrade && builderUpgrade.end > now ? builderUpgrade.end : null;
+  const busyUntil = Math.max(upgradeEndsAt ?? 0, ...castleJobs(playerCastle, now).map((c) => c.buildEndsAt!)) || null;
   const { wins, losses, bestStreak, playSec } = record;
   return {
     record: { wins, losses, bestStreak, playSec, bestUnits: bestUnits(record, 5) },
     mode: gameMode, trophies, bestTrophies, battles: battlesPlayed, winStreak, coins, wood, gems,
+    builder: { level: builderLevel, upgradeEndsAt, busyUntil },
     castle: modeProgress('castle'),
     madmax: modeProgress('madmax'),
   };

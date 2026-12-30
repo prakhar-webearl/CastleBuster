@@ -3,6 +3,7 @@ import { HeroTrainFx, TrainBar, TrainCardFx } from './HeroTrainFx';
 import { paintedBgFor } from '../features/arenas/paintedBackgrounds';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Modal, PanResponder, ScrollView, View } from 'react-native';
+import { Later } from './Later';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { heroPerkText } from '../features/units/heroPerks';
 import { getThrowInfo } from '../features/units/throwTypes';
@@ -210,6 +211,14 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
 
   const [selectedUnitId, setSelectedUnitId] = useState<AmmoType | null>(initialHero);
+  // Opened from a card: for a moment touches do nothing, or the second tap of a double tap on the
+  // card would press whatever button of this page lies under it (UNEQUIP, UPGRADE).
+  const [tapGuard, setTapGuard] = useState(initialHero ? 1 : 0);
+  useEffect(() => {
+    if (!tapGuard) return;
+    const t = setTimeout(() => setTapGuard(0), 350);
+    return () => clearTimeout(t);
+  }, [tapGuard]);
   // TRY: practice match with the hero shown in the detail panel
   const [tryHero, setTryHero] = useState<AmmoType | null>(null);
   const [pickingSlotIdx, setPickingSlotIdx] = useState<number | null>(null);
@@ -262,6 +271,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   const selectUnit = (unitId: AmmoType) => {
     setShowUpgradeModal(false);
     setNoticeMsg(null);
+    setMoveSlot(null);
     setSelectedUnitId(unitId);
   };
 
@@ -444,12 +454,32 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   };
 
   // Castle: a crew slot IS a block (SLOT_COORDS), shown at the same place as in battle.
-  /** Crew tiles: the rooms there are first, floor by floor from the left, then the ones to build. */
+  /** Rooms in filling order: the ones there are first, floor by floor from the left, then the ones to build. */
   const seatOrder = SLOT_COORDS.map((_, i) => i).sort((a, b) => {
     const [p, q] = [SLOT_COORDS[a], SLOT_COORDS[b]];
     const missing = (c: typeof p) => (getCastleCell(castle, c.col, c.row) ? 0 : 1);
     return missing(p) - missing(q) || p.row - q.row || p.col - q.col;
   });
+  // EQUIPPED CREW is only the list of who is in the crew. Where a hero stands is changed on the
+  // castle / tank alone, so a tile's place here says nothing about a seat: heroes first, in a fixed
+  // order that moving them does not change, then the locked places. Free places have no tile: a hero
+  // is equipped from its details, or by tapping an empty spot on the castle / tank.
+  const crewTiles = (() => {
+    const slots = isRig
+      // Rig: one tile per box plus one locked "Add Rig Box" tile. Castle: one per block
+      ? Array.from({ length: Math.min(RIG_CREW_SLOTS, Math.max(6, rigBoxTotal + 1)) }, (_, i) => i)
+      : seatOrder;
+    const isOpen = (i: number) => getSlotUnlockState(i, castle, rigBoxCount).status === 'open';
+    const heroAt = (i: number) => ownedUnits.find((u) => u.defId === equippedIds[i])?.defId;
+    const open = slots.filter(isOpen);
+    return {
+      heroes: open.filter(heroAt).sort((a, b) => ALL_HERO_IDS.indexOf(heroAt(a)!) - ALL_HERO_IDS.indexOf(heroAt(b)!)),
+      free: open.filter((i) => !heroAt(i)),
+      locked: slots.filter((i) => !isOpen(i)),
+    };
+  })();
+  /** Where a newly equipped hero goes: the first free seat (-1: crew full). */
+  const freeSeat = crewTiles.free[0] ?? -1;
   // The same castle as on the home screen, as big as its panel allows (down to the waterline).
   const castleShip = getShip(castle);
   const castleTall = castleShip.water - getCastleTop(castle) + 8;
@@ -506,9 +536,6 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
   const selectedCost = selectedOwned ? getUpgradeCost(selectedOwned.level) : null;
   const selectedUpgradeAvailable = selectedOwned ? canUpgradeUnit(selectedOwned, coins) : false;
   const selectedEquipIndex = selectedOwned ? equippedIds.indexOf(selectedOwned.defId) : -1;
-  const selectedOpenSlot = selectedOwned
-    ? equippedIds.findIndex((id, i) => id === null && getSlotUnlockState(i, castle, rigBoxCount).status === 'open')
-    : -1;
   const selectedUnlock = selectedUnitId ? getHeroUnlockRequirement(selectedUnitId) : null;
   const selectedFits = selectedUnitId ? fitsWorld(selectedUnitId) : true;
   const selectedCanBuy = selectedUnitId && selectedFits ? canBuyHero(selectedUnitId, ownedUnits, coins, isHeroCardClaimed(selectedUnitId, claimedIds)) : false;
@@ -646,6 +673,15 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         </View>
       </TouchableOpacity>
     );
+  };
+
+  /** The hero tiles a few at a time, from the top: all at once kept the page from opening. */
+  const inSteps = (ids: AmmoType[], first: number) => {
+    const parts: React.ReactNode[] = [];
+    for (let i = 0; i < ids.length; i += 7) {
+      parts.push(<Later key={i} step={first + i / 7}>{ids.slice(i, i + 7).map(renderHeroTile)}</Later>);
+    }
+    return parts;
   };
 
   // beside an open hero the crew panel is slim: its title takes the size that stops before the home button
@@ -828,7 +864,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                       : selectedOwned && selectedCost ? `${selectedOwned.cards}/${selectedCost.cards}` : 'LOCKED'}
                   </OutlineText>
                   <Svg style={styles.heroCardArrow} width={s(32)} height={s(36)} viewBox="0 0 32 36">
-                    <Path d="M16 2 L30 17 H23 V33 H9 V17 H2 Z" fill="#2F8F12" stroke="#070A18" strokeWidth={3} strokeLinejoin="round" />
+                    <Path d="M16 2 L30 17 H23 V33 H9 V17 H2 Z" fill="#4CAA30" stroke="#070A18" strokeWidth={3} strokeLinejoin="round" />
                     <Path d="M16 3.6 L27.2 15.6 H21.5 V28.5 H10.5 V15.6 H4.8 Z" fill="#7BE52A" />
                   </Svg>
                 </View>
@@ -842,15 +878,15 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                     activeOpacity={0.86}
                     onPress={handlePrimaryAction}
                   >
-                    <FlatFill colors={['#7BE01E', '#5CC40C']} style={styles.heroUpgradeFill}>
+                    <FlatFill colors={['#9BEB52', '#7FD93C']} style={styles.heroUpgradeFill}>
                       {selectedCardReady ? (
-                        <OutlineText strokeWidth={s(1.6)} style={styles.heroUpgradeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>Claim Card</OutlineText>
+                        <OutlineText strokeWidth={s(1)} style={styles.heroUpgradeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>Claim Card</OutlineText>
                       ) : !selectedOwned && selectedFits && selectedClaimed ? (
                         <IconLabel icon="coin" size={s(16)} before="Unlock" textStyle={styles.heroUpgradeText} TextComponent={GameText} numberOfLines={1}>
                           {selectedUnlock?.unlockCoins ?? 0}
                         </IconLabel>
                       ) : (
-                        <OutlineText strokeWidth={s(1.6)} style={styles.heroUpgradeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+                        <OutlineText strokeWidth={s(1)} style={styles.heroUpgradeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
                           {isTraining
                             ? 'Speed Up'
                             : selectedOwned
@@ -931,7 +967,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                 ))}
                 </View>
 
-                {/* Equip / position controls */}
+                {/* Equip / unequip */}
                 {selectedOwned && !selectedFits ? (
                   <View style={styles.equipOff}>
                     <IconLabel icon="lock" size={s(13)} textStyle={styles.equipCtaText} TextComponent={GameText}>
@@ -948,13 +984,13 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                     >
                       <GameText style={styles.equipCtaText}>UNEQUIP</GameText>
                     </TouchableOpacity>
-                  ) : selectedOpenSlot >= 0 ? (
+                  ) : freeSeat >= 0 ? (
                     <TouchableOpacity
                       style={styles.equipCta}
-                      onPress={() => onEquipSlot(selectedOpenSlot, selectedOwned.defId)}
+                      onPress={() => onEquipSlot(freeSeat, selectedOwned.defId)}
                       activeOpacity={0.86}
                     >
-                      <GameText style={styles.equipCtaText}>EQUIP TO SLOT {selectedOpenSlot + 1}</GameText>
+                      <GameText style={styles.equipCtaText}>EQUIP</GameText>
                     </TouchableOpacity>
                   ) : (
                     <View style={styles.equipOff}>
@@ -969,8 +1005,8 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
             {/* Description bubble */}
             <View style={styles.descBubble}>
               {/* green splinters sticking out behind the corners */}
-              <Svg style={styles.descSpikesL} width={s(70)} height={s(26)} viewBox="0 0 70 26"><Polygon points="0,8 40,0 26,9 70,14 10,26 0,20" fill="#14E01A" /></Svg>
-              <Svg style={styles.descSpikesR} width={s(96)} height={s(26)} viewBox="0 0 96 26"><Polygon points="0,18 46,6 40,12 74,0 96,9 88,26 20,26" fill="#14E01A" /></Svg>
+              <Svg style={styles.descSpikesL} width={s(70)} height={s(26)} viewBox="0 0 70 26"><Polygon points="0,8 40,0 26,9 70,14 10,26 0,20" fill="#4FEA54" /></Svg>
+              <Svg style={styles.descSpikesR} width={s(96)} height={s(26)} viewBox="0 0 96 26"><Polygon points="0,18 46,6 40,12 74,0 96,9 88,26 20,26" fill="#4FEA54" /></Svg>
               <View style={styles.descBg} />
               <View style={styles.descIconWrap}>
                 <Image source={HERO_ICONS[selectedUnitId]} style={styles.descIcon} resizeMode="contain" />
@@ -1185,11 +1221,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.rightScroll}>
           <View style={styles.cardGrid}>
-            {Array.from({
-              // Rig: one tile per box plus one locked "Add Rig Box" tile. Castle: one per block
-              length: isRig ? Math.min(RIG_CREW_SLOTS, Math.max(6, rigBoxTotal + 1)) : CASTLE_HERO_SLOTS,
-            }).map((_, n) => {
-              const idx = isRig ? n : seatOrder[n];
+            {[...crewTiles.heroes, ...crewTiles.locked].map((idx) => {
               const unlock = getSlotUnlockState(idx, castle, rigBoxCount);
               const unitId = equippedIds[idx];
               const owned = unitId ? ownedUnits.find((u) => u.defId === unitId) : null;
@@ -1214,21 +1246,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                 );
               }
 
-              if (!owned) {
-                return (
-                  <TouchableOpacity
-                    key={`slot-${idx}`}
-                    style={styles.emptyTile}
-                    onPress={() => setPickingSlotIdx(idx)}
-                    activeOpacity={0.82}
-                  >
-                    <View style={styles.emptyPlusDisc}>
-                      <GameText style={styles.emptyPlus}>+</GameText>
-                    </View>
-                    <GameText style={styles.emptyLabel}>Equip</GameText>
-                  </TouchableOpacity>
-                );
-              }
+              if (!owned) return null;
 
               const cost = getUpgradeCost(owned.level);
               const upgradable = canUpgradeUnit(owned, coins);
@@ -1236,7 +1254,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
               const training = heroTraining?.id === owned.defId;
               return (
                 <TouchableOpacity
-                  key={`slot-${idx}`}
+                  key={owned.defId}
                   style={[styles.unitCard, selectedUnitId === owned.defId && styles.unitCardSelected]}
                   onPress={() => selectUnit(owned.defId)}
                   activeOpacity={0.88}
@@ -1291,7 +1309,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
 
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.collRow, { flexDirection: 'row', flexWrap: 'wrap', paddingBottom: 14 }]}>
             {/* (heroes already in the crew show up top in EQUIPPED CREW, not here again) */}
-            {ALL_HERO_IDS.filter((id) => fitsWorld(id) && !inBattle(id)).map(renderHeroTile)}
+            {inSteps(ALL_HERO_IDS.filter((id) => fitsWorld(id) && !inBattle(id)), 1)}
           </ScrollView>
 
           {/* Heroes of the other world: shown, but they cannot be used here. */}
@@ -1300,7 +1318,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
             <GameText style={styles.otherBandText}>{isRig ? 'CASTLE HEROES  •  NOT FOR MAD MAX' : 'MAD MAX HEROES  •  NOT FOR CASTLE'}</GameText>
           </View>
           <View style={[styles.collRow, { flexDirection: 'row', flexWrap: 'wrap', paddingBottom: 14 }]}>
-            {ALL_HERO_IDS.filter((id) => !fitsWorld(id)).map(renderHeroTile)}
+            {inSteps(ALL_HERO_IDS.filter((id) => !fitsWorld(id)), 5)}
           </View>
         </ScrollView>
       </LinearGradient>
@@ -1355,7 +1373,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         <View style={styles.modalBackdrop}>
           <PopupFrame title="Equip Unit" width={480} onClose={() => setPickingSlotIdx(null)}>
             <OutlineText style={styles.pickHint} strokeWidth={s(1.1)}>
-              {`Pick a hero for slot ${pickingSlotIdx !== null ? pickingSlotIdx + 1 : ''}`}
+              {worldOwned.some((u) => !equippedIds.includes(u.defId)) ? 'Pick a hero to equip' : 'All your heroes are in the crew. Win trophies to unlock more!'}
             </OutlineText>
             <ScrollView style={styles.modalScroll} contentContainerStyle={styles.pickGrid} showsVerticalScrollIndicator={false}>
               {worldOwned.map((u) => {
@@ -1401,8 +1419,12 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
         onClaim={() => []}
         onOpenUnits={() => {}}
         onClose={() => setShowCardsModal(false)}
-        onPickHero={selectUnit}
+        onPickHero={(id) => {
+          selectUnit(id);
+          setTapGuard((n) => n + 1);
+        }}
       />
+      {tapGuard > 0 && <View style={styles.tapGuard} onStartShouldSetResponder={() => true} />}
     </View>
   );
 };
@@ -1412,6 +1434,7 @@ const RAW_STYLES = {
   root: { flex: 1, flexDirection: 'row', backgroundColor: '#161C42' },
   fillAbs: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   tileFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  tapGuard: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 8001, elevation: 8001 },
 
   // ================= LEFT PANE =================
   leftPane: { flex: 0.46, overflow: 'hidden', paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6 },
@@ -1432,7 +1455,7 @@ const RAW_STYLES = {
   upgradeBtnDim: { opacity: 0.72 },
 
   equipCta: {
-    paddingVertical: 6, borderRadius: 7, backgroundColor: '#1C86F2', borderWidth: 2, borderColor: '#070A18', borderBottomWidth: 4,
+    paddingVertical: 6, borderRadius: 7, backgroundColor: '#1C86F2', borderWidth: 1.5, borderColor: '#070A18', borderBottomWidth: 2.5,
     alignItems: 'center', transform: [{ skewX: '-5deg' }],
   },
   equipCtaRed: { backgroundColor: '#E2332B' },
@@ -1456,7 +1479,7 @@ const RAW_STYLES = {
   // runs off the left edge, like the home button off the right one
   heroBackBtn: {
     width: 88, height: 40, marginLeft: -22, paddingLeft: 12, borderRadius: 6, overflow: 'hidden',
-    transform: [{ skewX: '-8deg' }], borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#070A18',
+    transform: [{ skewX: '-8deg' }], borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#070A18',
     justifyContent: 'center', alignItems: 'center',
   },
   heroPill: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 32, paddingRight: 12 },
@@ -1477,7 +1500,7 @@ const RAW_STYLES = {
   nameLvl: { color: '#FFFFFF', fontSize: 13.5, lineHeight: 17 },
   nameTags: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   nameTag: { paddingHorizontal: 6, borderRadius: 4, transform: [{ skewX: '-8deg' }] },
-  nameTagOn: { backgroundColor: '#2E8B3A' },
+  nameTagOn: { backgroundColor: '#4BAE58' },
   nameTagOff: { backgroundColor: '#9A6A10' },
   nameTagWarn: { backgroundColor: '#B8322A' },
   nameTagText: { color: '#FFFFFF', fontSize: 9.5, lineHeight: 14, letterSpacing: 0.5 },
@@ -1509,7 +1532,7 @@ const RAW_STYLES = {
     backgroundColor: '#12183A', borderWidth: 2, borderColor: '#070A18', justifyContent: 'center', alignItems: 'center',
   },
   heroTrainFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 2, overflow: 'hidden' },
-  heroCardFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 2, backgroundColor: '#69D016', borderBottomWidth: 3, borderBottomColor: '#4AA50A' },
+  heroCardFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 2, backgroundColor: '#8ADF45', borderBottomWidth: 3, borderBottomColor: '#69BE33' },
   heroCardText: { color: '#FFFFFF', fontSize: 14 },
   heroCardArrow: { position: 'absolute', left: -20, top: -9 },
   // fills the column: the green button takes what TRY leaves, so nothing is cut at the edge
@@ -1518,7 +1541,7 @@ const RAW_STYLES = {
     flex: 1, minWidth: 0, borderRadius: 7, overflow: 'hidden', transform: [{ skewX: '-5deg' }],
     borderWidth: 2, borderColor: '#070A18',
   },
-  heroUpgradeFill: { paddingVertical: 5, paddingHorizontal: 8, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 4, borderBottomColor: '#3A8D06' },
+  heroUpgradeFill: { paddingVertical: 5, paddingHorizontal: 8, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: '#58AE28' },
   heroUpgradeText: { color: '#FFFFFF', fontSize: 18, letterSpacing: 0.3 },
 
   heroStatsCol: { flex: 0.95, gap: 8, justifyContent: 'center' },
@@ -1552,7 +1575,7 @@ const RAW_STYLES = {
   rightTitle: { color: '#FFFFFF', fontSize: 20, letterSpacing: 0.3 },
   homeBtn: {
     width: 86, height: 40, marginTop: -2, marginRight: -18, borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
-    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 3,
+    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 2,
     borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderBottomColor: '#090C12',
     overflow: 'hidden', transform: [{ skewX: '-10deg' }],
   },
@@ -1564,7 +1587,7 @@ const RAW_STYLES = {
   cardGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingLeft: 4 },
   unitCard: {
     width: 84, height: 112, borderRadius: 9, backgroundColor: '#FFFFFF',
-    padding: 3, borderWidth: 2, borderBottomWidth: 4, borderColor: '#080B14',
+    padding: 3, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#080B14',
   },
   unitCardSelected: { borderColor: '#35C8FF' },
   cardFace: {
@@ -1586,7 +1609,7 @@ const RAW_STYLES = {
     backgroundColor: '#1A1E2E', borderWidth: 1.5, borderColor: '#080B14',
     overflow: 'hidden', justifyContent: 'center', alignItems: 'center',
   },
-  cardBarFillGreen: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#6CD91A' },
+  cardBarFillGreen: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#8DE64C' },
   cardBarCount: { color: '#FFFFFF', fontSize: 10.5 },
   cardUpArrow: {
     position: 'absolute', bottom: 2, left: -3, zIndex: 5,
@@ -1599,18 +1622,6 @@ const RAW_STYLES = {
   },
   lockReason: { color: '#FFFFFF', fontSize: 10, textAlign: 'center', lineHeight: 12 },
   lockHint: { color: '#FFD24A', fontSize: 7.5, letterSpacing: 0.4 },
-  emptyTile: {
-    width: 84, height: 112, borderRadius: 8, backgroundColor: 'rgba(15, 20, 38, 0.72)',
-    borderWidth: 2, borderColor: '#4A6294', borderStyle: 'dashed',
-    justifyContent: 'center', alignItems: 'center',
-  },
-  emptyPlusDisc: {
-    width: 36, height: 36, borderRadius: 18, marginBottom: 3,
-    backgroundColor: '#FFC21A', borderWidth: 1.5, borderColor: '#060812',
-    justifyContent: 'center', alignItems: 'center',
-  },
-  emptyPlus: { color: '#FFFFFF', fontSize: 22, lineHeight: 24 },
-  emptyLabel: { color: '#E2EFF4', fontSize: 9 },
 
   band: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
@@ -1628,7 +1639,7 @@ const RAW_STYLES = {
   collRow: { gap: 8, paddingVertical: 8, paddingRight: 6, paddingLeft: 4 },
   collTile: {
     width: 84, height: 108, borderRadius: 9, backgroundColor: '#FFFFFF',
-    padding: 3, borderWidth: 2, borderBottomWidth: 4, borderColor: '#080B14',
+    padding: 3, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#080B14',
   },
   collFace: {
     width: '100%', height: '100%', borderRadius: 5, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
@@ -1645,7 +1656,7 @@ const RAW_STYLES = {
   collTopTag: { position: 'absolute', top: 2, left: 0, right: 0, alignItems: 'center' },
   collTopTagText: { color: '#FFFFFF', fontSize: 10.5, letterSpacing: 0.3 },
   collTileEquipped: { borderColor: '#4ADE80' },
-  collFootEquipped: { backgroundColor: '#26A83A' },
+  collFootEquipped: { backgroundColor: '#4BBF5D' },
   otherBand: {
     flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6,
     borderRadius: 4, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: '#060810',

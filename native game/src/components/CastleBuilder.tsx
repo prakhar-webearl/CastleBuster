@@ -19,7 +19,6 @@ import { canUpgradeCastle, canUpgradeRig } from '../features/castle/jobsLeft';
 import { buildFinishGems, buildSeconds, BUILD_WEIGHT, formatBuildTime } from '../features/castle/buildTimes';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
-import { FlatFill } from './FlatFill';
 import { AppText as Text, GameText, HudStrokeText as OutlineText } from './GameText';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import castleConfig from '../features/castle/castleConfig.json';
@@ -65,26 +64,35 @@ import {
 } from '../features/castle/warRigsConfig';
 import WarRigView, { getWarRigFitWidth } from './WarRigView';
 import { currentRig, RigBuildJob, rigBuildViews } from '../features/castle/inProgress';
-import { GemShopPopup, GemShopTab } from './GemShopPopup';
+import { ShopScreen, ShopTab } from './ShopScreen';
 import { GemPack, PowerPack } from '../features/economy/gemShop';
 import CastleView, { CASTLE_ART, getBlockArt, getCastleSpace, getHullArt } from './CastleView';
 import { ArenaPreset, BlockMaterial, CastleCell } from '../types/game';
 import { NATIVE_DRIVER } from '../utils/animation';
-import { ARENA_BUILDER_COUNT, ARENA_BUILDER_GEMS, ARENA_BUILDER_NAMES, castleJobs, freeArenaBuilder } from '../features/castle/arenaBuilders';
-import { IconLabel, ResIcon } from './MenuIcons';
+import { BUILDER_LEVELS, BUILDER_MAX_LEVEL, BuilderUpgrade, builderSeconds, castleJobs } from '../features/castle/arenaBuilders';
+import { BuilderLevelUp } from './BuilderLevelUp';
+import { BuilderPopup } from './BuilderPopup';
+import { TrainBar, TrainCardFx } from './HeroTrainFx';
+import { ICON_IMAGES, IconLabel, ResIcon } from './MenuIcons';
 import { formatAmount } from '../utils/formatAmount';
 
 const CASTLE_UI_ICONS = {
   castleUp: require('../../assets/castle_icons/castle_up.png'),
   tierWood: require('../../assets/castle_icons/tier_wood.png'),
   armorUp: require('../../assets/castle_icons/armor_up.png'),
-  hammer: require('../../assets/castle_icons/hammer_badge.png'),
+  speed: require('../../assets/profile_icons/playtime.png'),
 } as const;
 
 /** Dark charcoal-slate fill matching the Home Page HUD panels. */
 const STEEL = ['#252934', '#12151C'] as const;
 
-/** The three arena builders (the castle); Mad Max has the Forge Hammer. */
+/** The next levels that are still far away: the same charcoal, one step deeper than STEEL. */
+const STEEL_DEEP = ['#1A1D26', '#0D0F15'] as const;
+/** The yellow gold of the BATTLE button and the Trophy Road bar (no orange): what is on now or comes next. */
+const GOLD = ['#FFE06A', '#F7BE27'] as const;
+const RIG_ICON = require('../../assets/common/icons/quest_tank.webp');
+
+/** The arena (castle) builder at each level; Mad Max has the Forge Hammer. */
 const ARENA_BUILDER_PORTRAITS = [
   require('../../assets/heroes/builder/arena/builder1_portrait.webp'),
   require('../../assets/heroes/builder/arena/builder2_portrait.webp'),
@@ -119,9 +127,15 @@ interface CastleBuilderProps {
   onFinishRigWithGems?: (index: number, gemCost: number) => void;
   onBuildBlock: (col: number, row: number, defId: string) => void;
   onFinishWithGems: (col: number, row: number, gemCost: number) => void;
-  /** Arena builders hired (1..3) and hiring the next one with gems. */
-  arenaBuilders?: number;
-  onHireBuilder?: (slot: number) => void;
+  /** Level of the arena builder (1..3) and his next upgrade with gems. */
+  builderLevel?: number;
+  /** He is going up a level now: he can't build until it is done. */
+  builderUpgrade?: BuilderUpgrade | null;
+  /** He just went up from this level: the level-up plays once, the next time this page shows. */
+  builderLevelUpFrom?: number | null;
+  onBuilderLevelUpSeen?: () => void;
+  onUpgradeBuilder?: () => void;
+  onFinishBuilderWithGems?: (gemCost: number) => void;
   /** Gem shop, opened by the "+" on the coin / wood / gem counters. */
   powerInv?: { shield: number; bomb: number };
   onBuyGemPack?: (pack: GemPack) => void;
@@ -189,18 +203,6 @@ const ShieldIcon = ({ size = 14 }: { size?: number }) => (
   </Svg>
 );
 
-const BoltIcon = ({ size = 14 }: { size?: number }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Polygon
-      points="13,2 4,14 11,14 10,22 20,10 13,10"
-      fill="#FFC93C"
-      stroke="#1F5468"
-      strokeWidth={1.8}
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-
 const CheckBadgeIcon = ({ size = 16 }: { size?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Circle cx={12} cy={12} r={10} fill="#DCFCE7" stroke="#166534" strokeWidth={1.8} />
@@ -233,8 +235,12 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   onBack,
   rigBuild = {},
   onFinishRigWithGems,
-  arenaBuilders = 1,
-  onHireBuilder,
+  builderLevel = 1,
+  builderUpgrade = null,
+  builderLevelUpFrom = null,
+  onBuilderLevelUpSeen,
+  onUpgradeBuilder,
+  onFinishBuilderWithGems,
   powerInv = { shield: 0, bomb: 0 },
   onBuyGemPack,
   onBuyPowerPack,
@@ -285,7 +291,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   }, [castle, warRigBoxes, popScale]);
 
   // Tick every 250ms while any block is under construction
-  const hasBuilding = castle.some((c) => c.buildEndsAt && c.buildEndsAt > nowMs) || Object.values(rigBuild).some((b) => b.end > nowMs);
+  const hasBuilding = castle.some((c) => c.buildEndsAt && c.buildEndsAt > nowMs) || Object.values(rigBuild).some((b) => b.end > nowMs) || (builderUpgrade?.end ?? 0) > nowMs;
   useEffect(() => {
     if (!hasBuilding) return;
     const id = setInterval(() => tick((n) => n + 1), 250);
@@ -296,27 +302,35 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const rigLeftSec = Math.max(0, ...Object.values(rigBuild).map((b) => (b.end > nowMs ? Math.ceil((b.end - nowMs) / 1000) : 0)));
   const rigBuilderBusy = rigLeftSec > 0;
   const rigBusyTime = formatBuildTime(rigLeftSec);
-  // Castle (arena): up to three builders, one block each. Busy = every hired builder has a job;
-  // the time shown is until the first of them is free.
+  // Castle (arena): one builder. He is busy with one block, or with going up a level.
   const jobs = castleJobs(castle, nowMs);
-  const freeSlot = freeArenaBuilder(castle, arenaBuilders, nowMs);
-  const builderBusy = freeSlot < 0;
-  const builderLeftSec = builderBusy ? Math.min(...jobs.map((c) => Math.ceil((c.buildEndsAt! - nowMs) / 1000))) : 0;
+  const upgradeLeftSec = builderUpgrade ? Math.max(0, Math.ceil((builderUpgrade.end - nowMs) / 1000)) : 0;
+  const builderUpgrading = upgradeLeftSec > 0;
+  const upgradeProgress = builderUpgrade ? Math.max(0, Math.min(1, (nowMs - builderUpgrade.start) / Math.max(1, builderUpgrade.end - builderUpgrade.start))) : 0;
+  const builderBusy = builderUpgrading || jobs.length > 0;
+  const builderLeftSec = builderUpgrading ? upgradeLeftSec : jobs.length ? Math.min(...jobs.map((c) => Math.ceil((c.buildEndsAt! - nowMs) / 1000))) : 0;
   const busyTime = formatBuildTime(builderLeftSec);
-  /** Portrait for the build / upgrade popup: the builder who would take the job. */
-  const nextBuilderImg = ARENA_BUILDER_PORTRAITS[Math.max(0, freeSlot)];
-  const jobOf = (slot: number) => jobs.find((c) => (c.builderSlot ?? 0) === slot);
-  // all builders busy: the job that ends first, and its finish-now price (frees a builder)
-  const soonestJob = builderBusy ? jobs.reduce((a, c) => (c.buildEndsAt! < a.buildEndsAt! ? c : a), jobs[0]) : undefined;
-  const soonestGems = soonestJob ? buildFinishGems(builderLeftSec) : 0;
+  const builderImg = ARENA_BUILDER_PORTRAITS[builderLevel - 1];
+  const castleTime = (weight: number) => builderSeconds(buildSeconds(arenaIndex, weight), builderLevel);
+  // builder busy: his job (an old save can have more: the one that ends first) and its finish-now price
+  const soonestJob = jobs.length ? jobs.reduce((a, c) => (c.buildEndsAt! < a.buildEndsAt! ? c : a), jobs[0]) : undefined;
+  const soonestGems = builderBusy ? buildFinishGems(builderLeftSec) : 0;
+  const busyNote = builderUpgrading
+    ? `Builder is upgrading (${busyTime}) • finish it now to free him`
+    : `Builder is busy (${busyTime}) • finish his job now to free him`;
   const finishSoonest = () => {
-    if (!soonestJob || gems < soonestGems) return;
+    if (!builderBusy || gems < soonestGems) return;
+    if (builderUpgrading) {
+      onFinishBuilderWithGems?.(soonestGems);
+      return;
+    }
+    if (!soonestJob) return;
     onFinishWithGems(soonestJob.col, soonestJob.row, soonestGems);
-    showToast('Builder is free!');
+    showToast(jobs.length > 1 ? 'Build finished!' : 'Builder is free!');
   };
   const [levelsOpen, setLevelsOpen] = useState(false);
-  const [shopOpen, setShopOpen] = useState<GemShopTab | null>(null);
-  const [hireSlot, setHireSlot] = useState<number | null>(null);
+  const [shopOpen, setShopOpen] = useState<ShopTab | null>(null);
+  const [builderOpen, setBuilderOpen] = useState(false);
   // "Finish now" popup for a job in progress: a castle block or a war-rig box
   const [finishJob, setFinishJob] = useState<{ kind: 'castle'; col: number; row: number } | { kind: 'rig'; index: number } | null>(null);
 
@@ -324,6 +338,12 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2000);
   };
+
+  const showLevelUp = builderLevelUpFrom !== null && selectedRig === 'castle';
+  // (nothing may lie over the builder's level-up)
+  useEffect(() => {
+    if (showLevelUp) setBuilderOpen(false);
+  }, [showLevelUp]);
 
   // Why something can't be built or upgraded right now, in a popup; `action` is the way out of it.
   const [why, setWhy] = useState<{ title: string; message: string; action?: { text: string; run: () => void } } | null>(null);
@@ -358,13 +378,18 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
     });
   };
   const whyCastleBusy = () => {
-    const canHire = arenaBuilders < ARENA_BUILDER_COUNT;
+    if (builderUpgrading) {
+      setWhy({
+        title: 'Builder Is Upgrading',
+        message: `Your builder is going up to level ${builderLevel + 1}.\nFree in ${busyTime}. Wait, or finish it now with gems.`,
+        action: { text: 'Finish Now', run: () => setBuilderOpen(true) },
+      });
+      return;
+    }
     setWhy({
-      title: arenaBuilders > 1 ? 'All Builders Are Busy' : 'Builder Is Busy',
-      message: `${arenaBuilders > 1 ? 'The first one is' : 'The builder is'} free in ${busyTime}.\n${canHire ? 'Wait, or hire one more builder to build at the same time.' : 'Wait, or finish a build now with gems.'}`,
-      action: canHire
-        ? { text: 'Hire Builder', run: () => setHireSlot(arenaBuilders) }
-        : soonestJob && { text: 'Finish Now', run: () => setFinishJob({ kind: 'castle', col: soonestJob.col, row: soonestJob.row }) },
+      title: 'Builder Is Busy',
+      message: `The builder is working on another block.\nFree in ${busyTime}. Wait, or finish it now with gems.`,
+      action: soonestJob && { text: 'Finish Now', run: () => setFinishJob({ kind: 'castle', col: soonestJob.col, row: soonestJob.row }) },
     });
   };
   const whyRigWeak = (reason: string) => setWhy({ title: 'Base Too Weak', message: `${reason}\nTap a block of the War Rig to upgrade it.` });
@@ -588,12 +613,16 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   // A new block is always a Timber Wall; the higher levels come one step at a time by upgrading it.
   const allDefs = (Object.values(castleConfig.blocks) as any[]).filter((d) => d.tier === 'wood');
 
-  // The next free place of each floor, in the Building tab (dimmed until it can be built).
+  // The next free place of each floor, in the Building tab (with a lock or grey until it can be built).
   const castleGhosts =
     tab !== 'building'
       ? []
       : getNextSlots(castle)
-          .map(({ col, row }) => ({ col, row, dimmed: builderBusy || wood < CHEAPEST_BLOCK_WOOD || !canBuildSlot(castle, col, row, stats.maxBlocks).ok }))
+          .map(({ col, row }) => ({
+            col,
+            row,
+            look: !canBuildSlot(castle, col, row, stats.maxBlocks).ok ? 'locked' as const : builderBusy || wood < CHEAPEST_BLOCK_WOOD ? 'wait' as const : 'ready' as const,
+          }))
           // not over a block still being built: its finish button is there
           .filter((g) => !((getCastleCell(castle, g.col, g.row - 1)?.buildEndsAt ?? 0) > nowMs));
   const pressCastleGhost = (col: number, row: number) => {
@@ -681,17 +710,17 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 style={styles.resPill}
                 activeOpacity={0.85}
                 hitSlop={{ top: 8, bottom: 10, left: 12, right: 0 }}
-                onPress={() => setShopOpen(icon === 'wood' ? 'wood' : 'coins')}
+                onPress={() => setShopOpen(icon === 'gem' ? 'gems' : icon === 'wood' ? 'wood' : 'coins')}
                 accessibilityRole="button"
                 accessibilityLabel={icon === 'gem' ? 'Open the gem shop' : `Get more ${icon === 'coin' ? 'coins' : 'wood'}`}
               >
                 <View style={styles.resIconWrap}>
                   <ResIcon name={icon} size={s(30)} />
-                  <View style={styles.resPlus}>
-                    <Text style={styles.resPlusText}>+</Text>
-                  </View>
                 </View>
                 <GameText style={styles.resValue}>{formatAmount(amount)}</GameText>
+                <View style={styles.resPlus}>
+                  <Text style={styles.resPlusText}>+</Text>
+                </View>
               </TouchableOpacity>
             ))}
           </View>
@@ -713,48 +742,36 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
         </View>
 
         <View style={styles.bodyRow}>
-          {/* Castle status: slanted black title banner + translucent stat board (reference style) */}
+          {/* Castle status: a charcoal card like FORGE on the home page, one line per fact */}
           <View style={styles.leftCol}>
-            <View style={styles.castleBanner}>
-              <View style={styles.castleBannerBg} />
-              <GameText style={styles.castleTitle}>{selectedRig === 'war_rig' ? 'WAR RIG' : 'CASTLE'}</GameText>
-              <GameText style={styles.levelText}>Level {selectedRig === 'war_rig' ? rigLevel : stats.level}</GameText>
-            </View>
-
-            <LinearGradient
-              colors={['rgba(16, 20, 32, 0.78)', 'rgba(12, 15, 24, 0.84)']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 0, y: 1 }}
-              style={styles.statBoard}
-            >
-              <Svg width={s(12)} height={s(22)} viewBox="0 0 12 22" style={styles.statBoardNotch} pointerEvents="none">
-                <Polygon points="0,0 12,11 0,22" fill="rgba(14, 17, 28, 0.80)" />
-              </Svg>
-              {[
-                selectedRig === 'war_rig'
-                  ? { label: 'MAX PIECES', icon: <Image source={CASTLE_UI_ICONS.castleUp} style={{ width: s(26), height: s(26) }} resizeMode="contain" />, value: `${rigPieces}/${rigMaxPieces}` }
-                  : { label: 'MAX BLOCKS', icon: <Image source={CASTLE_UI_ICONS.castleUp} style={{ width: s(26), height: s(26) }} resizeMode="contain" />, value: `${stats.builtCount}/${stats.maxBlocks}` },
-                { label: 'MAX TIER', icon: <Image source={CASTLE_UI_ICONS.tierWood} style={{ width: s(26), height: s(26) }} resizeMode="contain" />, value: selectedRig === 'war_rig' ? (rigTopMat ? RIG_MATERIAL_LABEL[rigTopMat] : '-') : stats.maxTierLabel },
-              ].map((row) => (
-                <View key={row.label} style={styles.statBlock}>
-                  <OutlineText style={styles.statLabel} strokeWidth={s(1.2)}>{row.label}</OutlineText>
-                  <View style={styles.statRibbon}>
-                    <View style={styles.statIconWrap}>{row.icon}</View>
-                    <GameText style={styles.statValue} numberOfLines={1}>{row.value}</GameText>
-                  </View>
-                </View>
-              ))}
-              <View style={styles.statBlock}>
-                <OutlineText style={styles.statLabel} strokeWidth={s(1.2)}>ARMOR / SPEED</OutlineText>
-                <View style={styles.statRibbon}>
-                  <View style={styles.statIconWrap}><Image source={CASTLE_UI_ICONS.armorUp} style={{ width: s(26), height: s(26) }} resizeMode="contain" /></View>
-                  <View style={styles.statInlineRow}>
-                    <GameText style={styles.statValue}>{selectedRig === 'war_rig' ? `+${rigArmor}%` : stats.totalHp}</GameText>
-                    <BoltIcon size={s(14)} />
-                    <GameText style={styles.statValue}>{Math.round(stats.speedMultiplier * 100)}%</GameText>
-                  </View>
+            <LinearGradient colors={STEEL} style={styles.statBoard}>
+              <View style={styles.boardHead}>
+                <Image source={selectedRig === 'war_rig' ? RIG_ICON : ICON_IMAGES.castle} style={styles.boardIcon} resizeMode="contain" />
+                <View style={{ flex: 1 }}>
+                  <OutlineText style={styles.castleTitle} strokeWidth={s(1.6)} numberOfLines={1}>{selectedRig === 'war_rig' ? 'WAR RIG' : 'CASTLE'}</OutlineText>
+                  <GameText style={styles.levelText}>LEVEL {selectedRig === 'war_rig' ? rigLevel : stats.level}</GameText>
                 </View>
               </View>
+              {[
+                {
+                  label: selectedRig === 'war_rig' ? 'PIECES' : 'BLOCKS',
+                  icon: CASTLE_UI_ICONS.castleUp,
+                  value: selectedRig === 'war_rig' ? `${rigPieces}/${rigMaxPieces}` : `${stats.builtCount}/${stats.maxBlocks}`,
+                  part: selectedRig === 'war_rig' ? rigPieces / rigMaxPieces : stats.builtCount / stats.maxBlocks,
+                },
+                { label: 'TIER', icon: CASTLE_UI_ICONS.tierWood, value: selectedRig === 'war_rig' ? (rigTopMat ? RIG_MATERIAL_LABEL[rigTopMat] : '-') : stats.maxTierLabel },
+                { label: 'ARMOR', icon: CASTLE_UI_ICONS.armorUp, value: selectedRig === 'war_rig' ? `+${rigArmor}%` : `${stats.totalHp}` },
+                { label: 'SPEED', icon: CASTLE_UI_ICONS.speed, value: `${Math.round(stats.speedMultiplier * 100)}%` },
+              ].map((row) => (
+                <View key={row.label} style={styles.statRibbon}>
+                  {row.part !== undefined && <View style={[styles.statPart, { width: `${Math.min(1, row.part) * 100}%` }]} />}
+                  <View style={styles.statIconWrap}>
+                    <Image source={row.icon} style={{ width: s(27), height: s(27) }} resizeMode="contain" />
+                  </View>
+                  <GameText style={styles.statLabel}>{row.label}</GameText>
+                  <GameText style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{row.value}</GameText>
+                </View>
+              ))}
 
               {!compact && (
               <View style={styles.hintRibbon}>
@@ -922,51 +939,31 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
 
           {/* Right: builder card + arena milestones (reference style) */}
           <View style={styles.rightCol}>
-            {selectedRig === 'war_rig' ? (
-            <View style={styles.workerCard}>
-              <FlatFill colors={['#6BD34A', '#2E9A2A']} style={styles.workerAvatar}>
-                <Image source={BUILDER_PORTRAIT_MADMAX} style={styles.workerAvatarImg} resizeMode="contain" />
-              </FlatFill>
-              <FlatFill colors={['#FF9A3D', '#E25A12']} style={styles.workerHammer}>
-                <Image source={CASTLE_UI_ICONS.hammer} style={{ width: s(28), height: s(28) }} resizeMode="contain" />
-                <GameText style={styles.workerLvl}>{rigBuilderBusy ? rigBusyTime : 'FREE'}</GameText>
-              </FlatFill>
-              <View style={styles.workerInfoDot}>
-                <GameText style={styles.workerInfoDotText}>i</GameText>
-              </View>
-            </View>
-            ) : (
-            // the three arena builders: hired ones show FREE or their job's time, the others a gem price
-            <View style={styles.crewRow}>
-              {ARENA_BUILDER_PORTRAITS.map((img, slot) => {
-                const hired = slot < arenaBuilders;
-                const job = hired ? jobOf(slot) : undefined;
-                const left = job ? Math.ceil((job.buildEndsAt! - nowMs) / 1000) : 0;
-                return (
-                  <TouchableOpacity
-                    key={slot}
-                    activeOpacity={0.85}
-                    accessibilityLabel={hired ? `Builder ${slot + 1}` : `Hire builder ${slot + 1}`}
-                    onPress={() => {
-                      if (hired) showToast(job ? `🔨 ${ARENA_BUILDER_NAMES[slot]} is building (${formatBuildTime(left)})` : `🔨 ${ARENA_BUILDER_NAMES[slot]} is free`);
-                      else if (slot > arenaBuilders) showToast(`Hire builder ${arenaBuilders + 1} first`);
-                      else setHireSlot(slot);
-                    }}
-                  >
-                    <FlatFill colors={hired ? ['#6BD34A', '#2E9A2A'] : ['#8C8F99', '#5B5E68']} style={styles.crewTile}>
-                      <Image source={img} style={[styles.crewImg, !hired && { opacity: 0.55 }]} resizeMode="contain" />
-                      <View style={[styles.crewTag, job ? styles.crewTagBusy : hired ? styles.crewTagFree : styles.crewTagLocked]}>
-                        {!hired && <ResIcon name="gem" size={s(12)} style={{ marginRight: s(2) }} />}
-                        <GameText style={styles.crewTagText} numberOfLines={1}>
-                          {hired ? (job ? formatBuildTime(left) : 'FREE') : ARENA_BUILDER_GEMS[slot]}
-                        </GameText>
-                      </View>
-                    </FlatFill>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            )}
+            {(() => {
+              // the builder, on a button like the home page's: his level (castle only) and FREE or the time left
+              const rig = selectedRig === 'war_rig';
+              const busy = rig ? rigBuilderBusy : builderBusy;
+              const next = rig ? undefined : BUILDER_LEVELS[builderLevel];
+              const face = (
+                <LinearGradient colors={STEEL} style={styles.builderFace}>
+                  {!rig && builderUpgrading && <View style={styles.builderBar}><TrainBar progress={upgradeProgress} /></View>}
+                  {/* (the golden frame lies behind him: he rises out of the button) */}
+                  {!rig && builderUpgrading && <TrainCardFx part="frame" width={s(112)} height={s(40)} radius={s(7)} />}
+                  <Image source={rig ? BUILDER_PORTRAIT_MADMAX : builderImg} style={rig ? [styles.builderImg, styles.builderImgTall] : builderLevel === 1 ? [styles.builderImg, styles.builderImgSmall] : styles.builderImg} resizeMode="contain" />
+                  <View style={styles.builderCopy}>
+                    <OutlineText style={styles.builderTitle} strokeWidth={s(1)} numberOfLines={1}>{rig ? 'BUILDER' : builderUpgrading ? `LV ${builderLevel} → ${builderLevel + 1}` : builderLevel >= BUILDER_MAX_LEVEL ? 'LV MAX' : `LEVEL ${builderLevel}`}</OutlineText>
+                    <GameText style={busy ? [styles.builderState, { color: '#FFD868' }] : styles.builderState} numberOfLines={1}>{busy ? (rig ? rigBusyTime : busyTime) : 'FREE'}</GameText>
+                  </View>
+                  {!!next && !busy && gems >= next.gems && <View style={styles.builderUp}><GameText style={styles.builderUpText}>▲</GameText></View>}
+                  {!rig && builderUpgrading && <TrainCardFx part="arrows" width={s(112)} height={s(40)} arrowsW={s(46)} />}
+                </LinearGradient>
+              );
+              return rig ? <View style={styles.builderBtn}>{face}</View> : (
+                <TouchableOpacity style={styles.builderBtn} activeOpacity={0.85} onPress={() => setBuilderOpen(true)} accessibilityRole="button" accessibilityLabel={`Builder, level ${builderLevel}`}>
+                  {face}
+                </TouchableOpacity>
+              );
+            })()}
 
             {(() => {
               // What the next arenas give: castle = more blocks / new block levels; war rig = new block levels.
@@ -997,24 +994,24 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               const from = next < 0 ? Math.max(0, merged.length - 3) : Math.max(0, Math.min(next - 1, merged.length - 3));
               const shown = merged.slice(from, from + 3);
               const cards = shown.map((ar) => {
-                // Done: calm steel with a small tick. Next to unlock: rust. Later ones: dark.
+                // Done: the home buttons' charcoal with a small tick. Next to unlock: gold. Later ones: darker.
                 const unlocked = arenaIndex >= ar.at;
                 const isNext = merged[next]?.at === ar.at;
                 const label = ar.at >= 29 ? mmLabel(ar.at) : `Arena ${ar.at}`;
                 return (
                   <LinearGradient
                     key={ar.at}
-                    colors={unlocked ? [...STEEL] : isNext ? ['#F59E0B', '#C2571A'] : ['#181C24', '#0D0F14']}
+                    colors={unlocked ? STEEL : isNext ? GOLD : STEEL_DEEP}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 0, y: 1 }}
-                    style={[styles.arenaCard, !unlocked && !isNext && { opacity: 0.9 }]}
+                    style={[styles.arenaCard, isNext && styles.arenaCardNext]}
                   >
                     {unlocked && <View style={styles.arenaTick}><CheckBadgeIcon size={s(16)} /></View>}
                     <View style={styles.arenaTop}>
                       {!unlocked && <WhiteLockIcon size={s(12)} />}
-                      <GameText style={styles.arenaLockText} numberOfLines={1}>{label}</GameText>
+                      <OutlineText style={styles.arenaLockText} strokeWidth={s(1.2)} numberOfLines={1}>{label}</OutlineText>
                     </View>
-                    <GameText style={styles.arenaGives} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{ar.what}</GameText>
+                    <GameText style={isNext ? [styles.arenaGives, { color: '#2A2208' }] : styles.arenaGives} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{ar.what}</GameText>
                   </LinearGradient>
                 );
               });
@@ -1038,12 +1035,10 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             onPress={() => setTab('building')}
             activeOpacity={0.85}
           >
-            <FlatFill
-              colors={tab === 'building' ? ['#F59E0B', '#C2571A'] : [...STEEL]}
-              style={styles.tabFill}
-            >
-              <GameText style={tab === 'building' ? styles.tabText : [styles.tabText, styles.tabTextOff]}>BUILDING</GameText>
-            </FlatFill>
+            <LinearGradient colors={tab === 'building' ? GOLD : STEEL} style={styles.tabFill}>
+              <Image source={ICON_IMAGES.forgeAnvil} style={styles.tabIcon} resizeMode="contain" />
+              <OutlineText style={tab === 'building' ? styles.tabText : [styles.tabText, styles.tabTextOff]} strokeWidth={s(1.4)}>BUILDING</OutlineText>
+            </LinearGradient>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -1051,15 +1046,15 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             onPress={() => setTab('upgrading')}
             activeOpacity={0.85}
           >
-            <FlatFill
-              colors={tab === 'upgrading' ? ['#F59E0B', '#C2571A'] : [...STEEL]}
-              style={styles.tabFill}
-            >
+            <LinearGradient colors={tab === 'upgrading' ? GOLD : STEEL} style={styles.tabFill}>
+              <Image source={CASTLE_UI_ICONS.castleUp} style={styles.tabIcon} resizeMode="contain" />
               {hasUpgradable && tab !== 'upgrading' && <View style={styles.redDot} />}
-              <GameText style={tab === 'upgrading' ? styles.tabText : [styles.tabText, styles.tabTextOff]}>UPGRADING</GameText>
-            </FlatFill>
+              <OutlineText style={tab === 'upgrading' ? styles.tabText : [styles.tabText, styles.tabTextOff]} strokeWidth={s(1.4)}>UPGRADING</OutlineText>
+            </LinearGradient>
           </TouchableOpacity>
         </View>
+
+        {showLevelUp && <BuilderLevelUp key={builderLevelUpFrom} images={ARENA_BUILDER_PORTRAITS} from={builderLevelUpFrom!} onDone={() => onBuilderLevelUpSeen?.()} />}
 
         {toast && (
           <View style={styles.toastPill} pointerEvents="none">
@@ -1086,7 +1081,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             endsAt = c?.buildEndsAt ?? 0;
             if (c) {
               name = `${CASTLE_MATERIAL_LABEL[c.material].toUpperCase()} Block`;
-              portrait = ARENA_BUILDER_PORTRAITS[(c.builderSlot ?? 0) % ARENA_BUILDER_PORTRAITS.length];
+              portrait = builderImg;
               const hpTo = tiers[c.material]?.hp ?? 0;
               const hpFrom = c.fromMaterial ? tiers[c.fromMaterial]?.hp ?? 0 : 0;
               statValue = c.fromMaterial ? hpFrom : 0;
@@ -1148,42 +1143,16 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
           ? <RigLevelsPopup level={rigLevel} onClose={() => setLevelsOpen(false)} />
           : <CastleLevelsPopup level={stats.level} onClose={() => setLevelsOpen(false)} />)}
 
-        {/* Hire the next arena builder with gems (same popup as build / upgrade) */}
-        {hireSlot !== null && (
-          <BlockPopup
-            visible
-            title="Hire"
-            onClose={() => setHireSlot(null)}
-            builderImg={ARENA_BUILDER_PORTRAITS[hireSlot]}
-            builderTag="NEW"
-            name={ARENA_BUILDER_NAMES[hireSlot]}
-            statLabel="BUILD AT ONCE"
-            statValue={arenaBuilders}
-            statGain="+1"
-            levelTitle="Builders"
-            levelText={`${arenaBuilders} → ${arenaBuilders + 1}`}
-            fromImg={ARENA_BUILDER_PORTRAITS[hireSlot - 1]}
-            toImg={ARENA_BUILDER_PORTRAITS[hireSlot]}
-            tileContain
-            hideTime
-            timeText=""
-            gems={ARENA_BUILDER_GEMS[hireSlot]}
-            haveGems={gems}
-            haveCoins={coins}
-            haveWood={wood}
-            buttonLabel="Hire"
-            buttonGems={ARENA_BUILDER_GEMS[hireSlot]}
-            buttonEnabled={gems >= ARENA_BUILDER_GEMS[hireSlot]}
-            onPress={() => {
-              onHireBuilder?.(hireSlot);
-              showToast(`${ARENA_BUILDER_NAMES[hireSlot]} joined your crew!`);
-              setHireSlot(null);
-            }}
-            note={
-              gems >= ARENA_BUILDER_GEMS[hireSlot]
-                ? `Build ${hireSlot + 1} blocks at the same time`
-                : `Need ${ARENA_BUILDER_GEMS[hireSlot]} gems (you have ${gems})`
-            }
+        {builderOpen && (
+          <BuilderPopup
+            images={ARENA_BUILDER_PORTRAITS}
+            level={builderLevel}
+            job={builderBusy ? { upgrade: builderUpgrading, time: busyTime, gems: soonestGems, progress: upgradeProgress } : null}
+            onFinish={finishSoonest}
+            blockSeconds={buildSeconds(arenaIndex, BUILD_WEIGHT.castleBlock)}
+            gems={gems}
+            onUpgrade={() => onUpgradeBuilder?.()}
+            onClose={() => setBuilderOpen(false)}
           />
         )}
 
@@ -1199,7 +1168,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               title="Build"
               tileContain
               onClose={() => setBuildTarget(null)}
-              builderImg={nextBuilderImg}
+              builderImg={builderImg}
               builderTag={builderBusy ? busyTime : 'FREE'}
               name={def?.name ?? 'Timber Wall'}
               statLabel="HP"
@@ -1208,7 +1177,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               levelText="LV 1"
               fromImg={null}
               toImg={buildTarget ? getBlockArt(castle, 'wood', buildTarget.col, buildTarget.row) : null}
-              timeText={formatBuildTime(buildSeconds(arenaIndex, BUILD_WEIGHT.castleBlock))}
+              timeText={formatBuildTime(castleTime(BUILD_WEIGHT.castleBlock))}
               coins={cCost}
               wood={wCost}
               haveCoins={coins}
@@ -1228,7 +1197,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               }}
               note={
                 builderBusy
-                  ? `All builders busy (${busyTime}) • finish a build now to free one`
+                  ? busyNote
                   : buildTarget ? `${getPlaceName(castle, buildTarget)} • Floor ${buildTarget.row + 1}  •  Upgrade later: ${CASTLE_MATERIALS.map((m) => CASTLE_MATERIAL_LABEL[m]).join(' → ')}` : undefined
               }
             />
@@ -1252,7 +1221,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               title="Upgrade"
               tileContain
               onClose={() => setInspectTarget(null)}
-              builderImg={nextBuilderImg}
+              builderImg={builderImg}
               builderTag={builderBusy ? busyTime : 'FREE'}
               name={cell ? `${CASTLE_MATERIAL_LABEL[cell.material].toUpperCase()} Block` : ''}
               statLabel="HP"
@@ -1261,7 +1230,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               levelText={cell ? (upg ? `LV ${lvOf(cell.material)} → ${lvOf(upg.next)}` : `LV ${lvOf(cell.material)} MAX`) : ''}
               fromImg={cell ? getBlockArt(castle, cell.material, cell.col, cell.row) : null}
               toImg={cell && upg ? getBlockArt(castle, upg.next, cell.col, cell.row) : null}
-              timeText={upg ? formatBuildTime(buildSeconds(arenaIndex, BUILD_WEIGHT.castleUpgrade[upg.next] ?? 1)) : ''}
+              timeText={upg ? formatBuildTime(castleTime(BUILD_WEIGHT.castleUpgrade[upg.next] ?? 1)) : ''}
               coins={upg?.cost}
               haveCoins={coins}
               haveWood={wood}
@@ -1282,7 +1251,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
                 !cell ? undefined
                   : !upg ? 'This block is at its strongest level.'
                   : tierLocked ? `${upg.label} blocks open at Arena ${reqArena}.`
-                  : builderBusy ? `All builders busy (${busyTime}) • finish a build now to free one`
+                  : builderBusy ? busyNote
                   : `${getPlaceName(castle, cell)} • Floor ${cell.row + 1}`
               }
             />
@@ -1304,6 +1273,10 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               building={rigBuilding}
               ghostCells={[...ghostCells, ...weakCells]}
               lockedGhosts={weakCells}
+              waitingGhosts={ghostCells.filter((cell) => {
+                const cost = getRigBuildCost(warRigBoxes, cell);
+                return rigBuilderBusy || coins < cost.coins || wood < cost.wood;
+              })}
               onPressGhost={(cell) => addRigBox(cell)}
             />
           </Animated.View>
@@ -1321,13 +1294,13 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
             </Text>
           </View>
           {/* (on a narrow phone it gets a little slimmer, clear of the Building / Upgrading tabs) */}
-          <View style={[styles.rigActionDock, { width: Math.min(s(240), screenW / 2 - s(174)) }]} pointerEvents="box-none">
+          <View style={[styles.rigActionDock, { width: Math.min(s(240), screenW / 2 - s(192)) }]} pointerEvents="box-none">
             {renderRigActions(true)}
           </View>
         </>
       )}
       </LoadGate>
-      <GemShopPopup
+      <ShopScreen
         open={shopOpen}
         gems={gems}
         powerInv={powerInv}
@@ -1363,7 +1336,7 @@ const RAW_STYLES = {
   // Bottom corners beside the Building/Upgrading tabs, so the tank has the whole stage.
   rigInfoChip: {
     position: 'absolute', left: 12, bottom: 14, alignItems: 'flex-start',
-    backgroundColor: 'rgba(20,24,36,0.92)', borderRadius: 9, borderWidth: 2,
+    backgroundColor: '#1B1F28', borderRadius: 9, borderWidth: 2,
     borderColor: '#0A0C10', paddingHorizontal: 10, paddingVertical: 4,
   },
   rigActionDock: { position: 'absolute', right: 14, bottom: 12, width: 240, alignItems: 'stretch' },
@@ -1393,22 +1366,22 @@ const RAW_STYLES = {
   },
   resGroup: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 6, paddingTop: 4 },
   resPill: {
-    flexDirection: 'row', alignItems: 'center', height: 26, minWidth: 88,
-    paddingRight: 12, paddingLeft: 26, marginLeft: 10, borderRadius: 13,
+    flexDirection: 'row', alignItems: 'center', height: 26, minWidth: 104,
+    paddingRight: 28, paddingLeft: 26, marginLeft: 10, borderRadius: 13,
     backgroundColor: '#113A52', borderWidth: 1.5, borderColor: '#3A7FA3',
   },
   resIconWrap: { position: 'absolute', left: -12, top: -4 },
   resPlus: {
-    position: 'absolute', left: -2, bottom: -3, width: 15, height: 15, borderRadius: 8,
-    backgroundColor: '#2ED14B', borderWidth: 1.5, borderColor: '#125E22',
+    position: 'absolute', right: 2, top: 1.5, width: 20, height: 20, borderRadius: 10,
+    backgroundColor: '#58DE70', borderWidth: 1.5, borderColor: '#125E22',
     justifyContent: 'center', alignItems: 'center',
   },
-  resPlusText: { color: '#FFFFFF', fontSize: 12, lineHeight: 13, fontWeight: '900' },
+  resPlusText: { color: '#FFFFFF', fontSize: 15, lineHeight: 16, fontWeight: '900' },
   resValue: { color: '#FFFFFF', fontSize: 16, letterSpacing: 0.3 },
   topRightRow: { flexDirection: 'row', gap: 7, alignItems: 'center' },
   homeBtn: {
     width: 92, height: 42, marginTop: -2, marginRight: -20, borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
-    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 3,
+    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 2,
     borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderBottomColor: '#090C12',
     overflow: 'hidden', transform: [{ skewX: '-10deg' }],
   },
@@ -1425,43 +1398,31 @@ const RAW_STYLES = {
     gap: 8,
   },
   leftCol: { width: 176, flexShrink: 0, alignItems: 'stretch', marginLeft: 4 },
-  castleBanner: {
-    alignItems: 'flex-start', justifyContent: 'center',
-    paddingHorizontal: 14, paddingVertical: 5, marginBottom: -10, marginLeft: -2, marginRight: 10, zIndex: 3,
-    transform: [{ rotate: '-2deg' }],
-  },
-  castleBannerBg: {
-    position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 2,
-    backgroundColor: '#060810', transform: [{ skewX: '-8deg' }],
-  },
-  castleTitle: { color: '#FFFFFF', fontSize: 28, lineHeight: 30, letterSpacing: 1 },
-  levelText: {
-    color: '#FFD03B', fontSize: 15, lineHeight: 18, letterSpacing: 0.4,
-  },
+  castleTitle: { color: '#FFFFFF', fontSize: 21, lineHeight: 24, letterSpacing: 0.4 },
+  levelText: { color: '#FFE27A', fontSize: 14, lineHeight: 16, letterSpacing: 0.5 },
   statBoard: {
-    borderRadius: 8, paddingHorizontal: 12, paddingTop: 18, paddingBottom: 10, gap: 6,
+    borderRadius: 12, borderWidth: 2, borderBottomWidth: 4, borderColor: '#0A0C10', borderBottomColor: '#050608',
+    paddingHorizontal: 10, paddingTop: 7, paddingBottom: 9, gap: 6,
   },
-  statBoardNotch: {
-    position: 'absolute', right: -12, top: 44,
-  },
-  statBlock: { alignItems: 'center' },
+  boardHead: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 1 },
+  // rises out of the panel's top, like the icons on the home buttons
+  boardIcon: { width: 50, height: 50, marginTop: -16, marginLeft: -4 },
   statRibbon: {
-    flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: 6,
-    backgroundColor: '#060810', borderRadius: 7, paddingRight: 10, paddingLeft: 4, height: 32,
-    transform: [{ skewX: '-6deg' }],
+    flexDirection: 'row', alignItems: 'center', gap: 4, height: 29, paddingRight: 9, borderRadius: 7,
+    backgroundColor: '#0B0D13', borderWidth: 1.5, borderColor: '#353B49', transform: [{ skewX: '-6deg' }],
   },
-  statIconWrap: { width: 28, alignItems: 'center', marginLeft: -10, transform: [{ skewX: '6deg' }] },
-  statLabel: { color: '#D5DCE8', fontSize: 12, letterSpacing: 0.5, marginBottom: -5, zIndex: 3 },
-  statValue: { color: '#FFFFFF', fontSize: 18, flexShrink: 1, transform: [{ skewX: '6deg' }] },
-  statInlineRow: { flexDirection: 'row', alignItems: 'center', gap: 4, transform: [{ skewX: '6deg' }] },
+  statPart: { position: 'absolute', left: 0, bottom: 0, height: 4, borderRadius: 2, backgroundColor: '#FFC63A' },
+  statIconWrap: { width: 30, alignItems: 'center', marginLeft: -5, transform: [{ skewX: '6deg' }] },
+  statLabel: { color: '#C3CAD6', fontSize: 11.5, letterSpacing: 0.4, transform: [{ skewX: '6deg' }] },
+  statValue: { flex: 1, color: '#FFFFFF', fontSize: 16, textAlign: 'right', transform: [{ skewX: '6deg' }] },
   hintRibbon: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 4 },
   hintInfo: {
     width: 24, height: 24, borderRadius: 12, backgroundColor: '#FFFFFF',
     borderWidth: 2, borderColor: '#49ABCF', justifyContent: 'center', alignItems: 'center',
   },
   hintInfoText: { color: '#297D9B', fontSize: 14, lineHeight: 16 },
-  hintHighlight: { color: '#FFC93C', fontSize: 11 },
-  hintText: { flex: 1, color: '#FFFFFF', fontSize: 11, lineHeight: 14 },
+  hintHighlight: { color: '#FFE27A', fontSize: 12 },
+  hintText: { flex: 1, color: '#FFFFFF', fontSize: 12, lineHeight: 15 },
 
   /* Center stage */
   centerStage: {
@@ -1479,10 +1440,10 @@ const RAW_STYLES = {
     backgroundColor: 'rgba(87,114,126,0.95)', borderRadius: 6, borderWidth: 1.2, borderColor: '#DCE8ED',
     paddingHorizontal: 2, paddingVertical: 1,
   },
-  blockBadgeOpen: { backgroundColor: '#2E9A2A', borderColor: '#C9FFC0' },
+  blockBadgeOpen: { backgroundColor: '#4CB645', borderColor: '#C9FFC0' },
   // needed before the castle can grow
-  blockBadgeNeed: { backgroundColor: '#D9481C', borderColor: '#FFD9A8' },
-  blockBadgeMax: { backgroundColor: '#C08A17', borderColor: '#FFE9A8' },
+  blockBadgeNeed: { backgroundColor: '#1B1F28', borderColor: '#FFD868' },
+  blockBadgeMax: { backgroundColor: '#D9A514', borderColor: '#FFF0A8' },
   blockBadgeText: { color: '#FFFFFF', fontSize: 8.5, fontWeight: '900' },
   gemFinishPill: {
     position: 'absolute',
@@ -1518,10 +1479,10 @@ const RAW_STYLES = {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(24,29,42,0.94)',
+    backgroundColor: '#1B1F28',
     borderRadius: 12,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
     borderColor: '#0A0C10',
     paddingHorizontal: 10,
     paddingVertical: 7,
@@ -1533,7 +1494,7 @@ const RAW_STYLES = {
     borderWidth: 2,
     borderColor: '#0A0C10',
   },
-  rigCardEquipped: { borderColor: '#FFC93C', backgroundColor: 'rgba(34,40,58,0.97)' },
+  rigCardEquipped: { borderColor: '#F2B632', backgroundColor: '#2A2F3C' },
   rigName: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   rigSub: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '800' },
   rigCtaEquipped: { backgroundColor: '#FFC93C' },
@@ -1544,23 +1505,26 @@ const RAW_STYLES = {
   rigPreviewTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
   rigPreviewHint: { color: '#FFE08A' },
   rigPreviewSub: { color: '#FFFFFF', fontSize: 10, fontWeight: '800', marginTop: 1 },
-  // Main action (add / upgrade a box): gold like BATTLE when affordable, dim steel when not.
+  // Main action (add / upgrade a box): green when affordable, charcoal when not.
   rigUpgradeButton: {
     minWidth: 210,
     maxWidth: '100%',
     alignItems: 'center',
-    backgroundColor: '#3A7F99',
+    backgroundColor: '#232733',
     borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#1F5468',
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#0A0C10',
+    borderBottomColor: '#050608',
     paddingHorizontal: 12,
     paddingVertical: 6,
     marginTop: 4,
     overflow: 'hidden',
   },
   rigUpgradeButtonReady: {
-    backgroundColor: '#F08A1E',
-    borderColor: '#9A4A08',
+    backgroundColor: '#4CB645',
+    borderColor: '#A5E89A',
+    borderBottomColor: '#3A8F36',
   },
   rigUpgradeTitle: { color: '#FFFFFF', fontSize: 12, fontWeight: '900', textAlign: 'center' },
   rigUpgradeTitleReady: {
@@ -1571,7 +1535,7 @@ const RAW_STYLES = {
     color: '#FFF3D6', fontSize: 10, fontWeight: '800', textAlign: 'center', marginTop: 2,
   },
   rigMaxBadge: {
-    backgroundColor: 'rgba(42,103,126,0.95)',
+    backgroundColor: '#1F232D',
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#FACC15',
@@ -1583,73 +1547,61 @@ const RAW_STYLES = {
 
   /* Right column */
   rightCol: { width: 124, flexShrink: 0, alignItems: 'center', gap: 9, justifyContent: 'flex-start' },
-  workerCard: {
-    flexDirection: 'row', gap: 3, padding: 3, borderRadius: 9,
-    transform: [{ skewX: '-6deg' }],
-    backgroundColor: '#FFE7E0', borderWidth: 1.5, borderColor: '#F05A4B',
+  builderBtn: {
+    width: 116, height: 46, marginTop: 10, borderRadius: 10, transform: [{ skewX: '-6deg' }],
+    borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#0A0C10', borderBottomColor: '#050608', backgroundColor: '#050608',
   },
-  workerAvatar: {
-    width: 42, height: 46, overflow: 'hidden', borderRadius: 7, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1.5, borderColor: '#1F7A2C',
+  builderFace: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 7 },
+  // rises out of the button's top, like the icons on the home buttons
+  builderImg: { width: 52, height: 50, marginLeft: -5, marginBottom: 1, transform: [{ skewX: '6deg' }] },
+  // (the first builder is wide: drawn smaller, in the same room)
+  builderImgSmall: { width: 44, height: 39, marginLeft: -1, marginRight: 4, marginBottom: 2 },
+  builderImgTall: { width: 40, height: 54, marginLeft: 1, marginRight: 6 },
+  builderCopy: { flex: 1, alignSelf: 'center', alignItems: 'center', paddingRight: 5, transform: [{ skewX: '6deg' }] },
+  builderTitle: { color: '#FFFFFF', fontSize: 13.5, lineHeight: 17 },
+  builderState: { color: '#7CF07A', fontSize: 12, lineHeight: 15 },
+  builderBar: { position: 'absolute', left: 2, right: 2, bottom: 2, height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: '#0B0E14' },
+  builderUp: {
+    position: 'absolute', top: -9, right: -8, width: 21, height: 21, borderRadius: 6, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#4CB645', borderWidth: 2, borderColor: '#FFFFFF',
   },
-  workerAvatarImg: { width: 44, height: 50, marginTop: 6 },
-  workerHammer: {
-    width: 42, height: 46, borderRadius: 7, alignItems: 'center', justifyContent: 'center', gap: 2,
-    borderWidth: 1.5, borderColor: '#A8400C',
-  },
-  workerInfoDot: {
-    position: 'absolute', left: -6, top: -6, width: 15, height: 15, borderRadius: 8,
-    backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#49ABCF',
-    justifyContent: 'center', alignItems: 'center',
-  },
-  workerInfoDotText: { color: '#297D9B', fontSize: 9, lineHeight: 11 },
-  workerLvl: { color: '#FFFFFF', fontSize: 9.5 },
+  builderUpText: { color: '#FFFFFF', fontSize: 9, lineHeight: 12 },
   arenaCard: {
-    width: 104, height: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center', gap: 1,
-    transform: [{ skewX: '-6deg' }], backgroundColor: '#0A0C10',
-    borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#0A0C10',
+    width: 108, height: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center', gap: 1,
+    transform: [{ skewX: '-6deg' }], borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#0A0C10', borderBottomColor: '#050608',
   },
+  arenaCardNext: { borderColor: '#FFF0A8', borderBottomColor: '#A87808' },
   arenaTick: { position: 'absolute', top: -6, right: -6 },
   arenaLockText: { color: '#FFFFFF', fontSize: 13, letterSpacing: 0.3 },
   arenaTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  arenaGives: { color: '#FFE7A8', fontSize: 9.5, maxWidth: 96 },
+  arenaGives: { color: '#C3CAD6', fontSize: 10.5, maxWidth: 98 },
   arenaDoneText: { color: '#FFFFFF' },
   levelCards: { alignItems: 'center', gap: 9 },
   allLevels: {
-    borderRadius: 8, borderWidth: 2, borderColor: '#B5F5A8', backgroundColor: '#2E8B3A', paddingHorizontal: 12, paddingVertical: 3,
-    transform: [{ skewX: '-6deg' }],
+    borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#0A0C10', borderBottomColor: '#050608',
+    backgroundColor: '#1F232D', paddingHorizontal: 13, paddingVertical: 3, transform: [{ skewX: '-6deg' }],
   },
-  allLevelsText: { color: '#FFFFFF', fontSize: 11, letterSpacing: 0.4 },
+  allLevelsText: { color: '#FFE27A', fontSize: 12, letterSpacing: 0.4 },
 
   /* Bottom tabs */
   tabsRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingHorizontal: 2 },
   tabBtn: {
-    flex: 1, maxWidth: 160, height: 40, borderRadius: 10, overflow: 'visible',
-    transform: [{ skewX: '-6deg' }], backgroundColor: '#0A0C10',
-    borderWidth: 2, borderBottomWidth: 4, borderColor: '#0A0C10',
+    flex: 1, maxWidth: 168, height: 44, borderRadius: 10, overflow: 'visible',
+    transform: [{ skewX: '-6deg' }], backgroundColor: '#050608',
+    borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#0A0C10', borderBottomColor: '#050608',
   },
-  tabBtnOn: { borderColor: '#0A0C10', borderWidth: 2, borderBottomWidth: 4 },
+  tabBtnOn: { borderColor: '#FFF0A8', borderBottomColor: '#A87808', backgroundColor: '#F7BE27' },
   tabFill: {
-    flex: 1,
-    borderRadius: 7,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
+    flex: 1, flexDirection: 'row', borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingLeft: 38, paddingRight: 6,
   },
+  tabIcon: { position: 'absolute', left: 3, bottom: 3, width: 44, height: 44, transform: [{ skewX: '6deg' }] },
   tabText: {
     color: '#FFFFFF', fontSize: 16, lineHeight: 20, letterSpacing: 1.2,
   },
-  tabTextOff: { color: '#BFD9E6' },
+  tabTextOff: { color: '#FFFFFF' },
   redDot: {
-    position: 'absolute',
-    top: -3,
-    left: -2,
-    width: 11,
-    height: 11,
-    borderRadius: 6,
-    backgroundColor: '#EF4444',
-    borderWidth: 1.8,
-    borderColor: '#FFFFFF',
+    position: 'absolute', top: -8, right: -7, width: 18, height: 18, borderRadius: 6, zIndex: 3,
+    backgroundColor: '#E52822', borderWidth: 2, borderColor: '#FFFFFF',
   },
 
   /* Toast */
@@ -1657,7 +1609,7 @@ const RAW_STYLES = {
     position: 'absolute',
     top: 44,
     alignSelf: 'center',
-    backgroundColor: 'rgba(20,24,36,0.94)',
+    backgroundColor: '#1B1F28',
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 10,
@@ -1665,17 +1617,6 @@ const RAW_STYLES = {
     borderColor: '#FFC93C',
   },
   toastText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
-  crewRow: { flexDirection: 'row', gap: 4, transform: [{ skewX: '-6deg' }] },
-  crewTile: {
-    width: 38, height: 50, borderRadius: 7, overflow: 'hidden', alignItems: 'center',
-    borderWidth: 1.5, borderColor: '#1F7A2C',
-  },
-  crewImg: { width: 40, height: 40, marginTop: 1 },
-  crewTag: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  crewTagFree: { backgroundColor: '#2E9A2A' },
-  crewTagBusy: { backgroundColor: '#E25A12' },
-  crewTagLocked: { backgroundColor: '#3E6FD8' },
-  crewTagText: { color: '#FFFFFF', fontSize: 8.5, lineHeight: 11 },
 
   /* Modals */
 } as const;

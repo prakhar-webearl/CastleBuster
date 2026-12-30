@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleProp, StyleSheet, Text as RNText, TextProps, TextStyle, View, ViewStyle } from 'react-native';
+import { Platform, StyleProp, StyleSheet, Text as RNText, TextProps, TextStyle, unstable_NativeText, View, ViewStyle } from 'react-native';
 
 /**
  * One text look for the whole game. Screens choose size, colour and spacing; this file
@@ -104,7 +104,7 @@ export const OutlineText: React.FC<GameTextProps & { strokeWidth?: number }> = (
 
 /**
  * Home screen only: the GameText look with a solid dark outline round every letter (the home
- * reference). Drawn as 8 dark copies nudged round the text; layout styles (position, margins,
+ * reference). Drawn as 4 dark copies nudged round the text; layout styles (position, margins,
  * flex, transform) go on a wrapper so the text sits exactly where a plain GameText would.
  */
 const LAYOUT_KEYS = [
@@ -112,7 +112,12 @@ const LAYOUT_KEYS = [
   'margin', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'marginHorizontal', 'marginVertical',
   'alignSelf', 'flex', 'flexGrow', 'flexShrink', 'transform',
 ] as const;
-const STROKE_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.71, 0.71], [-0.71, 0.71], [0.71, -0.71], [-0.71, -0.71]];
+// (4 corners look the same as 8 directions at this thickness, with half the letters to draw)
+const STROKE_DIRS = [[0.82, 0.82], [-0.82, 0.82], [0.82, -0.82], [-0.82, -0.82]];
+// The dark copies are plain letters without touches, so they use the phone's text view directly: the
+// full Text component does a lot of work each time, and there are hundreds of copies on some pages.
+const PlainText = (Platform.OS === 'web' || !unstable_NativeText ? RNText : unstable_NativeText) as typeof RNText;
+
 export const HudStrokeText: React.FC<GameTextProps & { strokeWidth?: number; strokeColor?: string }> = ({
   strokeWidth = 1.5,
   strokeColor = '#1B1410',
@@ -130,22 +135,29 @@ export const HudStrokeText: React.FC<GameTextProps & { strokeWidth?: number; str
   // top / left / right on a wrapper that is not positioned would do nothing: keep them only when absolute
   if (outer.position !== 'absolute') { delete outer.top; delete outer.left; delete outer.right; delete outer.bottom; }
   const w = Math.max(0.8, strokeWidth * 1.15);
+  const look = resolve(inner, 'title');
+  const text = leanRoom(look, children);
+  const { numberOfLines, ellipsizeMode, adjustsFontSizeToFit, minimumFontScale } = rest;
   return (
     <View style={outer as ViewStyle}>
       {STROKE_DIRS.map(([dx, dy], i) => (
-        <GameText
+        <PlainText
           key={i}
-          {...rest}
+          allowFontScaling={false}
+          numberOfLines={numberOfLines}
+          ellipsizeMode={ellipsizeMode ?? 'tail'}
+          adjustsFontSizeToFit={adjustsFontSizeToFit}
+          minimumFontScale={minimumFontScale}
           accessible={false}
           importantForAccessibility="no"
-          style={[inner, { position: 'absolute', left: dx * w, right: -dx * w, top: dy * w, color: strokeColor }]}
+          style={[look, { position: 'absolute', left: dx * w, right: -dx * w, top: dy * w, color: strokeColor }]}
         >
-          {children}
-        </GameText>
+          {text}
+        </PlainText>
       ))}
-      <GameText {...rest} style={inner}>
-        {children}
-      </GameText>
+      <RNText allowFontScaling={false} {...rest} style={look}>
+        {text}
+      </RNText>
     </View>
   );
 };

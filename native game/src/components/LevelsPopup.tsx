@@ -145,7 +145,7 @@ const RAW_STYLES = StyleSheet.create({
   tab: {
     position: 'absolute', top: 0, zIndex: 2, minWidth: 160, height: 36, paddingHorizontal: 22,
     backgroundColor: '#060810', borderTopLeftRadius: 10, borderTopRightRadius: 10,
-    borderWidth: 2, borderBottomWidth: 0, borderColor: '#04060B',
+    borderWidth: 1.5, borderBottomWidth: 0, borderColor: '#04060B',
     alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-6deg' }],
   },
   tabText: { fontSize: 18, color: '#FFFFFF', transform: [{ skewX: '6deg' }] },
@@ -171,7 +171,7 @@ const RAW_STYLES = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, height: 20, paddingHorizontal: 5,
     borderRadius: 6, backgroundColor: '#566080', borderWidth: 1.5, borderColor: '#8A96B8',
   },
-  arenaOpen: { backgroundColor: '#2E9A2A', borderColor: '#7BE04F' },
+  arenaOpen: { backgroundColor: '#4CB645', borderColor: '#9AEB76' },
   arenaText: { fontSize: 10, color: '#FFFFFF' },
   needs: { paddingHorizontal: 4, paddingTop: 5, paddingBottom: 6, minHeight: 88 },
   needTitle: { fontSize: 9.5, color: '#AFC0E8', textAlign: 'center' },
@@ -191,7 +191,7 @@ const RAW_STYLES = StyleSheet.create({
   needLv: { fontSize: 8, color: '#D5E6EE' },
   close: {
     position: 'absolute', top: 12, right: -20, width: 38, height: 38, borderRadius: 8, zIndex: 3,
-    backgroundColor: '#252B3D', borderWidth: 2, borderBottomWidth: 3.5,
+    backgroundColor: '#252B3D', borderWidth: 1.5, borderBottomWidth: 2.5,
     borderColor: '#060810', borderTopColor: '#4A5678',
     transform: [{ skewX: '-6deg' }], alignItems: 'center', justifyContent: 'center',
   },

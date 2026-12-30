@@ -111,7 +111,7 @@ function LevelSlider({ value, max, onChange, width, from }: { value: number; max
         <View style={styles.bubbleTip} />
       </View>
       <View pointerEvents="none" style={[styles.track, { left: knob / 2, right: knob / 2 }]}>
-        <LinearGradient colors={['#A8F04A', '#5CC21E']} style={[styles.fill, { width: x }]} />
+        <LinearGradient colors={['#BFF675', '#7DD548']} style={[styles.fill, { width: x }]} />
       </View>
       <View pointerEvents="none" style={[styles.knob, { width: knob, height: knob, borderRadius: knob / 2, left: x }]}>
         <View style={styles.knobDot} />
@@ -123,7 +123,7 @@ const SLIDER = StyleSheet.create({
   track: { position: 'absolute', top: 22, height: 14, borderRadius: 7, backgroundColor: '#12172A', borderWidth: 1.5, borderColor: '#3E4A72', overflow: 'hidden' },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   knob: { position: 'absolute', top: 16, backgroundColor: '#FFFFFF', borderWidth: 2, borderColor: '#B9C2D6', alignItems: 'center', justifyContent: 'center' },
-  knobDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#5CC21E' },
+  knobDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#7DD548' },
   bubble: { position: 'absolute', top: -6, width: 52, alignItems: 'center' },
   bubbleText: { fontSize: 11, color: '#FFFFFF' },
   bubbleTip: { width: 0, height: 0, borderLeftWidth: 5, borderRightWidth: 5, borderTopWidth: 6, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: '#FFFFFF' },
@@ -191,7 +191,7 @@ export default function HeroUpgradePopup({ visible, unit, name, maxLevel, coins,
             {/* hero + stats + cards */}
             <View style={styles.top}>
               <View style={styles.portrait}>
-                <LinearGradient colors={['#7BE04F', '#2E9A2A']} style={StyleSheet.absoluteFill} />
+                <LinearGradient colors={['#9AEB76', '#4CB645']} style={StyleSheet.absoluteFill} />
                 <Image source={HERO_ICONS[unit.defId as AmmoType]} style={styles.portraitImg} resizeMode="cover" />
                 {mine ? <TrainCardFx width={s(53)} height={s(53)} /> : null}
                 <View style={styles.lvlTag}>
@@ -286,7 +286,7 @@ export default function HeroUpgradePopup({ visible, unit, name, maxLevel, coins,
                     <View style={styles.barRow}>
                       <UpArrow size={s(28)} />
                       <View style={styles.bar}>
-                        <LinearGradient colors={missingCards > 0 ? ['#4FA7FF', '#2370D8'] : ['#A8F04A', '#5CC21E']} style={[styles.barFill, { width: `${Math.max(6, cardPct * 100)}%` }]} />
+                        <LinearGradient colors={missingCards > 0 ? ['#4FA7FF', '#2370D8'] : ['#BFF675', '#7DD548']} style={[styles.barFill, { width: `${Math.max(6, cardPct * 100)}%` }]} />
                         <OutlineText style={styles.barText} strokeWidth={s(1.1)}>{`${unit.cards}/${cost.cards}`}</OutlineText>
                       </View>
                     </View>
@@ -306,7 +306,7 @@ export default function HeroUpgradePopup({ visible, unit, name, maxLevel, coins,
                   <View style={[styles.needChip, missingCards > 0 && styles.needChipShort]}>
                     {/* this hero's own card */}
                     <View style={styles.needCard}>
-                      <LinearGradient colors={['#7BE04F', '#2E9A2A']} style={StyleSheet.absoluteFill} />
+                      <LinearGradient colors={['#9AEB76', '#4CB645']} style={StyleSheet.absoluteFill} />
                       <Image source={HERO_ICONS[unit.defId as AmmoType]} style={styles.needCardImg} resizeMode="cover" />
                     </View>
                     <View>
@@ -366,7 +366,7 @@ export default function HeroUpgradePopup({ visible, unit, name, maxLevel, coins,
               activeOpacity={0.88}
               accessibilityRole="button"
             >
-              <LinearGradient colors={ready ? ['#A6F038', '#52C41A'] : ['#8A93A8', '#5E667A']} style={styles.btnFill}>
+              <LinearGradient colors={ready ? ['#BDF56C', '#76D944'] : ['#8A93A8', '#5E667A']} style={styles.btnFill}>
                 <View style={{ alignItems: 'center', transform: [{ skewX: '6deg' }] }}>
                   {ready ? (
                     <>
@@ -411,7 +411,7 @@ const RAW_STYLES = StyleSheet.create({
   tab: {
     position: 'absolute', top: 0, zIndex: 2, minWidth: 160, height: 36, paddingHorizontal: 22,
     backgroundColor: '#060810', borderTopLeftRadius: 10, borderTopRightRadius: 10,
-    borderWidth: 2, borderBottomWidth: 0, borderColor: '#04060B',
+    borderWidth: 1.5, borderBottomWidth: 0, borderColor: '#04060B',
     alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-6deg' }],
   },
   tabText: { fontSize: 18, color: '#FFFFFF', transform: [{ skewX: '6deg' }] },
@@ -438,7 +438,7 @@ const RAW_STYLES = StyleSheet.create({
   statLine: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   statValue: { fontSize: 13, color: '#FFFFFF' },
   statGain: { fontSize: 13, color: '#7CF07A' },
-  blueBox: { width: 86, height: 54, borderRadius: 7, overflow: 'hidden', borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#080B14' },
+  blueBox: { width: 86, height: 54, borderRadius: 7, overflow: 'hidden', borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#080B14' },
   blueFill: { flex: 1, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: '#0E3F96' },
   blueTitle: { fontSize: 10, color: '#FFFFFF' },
   blueLine: { flexDirection: 'row', alignItems: 'center', gap: 3 },
@@ -482,16 +482,16 @@ const RAW_STYLES = StyleSheet.create({
   sliderEnd: { fontSize: 11, color: '#FFFFFF' },
   close: {
     position: 'absolute', top: 12, right: -20, width: 38, height: 38, borderRadius: 8, zIndex: 3,
-    backgroundColor: '#252B3D', borderWidth: 2, borderBottomWidth: 3.5,
+    backgroundColor: '#252B3D', borderWidth: 1.5, borderBottomWidth: 2.5,
     borderColor: '#060810', borderTopColor: '#4A5678',
     transform: [{ skewX: '-6deg' }], alignItems: 'center', justifyContent: 'center',
   },
   btn: {
     position: 'absolute', bottom: 0, minWidth: 154, height: 50, borderRadius: 8, overflow: 'hidden',
-    borderWidth: 2, borderBottomWidth: 4, borderColor: '#080B14', transform: [{ skewX: '-6deg' }],
+    borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#080B14', transform: [{ skewX: '-6deg' }],
   },
   btnOff: { borderColor: '#080B14' },
-  btnFill: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, borderBottomWidth: 3, borderBottomColor: '#2B7D0C' },
+  btnFill: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, borderBottomWidth: 2, borderBottomColor: '#4FAE2A' },
   btnTitle: { fontSize: 13, color: '#FFFFFF' },
   btnLine: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   btnValue: { fontSize: 18, color: '#FFFFFF' },

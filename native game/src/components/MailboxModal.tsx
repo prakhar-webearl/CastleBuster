@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Later } from './Later';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { TouchableOpacity } from './SoundTouchable';
@@ -23,13 +24,14 @@ interface Message {
   body: string;
   category: 'important' | 'event' | 'vote';
   unread: boolean;
-  /** The reward waits, or is being asked for. */
   gift: 'none' | 'ready' | 'taken';
   reward: Amounts | null;
   /** The whole text can be opened. */
   opens?: boolean;
 }
 const DAILY_ID = 'daily';
+/** Claim All: up to this many rewards fly from their own cards, more fly as one sum. */
+const FLY_EACH_MAX = 3;
 const RES = [['coins', 'coin'], ['wood', 'wood'], ['gems', 'gem']] as const;
 
 type FilterKey = 'all' | 'unread' | 'important' | 'event' | 'vote';
@@ -53,9 +55,8 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
   const { s, fs } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
   const [filter, setFilter] = useState<FilterKey>('all');
-  const { mails, read, claimed, claiming, markRead, claim, refresh } = useMail();
+  const { mails, read, claimed, markRead, claim, refresh } = useMail();
   const dailyReward = useDailyAmounts();
-  const [dailyBusy, setDailyBusy] = useState(false);
   const [opened, setOpened] = useState<{ title: string; message: string } | null>(null);
   // opened: anything new?
   useEffect(() => {
@@ -66,31 +67,13 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
   const reward = useRewardFly();
   const boxes = useRef<Record<string, ViewNode | null>>({}); // the reward on each card
   const listBox = useRef<ViewNode>(null); // (Claim All while the filter hides the message)
-  const shown = useRef(visible); // (an answer can come after the mailbox was closed)
-  shown.current = visible;
-  const got = (id: string, amounts: Amounts) => {
+  const celebrate = () => {
     playSfx('claim');
     buzz('reward');
-    if (shown.current) reward.fly(amounts, boxes.current[id] ?? listBox.current);
   };
-  const dailyAsked = useRef(false); // (stops a second tap before the button changes)
-  const takeDaily = async () => {
-    if (!dailyReady || dailyAsked.current) return;
-    dailyAsked.current = true;
-    setDailyBusy(true);
-    const amounts = await claimDaily();
-    dailyAsked.current = false;
-    setDailyBusy(false);
-    if (amounts) got(DAILY_ID, amounts);
-  };
-  /** False when the server can not be reached. */
-  const takeGift = async (id: string) => {
-    const result = await claim(id);
-    if (result === 'ended') setOpened({ title: 'Gift', message: 'Sorry, this gift has ended.' });
-    else if (result === 'offline') setOpened({ title: 'No Connection', message: 'Could not reach the server. Your gift is safe here, please try again in a little while.' });
-    else if (result) got(id, result);
-    return result !== 'offline';
-  };
+  const flyFrom = (id: string, amounts: Amounts) => reward.fly(amounts, boxes.current[id] ?? listBox.current);
+  /** Puts the reward in the wallet; null when it was taken already. */
+  const take = (id: string): Amounts | null => (id === DAILY_ID ? claimDaily() : claim(id));
   // closed while the icons were still flying: they are not shown again next time
   const { flights, endFlight } = reward;
   useEffect(() => {
@@ -128,15 +111,16 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
       reward: null,
     },
   ];
-  const isBusy = (id: string) => (id === DAILY_ID ? dailyBusy : claiming.includes(id));
   const open = (msg: Message) => {
     markRead(msg.id);
     if (msg.opens) setOpened({ title: msg.title, message: msg.body });
   };
   const press = (msg: Message) => {
-    if (msg.gift === 'none') open(msg);
-    else if (msg.id === DAILY_ID) takeDaily();
-    else takeGift(msg.id);
+    if (msg.gift === 'none') return open(msg);
+    const got = take(msg.id);
+    if (!got) return;
+    celebrate();
+    flyFrom(msg.id, got);
   };
 
   // the number on a filter is always how many messages it lists
@@ -153,12 +137,18 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
 
   // only when a reward is really waiting
   const waiting = messages.filter((m) => m.gift === 'ready');
-  const canClaimAll = waiting.length > 0 && !waiting.some((m) => isBusy(m.id));
-  const claimAll = async () => {
-    await takeDaily();
-    for (const m of waiting) {
-      // (no server: one message is enough)
-      if (m.id !== DAILY_ID && !(await takeGift(m.id))) return;
+  const canClaimAll = waiting.length > 0;
+  const claimAll = () => {
+    const got = waiting.flatMap(({ id }) => {
+      const amounts = take(id);
+      return amounts ? [{ id, amounts }] : [];
+    });
+    if (!got.length) return;
+    celebrate();
+    if (got.length <= FLY_EACH_MAX) got.forEach(({ id, amounts }) => flyFrom(id, amounts));
+    else {
+      const sum = (key: FlyKey) => got.reduce((n, { amounts }) => n + amounts[key], 0);
+      reward.fly({ coins: sum('coins'), wood: sum('wood'), gems: sum('gems') }, listBox.current);
     }
   };
 
@@ -228,10 +218,10 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                 style={[styles.claimAllBtn, !canClaimAll && styles.claimAllOff]}
               >
                 <LinearGradient
-                  colors={canClaimAll ? ['#A6F038', '#52C41A'] : ['#646D80', '#414857']}
+                  colors={canClaimAll ? ['#BDF56C', '#76D944'] : ['#646D80', '#414857']}
                   style={styles.claimAllFill}
                 >
-                  <OutlineText style={styles.claimAllText} strokeWidth={s(1.3)}>Claim All</OutlineText>
+                  <OutlineText style={styles.claimAllText} strokeWidth={s(1)}>Claim All</OutlineText>
                 </LinearGradient>
               </TouchableOpacity>
             </View>
@@ -242,9 +232,9 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                 {visibleMessages.length === 0 ? (
                   <OutlineText style={styles.emptyText} strokeWidth={s(1.1)}>No messages in this filter.</OutlineText>
                 ) : (
-                  visibleMessages.map((msg) => (
+                  visibleMessages.map((msg, i) => (
+                    <Later key={msg.id} step={1 + i}>
                     <LinearGradient
-                      key={msg.id}
                       colors={['#3A4A8C', '#27316A']}
                       style={styles.msgCard}
                     >
@@ -276,18 +266,19 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                       )}
                       <TouchableOpacity
                         activeOpacity={0.85}
-                        disabled={!msg.unread || isBusy(msg.id)}
+                        disabled={!msg.unread}
                         onPress={() => press(msg)}
                         style={styles.readBtn}
                       >
                         <LinearGradient
-                          colors={!msg.unread || isBusy(msg.id) ? ['#646D80', '#414857'] : msg.gift === 'ready' ? ['#A6F038', '#52C41A'] : ['#FFE259', '#F59E0B']}
+                          colors={!msg.unread ? ['#646D80', '#414857'] : msg.gift === 'ready' ? ['#BDF56C', '#76D944'] : ['#FFE259', '#F59E0B']}
                           style={styles.readBtnFill}
                         >
-                          <OutlineText style={styles.readBtnText} strokeWidth={s(1.3)}>{isBusy(msg.id) ? '...' : msg.gift === 'none' ? 'Read' : msg.gift === 'ready' ? 'Claim' : 'Claimed'}</OutlineText>
+                          <OutlineText style={styles.readBtnText} strokeWidth={s(1)}>{msg.gift === 'none' ? 'Read' : msg.gift === 'ready' ? 'Claim' : 'Claimed'}</OutlineText>
                         </LinearGradient>
                       </TouchableOpacity>
                     </LinearGradient>
+                    </Later>
                   ))
                 )}
               </ScrollView>
@@ -323,7 +314,7 @@ const RAW_STYLES = StyleSheet.create({
   closeBtn: {
     position: 'absolute', top: 6, right: -8, zIndex: 6,
     width: 38, height: 38, borderRadius: 8,
-    backgroundColor: '#E52822', borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#060810',
+    backgroundColor: '#E52822', borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#060810',
     transform: [{ skewX: '-6deg' }], alignItems: 'center', justifyContent: 'center',
   },
   card: {
@@ -353,7 +344,7 @@ const RAW_STYLES = StyleSheet.create({
   filterCount: { color: '#FFFFFF', fontSize: 10 },
   claimAllBtn: {
     height: 38, borderRadius: 8, overflow: 'hidden',
-    borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#060810', transform: [{ skewX: '-6deg' }],
+    borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#060810', transform: [{ skewX: '-6deg' }],
   },
   claimAllOff: { opacity: 0.9 },
   claimAllFill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
@@ -386,7 +377,7 @@ const RAW_STYLES = StyleSheet.create({
   checkOverlay: { position: 'absolute', top: -4, right: -4 },
   readBtn: {
     minWidth: 68, height: 34, borderRadius: 7, overflow: 'hidden',
-    borderWidth: 2, borderBottomWidth: 3, borderColor: '#060810',
+    borderWidth: 1.5, borderBottomWidth: 2, borderColor: '#060810',
     transform: [{ skewX: '4deg' }],
   },
   readBtnFill: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },

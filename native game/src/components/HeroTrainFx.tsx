@@ -38,13 +38,13 @@ const UpArrow = ({ size }: { size: number }) => (
     <Path d="M12 2 22 13h-5.5v9h-9v-9H2z" fill="#7BE52A" stroke="#1F5E12" strokeWidth={2} strokeLinejoin="round" />
   </Svg>
 );
-const Spark = ({ size }: { size: number }) => (
+export const Spark = ({ size }: { size: number }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24">
     <Path d="M12 0 15 9 24 12 15 15 12 24 9 15 0 12 9 9Z" fill="#FFE98A" />
   </Svg>
 );
 
-const RAYS = Array.from({ length: 10 }, (_, i) => {
+export const RAYS = Array.from({ length: 10 }, (_, i) => {
   const a = (i / 10) * Math.PI * 2;
   const at = (da: number) => `${(50 + Math.cos(a + da) * 50).toFixed(1)},${(50 + Math.sin(a + da) * 50).toFixed(1)}`;
   return `50,50 ${at(-0.12)} ${at(0.12)}`;
@@ -160,18 +160,18 @@ export function HeroTrainFx({ active, width, height, children }: { active: boole
 }
 
 /** Lies over a hero card (the parent clips it): arrows rising and a golden frame that breathes. */
-export function TrainCardFx({ width, height, radius = 5 }: { width: number; height: number; radius?: number }) {
+export function TrainCardFx({ width, height, radius = 5, arrowsW = width, part }: { /** Only the frame (to lie behind a picture that rises out of the card) or only the arrows. */ part?: 'frame' | 'arrows'; width: number; height: number; radius?: number; /** The arrows rise over this much of its left side (clear of a text). */ arrowsW?: number }) {
   const t = useLoop(true, 1900);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {([[0.17, 0.2, 0], [0.83, 0.2, 0.45], [0.7, 0.14, 0.75], [0.3, 0.14, 0.3]] as const).map(([x, k, p]) => {
+      {part !== 'frame' && ([[0.17, 0.2, 0], [0.83, 0.2, 0.45], [0.7, 0.14, 0.75], [0.3, 0.14, 0.3]] as const).map(([x, k, p]) => {
         const q = shifted(t, p);
-        const size = width * k;
+        const size = arrowsW * k;
         return (
           <Animated.View
             key={x}
             style={{
-              position: 'absolute', left: width * x - size / 2, bottom: height * 0.16,
+              position: 'absolute', left: arrowsW * x - size / 2, bottom: height * 0.16,
               opacity: q.interpolate(FADE),
               transform: [{ translateY: q.interpolate({ inputRange: [0, 1], outputRange: [0, -height * 0.6] }) }],
             }}
@@ -180,7 +180,7 @@ export function TrainCardFx({ width, height, radius = 5 }: { width: number; heig
           </Animated.View>
         );
       })}
-      <Animated.View
+      {part !== 'arrows' && <Animated.View
         style={[
           StyleSheet.absoluteFill,
           {
@@ -188,7 +188,7 @@ export function TrainCardFx({ width, height, radius = 5 }: { width: number; heig
             opacity: t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.35, 1, 0.35] }),
           },
         ]}
-      />
+      />}
     </View>
   );
 }

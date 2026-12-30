@@ -60,6 +60,8 @@ export async function cancelReminders(): Promise<void> {
 export interface ReminderState {
   /** when the builder's current job ends (0 = nothing building) */
   builderEndsAt: number;
+  /** The builder's own upgrade ends at (ms), 0 = none. */
+  builderUpgradeEndsAt?: number;
   /** Hero training finishes at (ms), 0 = none. */
   trainEndsAt?: number;
   /** when the next daily gift can be claimed (0 or past = ready now: no reminder) */
@@ -84,6 +86,9 @@ export async function scheduleReminders(state: ReminderState, now = Date.now()):
     const jobs: Promise<unknown>[] = [];
     if (state.builderEndsAt > now + 30_000) {
       jobs.push(at(state.builderEndsAt, 'Building done! 🔨', 'Your new block is ready. Come and build the next one!'));
+    }
+    if (state.builderUpgradeEndsAt && state.builderUpgradeEndsAt > now + 30_000) {
+      jobs.push(at(state.builderUpgradeEndsAt, 'Builder upgraded! 🔨', 'Your builder is faster now. Come and build the next block!'));
     }
     if (state.trainEndsAt && state.trainEndsAt > now + 30_000) {
       jobs.push(at(state.trainEndsAt, 'Training done! 💪', 'Your hero levelled up. Come and train the next one!'));

@@ -88,10 +88,12 @@ const CARD_ZOOM: Partial<Record<AmmoType, number>> = { wizard: 1.14, frost_golem
 const CARD_SHAPE = '3,24 81,15 81,116 3,116';
 
 /** One hero as a card: he stands in front of a slanted rarity plate, name on a black strip, progress or an action below. */
-export const HeroCard: React.FC<HeroCardProps> = ({ heroId, width, level, have, need, foot, footColor = '#1E9E3A', footCoin, footLabel, count, ribbon, locked }) => {
+export const HeroCard: React.FC<HeroCardProps> = ({ heroId, width, level, have, need, foot, footColor = '#45B85E', footCoin, footLabel, count, ribbon, locked }) => {
   const def = (unitsConfig.units as Record<string, { name: string; rarity?: string }>)[heroId];
   const look = locked ? LOCKED : LOOK[def?.rarity ?? 'common'] ?? LOOK.common;
   const k = width / 84;
+  // (on a small card the rarity word is too small to read: its colour says it, the name gets the room)
+  const small = k < 1;
   const h = width * HERO_CARD_RATIO;
   const full = have !== undefined && need !== undefined && have >= need;
   const name = def?.name ?? heroId;
@@ -120,8 +122,8 @@ export const HeroCard: React.FC<HeroCardProps> = ({ heroId, width, level, have, 
         <Path d="M1.5 4.5 L86.5 1 V19.5 L1.5 22 Z" fill="#090B16" stroke={look.frame} strokeWidth={1.4} strokeLinejoin="round" />
       </Svg>
       <View style={{ position: 'absolute', left: 0, right: 0, top: 81.5 * k, height: 23 * k, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-2deg' }] }}>
-        <GameText style={{ fontSize: (name.length > 14 ? 7.4 : 8.6) * k, lineHeight: 10.5 * k, color: locked ? '#B9C0DC' : '#FFFFFF' }} numberOfLines={1}>{name.toUpperCase()}</GameText>
-        <GameText style={{ fontSize: 5.8 * k, lineHeight: 7.5 * k, color: locked ? '#8A92B5' : look.frame, letterSpacing: 0.5 * k }}>{look.label}</GameText>
+        <GameText style={{ fontSize: (small ? (name.length > 14 ? 8.8 : name.length > 11 ? 10 : 11.5) : name.length > 14 ? 7.4 : 8.6) * k, lineHeight: (small ? 14 : 10.5) * k, color: locked ? '#B9C0DC' : '#FFFFFF' }} numberOfLines={1}>{name.toUpperCase()}</GameText>
+        {!small && <GameText style={{ fontSize: 5.8 * k, lineHeight: 7.5 * k, color: locked ? '#8A92B5' : look.frame, letterSpacing: 0.5 * k }}>{look.label}</GameText>}
       </View>
       <View
         style={{
@@ -134,7 +136,7 @@ export const HeroCard: React.FC<HeroCardProps> = ({ heroId, width, level, have, 
             style={{
               position: 'absolute', left: 0, top: 0, bottom: 0,
               width: `${Math.min(100, ((have ?? 0) / Math.max(1, need)) * 100)}%`,
-              backgroundColor: full ? '#49B81C' : '#2C8FC4',
+              backgroundColor: full ? '#6DCD45' : '#2C8FC4',
             }}
           />
         ) : null}

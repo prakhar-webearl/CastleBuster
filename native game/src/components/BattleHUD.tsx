@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SoundPressable, TouchableOpacity } from './SoundTouchable';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
@@ -110,7 +110,7 @@ const ZoomButton: React.FC<{ zoomedOut: boolean; onPress: () => void }> = ({ zoo
 
 const zoomStyles = {
   face: { backgroundColor: '#0284c7', borderColor: '#7dd3fc' },
-  faceOn: { backgroundColor: '#16a34a', borderColor: '#86efac' },
+  faceOn: { backgroundColor: '#3DBB69', borderColor: '#86efac' },
 };
 
 // next to each side's HP %
@@ -153,67 +153,6 @@ const BlockText: React.FC<{ text: string; style: any; stroke: number; drop: numb
   </View>
 ));
 
-/** Colours of the "rounds left" banner: yellow, orange, then red for the last round. */
-const ROUNDS_LEFT_LOOK: Record<number, { bg: string; edge: string; text: string }> = {
-  3: { bg: '#F2B705', edge: '#FFE27A', text: '#FFFFFF' },
-  2: { bg: '#F27405', edge: '#FFB36B', text: '#FFFFFF' },
-  1: { bg: '#E0262B', edge: '#FF8A8A', text: '#FFFFFF' },
-};
-
-/**
- * Big "3 ROUNDS LEFT" / "2 ROUNDS LEFT" / "1 ROUND LEFT" call-out when one of the last three
- * rounds starts: it pops in, holds a moment and fades away. Touches go through it.
- */
-const RoundsLeftBanner: React.FC<{ round: number; maxRounds: number; over: boolean }> = ({ round, maxRounds, over }) => {
-  const { s, fs } = useResponsive();
-  const anim = useRef(new Animated.Value(0)).current;
-  const [left, setLeft] = React.useState(0);
-  useEffect(() => {
-    const n = maxRounds - round + 1;
-    if (over || n < 1 || n > 3) return;
-    setLeft(n);
-    anim.setValue(0);
-    const run = Animated.sequence([
-      Animated.timing(anim, { toValue: 1, duration: 320, easing: Easing.out(Easing.back(2.2)), useNativeDriver: true }),
-      Animated.delay(1400),
-      Animated.timing(anim, { toValue: 2, duration: 380, easing: Easing.in(Easing.quad), useNativeDriver: true }),
-    ]);
-    run.start(({ finished }) => finished && setLeft(0));
-    return () => run.stop();
-  }, [round, maxRounds, over]);
-  useEffect(() => {
-    if (over) setLeft(0);
-  }, [over]);
-  if (!left) return null;
-  const look = ROUNDS_LEFT_LOOK[left];
-  return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', zIndex: 30 }]}>
-      <Animated.View
-        style={{
-          opacity: anim.interpolate({ inputRange: [0, 0.4, 1, 2], outputRange: [0, 1, 1, 0] }),
-          transform: [
-            { scale: anim.interpolate({ inputRange: [0, 1, 2], outputRange: [0.4, 1, 1.12] }) },
-            { translateY: anim.interpolate({ inputRange: [0, 1, 2], outputRange: [s(10), 0, -s(18)] }) },
-          ],
-          marginTop: -s(40),
-          paddingHorizontal: s(28),
-          paddingVertical: s(8),
-          borderRadius: s(16),
-          borderWidth: s(4),
-          backgroundColor: look.bg,
-          borderColor: look.edge,
-          alignItems: 'center',
-        }}
-      >
-        <GameText style={{ color: look.text, fontSize: fs(left === 1 ? 46 : 40), lineHeight: fs(left === 1 ? 52 : 46), letterSpacing: 1 }}>
-          {left === 1 ? '1 ROUND LEFT' : `${left} ROUNDS LEFT`}
-        </GameText>
-        {left === 1 && <GameText style={{ color: '#FFE3E3', fontSize: fs(15), lineHeight: fs(18) }}>FINAL ROUND!</GameText>}
-      </Animated.View>
-    </View>
-  );
-};
-
 const NO_CREW: NonNullable<BattleState['enemyCrew']> = [];
 
 /** Angle and power while aiming; redraws on its own, many times a second. */
@@ -242,7 +181,7 @@ const CrewCard = memo<{ id: AmmoType; level: number; selected: boolean; frozen?:
         {/* Green Checkered Background */}
         <View style={styles.checkerGrid} pointerEvents="none">
           {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((cell) => (
-            <View key={cell} style={[styles.checkerCell, { backgroundColor: cell % 2 === 0 ? '#22c55e' : '#4ade80' }]} />
+            <View key={cell} style={[styles.checkerCell, { backgroundColor: cell % 2 === 0 ? '#4DD681' : '#4ade80' }]} />
           ))}
         </View>
         <Image source={HERO_ICONS[id]} style={styles.crewPortrait} resizeMode="contain" resizeMethod="resize" fadeDuration={0} />
@@ -501,8 +440,6 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
         </View>
       </View>
 
-      <RoundsLeftBanner round={state.round} maxRounds={state.maxRounds} over={!!state.winner} />
-
       {goal && !state.winner && (
         <View style={[styles.goalChip, goal.ok ? styles.goalChipOn : styles.goalChipOff]} pointerEvents="none">
           <Text style={styles.goalChipText} numberOfLines={1}>{`${goal.ok ? '' : '✕ '}${goal.text}${goal.ok ? `  +${goal.coins}` : ''}`}</Text>
@@ -554,7 +491,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
                   styles.fuelFill,
                   {
                     height: `${fuelPct}%`,
-                    backgroundColor: fuelPct > 50 ? '#22c55e' : fuelPct > 25 ? '#facc15' : '#ef4444',
+                    backgroundColor: fuelPct > 50 ? '#4DD681' : fuelPct > 25 ? '#facc15' : '#ef4444',
                   },
                 ]}
               >
@@ -902,7 +839,7 @@ const RAW_STYLES = {
     gap: 14,
   },
   goalChip: { position: 'absolute', flexDirection: 'row', alignItems: 'center', left: 12, top: 80, zIndex: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8, borderWidth: 2 },
-  goalChipOn: { backgroundColor: '#2E8B3A', borderColor: '#B5F5A8' },
+  goalChipOn: { backgroundColor: '#4BAE58', borderColor: '#B5F5A8' },
   goalChipOff: { backgroundColor: '#3B525D', borderColor: '#8FA3B5' },
   goalChipText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
   // one dark panel: the count on top, the heroes under it
@@ -935,7 +872,7 @@ const RAW_STYLES = {
     alignItems: 'center',
   },
   activeGadget: {
-    backgroundColor: '#3CC13B',
+    backgroundColor: '#62D361',
   },
   gadgetIcon: {
     fontSize: 16,
@@ -1036,7 +973,7 @@ const RAW_STYLES = {
     borderRadius: 8,
     borderWidth: 2,
     borderColor: '#ffffff',
-    backgroundColor: '#22c55e',
+    backgroundColor: '#4DD681',
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'visible',
@@ -1134,7 +1071,7 @@ function GadgetButton({ kind, charges, active, onPress, buyPrice, canAfford, onB
   // None left in stock: one more can be bought with gems.
   const buyable = used && buyPrice !== undefined;
   const colors: [string, string] = active
-    ? ['#5BE36A', '#1E9E3A']
+    ? ['#82EE8E', '#45B85E']
     : used
     ? ['#7A8090', '#4A4F5C']
     : kind === 'shield'

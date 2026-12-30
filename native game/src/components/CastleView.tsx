@@ -5,6 +5,7 @@ import { getCastleCell, getPlaceName } from '../features/castle/castleRules';
 import { currentCastle, isUpgrading } from '../features/castle/inProgress';
 import geometry from '../game/castleGeometry.json';
 import { BlockMaterial, CastleCell } from '../types/game';
+import { BuildSpot, BuildSpotLook } from './BuildSpot';
 import BuildingFx, { getBuildRise } from './BuildingFx';
 import { CASTLE_BLOCK_ART, CASTLE_HULL_ART, CASTLE_TOWER_ART } from './castleArt';
 import { DARK, InnerWall } from './InnerWall';
@@ -105,7 +106,7 @@ function LitWindow({ left, top, w, h, phase }: { left: number; top: number; w: n
 
 const A = CASTLE_ART;
 /** "+" build button size and the room kept over the castle's top (art units). */
-const GHOST_BTN = 96;
+const GHOST_BTN = 66;
 const HEAD_ROOM = 6;
 
 interface Props {
@@ -115,7 +116,7 @@ interface Props {
   style?: StyleProp<ViewStyle>;
   onPressBlock?: (cell: CastleCell) => void;
   /** Free places to show a "+" on. */
-  ghosts?: { col: number; row: number; dimmed?: boolean }[];
+  ghosts?: { col: number; row: number; look?: BuildSpotLook }[];
   onPressGhost?: (col: number, row: number) => void;
   /** Extra content over a finished block (upgrade price). */
   renderBlock?: (cell: CastleCell) => React.ReactNode;
@@ -228,7 +229,7 @@ export default function CastleView({
         );
       })}
 
-      {free.map(({ col, row, dimmed, box }) => {
+      {free.map(({ col, row, look = 'ready', box }) => {
         return (
           <TouchableOpacity
             key={`ghost_${col}_${row}`}
@@ -236,26 +237,9 @@ export default function CastleView({
             onPress={() => onPressGhost?.(col, row)}
             accessibilityRole="button"
             accessibilityLabel={`Build ${getPlaceName(castle, { col, row })}, floor ${row + 1}`}
-            style={[wallBox(box), { zIndex: 6, alignItems: 'center', justifyContent: 'center' }]}
+            style={[wallBox(box), { zIndex: 6 }]}
           >
-            <View
-              pointerEvents="none"
-              style={{
-                position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: 4,
-                borderWidth: 2, borderStyle: 'dashed', borderColor: dimmed ? 'rgba(220,232,237,0.85)' : '#D6FFC8',
-                backgroundColor: dimmed ? 'rgba(110,135,146,0.25)' : 'rgba(62,178,80,0.22)',
-              }}
-            />
-            <View
-              style={{
-                width: GHOST_BTN * k, height: GHOST_BTN * k, borderRadius: (GHOST_BTN / 2) * k, alignItems: 'center', justifyContent: 'center',
-                backgroundColor: dimmed ? '#7C8E98' : '#3FB24A', borderWidth: 1.5, borderColor: '#FFFFFF',
-                borderBottomWidth: 3, borderBottomColor: dimmed ? '#4E5D66' : '#1F7A27',
-              }}
-            >
-              <View style={{ position: 'absolute', width: 50 * k, height: 15 * k, backgroundColor: '#FFFFFF', borderRadius: 2 }} />
-              <View style={{ position: 'absolute', width: 15 * k, height: 50 * k, backgroundColor: '#FFFFFF', borderRadius: 2 }} />
-            </View>
+            <BuildSpot w={(box[2] - box[0]) * k} h={(box[3] - box[1]) * k} btn={GHOST_BTN * k} look={look} />
           </TouchableOpacity>
         );
       })}

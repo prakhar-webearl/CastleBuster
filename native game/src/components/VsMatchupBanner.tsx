@@ -457,7 +457,7 @@ const RAW_STYLES = {
     fontWeight: '900',
     letterSpacing: 1,
   },
-  goalPill: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 8, borderWidth: 2, borderColor: '#B5F5A8', backgroundColor: '#2E8B3A' },
+  goalPill: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 8, borderWidth: 2, borderColor: '#B5F5A8', backgroundColor: '#4BAE58' },
   goalText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
   stylePill: {
     alignSelf: 'flex-end', alignItems: 'flex-end', marginTop: 4, paddingHorizontal: 10, paddingVertical: 4,

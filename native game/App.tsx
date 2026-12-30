@@ -9,24 +9,29 @@ import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { BATTLE_POWERS_ON, GADGET_REFILL_GEMS, GemPack, PowerPack } from './src/features/economy/gemShop';
 import { AppText as Text } from './src/components/GameText';
 import { BattleHUD } from './src/components/BattleHUD';
-import { ARENA_BUILDER_COUNT, ARENA_BUILDER_GEMS, freeArenaBuilder } from './src/features/castle/arenaBuilders';
+import { BUILDER_LEVELS, builderSeconds, castleJobs, toBuilderLevel } from './src/features/castle/arenaBuilders';
 import { CastleBuilder } from './src/components/CastleBuilder';
 import { LeaderboardScreen } from './src/components/LeaderboardScreen';
 import { ProfileScreen } from './src/components/ProfileScreen';
 import { DEFAULT_PROFILE } from './src/features/profile';
 import { MainMenu } from './src/components/MainMenu';
+import { closePopup, useHome } from './src/components/homeState';
+import { Later } from './src/components/Later';
 import { HomeRewardDelta } from './src/components/HomeRewardFx';
 import { MatchResultModal } from './src/components/MatchResultModal';
 import MatchmakingScreen from './src/components/MatchmakingScreen';
 import { ServerNotice } from './src/api/types';
 import { DAILY_COOLDOWN_MS } from './src/store/dailyReward';
+import { AccountPopup } from './src/components/AccountPopup';
+import { useAccount } from './src/store/accountStore';
+import { useGameTurn } from './src/store/login';
 import { useCastle } from './src/store/castleStore';
 import { nextNotice, useConfig } from './src/store/configStore';
 import { STARTING_LINE_UP, STARTING_UNITS, useHeroes } from './src/store/heroStore';
 import { usePlayer } from './src/store/playerStore';
 import { questCtx, useQuests } from './src/store/questStore';
 import { EMPTY_RECORD } from './src/features/battleRecord';
-import { withCurrent } from './src/features/economy/questHistory';
+import { EMPTY_HISTORY, withCurrent } from './src/features/economy/questHistory';
 import { BattleResult, leftBattle, settleBattle } from './src/store/battleResult';
 import { loadSavedGame, startAutoSave } from './src/store/saveGame';
 import { startPlayClock } from './src/store/playClock';
@@ -154,7 +159,7 @@ const NativeWebView = WebView as unknown as React.ComponentType<any>;
 // The game's state lives in src/store. These functions never change, so no hook has to list them.
 const { earn, spend, reset: resetWallet, setPowerInv } = useWallet.getState();
 const { setProfile, setTrophies, setBestTrophies, setGameMode, setRecentResults, setRecentEnemyTeams, setBattlesPlayed, setWinStreak, setRecord, setOpenBattle } = usePlayer.getState();
-const { setPlayerCastle, setArenaBuilders, setSelectedRig, setWarRigBoxes, setRigBuild, setRigCrewBoxes } = useCastle.getState();
+const { setPlayerCastle, setBuilderLevel, setBuilderUpgrade, setSelectedRig, setWarRigBoxes, setRigBuild, setRigCrewBoxes } = useCastle.getState();
 const { setOwnedUnits, setEquippedIds, setEquipByMode, setHeroTraining, setPendingCards } = useHeroes.getState();
 const { setDailyTasks, setWeeklyQuests, setQuestHistory, setClaimedRewardIds, setLastDailyClaimAt, setDailyClaim, setMadMaxBonusClaimed, bumpTask } = useQuests.getState();
 
@@ -282,12 +287,14 @@ export default function App() {
   useEffect(() => {
     useConfig.getState().load().finally(() => setConfigRead(true));
   }, []);
+  const turn = useGameTurn((g) => g.turn);
   if ((!fontReady && !fontError) || !configRead) return <View style={{ flex: 1, backgroundColor: '#0f172a' }} />;
   return (
     <SafeAreaProvider style={{ flex: 1, backgroundColor: '#0f172a' }}>
       {Platform.OS === 'android' && <NavigationBar hidden style="light" />}
       <SafeGameFrame>
-        <GameApp />
+        {/* (a login or logout puts another player's game on the phone: everything starts anew) */}
+        <GameApp key={turn} />
       </SafeGameFrame>
     </SafeAreaProvider>
   );
@@ -350,8 +357,9 @@ function GameApp() {
   const rigBuild = useCastle((c) => c.rigBuild);
   // Hero upgrade = training: cards and coins are paid at the start, the level goes up when the timer ends.
   const heroTraining = useHeroes((h) => h.heroTraining);
-  // arena builders hired (the first is free; 2nd and 3rd cost gems): castle blocks built at once
-  const arenaBuilders = useCastle((c) => c.arenaBuilders);
+  // the castle has one builder; each level (bought with gems) makes him quicker
+  const builderLevel = useCastle((c) => c.builderLevel);
+  const builderUpgrade = useCastle((c) => c.builderUpgrade);
   // Which deck box each equipped crew slot rides in (War Rig only).
   const rigCrewBoxes = useCastle((c) => c.rigCrewBoxes);
   const ownedUnits = useHeroes((h) => h.ownedUnits);
@@ -365,6 +373,18 @@ function GameApp() {
     if (serverNotice) useConfig.getState().markNoticeSeen(serverNotice);
     setServerNotice(nextNotice());
   };
+
+  const [accountOpen, setAccountOpen] = useState(false);
+  // The server does not take the login any more: asked for once, on the home page.
+  const needLogin = useAccount((a) => a.needLogin);
+  const askedLogin = useRef(false);
+  useEffect(() => {
+    if (!needLogin) askedLogin.current = false;
+    else if (!askedLogin.current && !showSplash && phase === 'menu') {
+      askedLogin.current = true;
+      setAccountOpen(true);
+    }
+  }, [needLogin, showSplash, phase]);
 
   const showCustomNotice = useCallback((title: string, message: string) => {
     setCustomNotice({ title, message });
@@ -431,6 +451,8 @@ function GameApp() {
   const [battleGoal, setBattleGoal] = useState<BattleGoal | null>(null);
   const [isBossMatch, setIsBossMatch] = useState(false);
   const [winBonus, setWinBonus] = useState<WinBonus | null>(null);
+  // for the result screen: the hero that did the most damage, his part of it, and the enemy blocks broken
+  const [resultFacts, setResultFacts] = useState<{ mvp: AmmoType | null; damagePct: number; blocks: number }>({ mvp: null, damagePct: 0, blocks: 0 });
   const [powersUsed, setPowersUsed] = useState(0);
   const powersUsedRef = useRef(0);
   const lastGoalKindRef = useRef<BattleGoal['kind'] | undefined>(undefined);
@@ -524,6 +546,8 @@ function GameApp() {
   useEffect(() => {
     // Home-screen music: plays on the menu screen, stops on every other screen.
     setMenuMusicActive(phase === 'menu');
+    // (leaving the home page closes what was open on it, and it rests until it is seen again)
+    useHome.setState(phase === 'menu' ? { covered: false } : { covered: true, popup: null, shop: null });
     // Never leave the rig engine rumbling outside an active battle.
     if (phase !== 'playing') stopEngineLoop();
   }, [phase]);
@@ -1035,6 +1059,7 @@ function GameApp() {
         if (msg.decided && !rewardAppliedRef.current && !decidedRef.current && phaseRef.current === 'playing') {
           const win = msg.decided === 'player';
           const mvp = msg.mvp ?? null;
+          setResultFacts({ mvp, damagePct: msg.mvpDamagePct ?? 0, blocks: msg.enemyBlocksDown ?? 0 });
           const tasks: BattleResult['tasks'] = {
             play: 1,
             heroes_down: (msg.enemyCrew ?? []).filter((u) => !u.alive).length,
@@ -1152,13 +1177,14 @@ function GameApp() {
 
   // Reminders (Settings → Notifications): set when the player leaves the game, removed when
   // they come back. They read the latest builder and daily-gift times from here.
-  const reminderRef = useRef({ builderEndsAt: 0, dailyRewardAt: 0, trainEndsAt: 0 });
+  const reminderRef = useRef({ builderEndsAt: 0, builderUpgradeEndsAt: 0, dailyRewardAt: 0, trainEndsAt: 0 });
   reminderRef.current = {
     builderEndsAt: Math.max(
       0,
       ...playerCastle.map((c) => c.buildEndsAt ?? 0),
       ...Object.values(rigBuild).map((b) => b.end)
     ),
+    builderUpgradeEndsAt: builderUpgrade?.end ?? 0,
     dailyRewardAt: lastDailyClaimAt ? lastDailyClaimAt + DAILY_COOLDOWN_MS : 0,
     trainEndsAt: heroTraining?.end ?? 0,
   };
@@ -1180,22 +1206,46 @@ function GameApp() {
     setMusicEnabledState(next);
   }, []);
 
-  // Builders: the arena (castle) has up to three, each building one block at a time; Mad Max's
-  // war rig has its own single builder. Busy = no free builder for that side.
+  // Builders: the arena (castle) and Mad Max's war rig have one each, on one job at a time.
   const castleBuildersBusy = useCallback(
-    (now = Date.now()) => freeArenaBuilder(playerCastle, arenaBuilders, now) < 0,
-    [playerCastle, arenaBuilders]
+    (now = Date.now()) => castleJobs(playerCastle, now).length > 0 || (builderUpgrade?.end ?? 0) > now,
+    [playerCastle, builderUpgrade]
   );
   const rigBuilderBusy = useCallback((now = Date.now()) => Object.values(rigBuild).some((b) => b.end > now), [rigBuild]);
-  const handleHireBuilder = useCallback(
-    (slot: number) => {
-      const cost = ARENA_BUILDER_GEMS[slot] ?? 0;
-      if (slot !== arenaBuilders || slot >= ARENA_BUILDER_COUNT || !spend({ gems: cost })) return;
-      playSfx('gem');
-      setArenaBuilders(slot + 1);
-    },
-    [arenaBuilders]
-  );
+  // The builder goes up a level: gems now, the level when its time is over. He can't build until then.
+  const handleUpgradeBuilder = useCallback(() => {
+    const next = BUILDER_LEVELS[builderLevel];
+    if (!next || useCastle.getState().builderUpgrade || castleBuildersBusy() || !spend({ gems: next.gems })) return;
+    playSfx('gem');
+    const now = Date.now();
+    setBuilderUpgrade({ start: now, end: now + next.sec * 1000 });
+  }, [builderLevel, castleBuildersBusy]);
+  // the level he just went up from, until the castle page has shown it
+  const [builderLevelUpFrom, setBuilderLevelUpFrom] = useState<number | null>(null);
+  const finishBuilderUpgrade = useCallback(() => {
+    // (read from the store: the same upgrade never counts twice)
+    const castle = useCastle.getState();
+    if (!castle.builderUpgrade) return;
+    setBuilderUpgrade(null);
+    setBuilderLevel(toBuilderLevel(castle.builderLevel + 1));
+    setBuilderLevelUpFrom(castle.builderLevel);
+  }, []);
+  // (also right after loading a save whose time ran out)
+  useEffect(() => {
+    if (!builderUpgrade) return;
+    const left = builderUpgrade.end - Date.now();
+    if (left <= 0) {
+      finishBuilderUpgrade();
+      return;
+    }
+    const t = setTimeout(finishBuilderUpgrade, left + 50);
+    return () => clearTimeout(t);
+  }, [builderUpgrade, finishBuilderUpgrade]);
+  const handleFinishBuilderWithGems = useCallback((gemCost: number) => {
+    if (!useCastle.getState().builderUpgrade || !spend({ gems: gemCost })) return;
+    playSfx('gem');
+    finishBuilderUpgrade();
+  }, [finishBuilderUpgrade]);
 
   // Gem shop (home and build page)
   const handleBuyPowerPack = useCallback((pack: PowerPack) => {
@@ -1213,14 +1263,17 @@ function GameApp() {
 
   // Home "NEW" bubble / red badge on CASTLE: only when something can really be built or
   // upgraded right now (free builder, a free spot or upgrade, opened by the arena, affordable).
-  const [buildTick, setBuildTick] = useState(0);
+  // (only when the builder starts or stops being busy: a plain tick drew the whole home page again every time)
+  const [builderBusy, setBuilderBusy] = useState(false);
   useEffect(() => {
     if (phase !== 'menu') return;
-    const id = setInterval(() => setBuildTick((n) => n + 1), 3000);
+    const look = () => setBuilderBusy(gameMode === 'madmax' ? rigBuilderBusy() : castleBuildersBusy());
+    look();
+    const id = setInterval(look, 3000);
     return () => clearInterval(id);
-  }, [phase]);
+  }, [phase, gameMode, rigBuilderBusy, castleBuildersBusy]);
   const canBuildNow = useMemo(() => {
-    void buildTick;
+    void builderBusy;
     const now = Date.now();
     if (gameMode === 'madmax') {
       if (rigBuilderBusy(now)) return false;
@@ -1249,7 +1302,7 @@ function GameApp() {
       const up = BLOCK_UPGRADES[c.material];
       return !!up && coins >= up.cost && tierOpen(up.next);
     });
-  }, [buildTick, castleBuildersBusy, rigBuilderBusy, gameMode, trophies, warRigBoxes, coins, wood, playerCastle]);
+  }, [builderBusy, castleBuildersBusy, rigBuilderBusy, gameMode, trophies, warRigBoxes, coins, wood, playerCastle]);
 
   const handleBuildBlock = useCallback(
     (col: number, row: number, defId: string) => {
@@ -1264,8 +1317,7 @@ function GameApp() {
       if (!check.ok) return;
       const costWood = def.cost?.wood ?? 0;
       const costCoins = def.cost?.coins ?? 0;
-      const slot = freeArenaBuilder(playerCastle, arenaBuilders);
-      if (slot < 0 || !spend({ coins: costCoins, wood: costWood })) return;
+      if (castleBuildersBusy() || !spend({ coins: costCoins, wood: costWood })) return;
       playSfx('coin');
       bumpTask('build');
 
@@ -1279,12 +1331,12 @@ function GameApp() {
           defId,
           hasWindow: false,
           buildStartedAt: now,
-          buildEndsAt: now + buildSeconds(getArenaForTrophies(trophies, gameMode).id, BUILD_WEIGHT.castleBlock) * 1000,
-          builderSlot: slot,
+          buildEndsAt: now + builderSeconds(buildSeconds(getArenaForTrophies(trophies, gameMode).id, BUILD_WEIGHT.castleBlock), builderLevel) * 1000,
+          builderSlot: builderLevel - 1,
         },
       ]);
     },
-    [playerCastle, trophies, gameMode, arenaBuilders, bumpTask]
+    [playerCastle, castleBuildersBusy, trophies, gameMode, builderLevel, bumpTask]
   );
 
   const handleFinishBuildWithGems = useCallback(
@@ -1373,7 +1425,8 @@ function GameApp() {
       else showCustomNotice('Castle Mode', 'Mad Max heroes can only be equipped on the War Rig, in Mad Max.');
       return;
     }
-    setEquippedIds((prev) => prev.map((id, i) => (i === slotIdx ? unitId : id)));
+    // (a hero already in the crew moves here from its old seat)
+    setEquippedIds((prev) => prev.map((id, i) => (i === slotIdx ? unitId : unitId && id === unitId ? null : id)));
   }, [gameMode, showCustomNotice]);
 
   // Castle crew: trade the heroes of two slots (one of them may be empty).
@@ -1390,7 +1443,8 @@ function GameApp() {
     (unitId: AmmoType) => {
       const arenaIdx = Math.max(0, getArenaForTrophies(trophies, gameMode).id - 1);
       // Heroes are bought in their own world (Mad Max arenas would open every castle hero).
-      if (getHeroWorld(unitId) !== gameMode || !canBuyHero(unitId, ownedUnits, coins, isHeroCardClaimed(unitId, claimedRewardIds))) return;
+      // (owned is read fresh: a second fast tap must not pay again)
+      if (getHeroWorld(unitId) !== gameMode || !canBuyHero(unitId, useHeroes.getState().ownedUnits, coins, isHeroCardClaimed(unitId, claimedRewardIds))) return;
       const { unlockCoins } = getHeroUnlockRequirement(unitId);
       if (!spend({ coins: unlockCoins })) return;
       playSfx('unlock');
@@ -1467,21 +1521,20 @@ function GameApp() {
       if (!up) return;
       const reqArena = (castleConfig.tierUnlockArenas as Record<string, number>)[up.next] ?? 1;
       if (getArenaForTrophies(trophies, gameMode).id < reqArena) return;
-      const slot = freeArenaBuilder(playerCastle, arenaBuilders);
-      if (slot < 0 || !spend({ coins: up.cost })) return;
+      if (castleBuildersBusy() || !spend({ coins: up.cost })) return;
       bumpTask('build');
       // the builder works on it for a while (20s at the first arena, up to 2h at the top)
       const now = Date.now();
-      const sec = buildSeconds(getArenaForTrophies(trophies, gameMode).id, BUILD_WEIGHT.castleUpgrade[up.next] ?? 1);
+      const sec = builderSeconds(buildSeconds(getArenaForTrophies(trophies, gameMode).id, BUILD_WEIGHT.castleUpgrade[up.next] ?? 1), builderLevel);
       setPlayerCastle((prev) =>
         prev.map((c) =>
           c.col === col && c.row === row
-            ? { ...c, fromMaterial: c.material, material: up.next, hasWindow: true, buildStartedAt: now, buildEndsAt: now + sec * 1000, builderSlot: slot }
+            ? { ...c, fromMaterial: c.material, material: up.next, hasWindow: true, buildStartedAt: now, buildEndsAt: now + sec * 1000, builderSlot: builderLevel - 1 }
             : c
         )
       );
     },
-    [playerCastle, trophies, gameMode, arenaBuilders, bumpTask]
+    [playerCastle, castleBuildersBusy, trophies, gameMode, builderLevel, bumpTask]
   );
 
   // Leaving a running battle is a loss, without the loser's coins (one already decided pays its result).
@@ -1556,8 +1609,13 @@ function GameApp() {
       closeServerNotice();
       return true;
     }
+    if (accountOpen) {
+      setAccountOpen(false);
+      return true;
+    }
     if (showSplash || matchmaking || introLock || switchingTo) return true;
-    if (phase === 'menu') setBackAsk('exit');
+    if (phase === 'menu' && useHome.getState().popup) closePopup();
+    else if (phase === 'menu') setBackAsk('exit');
     else if (phase === 'playing') {
       // (already decided: the result screen is about to open)
       if (!decidedRef.current) setBackAsk('leave');
@@ -1617,12 +1675,219 @@ function GameApp() {
     </>
   );
 
-  if (phase === 'menu') {
+  // Pages opened from the home page. They lie over it: it stays made underneath, so going back is instant.
+  const openPage = () => {
+    if (phase === 'profile') {
+      return (
+        <View style={styles.root}>
+          <StatusBar style="light" hidden />
+          <ProfileScreen
+            profile={profile}
+            avatar={profileAvatar}
+            onChangeProfile={(change) => setProfile((p) => ({ ...p, ...change }))}
+            trophies={trophies}
+            ownedUnits={ownedUnits}
+            equippedIds={equippedIds}
+            onBack={() => setPhase('menu')}
+          />
+          {noticeOverlay}
+        </View>
+      );
+    }
+
+    if (phase === 'quests') {
+      return (
+        <View style={styles.root}>
+          <StatusBar style="light" hidden />
+          <QuestsScreen
+            coins={coins}
+            wood={wood}
+            gems={gems}
+            trophies={trophies}
+            daily={dailyTasks}
+            weekly={weeklyQuests}
+            history={questHistory}
+            onClaimDaily={handleClaimTask}
+            onClaimWeekly={handleClaimWeekly}
+            onClaimBonus={handleClaimTaskBonus}
+            onBonusCollected={handleBonusCollected}
+            powerInv={powerInv}
+            onBuyGemPack={handleBuyGemPack}
+            onBuyPowerPack={handleBuyPowerPack}
+            onBack={() => setPhase('menu')}
+          />
+          {noticeOverlay}
+        </View>
+      );
+    }
+
+    if (phase === 'leaderboard') {
+      return (
+        <View style={styles.root}>
+          <StatusBar style="light" hidden />
+          <LeaderboardScreen
+            playerName={profile.name}
+            playerAvatar={profileAvatar}
+            trophies={trophies}
+            onBack={() => setPhase('menu')}
+          />
+          {noticeOverlay}
+          {matchmakingOverlay}
+        </View>
+      );
+    }
+
+    if (phase === 'road') {
+      return (
+        <View style={styles.root}>
+          <StatusBar style="light" hidden />
+          <TrophyRoadScreen
+            trophies={trophies}
+            mode={gameMode}
+            coins={coins}
+            wood={wood}
+            gems={gems}
+            claimedIds={claimedRewardIds}
+            ownedHeroIds={ownedUnits.map((u) => u.defId)}
+            onClaimReward={(rw) => grantRoadRewards([rw])}
+            onClaimAll={(rws) => grantRoadRewards(rws)}
+            onDebugTrophies={(delta) => setTrophies((t) => Math.max(0, t + delta))}
+            onBack={() => setPhase('menu')}
+          />
+          {noticeOverlay}
+          {matchmakingOverlay}
+        </View>
+      );
+    }
+
+    if (phase === 'units') {
+      const unlockedArenaIdx = Math.max(0, getArenaForTrophies(trophies, gameMode).id - 1);
+      return (
+        <View style={styles.root}>
+          <StatusBar style="light" hidden />
+          <UnitsScreen
+            selectedRig={shownRig}
+            warRigBoxes={currentRig(warRigBoxes, rigBuild)}
+            coins={coins}
+            castle={currentCastle(playerCastle)}
+            arenaIndex={unlockedArenaIdx}
+            arenaTheme={selectedArena.theme}
+            ownedUnits={ownedUnits}
+            equippedIds={equippedIds}
+            rigCrewBoxes={rigCrewBoxes}
+            onSeatRigCrew={handleSeatRigCrew}
+            onEquipSlot={handleEquipSlot}
+            claimedIds={claimedRewardIds}
+            onClaimHeroCard={(id) => handleClaimCards([id])}
+            onSwapSlots={handleSwapSlots}
+            onBuyUnit={handleBuyUnit}
+            onUpgradeUnit={handleUpgradeUnit}
+            heroTraining={heroTraining}
+            onFinishTraining={handleFinishTrainingWithGems}
+            gems={gems}
+            onBuyCards={(unitId, cards, gemCost) => {
+              if (gemCost !== cards * UPGRADE_RULES.gemsPerCard || !spend({ gems: gemCost })) return;
+              playSfx('claim');
+              buzz('reward');
+              setOwnedUnits((prev) => prev.map((u) => (u.defId === unitId ? { ...u, cards: u.cards + cards } : u)));
+            }}
+            initialHero={unitsHero}
+            onOpenCastle={() => setPhase('builder')}
+            onBack={() => setPhase('menu')}
+          />
+          {noticeOverlay}
+          {matchmakingOverlay}
+        </View>
+      );
+    }
+
+    if (phase === 'builder') {
+      return (
+        <View style={styles.root}>
+          <StatusBar style="light" hidden />
+          <CastleBuilder
+            coins={coins}
+            wood={wood}
+            gems={gems}
+            builderLevel={builderLevel}
+            builderUpgrade={builderUpgrade}
+            builderLevelUpFrom={builderLevelUpFrom}
+            onBuilderLevelUpSeen={() => setBuilderLevelUpFrom(null)}
+            onUpgradeBuilder={handleUpgradeBuilder}
+            onFinishBuilderWithGems={handleFinishBuilderWithGems}
+            powerInv={powerInv}
+            onBuyGemPack={handleBuyGemPack}
+            onBuyPowerPack={handleBuyPowerPack}
+            arenaTheme={selectedArena.theme}
+            arenaIndex={getArenaForTrophies(trophies, gameMode).id}
+            castleArenaId={getArenaForTrophies(trophies, 'castle').id}
+            castle={playerCastle}
+            selectedRig={shownRig}
+            warRigBoxes={warRigBoxes}
+            onSelectRig={setSelectedRig}
+            onAddRigBox={(cell: number) => {
+              // only where the placement rules allow and the floor is unlocked (blocks, then the 2 wings)
+              if (!getRigBuildOptions(warRigBoxes, getArenaForTrophies(trophies, gameMode).id).open.includes(cell)) return;
+              const cost = getRigBuildCost(warRigBoxes, cell);
+              // nothing goes on top of a box that is still being built
+              if (rigBuilderBusy() || !spend(cost)) return;
+              setWarRigBoxes((b) => (b[cell] ? b : addRigBoxAt(b, cell)));
+              bumpTask('build');
+              bumpTask('mm_build');
+              // builder time grows with the arena: 20s at the first, up to 2h at the top
+              const now = Date.now();
+              const sec = buildSeconds(
+                getArenaForTrophies(trophies, gameMode).id,
+                isRigWingCell(cell) || isRigTowerCell(cell) || isRigTowerTopCell(cell) ? BUILD_WEIGHT.rigWingOrTower : BUILD_WEIGHT.rigBox
+              );
+              setRigBuild((m) => ({ ...m, [cell]: { start: now, end: now + sec * 1000 } }));
+            }}
+            onUpgradeRigBox={(index: number) => {
+              const mat = warRigBoxes[index];
+              const up = mat ? RIG_NEXT_MATERIAL[mat] : null;
+              if (!up) return;
+              // each block level opens at its own Mad Max arena (shown on the Trophy Road)
+              if (getArenaForTrophies(trophies, gameMode).id < RIG_MATERIAL_UNLOCK_ARENA[up.next]) return;
+              if (rigBuilderBusy() || !spend({ coins: up.coins, wood: up.wood })) return;
+              setWarRigBoxes((b) => b.map((m, i) => (i === index ? up.next : m)));
+              bumpTask('build');
+              bumpTask('mm_build');
+              const now = Date.now();
+              const sec = buildSeconds(getArenaForTrophies(trophies, gameMode).id, BUILD_WEIGHT.rigUpgrade[up.next] ?? 1);
+              setRigBuild((m) => ({ ...m, [index]: { start: now, end: now + sec * 1000, from: mat ?? undefined } }));
+            }}
+            rigBuild={rigBuild}
+            onFinishRigWithGems={(index: number, gemCost: number) => {
+              if (!spend({ gems: gemCost })) return;
+              playSfx('gem');
+              setRigBuild((m) => {
+                const next = { ...m };
+                delete next[index];
+                return next;
+              });
+            }}
+            onBuildBlock={handleBuildBlock}
+            onFinishWithGems={handleFinishBuildWithGems}
+            onUpgradeCell={handleUpgradeCell}
+            onBack={() => setPhase('menu')}
+          />
+          {noticeOverlay}
+          {matchmakingOverlay}
+        </View>
+      );
+    }
+    return null;
+  };
+  const page = openPage();
+
+  if (phase === 'menu' || page) {
     return (
       <View style={styles.root}>
         <StatusBar style="light" hidden />
+        <View style={[styles.home, !!page && styles.homeAway]} pointerEvents={page ? 'none' : 'auto'} importantForAccessibility={page ? 'no-hide-descendants' : 'auto'}>
         <WorldSwitch to={switchingTo} onCovered={chooseLevel} onDone={() => setSwitchingTo(null)}>
         <MainMenu
+          hold={!!page}
           rewardFx={homeRewardFx}
           onRewardFxDone={() => setHomeRewardFx(null)}
           trophies={trophies}
@@ -1658,6 +1923,7 @@ function GameApp() {
           performanceMode={gameSettings.performance}
           notificationsOn={gameSettings.notifications}
           onToggleSetting={handleToggleSetting}
+          onOpenAccount={() => setAccountOpen(true)}
           onSelectArena={setSelectedArena}
           onOpenBuilder={() => setPhase('builder')}
           onOpenUnits={(heroId) => {
@@ -1681,7 +1947,8 @@ function GameApp() {
           castleBadgeCount={canBuildNow ? 1 : 0}
           roadBadgeCount={getClaimableRewards(trophies, claimedRewardIds, gameMode)
             .filter((r) => r.type !== 'hero' || !ownedUnits.some((u) => u.defId === r.heroId)).length}
-          onDevAction={(act) => {
+          // (testing cheats: only while developing, never in the game players get)
+          onDevAction={!__DEV__ ? undefined : (act) => {
             if (act === 'coins') earn({ coins: 5000 });
             else if (act === 'wood') earn({ wood: 5000 });
             else if (act === 'gems') earn({ gems: 100 });
@@ -1711,9 +1978,14 @@ function GameApp() {
               setEquipByMode({});
               resetWallet();
               setPlayerCastle(DEFAULT_PLAYER_CASTLE);
+              setBuilderUpgrade(null);
+              setBuilderLevel(1);
+              setBuilderLevelUpFrom(null);
               setSelectedRig('castle');
               setWarRigBoxes(DEFAULT_RIG_BOXES);
+              setRigBuild({});
               setRigCrewBoxes(DEFAULT_RIG_CREW_BOXES);
+              setHeroTraining(null);
               setOwnedUnits(STARTING_UNITS);
               setEquippedIds(STARTING_LINE_UP);
               setClaimedRewardIds([]);
@@ -1727,6 +1999,10 @@ function GameApp() {
               setLastDailyClaimAt(0);
               setDailyClaim(null);
               setProfile(DEFAULT_PROFILE);
+              // (last: the quests are made from everything above)
+              setQuestHistory(EMPTY_HISTORY);
+              setDailyTasks(freshDailyTasks(questCtx()));
+              setWeeklyQuests(freshWeeklyQuests(questCtx()));
             }
           }}
           onStartBattle={() => startMatch(selectedArena)}
@@ -1736,207 +2012,18 @@ function GameApp() {
           dailyReadyAt={lastDailyClaimAt + DAILY_COOLDOWN_MS}
           questsReady={dailyTasksReadyCount(dailyTasks) + weeklyReadyCount(weeklyQuests)}
           onOpenQuests={() => setPhase('quests')}
+          onLockedTap={showCustomNotice}
         />
         </WorldSwitch>
+        </View>
+        {accountOpen && <AccountPopup onClose={() => setAccountOpen(false)} onNotice={showCustomNotice} />}
         {showSplash && <SplashScreen posterUri={useConfig.getState().posterUri} onFinish={() => setShowSplash(false)} />}
-        {noticeOverlay}
-        {matchmakingOverlay}
-      </View>
-    );
-  }
-
-  if (phase === 'profile') {
-    return (
-      <View style={styles.root}>
-        <StatusBar style="light" hidden />
-        <ProfileScreen
-          profile={profile}
-          avatar={profileAvatar}
-          onChangeProfile={(change) => setProfile((p) => ({ ...p, ...change }))}
-          trophies={trophies}
-          ownedUnits={ownedUnits}
-          equippedIds={equippedIds}
-          onBack={() => setPhase('menu')}
-        />
-        {noticeOverlay}
-      </View>
-    );
-  }
-
-  if (phase === 'quests') {
-    return (
-      <View style={styles.root}>
-        <StatusBar style="light" hidden />
-        <QuestsScreen
-          coins={coins}
-          wood={wood}
-          gems={gems}
-          trophies={trophies}
-          daily={dailyTasks}
-          weekly={weeklyQuests}
-          history={questHistory}
-          onClaimDaily={handleClaimTask}
-          onClaimWeekly={handleClaimWeekly}
-          onClaimBonus={handleClaimTaskBonus}
-          onBonusCollected={handleBonusCollected}
-          powerInv={powerInv}
-          onBuyGemPack={handleBuyGemPack}
-          onBuyPowerPack={handleBuyPowerPack}
-          onBack={() => setPhase('menu')}
-        />
-        {noticeOverlay}
-      </View>
-    );
-  }
-
-  if (phase === 'leaderboard') {
-    return (
-      <View style={styles.root}>
-        <StatusBar style="light" hidden />
-        <LeaderboardScreen
-          playerName={profile.name}
-          playerAvatar={profileAvatar}
-          trophies={trophies}
-          onBack={() => setPhase('menu')}
-        />
-        {noticeOverlay}
-        {matchmakingOverlay}
-      </View>
-    );
-  }
-
-  if (phase === 'road') {
-    return (
-      <View style={styles.root}>
-        <StatusBar style="light" hidden />
-        <TrophyRoadScreen
-          trophies={trophies}
-          mode={gameMode}
-          coins={coins}
-          wood={wood}
-          gems={gems}
-          claimedIds={claimedRewardIds}
-          ownedHeroIds={ownedUnits.map((u) => u.defId)}
-          onClaimReward={(rw) => grantRoadRewards([rw])}
-          onClaimAll={(rws) => grantRoadRewards(rws)}
-          onDebugTrophies={(delta) => setTrophies((t) => Math.max(0, t + delta))}
-          onBack={() => setPhase('menu')}
-        />
-        {noticeOverlay}
-        {matchmakingOverlay}
-      </View>
-    );
-  }
-
-  if (phase === 'units') {
-    const unlockedArenaIdx = Math.max(0, getArenaForTrophies(trophies, gameMode).id - 1);
-    return (
-      <View style={styles.root}>
-        <StatusBar style="light" hidden />
-        <UnitsScreen
-          selectedRig={shownRig}
-          warRigBoxes={currentRig(warRigBoxes, rigBuild)}
-          coins={coins}
-          castle={currentCastle(playerCastle)}
-          arenaIndex={unlockedArenaIdx}
-          arenaTheme={selectedArena.theme}
-          ownedUnits={ownedUnits}
-          equippedIds={equippedIds}
-          rigCrewBoxes={rigCrewBoxes}
-          onSeatRigCrew={handleSeatRigCrew}
-          onEquipSlot={handleEquipSlot}
-          claimedIds={claimedRewardIds}
-          onClaimHeroCard={(id) => handleClaimCards([id])}
-          onSwapSlots={handleSwapSlots}
-          onBuyUnit={handleBuyUnit}
-          onUpgradeUnit={handleUpgradeUnit}
-          heroTraining={heroTraining}
-          onFinishTraining={handleFinishTrainingWithGems}
-          gems={gems}
-          onBuyCards={(unitId, cards, gemCost) => {
-            if (gemCost !== cards * UPGRADE_RULES.gemsPerCard || !spend({ gems: gemCost })) return;
-            playSfx('claim');
-            buzz('reward');
-            setOwnedUnits((prev) => prev.map((u) => (u.defId === unitId ? { ...u, cards: u.cards + cards } : u)));
-          }}
-          initialHero={unitsHero}
-          onOpenCastle={() => setPhase('builder')}
-          onBack={() => setPhase('menu')}
-        />
-        {noticeOverlay}
-        {matchmakingOverlay}
-      </View>
-    );
-  }
-
-  if (phase === 'builder') {
-    return (
-      <View style={styles.root}>
-        <StatusBar style="light" hidden />
-        <CastleBuilder
-          coins={coins}
-          wood={wood}
-          gems={gems}
-          arenaBuilders={arenaBuilders}
-          onHireBuilder={handleHireBuilder}
-          powerInv={powerInv}
-          onBuyGemPack={handleBuyGemPack}
-          onBuyPowerPack={handleBuyPowerPack}
-          arenaTheme={selectedArena.theme}
-          arenaIndex={getArenaForTrophies(trophies, gameMode).id}
-          castleArenaId={getArenaForTrophies(trophies, 'castle').id}
-          castle={playerCastle}
-          selectedRig={shownRig}
-          warRigBoxes={warRigBoxes}
-          onSelectRig={setSelectedRig}
-          onAddRigBox={(cell: number) => {
-            // only where the placement rules allow and the floor is unlocked (blocks, then the 2 wings)
-            if (!getRigBuildOptions(warRigBoxes, getArenaForTrophies(trophies, gameMode).id).open.includes(cell)) return;
-            const cost = getRigBuildCost(warRigBoxes, cell);
-            // nothing goes on top of a box that is still being built
-            if (rigBuilderBusy() || !spend(cost)) return;
-            setWarRigBoxes((b) => (b[cell] ? b : addRigBoxAt(b, cell)));
-            bumpTask('build');
-            bumpTask('mm_build');
-            // builder time grows with the arena: 20s at the first, up to 2h at the top
-            const now = Date.now();
-            const sec = buildSeconds(
-              getArenaForTrophies(trophies, gameMode).id,
-              isRigWingCell(cell) || isRigTowerCell(cell) || isRigTowerTopCell(cell) ? BUILD_WEIGHT.rigWingOrTower : BUILD_WEIGHT.rigBox
-            );
-            setRigBuild((m) => ({ ...m, [cell]: { start: now, end: now + sec * 1000 } }));
-          }}
-          onUpgradeRigBox={(index: number) => {
-            const mat = warRigBoxes[index];
-            const up = mat ? RIG_NEXT_MATERIAL[mat] : null;
-            if (!up) return;
-            // each block level opens at its own Mad Max arena (shown on the Trophy Road)
-            if (getArenaForTrophies(trophies, gameMode).id < RIG_MATERIAL_UNLOCK_ARENA[up.next]) return;
-            if (rigBuilderBusy() || !spend({ coins: up.coins, wood: up.wood })) return;
-            setWarRigBoxes((b) => b.map((m, i) => (i === index ? up.next : m)));
-            bumpTask('build');
-            bumpTask('mm_build');
-            const now = Date.now();
-            const sec = buildSeconds(getArenaForTrophies(trophies, gameMode).id, BUILD_WEIGHT.rigUpgrade[up.next] ?? 1);
-            setRigBuild((m) => ({ ...m, [index]: { start: now, end: now + sec * 1000, from: mat ?? undefined } }));
-          }}
-          rigBuild={rigBuild}
-          onFinishRigWithGems={(index: number, gemCost: number) => {
-            if (!spend({ gems: gemCost })) return;
-            playSfx('gem');
-            setRigBuild((m) => {
-              const next = { ...m };
-              delete next[index];
-              return next;
-            });
-          }}
-          onBuildBlock={handleBuildBlock}
-          onFinishWithGems={handleFinishBuildWithGems}
-          onUpgradeCell={handleUpgradeCell}
-          onBack={() => setPhase('menu')}
-        />
-        {noticeOverlay}
-        {matchmakingOverlay}
+        {page ? <View style={[StyleSheet.absoluteFill, styles.page]}><Later key={phase}>{page}</Later></View> : (
+          <>
+            {noticeOverlay}
+            {matchmakingOverlay}
+          </>
+        )}
       </View>
     );
   }
@@ -2050,16 +2137,19 @@ function GameApp() {
       {phase === 'gameover' && battleState.winner && (
         <MatchResultModal
           winner={battleState.winner}
-          mvpAmmo={battleState.selectedAmmo}
+          mvpAmmo={resultFacts.mvp ?? battleState.selectedAmmo}
+          damagePct={resultFacts.damagePct}
           trophyReward={
-            battleState.winner === 'player'
+            // what was really won or lost (a player with 0 trophies loses none)
+            homeRewardFx ? homeRewardFx.trophies
+              : battleState.winner === 'player'
               ? Math.round(activeMatchArena.trophyReward * (matchedOpponent?.bucket.rewardMultiplier ?? 1))
               : -Math.round(10 * (matchedOpponent?.bucket.trophyLossMultiplier ?? 1))
           }
           coinReward={Math.round(activeMatchArena.coinReward * (matchedOpponent?.bucket.rewardMultiplier ?? 1))}
           woodReward={Math.round(activeMatchArena.woodReward * (matchedOpponent?.bucket.rewardMultiplier ?? 1))}
           bonus={winBonus}
-          blocksDestroyed={battleState.blocksDestroyed}
+          blocksDestroyed={resultFacts.blocks}
           turns={battleState.round}
           onDoubleRewards={() => {
             // Doubles the normal reward; goal and streak coins are paid once.
@@ -2093,6 +2183,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#0f172a',
   },
+  home: { flex: 1 },
+  page: { backgroundColor: '#1A1F3A' },
+  // (still there, but the phone does not draw it)
+  homeAway: { opacity: 0 },
   webview: {
     flex: 1,
     backgroundColor: '#0f172a',

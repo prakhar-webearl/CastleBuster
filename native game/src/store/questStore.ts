@@ -1,3 +1,4 @@
+import { BUILDER_LEVELS } from '../features/castle/arenaBuilders';
 import { create } from 'zustand';
 import { getArenaForTrophies, MADMAX_UNLOCK_TROPHIES } from '../features/arenas/arenaRules';
 import { castleJobsLeft, rigJobsLeft } from '../features/castle/jobsLeft';
@@ -52,7 +53,7 @@ const WIN_RATE_FROM = 4;
 /** What the player can do and how they play: their quests are made from it. */
 export function questCtx(): QuestContext {
   const { trophies, recentResults, battlesPlayed } = usePlayer.getState();
-  const { playerCastle, warRigBoxes, arenaBuilders } = useCastle.getState();
+  const { playerCastle, warRigBoxes, builderLevel } = useCastle.getState();
   const { powerInv } = useWallet.getState();
   const { ownedUnits, pendingCards } = useHeroes.getState();
   const maxLevel = unitsConfig.maxLevel ?? 5;
@@ -63,7 +64,8 @@ export function questCtx(): QuestContext {
     madMaxOpen,
     castleJobs: castleJobsLeft(playerCastle, getArenaForTrophies(trophies, 'castle').id),
     rigJobs: rigJobsLeft(warRigBoxes, getArenaForTrophies(trophies, 'madmax').id),
-    builders: arenaBuilders,
+    // a builder who needs half the time gets as much done as two
+    builders: Math.round(1 / (1 - BUILDER_LEVELS[builderLevel - 1].cut)),
     battles: battlesPlayed,
     pace: useQuests.getState().dailyTasks.pace,
     winRate: recentResults.length < WIN_RATE_FROM ? undefined : recentResults.filter((r) => r === 'win').length / recentResults.length,

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import { AppState, Platform } from 'react-native';
 
 /**
  * Central sound-effect manager for Ironfort.
@@ -335,6 +336,9 @@ interface Voice {
   player: AudioPlayer;
   loaded: SfxName | null;
   startedAt: number;
+  /** When it last really played (`startedAt` also moves when a sound is only made ready). */
+  playedAt: number;
+  volume: number;
 }
 const shared: Voice[] = [];
 
@@ -369,26 +373,37 @@ function ensureShared(): void {
   while (shared.length < SHARED_VOICES) {
     const p = makePlayer(null);
     if (!p) return;
-    shared.push({ player: p, loaded: null, startedAt: 0 });
+    shared.push({ player: p, loaded: null, startedAt: 0, playedAt: 0, volume: 1 });
   }
 }
 
+// Asking a player anything (`playing`, `currentTime`) makes JS stand still until Android's main thread
+// has time to answer. A button did that up to 15 times before its own work began, so what the players
+// are doing is kept here instead.
+const played = new WeakSet<AudioPlayer>();
+/**
+ * On Android a player that was started and never paused goes on by itself after a rewind, or with a new
+ * sound put in it. Then `play()` is not needed: that call too makes JS wait, for up to a second when a
+ * page is just being put on the screen.
+ */
+let running = new WeakSet<AudioPlayer>();
+const play = (player: AudioPlayer) => {
+  if (Platform.OS === 'android' && running.has(player)) return;
+  player.play();
+  running.add(player);
+};
+
 /** Plays from the start, rewinding first if the voice was used before. */
 function playFromStart(player: AudioPlayer): void {
-  let needsRewind = false;
-  try {
-    needsRewind = player.playing || (player.currentTime ?? 0) > 0.01;
-  } catch {
-    needsRewind = true;
-  }
   const start = () => {
     try {
-      player.play();
+      play(player);
     } catch {
       // Player may still be loading on the very first call; skip it.
     }
   };
-  if (!needsRewind) {
+  if (!played.has(player)) {
+    played.add(player);
     start();
     return;
   }
@@ -404,12 +419,12 @@ function playFromStart(player: AudioPlayer): void {
   start();
 }
 
+/** How long a voice counts as busy after its sound started; the longer sounds have their own time. */
+const BUSY_MS = 1300;
+const LONG_MS: Partial<Record<string, number>> = { startup: 2323, round_start: 1620, match_start: 2588, victory: 2626, defeat: 2680, shield: 1340, shot_amethyst_mage: 1563, shot_sea_witch: 1563, aim_magic: 1370, hit_drum: 1470, hit_explosion: 2005, hit_fire: 1665, crack_metal: 1400, crack_metal_2: 1314, crack_stone: 1322, crack_stone_2: 1339, crack_wood: 1305, collapse: 2399, crew_down: 1370, boat_wave: 2600 };
+
 function isBusy(v: Voice): boolean {
-  try {
-    return v.player.playing;
-  } catch {
-    return false;
-  }
+  return !!v.loaded && v.startedAt > 0 && Date.now() - v.playedAt < (LONG_MS[v.loaded] ?? BUSY_MS);
 }
 
 /** The idle voice unused for longest, so sounds still in rotation stay loaded. */
@@ -443,6 +458,7 @@ export function prepareSfx(names: SfxName[]): void {
       // A voice that played to its end still counts as "playing" on Android: without
       // this pause the new sound would start by itself as soon as it is loaded.
       voice.player.pause();
+      running.delete(voice.player);
       voice.player.replace(SOURCES[name]);
       voice.loaded = name;
       voice.startedAt = now;
@@ -462,8 +478,11 @@ function playShared(name: SfxName, now: number): void {
   if (!voice) voice = oldestIdle();
   if (!voice) voice = shared.reduce((a, b) => (a.startedAt <= b.startedAt ? a : b));
   voice.startedAt = now;
+  voice.playedAt = now;
   try {
-    voice.player.volume = VOLUME[name] ?? 1;
+    const volume = VOLUME[name] ?? 1;
+    if (voice.volume !== volume) voice.player.volume = volume;
+    voice.volume = volume;
   } catch {
     // Ignore.
   }
@@ -474,7 +493,8 @@ function playShared(name: SfxName, now: number): void {
   try {
     voice.player.replace(SOURCES[name]);
     voice.loaded = name;
-    voice.player.play();
+    played.add(voice.player);
+    play(voice.player);
   } catch {
     voice.loaded = null;
   }
@@ -484,6 +504,8 @@ function playShared(name: SfxName, now: number): void {
 export async function initAudio(): Promise<void> {
   if (initialized) return;
   initialized = true;
+  // (the phone pauses every player while the game is in the background)
+  AppState.addEventListener('change', () => { running = new WeakSet(); });
 
   try {
     await setAudioModeAsync({
@@ -506,6 +528,9 @@ export async function initAudio(): Promise<void> {
   getEnginePlayer();
 }
 
+/** The button's own work goes first: starting a sound also waits for Android's main thread. */
+const afterPress = (work: () => void) => { setTimeout(work, 0); };
+
 export function playSfx(name: SfxName): void {
   if (muted || SOURCES[name] === undefined) return;
   const now = Date.now();
@@ -522,10 +547,10 @@ export function playSfx(name: SfxName): void {
     if (pool.length === 0) return;
     const cursor = dedicatedCursor[name] ?? 0;
     dedicatedCursor[name] = cursor + 1;
-    playFromStart(pool[cursor % pool.length]);
+    afterPress(() => playFromStart(pool[cursor % pool.length]));
     return;
   }
-  playShared(name, now);
+  afterPress(() => playShared(name, now));
 }
 
 // ---------------------------------------------------------------------------

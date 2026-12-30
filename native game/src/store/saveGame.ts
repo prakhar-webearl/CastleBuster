@@ -1,5 +1,5 @@
 import { GameMode, mergeSavedTrophies } from '../features/arenas/arenaRules';
-import { ARENA_BUILDER_COUNT } from '../features/castle/arenaBuilders';
+import { toBuilderLevel } from '../features/castle/arenaBuilders';
 import { toBlockCastle } from '../features/castle/castleRules';
 import { RigBuildJob } from '../features/castle/inProgress';
 import {
@@ -16,6 +16,7 @@ import { readPendingCards } from '../features/units/heroCards';
 import { legacyCastleSlots } from '../features/units/unitsRules';
 import { AmmoType } from '../types/game';
 import { loadGameProgress, PersistedGameProgress, saveGameProgress } from '../utils/storage';
+import { releasePlayer } from '../api/playerApi';
 import { useAccount } from './accountStore';
 import { BattleResult, readOpenBattle, settleClosedBattle } from './battleResult';
 import { useCastle } from './castleStore';
@@ -31,7 +32,7 @@ import { useWallet } from './walletStore';
 export function applySave(saved: Partial<PersistedGameProgress>): void {
   const { load: loadWallet, setPowerInv } = useWallet.getState();
   const { setProfile, setTrophies, setBestTrophies, setGameMode, setRecentResults, setRecentEnemyTeams, setBattlesPlayed, setWinStreak, setRecord, setOpenBattle } = usePlayer.getState();
-  const { setPlayerCastle, setArenaBuilders, setSelectedRig, setWarRigBoxes, setRigBuild, setRigCrewBoxes } = useCastle.getState();
+  const { setPlayerCastle, setBuilderLevel, setBuilderUpgrade, setSelectedRig, setWarRigBoxes, setRigBuild, setRigCrewBoxes } = useCastle.getState();
   const { setOwnedUnits, setEquippedIds, setEquipByMode, setHeroTraining, setPendingCards } = useHeroes.getState();
   const { setDailyTasks, setWeeklyQuests, setQuestHistory, setClaimedRewardIds, setLastDailyClaimAt, setDailyClaim, setMadMaxBonusClaimed } = useQuests.getState();
 
@@ -82,7 +83,10 @@ export function applySave(saved: Partial<PersistedGameProgress>): void {
   if (Array.isArray(saved.ownedUnits) && saved.ownedUnits.length > 0) {
     setOwnedUnits(saved.ownedUnits);
   }
-  if (typeof saved.arenaBuilders === 'number') setArenaBuilders(Math.max(1, Math.min(ARENA_BUILDER_COUNT, Math.floor(saved.arenaBuilders))));
+  // (a save from when there were three builders has none of this: the one builder starts at level 1)
+  if (typeof saved.builder?.level === 'number') setBuilderLevel(toBuilderLevel(saved.builder.level));
+  const up = saved.builder?.upgrade;
+  if (up && typeof up.end === 'number') setBuilderUpgrade({ start: Number(up.start) || up.end, end: up.end });
   const tr = saved.heroTraining;
   if (tr && typeof tr.id === 'string' && typeof tr.end === 'number' && tr.levels >= 1) {
     setHeroTraining({ id: tr.id as AmmoType, levels: Math.floor(tr.levels), start: Number(tr.start) || tr.end, end: tr.end });
@@ -118,7 +122,7 @@ export function applySave(saved: Partial<PersistedGameProgress>): void {
 export function currentSave(): PersistedGameProgress {
   const { coins, wood, gems, powerInv } = useWallet.getState();
   const { trophies, bestTrophies, gameMode, recentResults, recentEnemyTeams, battlesPlayed, winStreak, record, openBattle, profile } = usePlayer.getState();
-  const { playerCastle, selectedRig, warRigBoxes, rigCrewBoxes, rigBuild, arenaBuilders } = useCastle.getState();
+  const { playerCastle, selectedRig, warRigBoxes, rigCrewBoxes, rigBuild, builderLevel, builderUpgrade } = useCastle.getState();
   const { ownedUnits, heroTraining, equippedIds, equipByMode, pendingCards } = useHeroes.getState();
   const { claimedRewardIds, madMaxBonusClaimed, lastDailyClaimAt, dailyClaim, dailyTasks, weeklyQuests, questHistory } = useQuests.getState();
   const { read, claimed } = useMail.getState();
@@ -139,7 +143,7 @@ export function currentSave(): PersistedGameProgress {
     rigBuild,
     ownedUnits,
     heroTraining,
-    arenaBuilders,
+    builder: { level: builderLevel, upgrade: builderUpgrade },
     equippedIds,
     claimedRewardIds,
     pendingCards,
@@ -160,10 +164,18 @@ export function currentSave(): PersistedGameProgress {
   };
 }
 
-/** Game start: the save on the phone goes into the stores. Gives back the result of a battle the game was closed in. */
+/** True while another player's game takes this one's place on the phone: the old one is not written over it. */
+let held = false;
+export function holdSaving(on: boolean): void {
+  held = on;
+}
+
+/** Game start (and after a login or logout): the save on the phone goes into the stores. Gives back the result of a battle the game was closed in. */
 export async function loadSavedGame(): Promise<BattleResult | null> {
   const [saved] = await Promise.all([loadGameProgress(), useMail.getState().load(), useAccount.getState().load()]);
   if (saved) applySave(saved);
+  holdSaving(false);
+  releasePlayer();
   return settleClosedBattle();
 }
 
@@ -189,7 +201,7 @@ export function startAutoSave(): () => void {
     waiting = true;
     Promise.resolve().then(() => {
       waiting = false;
-      if (on) saveGameProgress(currentSave());
+      if (on && !held) saveGameProgress(currentSave());
     });
   };
   const stop = onSaveChange(save);

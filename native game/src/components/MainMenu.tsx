@@ -10,7 +10,7 @@ import {
 import { SoundPressable as Pressable, TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
-import Svg, { Defs, LinearGradient as SvgGrad, Path, Polygon, Stop } from 'react-native-svg';
+import Svg, { Defs, Ellipse, LinearGradient as SvgGrad, Path, Polygon, Stop } from 'react-native-svg';
 import { arenasForMode, GameMode, getArenaForTrophies, getNextMilestone } from '../features/arenas/arenaRules';
 import { ALL_HERO_IDS, getHeroUnlockRequirement, getHeroWorld, getUnitStatsForLevel, getUpgradeCost, isCastleOnlyHero, OwnedUnit } from '../features/units/unitsRules';
 import { CASTLE_MATERIALS, CASTLE_MAX_LEVEL, computeCastleStats, getBlockLevel, getCastleLevelArena } from '../features/castle/castleRules';
@@ -35,11 +35,14 @@ import { getPlayerRank } from '../features/ranks';
 import { BannerFill } from './BannerFill';
 import { RankBadge } from './RankBadge';
 import { HeroCardsModal } from './HeroCardsModal';
-import { GemShopPopup, GemShopTab } from './GemShopPopup';
+import { ShopScreen } from './ShopScreen';
+import { closePopup, openPopup, useHome, useWhileSeen } from './homeState';
+import { steady } from './steady';
 import { MailboxModal } from './MailboxModal';
 import { isUnread, shownMails, useMail } from '../store/mailStore';
 import { TasksIcon } from './QuestsScreen';
 import SettingsPanel from './SettingsPanel';
+import { useAccount } from '../store/accountStore';
 import { PAINTED_DOCK_BGS, PAINTED_ROAD_BGS } from '../features/arenas/paintedBackgrounds';
 import { formatAmount } from '../utils/formatAmount';
 
@@ -117,6 +120,8 @@ const CASTLE_HOME_CREW: AmmoType[] = [
   'scorpion_queen', 'sea_queen', 'sea_witch', 'serpent_harpy', 'snail_warrior',
 ];
 const CASTLE_HOME_WALKERS = 12;
+/** With the Performance setting on: fewer moving heroes, so a slow phone keeps up. */
+const CASTLE_HOME_WALKERS_LIGHT = 6;
 /** Always out on the home page (the rest of the walkers are picked at random). */
 const CASTLE_HOME_ALWAYS: AmmoType[] = ['sea_queen', 'snail_warrior', 'harpy_warrior', 'serpent_harpy', 'sea_witch', 'mummy_pharaoh', 'scorpion_queen', 'mantis_blade'];
 /**
@@ -338,6 +343,18 @@ const SLICE_BODY_END = 0.7;
 // Everything is sampled into keyframes so the loop seam is invisible.
 const TAU = Math.PI * 2;
 
+/** The arena bar's checker pattern: 32 x 2 squares, every other one filled. */
+const CHECKER = Array.from({ length: 32 }, (_, i) => `M${i} ${i % 2}h1v1h-1z`).join('');
+
+/**
+ * Keeps a part of the home page as it is while nothing in `on` changed, so opening a popup or a new
+ * coin count does not go through the castle, the crew and the sea heroes again.
+ */
+const Still = React.memo(
+  ({ children }: { on: unknown[]; children: React.ReactNode }) => <>{children}</>,
+  (a, b) => a.on.length === b.on.length && a.on.every((v, i) => Object.is(v, b.on[i])),
+);
+
 const HULL_FOAM = require('../../assets/backgrounds/hull_foam.webp'); // white, tinted per theme
 const FOAM_TINT: Record<string, string> = { jungle: '#E2FFF8', desert: '#F0FFFA', snow: '#FFFFFF', lava: '#FFC48C', crystal: '#E0D6FF' };
 /** Design units from the screen's bottom edge, and how much of the castle picture is under water. */
@@ -352,74 +369,135 @@ const HOME_SHIP_MAX = 250;
 /** From the top bar's top edge down to the lower edge of the arena bar (design units). */
 const ARENA_BAR_BOTTOM = 73;
 /**
- * The sea heroes swim back and forth in the water in front of the castle (arena themes):
- * head and shoulders above the surface, bobbing, with a ripple and a little wake.
- * `ms` is one crossing; `start` is where on its loop each begins, so they are rarely together.
+ * The sea heroes swim back and forth in the lake behind the castle (arena themes): chest and up over
+ * the surface, the rest dim under it, leaning into each stroke, with foam round them and a wake.
+ * `ms` is one crossing; `start` is where on its loop each begins, so they are rarely together;
+ * `show` is how much of the hero is over the water. The farthest one (highest `line`) is drawn first.
  */
-const SWIMMERS: { id: AmmoType; h: number; ms: number; start: number; line: number; ar: number }[] = [
-  { id: 'venomfin_reaver', h: 64, ms: 23000, start: 0.15, line: 58, ar: 264 / 346 },
-  { id: 'kraken_corsair', h: 60, ms: 29000, start: 0.62, line: 66, ar: 464 / 524 },
+const SWIMMERS: { id: AmmoType; h: number; ms: number; start: number; line: number; ar: number; show: number; stroke: number }[] = [
+  { id: 'kraken_corsair', h: 60, ms: 29000, start: 0.62, line: 67, ar: 567 / 640, show: 0.58, stroke: 2700 },
+  { id: 'venomfin_reaver', h: 64, ms: 23000, start: 0.15, line: 61, ar: 488 / 640, show: 0.6, stroke: 2100 },
 ];
-const SWIM_SHOW = 0.5; // how much of the hero shows above the water
+const SIREN_SHOW = 0.6; // the same for the siren: down to her waist
 
-function SwimmingHeroes({ s, width, shift = 0 }: { s: (n: number) => number; width: number; shift?: number }) {
-  const [clocks] = useState(() => SWIMMERS.map((w) => new Animated.Value(w.start * 2)));
-  const [bob] = useState(() => SWIMMERS.map(() => new Animated.Value(0)));
-  useEffect(() => {
-    const anims = SWIMMERS.flatMap((w, i) => {
-      // a full loop is there and back: 0 -> 2 (the clock restarts from where it began)
-      const rest = 2 - w.start * 2;
-      const lap = Animated.loop(
-        Animated.sequence([
-          Animated.timing(clocks[i], { toValue: 2, duration: w.ms * rest, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER }),
-          Animated.timing(clocks[i], { toValue: 0, duration: 0, useNativeDriver: NATIVE_DRIVER }),
-          Animated.timing(clocks[i], { toValue: w.start * 2, duration: w.ms * w.start * 2, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER }),
-        ])
-      );
-      const paddle = Animated.loop(
-        Animated.sequence([
-          Animated.timing(bob[i], { toValue: 1, duration: 520 + i * 90, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
-          Animated.timing(bob[i], { toValue: 0, duration: 520 + i * 90, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
-        ])
-      );
-      return [lap, paddle];
-    });
-    anims.forEach((a) => a.start());
-    return () => anims.forEach((a) => a.stop());
-  }, [bob, clocks]);
+/** One swim stroke, sampled so its loop has no seam. */
+const STROKE_KEYS = Array.from({ length: 17 }, (_, i) => i / 16);
+const FOAM_PATCHES = [[41, 8.4, 5, 1.1], [50, 9.3, 5, 1.2], [60, 9.9, 6, 1.2], [72, 9.8, 7, 1.4], [83, 8.8, 6, 1.5], [89, 7.7, 3, 1]];
+const WAKE_STREAKS = [[22, 8.6, 11, 0.6], [9, 10, 7, 0.5], [14, 6.8, 7, 0.45]];
 
+/**
+ * A hero swimming to the right (flip the parent for the left). Its box is W wide with the water line
+ * s(8) over its bottom. The body is drawn twice, cut at the water line: clear above it, dim below.
+ * Both windows are wider than the body, so nothing it holds is cut off as it leans.
+ */
+function SwimBody({ id, W, H, show, stroke, s, foam, dip }: { id: AmmoType; W: number; H: number; show: number; stroke: number; s: (n: number) => number; foam: string; dip?: Animated.AnimatedInterpolation<number> }) {
+  const [phase] = useState(() => new Animated.Value(0));
+  useWhileSeen(() => {
+    const swim = Animated.loop(Animated.timing(phase, { toValue: 1, duration: stroke, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER }));
+    swim.start();
+    return () => swim.stop();
+  }, [phase, stroke]);
+  const wave = (mid: number, amp: number, lag: number) => STROKE_KEYS.map((t) => mid + amp * Math.sin(TAU * (t - lag)));
+  const along = (out: number[]) => phase.interpolate({ inputRange: STROKE_KEYS, outputRange: out });
+
+  // It pulls itself up and forward, then glides and sinks a little; the lean leads the rise.
+  const surge = along(wave(0, s(4), 0.2));
+  const rise = along(wave(0, -s(2), 0));
+  const lean = phase.interpolate({ inputRange: STROKE_KEYS, outputRange: wave(6, 4, -0.12).map((d) => `${d}deg`) });
+
+  const showH = H * show;
+  const pad = s(16);
+  const deep = s(24); // how far down the dim part is drawn (the dock covers the rest)
+  const body = (top: number) => (
+    <Animated.Image
+      source={CREW_SPRITES[id]}
+      fadeDuration={0}
+      resizeMode="contain"
+      style={{
+        position: 'absolute', left: pad, top, width: W, height: H,
+        transformOrigin: `50% ${show * 100}%`, // it leans round the water line
+        transform: [{ translateY: rise }, ...(dip ? [{ translateY: dip }] : []), { rotate: lean }],
+      }}
+    />
+  );
+  const wakeW = W * 1.85;
+  const wakeH = wakeW * 0.16;
   return (
-    <View pointerEvents="none" style={StyleSheetAbs}>
-      {SWIMMERS.map((w, i) => {
-        const H = s(w.h);
-        const W = H * w.ar;
-        const showH = H * SWIM_SHOW;
-        const x = clocks[i].interpolate({ inputRange: [0, 1, 2], outputRange: [-W, width, -W] });
-        // faces where it swims (the art faces right)
-        const flip = clocks[i].interpolate({ inputRange: [0, 0.995, 1.005, 1.995, 2], outputRange: [1, 1, -1, -1, 1] });
-        const rise = bob[i].interpolate({ inputRange: [0, 1], outputRange: [s(3), -s(2)] });
-        const tilt = bob[i].interpolate({ inputRange: [0, 1], outputRange: ['-5deg', '5deg'] });
-        const ringFade = bob[i].interpolate({ inputRange: [0, 1], outputRange: [0.75, 0.4] });
-        return (
-          <Animated.View
-            key={w.id}
-            style={{ position: 'absolute', left: 0, bottom: s(w.line) - s(8) + shift, width: W, height: showH + s(16), transform: [{ translateX: x }, { scaleX: flip }] }}
-          >
-            {/* only the part above the water shows */}
-            <View style={{ position: 'absolute', left: 0, bottom: s(8), width: W, height: showH, overflow: 'hidden' }}>
-              <Animated.Image
-                source={CREW_SPRITES[w.id]}
-                style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, transformOrigin: 'bottom', transform: [{ translateY: rise }, { rotate: tilt }] }}
-                resizeMode="contain"
-              />
-            </View>
-            {/* splashes from the stroke */}
-            <Animated.View style={{ position: 'absolute', left: W * 0.72, bottom: s(10), width: s(6), height: s(6), borderRadius: s(3), backgroundColor: 'rgba(255,255,255,0.9)', opacity: bob[i], transform: [{ translateY: rise }] }} />
-            <Animated.View style={{ position: 'absolute', left: W * 0.2, bottom: s(12), width: s(5), height: s(5), borderRadius: s(3), backgroundColor: 'rgba(255,255,255,0.8)', opacity: ringFade }} />
-          </Animated.View>
-        );
-      })}
+    <Animated.View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, transform: [{ translateX: surge }] }}>
+      <View style={{ position: 'absolute', left: -pad, bottom: s(8) - deep, width: W + pad * 2, height: deep, overflow: 'hidden', opacity: 0.42 }}>
+        {body(-showH)}
+      </View>
+      <View style={{ position: 'absolute', left: -pad, bottom: s(8), width: W + pad * 2, height: showH + pad, overflow: 'hidden' }}>
+        {body(pad)}
+      </View>
+      {/* foam where the body meets the water: it spreads with each stroke */}
+      <Animated.View style={{ position: 'absolute', left: -W * 0.7, bottom: s(8) - wakeH / 2, width: wakeW, height: wakeH, transformOrigin: '64% 50%', transform: [{ scaleX: along(wave(1.02, 0.05, 0.3)) }] }}>
+        <Svg width={wakeW} height={wakeH} viewBox="0 0 100 16">
+          <Ellipse cx={64} cy={8.6} rx={27} ry={2.6} fill={foam} opacity={0.3} />
+          <Path d="M37 8.2 A27 3 0 0 0 91 8.2" stroke={foam} strokeWidth={0.9} fill="none" opacity={0.9} />
+          <Path d="M29.5 10.3 A34 5 0 0 0 94.5 10.3" stroke={foam} strokeWidth={0.7} fill="none" opacity={0.5} />
+          {FOAM_PATCHES.map(([cx, cy, rx, ry]) => <Ellipse key={cx} cx={cx} cy={cy} rx={rx} ry={ry} fill={foam} opacity={0.95} />)}
+        </Svg>
+      </Animated.View>
+      {/* the wake it leaves behind, drifting back and fading */}
+      <Animated.View style={{ position: 'absolute', left: -W * 0.7, bottom: s(8) - wakeH / 2, width: wakeW, height: wakeH, opacity: along(wave(0.4, 0.2, 0.45)), transform: [{ translateX: along(wave(-s(3), -s(4), 0.45)) }] }}>
+        <Svg width={wakeW} height={wakeH} viewBox="0 0 100 16">
+          {WAKE_STREAKS.map(([cx, cy, rx, ry]) => <Ellipse key={cx} cx={cx} cy={cy} rx={rx} ry={ry} fill={foam} />)}
+        </Svg>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+/** Out of the screen: where a hero is kept while it must not be seen or tapped. */
+const AWAY = -9999;
+type SeaTouch = { sky: HeroSky; heroH: number; foam: string };
+
+function SwimmingHeroes(rest: { s: (n: number) => number; width: number; shift?: number } & SeaTouch) {
+  return (
+    <View pointerEvents="box-none" style={StyleSheetAbs}>
+      {SWIMMERS.map((w) => <Swimmer key={w.id} w={w} {...rest} />)}
     </View>
+  );
+}
+
+function Swimmer({ w, s, width, shift = 0, sky, heroH, foam }: { w: (typeof SWIMMERS)[number]; s: (n: number) => number; width: number; shift?: number } & SeaTouch) {
+  // one crossing: 0 -> 1. The first starts part of the way through, so they are rarely together.
+  const [clock] = useState(() => new Animated.Value((w.start * 2) % 1));
+  const [dir, setDir] = useState<1 | -1>(w.start < 0.5 ? 1 : -1);
+  const from = useRef((w.start * 2) % 1);
+  useWhileSeen(() => {
+    clock.setValue(from.current);
+    const cross = Animated.timing(clock, { toValue: 1, duration: w.ms * (1 - from.current), easing: Easing.linear, useNativeDriver: NATIVE_DRIVER });
+    from.current = 0;
+    // (it turns round out of sight, and the next crossing starts with the new way)
+    cross.start(({ finished }) => { if (finished) setDir((d) => (d === 1 ? -1 : 1)); });
+    return () => cross.stop();
+  }, [clock, dir, w.ms]);
+
+  const H = s(w.h);
+  const W = H * w.ar;
+  const showH = H * w.show;
+  const boxH = showH + s(16);
+  // it turns round once its wake is off the screen too
+  const outL = -W * 1.8;
+  const outR = width + W * 0.8;
+  return (
+    <Animated.View
+      key={dir}
+      pointerEvents="box-none"
+      style={{
+        position: 'absolute', left: 0, bottom: s(w.line) - s(8) + shift, width: W, height: boxH,
+        transform: [{ translateX: clock.interpolate({ inputRange: [0, 1], outputRange: dir === 1 ? [outL, outR] : [outR, outL] }) }],
+      }}
+    >
+      <HeroTouch id={w.id} h={showH * 1.4} burstH={heroH} s={s} sky={sky} pace={((outR - outL) * 1000) / w.ms} dir={dir} inWater>
+        {/* (the art faces right) */}
+        <View style={{ width: W, height: boxH, transform: [{ scaleX: dir }] }}>
+          <SwimBody id={w.id} W={W} H={H} show={w.show} stroke={w.stroke} s={s} foam={foam} />
+        </View>
+      </HeroTouch>
+    </Animated.View>
   );
 }
 // (zIndex 0 and drawn before the castle: the swimmers are in the water behind the boat)
@@ -432,7 +510,7 @@ const StyleSheetAbs = { position: 'absolute' as const, left: 0, right: 0, top: 0
  */
 const SIREN_VISIT_MS = 34000;
 const SIREN_AR = 347 / 430;
-const SIREN_LINE = 54; // her water line while swimming (behind the boat)
+const SIREN_LINE = 58; // her water line while swimming (behind the boat)
 // one visit's timeline (share of the visit)
 const SP = { inEnd: 0.36, dip: 0.014, upEnd: 0.405, land: 0.425, sitEnd: 0.72, crouch: 0.012, downEnd: 0.765 };
 type SirenSpot = { x: number; y: number; face: 1 | -1 };
@@ -455,10 +533,10 @@ const visits = (spots: SirenSpot[], frames: (spot: SirenSpot) => Pt[]) => {
 // one shared clock, so the swimming and the perch layers stay exactly in step
 const sirenClock = new Animated.Value(0);
 const sirenBob = new Animated.Value(0);
-function SirenVisitor({ s, width, layer, deck, shift = 0 }: { s: (n: number) => number; width: number; layer: 'sea' | 'dock'; deck: { x: number; y: number }; shift?: number }) {
+function SirenVisitor({ s, width, layer, deck, shift = 0, sky, heroH, foam }: { s: (n: number) => number; width: number; layer: 'sea' | 'dock'; deck: { x: number; y: number }; shift?: number } & SeaTouch) {
   const clock = sirenClock;
   const bob = sirenBob;
-  useEffect(() => {
+  useWhileSeen(() => {
     if (layer !== 'sea') return; // the sea layer drives the shared clock
     clock.setValue(0);
     const lap = Animated.loop(Animated.timing(clock, { toValue: 2, duration: SIREN_VISIT_MS * 2, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER }));
@@ -484,12 +562,17 @@ function SirenVisitor({ s, width, layer, deck, shift = 0 }: { s: (n: number) => 
 
   if (layer === 'sea') {
     // swimming: in from the right to the jump spot, then from there off to the left
-    const x = clock.interpolate(visits(spots, (p) => [[0, width + W * 0.2], [SP.inEnd, p.x], [SP.downEnd, p.x], [1, -W * 1.2]]));
+    const x = clock.interpolate(visits(spots, (p) => [
+      [0, width + W * 0.2], [SP.inEnd, p.x],
+      // (away while she is out of the water: nobody can tap her there)
+      [SP.inEnd + 0.002, p.x], [SP.inEnd + 0.003, AWAY], [SP.downEnd - 0.002, AWAY], [SP.downEnd - 0.001, p.x],
+      [SP.downEnd, p.x], [1, -W * 1.8],
+    ]));
+    // her speed swimming in and off again, on average
+    const pace = ((width + W * 2) * 1000) / (SIREN_VISIT_MS * (SP.inEnd + 1 - SP.downEnd));
     const show = clock.interpolate(visits(spots, () => [[0, 1], [SP.inEnd, 1], [SP.inEnd + 0.001, 0], [SP.downEnd, 0], [SP.downEnd + 0.001, 1], [1, 1]]));
     // she sinks a little, gathering herself, just before she bursts out
     const dip = clock.interpolate(visits(spots, () => [[0, 0], [SP.inEnd - SP.dip, 0], [SP.inEnd, s(12)], [SP.inEnd + 0.001, 0], [1, 0]]));
-    const rise = bob.interpolate({ inputRange: [0, 1], outputRange: [s(3), -s(2)] });
-    const tilt = bob.interpolate({ inputRange: [0, 1], outputRange: ['-5deg', '5deg'] });
     // the splash where she bursts out and where she dives back in
     const at = clock.interpolate(visits(spots, (p) => [[0, p.x], [1, p.x]]));
     const burst = (t0: number) => ({
@@ -510,7 +593,7 @@ function SirenVisitor({ s, width, layer, deck, shift = 0 }: { s: (n: number) => 
       y: clock.interpolate(visits(spots, () => [[t0, 0], [t0 + 0.016, -s(46 + (k % 3) * 16)], [t0 + 0.04, s(6)]])),
       x: clock.interpolate(visits(spots, () => [[t0, 0], [t0 + 0.04, d * W * 1.6]])),
     });
-    const showH = H * SWIM_SHOW;
+    const showH = H * SIREN_SHOW;
     const splashAt = (b: { ring: any; grow: any }, sp: { op: any; h: any }, t0: number) => (
       <>
         <Animated.View style={{ position: 'absolute', left: -W * 0.3, bottom: seaY - s(6), width: W * 1.6, height: s(16), borderRadius: s(8), borderWidth: s(3), borderColor: 'rgba(255,255,255,0.9)', backgroundColor: 'rgba(255,255,255,0.3)', opacity: b.ring, transform: [{ translateX: at }, { scaleX: b.grow }] }} />
@@ -522,17 +605,17 @@ function SirenVisitor({ s, width, layer, deck, shift = 0 }: { s: (n: number) => 
       </>
     );
     return (
-      <View pointerEvents="none" style={StyleSheetAbs}>
-        {splashAt(out, sp1, SP.inEnd)}
-        {splashAt(back, sp2, SP.downEnd)}
-        <Animated.View style={{ position: 'absolute', left: 0, bottom: seaY - s(8), width: W, height: showH + s(16), opacity: show, transform: [{ translateX: x }, { scaleX: -1 }] }}>
-          <View style={{ position: 'absolute', left: 0, bottom: s(8), width: W, height: showH, overflow: 'hidden' }}>
-            <Animated.Image
-              source={CREW_SPRITES.lurefin_siren}
-              style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, transformOrigin: 'bottom', transform: [{ translateY: rise }, { translateY: dip }, { rotate: tilt }] }}
-              resizeMode="contain"
-            />
+      <View pointerEvents="box-none" style={StyleSheetAbs}>
+        <View pointerEvents="none" style={StyleSheetAbs}>
+          {splashAt(out, sp1, SP.inEnd)}
+          {splashAt(back, sp2, SP.downEnd)}
+        </View>
+        <Animated.View pointerEvents="box-none" style={{ position: 'absolute', left: 0, bottom: seaY - s(8), width: W, height: showH + s(16), opacity: show, transform: [{ translateX: x }] }}>
+          <HeroTouch id="lurefin_siren" h={showH * 1.4} burstH={heroH} s={s} sky={sky} pace={pace} dir={-1} inWater>
+          <View style={{ width: W, height: showH + s(16), transform: [{ scaleX: -1 }] }}>
+            <SwimBody id="lurefin_siren" W={W} H={H} show={SIREN_SHOW} stroke={2400} s={s} foam={foam} dip={dip} />
           </View>
+          </HeroTouch>
         </Animated.View>
       </View>
     );
@@ -541,6 +624,10 @@ function SirenVisitor({ s, width, layer, deck, shift = 0 }: { s: (n: number) => 
   // ---- the leap up, sitting on the perch, the dive back in ----
   const show = clock.interpolate(visits(spots, () => [[0, 0], [SP.inEnd, 0], [SP.inEnd + 0.001, 1], [SP.downEnd, 1], [SP.downEnd + 0.001, 0], [1, 0]]));
   const x = clock.interpolate(visits(spots, (p) => [[0, p.x], [1, p.x]]));
+  // (away while she is in the water: nobody can tap her on the empty rail)
+  const herX = clock.interpolate(visits(spots, (p) => [
+    [0, AWAY], [SP.inEnd - 0.002, AWAY], [SP.inEnd - 0.001, p.x], [SP.downEnd + 0.002, p.x], [SP.downEnd + 0.003, AWAY], [1, AWAY],
+  ]));
   // height of her feet above the stage's bottom, along two arcs (sampled so they read as curves)
   const arc = (t0: number, t1: number, y0: number, y1: number, top: number): Pt[] =>
     [0, 0.2, 0.4, 0.55, 0.7, 0.85, 1].map((u) => [t0 + (t1 - t0) * u, -(y0 + (y1 - y0) * u + 4 * (top - Math.max(y0, y1)) * u * (1 - u))]);
@@ -577,9 +664,9 @@ function SirenVisitor({ s, width, layer, deck, shift = 0 }: { s: (n: number) => 
   const sitShadow = clock.interpolate(visits(spots, () => [[SP.upEnd - 0.001, 0], [SP.upEnd, 1], [SP.sitEnd + SP.crouch, 1], [SP.sitEnd + SP.crouch + 0.006, 0]]));
   const SIDE = [-1, -0.55, 0.55, 1];
   return (
-    <View pointerEvents="none" style={[StyleSheetAbs, { zIndex: 11 }]}>
+    <View pointerEvents="box-none" style={[StyleSheetAbs, { zIndex: 11 }]}>
       {/* wet splat and sideways drops where she lands */}
-      <Animated.View style={{ position: 'absolute', left: 0, bottom: 0, width: W, height: H, opacity: show, transform: [{ translateX: x }, { translateY: clock.interpolate(visits(spots, (p) => [[0, -p.y], [1, -p.y]])) }] }}>
+      <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, bottom: 0, width: W, height: H, opacity: show, transform: [{ translateX: x }, { translateY: clock.interpolate(visits(spots, (p) => [[0, -p.y], [1, -p.y]])) }] }}>
         <Animated.View style={{ position: 'absolute', left: W * 0.1, bottom: -s(5), width: W * 0.8, height: s(10), borderRadius: s(6), backgroundColor: 'rgba(204,251,241,0.75)', opacity: splat, transform: [{ scaleX: splatW }] }} />
         <Animated.View style={{ position: 'absolute', left: W * 0.12, bottom: -s(4), width: W * 0.76, height: s(9), borderRadius: s(9), backgroundColor: 'rgba(30,18,6,0.36)', opacity: sitShadow }} />
         {SIDE.map((d, k) => (
@@ -598,7 +685,9 @@ function SirenVisitor({ s, width, layer, deck, shift = 0 }: { s: (n: number) => 
         ))}
       </Animated.View>
       {/* her */}
-      <Animated.View style={{ position: 'absolute', left: 0, bottom: 0, width: W, height: H, opacity: show, transform: [{ translateX: x }, { translateY: lift }] }}>
+      <Animated.View pointerEvents="box-none" style={{ position: 'absolute', left: 0, bottom: 0, width: W, height: H, opacity: show, transform: [{ translateX: herX }, { translateY: lift }] }}>
+        <HeroTouch id="lurefin_siren" h={H} burstH={heroH} s={s} sky={sky} pace={0} dir={spots[0].face}>
+        <View style={{ width: W, height: H }}>
         <Animated.Image
           source={CREW_SPRITES.lurefin_siren}
           style={{ width: W, height: H, transformOrigin: '50% 60%', transform: [{ scaleX: face }, { rotate: spin }, { rotate: sway }, { scaleY: sy }, { scaleX: sx }, { scaleY: breathe }] }}
@@ -616,6 +705,8 @@ function SirenVisitor({ s, width, layer, deck, shift = 0 }: { s: (n: number) => 
             }}
           />
         ))}
+        </View>
+        </HeroTouch>
       </Animated.View>
     </View>
   );
@@ -636,6 +727,78 @@ const HERO_DRIFT_PX = 12;
 const HERO_WRAP_PX = 56;
 /** Stride length in design px, so the feet keep pace over the full road. */
 const HERO_STRIDE_PX = 30;
+/** Runs the home page's clocks. A part of its own, so that starting and stopping them draws nothing. */
+function HomeLoops({ selectedRig, badgePulse, battlePulse, crawlClock, flutterClock, glowPulse, heroClock, hudEntrance, swell }: { selectedRig: string } & Record<'badgePulse' | 'battlePulse' | 'crawlClock' | 'flutterClock' | 'glowPulse' | 'heroClock' | 'hudEntrance' | 'swell', Animated.Value>) {
+  // (the home page goes, for a battle or another player: nothing stays open for the next one)
+  useEffect(() => () => useHome.setState({ popup: null, shop: null, shopUp: false }), []);
+  useWhileSeen(() => {
+    Animated.spring(hudEntrance, {
+      toValue: 1,
+      friction: 7,
+      tension: 75,
+      useNativeDriver: NATIVE_DRIVER,
+    }).start();
+
+    const walkAnim = Animated.loop(
+      Animated.timing(heroClock, { toValue: 1, duration: HERO_MARCH_MS, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER })
+    );
+    const pulseAnim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(badgePulse, { toValue: 1.08, duration: 900, useNativeDriver: NATIVE_DRIVER }),
+        Animated.timing(badgePulse, { toValue: 1, duration: 900, useNativeDriver: NATIVE_DRIVER }),
+      ])
+    );
+    const battlePulseAnim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(battlePulse, { toValue: 1.035, duration: 850, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+        Animated.timing(battlePulse, { toValue: 1, duration: 850, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+      ])
+    );
+    const glowAnim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(glowPulse, { toValue: 1, duration: 2300, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+        Animated.timing(glowPulse, { toValue: 0, duration: 2300, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+      ])
+    );
+    const swellAnim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(swell, { toValue: 1, duration: 3100, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+        Animated.timing(swell, { toValue: 0, duration: 3100, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+      ])
+    );
+    // Restart the clock from 0: a loop restarted mid-way (e.g. after a level switch)
+    // would otherwise stretch the rest of its range over a full duration and walk slowly.
+    heroClock.stopAnimation();
+    heroClock.setValue(0);
+    walkAnim.start();
+    const crawlAnim = Animated.loop(
+      Animated.timing(crawlClock, { toValue: 1, duration: CRAWL_MS, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER })
+    );
+    crawlClock.stopAnimation();
+    crawlClock.setValue(0);
+    crawlAnim.start();
+    const flutterAnim = Animated.loop(
+      Animated.timing(flutterClock, { toValue: 1, duration: FLUTTER_MS, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER })
+    );
+    flutterClock.setValue(0);
+    flutterAnim.start();
+    pulseAnim.start();
+    battlePulseAnim.start();
+    glowAnim.start();
+    swellAnim.start();
+    return () => {
+      walkAnim.stop();
+      crawlAnim.stop();
+      flutterAnim.stop();
+      pulseAnim.stop();
+      battlePulseAnim.stop();
+      glowAnim.stop();
+      swellAnim.stop();
+    };
+  }, [badgePulse, battlePulse, crawlClock, flutterClock, glowPulse, heroClock, hudEntrance, selectedRig, swell]);
+  return null;
+}
+
 interface MainMenuProps {
   trophies: number;
   /** Main level shown on the home screen (Castle or Mad Max). */
@@ -679,6 +842,7 @@ interface MainMenuProps {
   performanceMode?: boolean;
   notificationsOn?: boolean;
   onToggleSetting?: (key: 'performance' | 'notifications') => void;
+  onOpenAccount: () => void;
   onSelectArena: (arena: ArenaPreset) => void;
   onOpenBuilder: () => void;
   onOpenUnits: (heroId?: AmmoType) => void;
@@ -703,12 +867,14 @@ interface MainMenuProps {
   /** Daily + weekly quests ready to claim (red badge on QUESTS). */
   questsReady?: number;
   onOpenQuests?: () => void;
+  /** A button that is not open yet was tapped: say so. */
+  onLockedTap?: (title: string, message: string) => void;
   /** Last battle's rewards / losses, animated into the counters once on return. */
   rewardFx?: HomeRewardDelta | null;
   onRewardFxDone?: () => void;
 }
 
-export const MainMenu: React.FC<MainMenuProps> = ({
+const HomePage: React.FC<MainMenuProps> = ({
   trophies,
   gameMode = 'castle',
   ownedUnits = [],
@@ -741,6 +907,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   performanceMode = false,
   notificationsOn = true,
   onToggleSetting,
+  onOpenAccount,
   onOpenBuilder,
   onOpenUnits,
   onOpenRoad,
@@ -759,6 +926,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   dailyReadyAt = 0,
   questsReady = 0,
   onOpenQuests,
+  onLockedTap,
   rewardFx = null,
   onRewardFxDone,
 }) => {
@@ -847,11 +1015,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const rank = getPlayerRank(shownTrophies);
   const banner = getBanner(playerBanner);
   const [crewModalOpen, setCrewModalOpen] = useState(false);
-  const [cardsOpen, setCardsOpen] = useState(false);
-  const [shopOpen, setShopOpen] = useState<GemShopTab | null>(null);
   const tasksReady = questsReady;
-  const [infoModalOpen, setInfoModalOpen] = useState(false);
-  const [mailOpen, setMailOpen] = useState(false);
 
   // Clock for the Daily Reward countdown; a coarse tick is enough for "5H 12M".
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -868,6 +1032,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     ? `${Math.floor(dailyLeftMs / 3600000)}H ${Math.floor((dailyLeftMs % 3600000) / 60000)}M`
     : `${Math.max(1, Math.ceil(dailyLeftMs / 60000))}M`;
   // the daily reward, the server's messages not read and its gifts not taken
+  const accountEmail = useAccount((a) => a.email);
   const newMail = useMail((m) => shownMails(m.mails, m.claimed).filter((x) => isUnread(x, m)).length) + (dailyReady ? 1 : 0);
 
   // One walk clock for the whole crew, so the gaps between them hold. Kept in state
@@ -885,71 +1050,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const [glowPulse] = useState(() => new Animated.Value(0));
   const [swell] = useState(() => new Animated.Value(0));
 
-  useEffect(() => {
-    Animated.spring(hudEntrance, {
-      toValue: 1,
-      friction: 7,
-      tension: 75,
-      useNativeDriver: NATIVE_DRIVER,
-    }).start();
-
-    const walkAnim = Animated.loop(
-      Animated.timing(heroClock, { toValue: 1, duration: HERO_MARCH_MS, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER })
-    );
-    const pulseAnim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(badgePulse, { toValue: 1.08, duration: 900, useNativeDriver: NATIVE_DRIVER }),
-        Animated.timing(badgePulse, { toValue: 1, duration: 900, useNativeDriver: NATIVE_DRIVER }),
-      ])
-    );
-    const battlePulseAnim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(battlePulse, { toValue: 1.035, duration: 850, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
-        Animated.timing(battlePulse, { toValue: 1, duration: 850, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
-      ])
-    );
-    const glowAnim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(glowPulse, { toValue: 1, duration: 2300, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
-        Animated.timing(glowPulse, { toValue: 0, duration: 2300, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
-      ])
-    );
-    const swellAnim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(swell, { toValue: 1, duration: 3100, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
-        Animated.timing(swell, { toValue: 0, duration: 3100, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
-      ])
-    );
-    // Restart the clock from 0: a loop restarted mid-way (e.g. after a level switch)
-    // would otherwise stretch the rest of its range over a full duration and walk slowly.
-    heroClock.stopAnimation();
-    heroClock.setValue(0);
-    walkAnim.start();
-    const crawlAnim = Animated.loop(
-      Animated.timing(crawlClock, { toValue: 1, duration: CRAWL_MS, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER })
-    );
-    crawlClock.stopAnimation();
-    crawlClock.setValue(0);
-    crawlAnim.start();
-    const flutterAnim = Animated.loop(
-      Animated.timing(flutterClock, { toValue: 1, duration: FLUTTER_MS, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER })
-    );
-    flutterClock.setValue(0);
-    flutterAnim.start();
-    pulseAnim.start();
-    battlePulseAnim.start();
-    glowAnim.start();
-    swellAnim.start();
-    return () => {
-      walkAnim.stop();
-      crawlAnim.stop();
-      flutterAnim.stop();
-      pulseAnim.stop();
-      battlePulseAnim.stop();
-      glowAnim.stop();
-      swellAnim.stop();
-    };
-  }, [badgePulse, battlePulse, crawlClock, flutterClock, glowPulse, heroClock, hudEntrance, selectedRig, swell]);
 
   const heroH = s(64);
   const heroSlotW = s(56);
@@ -970,12 +1070,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       : CASTLE_HOME_CREW;
     const picked = crew.map((id, i) => ({ id, at: crewShuffle[i] })).sort((a, b) => a.at - b.at).map((c) => c.id);
     if (selectedRig !== 'castle') return picked;
+    if (performanceMode) return picked.slice(0, CASTLE_HOME_WALKERS_LIGHT);
     const rest = picked.filter((id) => !CASTLE_HOME_ALWAYS.includes(id)).slice(0, CASTLE_HOME_WALKERS - CASTLE_HOME_ALWAYS.length);
     // the sure ones take a random place in the line
     const out = [...rest];
     CASTLE_HOME_ALWAYS.forEach((id, k) => out.splice(Math.floor(crewShuffle[k] * (out.length + 1)), 0, id));
     return out;
-  }, [crewShuffle, selectedRig]);
+  }, [crewShuffle, performanceMode, selectedRig]);
 
   // Jungle home (painted dock): the crew walk in one row on the planks, like the reference,
   // instead of three depth lanes (the back lanes would stand in the water behind the dock).
@@ -1010,15 +1111,25 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       const crawlHome = crawlSide * (width / 2 - s(48));
       const crawlLane = flatDock ? s(3) : 0;
 
+      // it does not creep in a straight line: it wanders up and down the planks, in uneven bends.
+      // The hero and its wet trail follow this same line (`d` = how far it is from its home)
+      const crawlLen = span * CRAWL_RANGE;
+      const crawlWave = (d: number) => {
+        const k = d / s(1);
+        const calm = Math.min(1, k / 14); // starts level at its home
+        return calm * (s(2.7) * Math.sin(k / 8.5 + crawlSide) + s(1.5) * Math.sin(k / 4.9 + 2 * crawlSide));
+      };
+
       const pose = (t: number) => {
         if (gait === 'crawl') {
           // creeps to and fro (smooth turns at the ends), its shell pulsing slowly as it slides
           // (t runs on the crawlers' own slow clock)
           const u = (t + offset * 0.5) * TAU;
           const pulse = Math.sin(u * 40);
+          const crept = (1 - Math.cos(u)) * crawlLen * 0.5;
           return {
-            pos: crawlHome - crawlSide * (1 - Math.cos(u)) * span * CRAWL_RANGE * 0.5,
-            arc: crawlLane,
+            pos: crawlHome - crawlSide * crept,
+            arc: crawlLane + crawlWave(crept),
             bodyBob: 0,
             bodyLean: 0,
             bodySway: 0,
@@ -1162,8 +1273,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       const num = (fn: (f: ReturnType<typeof pose>) => number) => frames.map(fn);
       const deg = (fn: (f: ReturnType<typeof pose>) => number) =>
         frames.map((f) => `${fn(f).toFixed(2)}deg`);
+      // (what never changes is a plain value: every animated one costs the phone work on every frame)
       const interp = (outputRange: any[]) =>
-        (gait === 'crawl' ? crawlClock : heroClock).interpolate({ inputRange: PHASE_RANGE, outputRange });
+        outputRange.every((v) => v === outputRange[0])
+          ? outputRange[0]
+          : (gait === 'crawl' ? crawlClock : heroClock).interpolate({ inputRange: PHASE_RANGE, outputRange });
 
       return {
         id,
@@ -1177,9 +1291,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         legLLift: interp(num((f) => f.legLLift)),
         legRRotate: interp(deg((f) => f.legRAngle)),
         legRLift: interp(num((f) => f.legRLift)),
-        shadowScale: interp(num((f) => f.shadow)),
-        dust: interp(num((f) => f.dust)),
-        dustScale: interp(num((f) => 0.6 + 0.6 * (1 - f.dust))),
         facing: interp(num((f) => f.facing)),
         squash: interp(num((f) => f.squash)),
         wing: interp(deg((f) => f.wing)),
@@ -1194,11 +1305,20 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           ? {
               home: crawlHome,
               side: crawlSide,
-              len: span * CRAWL_RANGE,
-              grow: interp(PHASE_RANGE.map((t) => {
-                const u = (((t + offset * 0.5) % 1) + 1) % 1;
-                return u < 0.5 ? Math.max(0.001, (1 - Math.cos(u * TAU)) / 2) : 1;
-              })),
+              len: crawlLen,
+              // the bends of the line, as points from the left end to the right one
+              line: Array.from({ length: Math.ceil(crawlLen / s(1.5)) + 1 }, (_, k, n = Math.ceil(crawlLen / s(1.5))) => {
+                const x = (k / n) * crawlLen;
+                return { x, y: crawlWave(crawlSide === 1 ? crawlLen - x : x) };
+              }),
+              // how far the part not crept over yet is pushed out of sight, and the line held in place
+              ...(() => {
+                const hidden = PHASE_RANGE.map((t) => {
+                  const u = (((t + offset * 0.5) % 1) + 1) % 1;
+                  return u < 0.5 ? (crawlSide * crawlLen * (1 + Math.cos(u * TAU))) / 2 : 0;
+                });
+                return { cover: interp(hidden), hold: interp(hidden.map((v) => -v)) };
+              })(),
               wet: interp(PHASE_RANGE.map((t) => {
                 const u = (((t + offset * 0.5) % 1) + 1) % 1;
                 return u < 0.85 ? 0.85 : 0.85 * (1 - (u - 0.85) / 0.15);
@@ -1359,6 +1479,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     top: s(118),
     bottom: s(172),
   };
+  // (new objects every time: their contents tell whether something moved)
+  const skyKey = JSON.stringify([heroSky, sirenDeck]);
   const heroPace = ((width + s(HERO_WRAP_PX) * 2) * 1000) / HERO_MARCH_MS;
 
   return (
@@ -1367,6 +1489,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       style={styles.outerRoot}
       onLayout={(e) => setRootSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
+      <HomeLoops selectedRig={selectedRig} {...{ badgePulse, battlePulse, crawlClock, flutterClock, glowPulse, heroClock, hudEntrance, swell }} />
       <Image
         source={painted.src}
         style={styles.bgImage}
@@ -1440,7 +1563,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 const fxKey = key === 'coins' || key === 'wood' ? key : null;
                 const counting = fxKey !== null && fxPending[fxKey] !== 0;
                 return (
-                  <TouchableOpacity key={key} activeOpacity={0.85} onPress={() => setShopOpen(key === 'wood' ? 'wood' : 'coins')}>
+                  <TouchableOpacity key={key} activeOpacity={0.85} hitSlop={{ top: 10, bottom: 8 }} accessibilityLabel={key === 'gems' ? 'Open the gem shop' : `Get more ${key}`} onPress={() => useHome.setState({ shop: key as 'coins' | 'wood' | 'gems' })}>
                   <Animated.View
                     ref={fxKey ? fxRefs[fxKey] : undefined}
                     style={fxKey ? [styles.resPill, { transform: [{ scale: fxBump[fxKey] }] }] : styles.resPill}
@@ -1510,9 +1633,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                       />
                       {/* checker pattern, like the reference bar */}
                       <View style={styles.arenaChecker} pointerEvents="none">
-                        {Array.from({ length: 64 }, (_, i) => (
-                          <View key={i} style={[styles.arenaCheckCell, (i + Math.floor(i / 32)) % 2 === 0 && styles.arenaCheckOn]} />
-                        ))}
+                        <Svg width="100%" height="100%" viewBox="0 0 32 2" preserveAspectRatio="none">
+                          <Path d={CHECKER} fill="rgba(255,255,255,0.16)" />
+                        </Svg>
                       </View>
                     </View>
                     {/* segment cuts */}
@@ -1574,7 +1697,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             {/* Mail: opens Mailbox modal (red badge: how many messages are new) */}
             <TouchableOpacity
               style={styles.utilBtnIcon}
-              onPress={() => setMailOpen(true)}
+              onPress={() => openPopup('mail')}
               activeOpacity={0.88}
               accessibilityRole="button"
               accessibilityLabel={newMail ? `Open mailbox (${newMail} new)` : `Open mailbox (${dailyLabel})`}
@@ -1589,7 +1712,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.utilBtnIcon}
-              onPress={() => setInfoModalOpen(true)}
+              onPress={() => openPopup('settings')}
               activeOpacity={0.88}
               accessibilityRole="button"
               accessibilityLabel="Settings"
@@ -1612,10 +1735,10 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
           {/* the sea heroes swim behind the boat, so they never cover it or the crew */}
           {onWater && (
-            <>
-              <SwimmingHeroes s={s} width={width} shift={swimShift} />
-              <SirenVisitor s={s} width={width} layer="sea" deck={sirenDeck} shift={swimShift} />
-            </>
+            <Still on={[s, width, swimShift, skyKey, heroH, homeTheme]}>
+              <SwimmingHeroes s={s} width={width} shift={swimShift} sky={heroSky} heroH={heroH} foam={FOAM_TINT[homeTheme] ?? FOAM_TINT.jungle} />
+              <SirenVisitor s={s} width={width} layer="sea" deck={sirenDeck} shift={swimShift} sky={heroSky} heroH={heroH} foam={FOAM_TINT[homeTheme] ?? FOAM_TINT.jungle} />
+            </Still>
           )}
 
           <Animated.View
@@ -1629,12 +1752,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               rigStandBottom !== null && { marginBottom: rigStandBottom },
             ]}
           >
+            <Still on={[selectedRig, warRigBoxes, rigBuild, rigHeroBox.maxW, rigHeroBox.maxH, playerCastle, s]}>
             {selectedRig !== 'castle' ? (
               // Tracks sit on the road (the art has a little room under the tracks).
               <HomeRig boxes={warRigBoxes} jobs={rigBuild} maxW={rigHeroBox.maxW} maxH={rigHeroBox.maxH} style={{ marginBottom: -s(14) }} />
             ) : (
               <HomeCastle castle={playerCastle} k={s(220) / CASTLE_ART.hullW} />
             )}
+            </Still>
           </Animated.View>
 
           {/* Water over the castle's tracks, then the dock the crew walk on */}
@@ -1653,35 +1778,49 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 style={[styles.homeHullFoam, { pointerEvents: 'none', bottom: s(paintedUp(PAINTED.water) - 9 - HOME_WATER.stageBottom), width: s(220 * homeShip.k * castleStackScale + 34), tintColor: FOAM_TINT[homeTheme] }]}
                 resizeMode="stretch"
               />
-              <SirenVisitor s={s} width={width} layer="dock" deck={sirenDeck} />
+              <Still on={[s, width, skyKey, heroH, homeTheme]}>
+              <SirenVisitor s={s} width={width} layer="dock" deck={sirenDeck} sky={heroSky} heroH={heroH} foam={FOAM_TINT[homeTheme] ?? FOAM_TINT.jungle} />
+              </Still>
             </>
           )}
 
           {/* Heroes in the fortress courtyard */}
           {/* (has a height of its own: Android only looks for touches inside it) */}
           <View key={selectedRig} pointerEvents="box-none" style={[styles.crewLineup, { height: heroH * 1.35 }, crewBottom !== null && { bottom: crewBottom }]}>
+            <Still on={[heroMotions, s, width, heroH, heroSlotW, flatDock, skyKey, heroPace]}>
             {/* the crawlers' wet, glistening slime trails on the ground (under every hero) */}
             {heroMotions.map((motion) => {
               const tr = motion.trail;
               if (!tr) return null;
               // the strip runs from the crawler's home (at the screen edge) inwards
               const left = width / 2 + (tr.side === 1 ? tr.home - tr.len : tr.home);
+              const h = s(18);
+              const path = (from: number, to: number, dy = 0) => {
+                const part = tr.line.slice(Math.floor(from * (tr.line.length - 1)), Math.ceil(to * (tr.line.length - 1)) + 1);
+                return 'M' + part.map((p) => `${p.x.toFixed(1)},${(h / 2 + p.y + dy).toFixed(1)}`).join(' L');
+              };
+              const whole = path(0.02, 0.98); // (room for the round ends)
               return (
+                // a window that opens along the line as the crawler goes: the bends keep their shape
                 <Animated.View
                   key={'trail_' + motion.id}
                   pointerEvents="none"
                   style={{
-                    position: 'absolute', bottom: s(1) + (flatDock ? s(3) : 0), left, width: tr.len, height: s(5),
-                    opacity: tr.wet,
-                    transformOrigin: tr.side === 1 ? '100% 50%' : '0% 50%',
-                    transform: [{ scaleX: tr.grow }],
+                    position: 'absolute', bottom: s(3.5) + (flatDock ? s(3) : 0) - h / 2, left, width: tr.len, height: h,
+                    opacity: tr.wet, overflow: 'hidden',
+                    transform: [{ translateX: tr.cover }],
                   }}
                 >
-                  <View style={{ flex: 1, borderRadius: s(3), backgroundColor: 'rgba(186,230,253,0.42)', borderWidth: 1, borderColor: 'rgba(240,249,255,0.55)' }} />
-                  {/* glints of light on the wet line */}
-                  <View style={{ position: 'absolute', left: '18%', top: s(1), width: s(7), height: s(1.5), borderRadius: s(1), backgroundColor: 'rgba(255,255,255,0.9)' }} />
-                  <View style={{ position: 'absolute', left: '55%', top: s(1.5), width: s(5), height: s(1.5), borderRadius: s(1), backgroundColor: 'rgba(255,255,255,0.8)' }} />
-                  <View style={{ position: 'absolute', left: '82%', top: s(1), width: s(4), height: s(1.5), borderRadius: s(1), backgroundColor: 'rgba(255,255,255,0.7)' }} />
+                  <Animated.View style={{ width: tr.len, height: h, transform: [{ translateX: tr.hold }] }}>
+                    <Svg width={tr.len} height={h}>
+                      <Path d={whole} stroke="rgba(240,249,255,0.3)" strokeWidth={s(5)} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                      <Path d={whole} stroke="rgba(186,230,253,0.45)" strokeWidth={s(3.4)} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                      {/* glints of light on the wet line */}
+                      {[[0.08, 0.13], [0.27, 0.3], [0.44, 0.5], [0.66, 0.69], [0.83, 0.88]].map(([a, b]) => (
+                        <Path key={a} d={path(a, b, -s(0.7))} stroke="rgba(255,255,255,0.85)" strokeWidth={s(1.1)} strokeLinecap="round" fill="none" />
+                      ))}
+                    </Svg>
+                  </Animated.View>
                 </Animated.View>
               );
             })}
@@ -1929,6 +2068,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 </Animated.View>
               );
             })}
+            </Still>
           </View>
         </Animated.View>
 
@@ -1936,7 +2076,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         <Animated.View style={[styles.cardDock, { top: cardDockTop, opacity: hudEntrance }]}>
           <TouchableOpacity
             style={styles.cardDockBtn}
-            onPress={() => setCardsOpen(true)}
+            onPress={() => openPopup('cards')}
             activeOpacity={0.9}
             accessibilityRole="button"
             accessibilityLabel={waitingCards > 0 ? `${waitingCards} hero cards to claim` : 'Hero cards'}
@@ -1962,13 +2102,18 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
         {/* ==================== RIGHT ACTION RAIL ==================== */}
         <Animated.View style={[styles.rightDock, { opacity: hudEntrance, bottom: s(RAIL_BOTTOM), gap: s(railGap) }]}>
-          <View style={[styles.sideBtn, styles.sideBtnLocked, { height: s(railBtnH) }]} accessibilityLabel="Utilities (locked)">
+          <TouchableOpacity
+            style={[styles.sideBtn, styles.sideBtnLocked, { height: s(railBtnH) }]}
+            activeOpacity={0.9}
+            accessibilityLabel="Utilities (locked)"
+            onPress={() => onLockedTap?.('Utilities', 'Coming soon, Commander!')}
+          >
             <TileFill colors={TILE.locked} style={styles.fillR9} />
             <View style={styles.sideIconWrap}>
               <View style={railPop ? styles.sidePopIcon : styles.sideFlatIcon}><LockIcon size={s(railPop ? 32 : Math.max(21, Math.min(26, railBtnH - 18)))} /></View>
             </View>
             <OutlineText style={[styles.sideLabel, railBtnH < 40 && styles.sideLabelSmall, styles.sideLabelLocked]} strokeWidth={s(1.5)}>UTILITIES</OutlineText>
-          </View>
+          </TouchableOpacity>
           <TouchableOpacity style={[styles.sideBtn, { height: s(railBtnH) }]} onPress={onOpenBuilder} activeOpacity={0.9}>
             <TileFill colors={TILE.warRig} style={styles.fillR9} />
             {castleBadgeCount > 0 && (
@@ -2059,14 +2204,20 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               </Pressable>
             </View>
 
-            {/* Shop: locked for now (gems are bought from the + on the resource pills) */}
-            <View style={styles.shopBtn} accessibilityLabel="Shop (locked)">
-              <TileFill colors={TILE.shopLocked} style={styles.fillR9} />
+            {/* Shop: gems, coins and wood (the + on the resource pills opens it too) */}
+            <TouchableOpacity
+              style={styles.shopBtn}
+              activeOpacity={0.9}
+              accessibilityRole="button"
+              accessibilityLabel="Shop"
+              onPress={() => useHome.setState({ shop: 'gems' })}
+            >
+              <TileFill colors={TILE.units} style={styles.fillR9} />
               <View style={styles.shopIcon}>
-                <Image source={ICON_IMAGES.shopLocked} style={styles.shopIconImg} resizeMode="contain" />
+                <Image source={ICON_IMAGES.bonusChest} style={styles.shopIconImg} resizeMode="contain" />
               </View>
-              <OutlineText style={styles.shopLabel} strokeWidth={s(1.5)}>SHOP</OutlineText>
-            </View>
+              <OutlineText style={[styles.shopLabel, styles.questLabel]} strokeWidth={s(1.5)}>SHOP</OutlineText>
+            </TouchableOpacity>
 
             {/* Quests: the Daily Tasks (red badge = rewards ready to claim) */}
             <TouchableOpacity
@@ -2136,7 +2287,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                 <View style={styles.levelBtnSwap} pointerEvents="none">
                   <Text style={styles.levelBtnSwapText}>⇄</Text>
                 </View>
-                <OutlineText style={[styles.shopLabel, styles.questLabel, styles.levelBtnText]} strokeWidth={s(1.5)}>
+                <OutlineText style={[styles.shopLabel, styles.questLabel, styles.levelBtnText]} strokeWidth={s(1)}>
                   {gameMode === 'madmax' ? 'CASTLE' : 'MAD MAX'}
                 </OutlineText>
               </TouchableOpacity>
@@ -2182,35 +2333,28 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           </View>
         </Animated.View>
 
-        {/* ==================== GEM SHOP ==================== */}
-        <GemShopPopup
-          open={shopOpen}
-          gems={gems}
-          powerInv={powerInv}
-          onBuyGemPack={onBuyGemPack}
-          onBuyPowerPack={onBuyPowerPack}
-          onClose={() => setShopOpen(null)}
-        />
+        {/* ==================== SHOP ==================== */}
+        <HomeShop gems={gems} powerInv={powerInv} onBuyGemPack={onBuyGemPack} onBuyPowerPack={onBuyPowerPack} />
 
-        <HeroCardsModal
-          visible={cardsOpen}
-          gameMode={gameMode}
-          ownedUnits={ownedUnits}
-          pending={pendingCards}
-          readyHeroes={readyHeroCards}
-          claimedIds={claimedIds}
-          onClaim={(ids) => onClaimCards?.(ids) ?? []}
-          onOpenUnits={onOpenUnits}
-          onClose={() => setCardsOpen(false)}
-        />
+        <WhenOpen popup="cards">
+          {(open) => (
+            <HeroCardsModal
+              visible={open}
+              gameMode={gameMode}
+              ownedUnits={ownedUnits}
+              pending={pendingCards}
+              readyHeroes={readyHeroCards}
+              claimedIds={claimedIds}
+              onClaim={(ids) => onClaimCards?.(ids) ?? []}
+              onOpenUnits={onOpenUnits}
+              onClose={closePopup}
+            />
+          )}
+        </WhenOpen>
 
-        <MailboxModal
-          visible={mailOpen}
-          dailyReady={dailyReady}
-          dailyLabel={dailyLabel}
-          have={{ coins, wood, gems }}
-          onClose={() => setMailOpen(false)}
-        />
+        <WhenOpen popup="mail">
+          {(open) => <MailboxModal visible={open} dailyReady={dailyReady} dailyLabel={dailyLabel} have={{ coins, wood, gems }} onClose={closePopup} />}
+        </WhenOpen>
 
 {/* ==================== CREW ROSTER MODAL ==================== */}
         <Modal visible={crewModalOpen} transparent statusBarTranslucent navigationBarTranslucent animationType="fade">
@@ -2257,10 +2401,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
       </View>
       {/* ==================== SETTINGS: slides in from the right ==================== */}
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999 }} pointerEvents={infoModalOpen ? 'auto' : 'box-none'}>
+      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 999 }} pointerEvents="box-none">
         <SettingsPanel
-          open={infoModalOpen}
-          onClose={() => setInfoModalOpen(false)}
+          onClose={closePopup}
           sfxMuted={sfxMuted}
           onToggleSfx={onToggleSfx}
           musicEnabled={musicEnabled}
@@ -2270,12 +2413,15 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           performanceMode={performanceMode}
           notificationsOn={notificationsOn}
           onToggleSetting={onToggleSetting}
+          account={{ text: accountEmail ?? 'Login / Save Game', onPress: onOpenAccount }}
           howToPlay={
             <Text style={styles.settingsInfoBody}>
-              • Drag anywhere on the battlefield to aim your cannon and release to fire.{"\n"}
-              • Tap any crew member inside your castle or on the HUD dock to switch ammo.{"\n"}
+              • Tap a hero in your castle, or his card below, to pick who throws.{"\n"}
+              • Drag back to aim, let go to throw. Bring your finger back to the X to cancel.{"\n"}
+              • Use the arrows to drive before you throw. It costs fuel.{"\n"}
+              • Knock out all enemy heroes to win. Break the walls to reach them.{"\n"}
               {BATTLE_POWERS_ON ? '• Use Shield 🛡️ and Hull Cannon 🧨 gadgets at the right moment to win!\n' : ''}
-              • Upgrade your fortress walls in the Forge using Wood earned from battles.
+              • Build and upgrade blocks in CASTLE, and train heroes in UNITS.
             </Text>
           }
         >
@@ -2300,7 +2446,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('unlock_all')}>
                       <Text style={styles.devBtnText}>Unlock 6 Heroes</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[styles.devBtn, { backgroundColor: '#C2571A' }]} onPress={() => { setInfoModalOpen(false); onDevAction('madmax'); }}>
+                    <TouchableOpacity style={[styles.devBtn, { backgroundColor: '#C2571A' }]} onPress={() => { closePopup(); onDevAction('madmax'); }}>
                       <Text style={styles.devBtnText}>Mad Max 🛻</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.devBtn} onPress={() => onDevAction('trophies_100')}>
@@ -2334,6 +2480,28 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   );
 };
 
+/** Draws a home popup, and draws it again when it opens or closes, without the page around it. */
+function WhenOpen({ popup, children }: { popup: 'mail' | 'cards'; children: (open: boolean) => React.ReactNode }) {
+  return <>{children(useHome((h) => h.popup === popup))}</>;
+}
+
+const closeShop = () => useHome.setState({ shop: null });
+function HomeShop(props: Omit<React.ComponentProps<typeof ShopScreen>, 'open' | 'onClose'>) {
+  const open = useHome((h) => h.shop);
+  // the shop covers the whole screen: once it has faded in, nothing behind it needs to move
+  useEffect(() => {
+    if (!open) {
+      useHome.setState({ shopUp: false });
+      return undefined;
+    }
+    const t = setTimeout(() => useHome.setState({ shopUp: true }), 450);
+    return () => clearTimeout(t);
+  }, [open]);
+  return <ShopScreen {...props} open={open} onClose={closeShop} />;
+}
+
+export const MainMenu = steady(HomePage);
+
 /** Glossy colour fills for the home-screen tiles (replaces the flat grey). */
 // "Rust & Steel": teal-steel panels, rust-orange main nav, amber forge, green only for
 // rewards, red only for badges, and BATTLE the one bright gold button.
@@ -2349,8 +2517,7 @@ const TILE = {
   units: NAVY,
   forge: NAVY,
   locked: ['#14161C', '#07080B'],
-  shopLocked: ['#232732', '#101218'],
-  dailyReady: ['#62C45A', '#2E8B3A'],
+  dailyReady: ['#85D87D', '#4BAE58'],
   dailyWaiting: ['#2F6A80', '#173848'],
 } as const;
 
@@ -2463,8 +2630,6 @@ const RAW_STYLES = {
     transform: [{ skewX: '-14deg' }],
   },
   arenaChecker: { position: 'absolute', top: 0, left: 0, width: 32 * 11, height: 22, flexDirection: 'row', flexWrap: 'wrap' },
-  arenaCheckCell: { width: 11, height: 11 },
-  arenaCheckOn: { backgroundColor: 'rgba(255,255,255,0.16)' },
   arenaCut: { position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: 'rgba(255,255,255,0.18)' },
   // Fill starts under the hexagon so the slanted bar has no dark wedge at its start;
   // a minimum width keeps low progress visible past the hexagon.
@@ -2481,7 +2646,7 @@ const RAW_STYLES = {
   arenaClaimChip: {
     height: 28, paddingHorizontal: 10, borderRadius: 7, flexShrink: 0,
     marginLeft: -16, zIndex: 3,
-    backgroundColor: '#3CC13B', borderWidth: 2, borderColor: '#FFFFFF',
+    backgroundColor: '#62D361', borderWidth: 2, borderColor: '#FFFFFF',
     transform: [{ skewX: '-6deg' }],
     justifyContent: 'center', alignItems: 'center',
   },
@@ -2500,16 +2665,16 @@ const RAW_STYLES = {
   rankBtn: {
     alignItems: 'center', justifyContent: 'flex-end',
     minWidth: 88, height: 48, paddingHorizontal: 8, paddingBottom: 4,
-    borderRadius: 10, borderWidth: 2, borderColor: '#0A0C10',
-    borderBottomWidth: 4, borderBottomColor: '#050608',
+    borderRadius: 10, borderWidth: 1.5, borderColor: '#0A0C10',
+    borderBottomWidth: 2.5, borderBottomColor: '#050608',
     transform: [{ skewX: '-6deg' }],
   },
   rankIcon: { position: 'absolute', top: -13, alignSelf: 'center', transform: [{ skewX: '6deg' }] },
   rankBtnLabel: { color: '#FFFFFF', fontSize: 13, letterSpacing: 0.4, transform: [{ skewX: '6deg' }] },
   utilBtnIcon: {
     width: 54, height: 48, borderRadius: 9,
-    borderWidth: 2, borderColor: '#0A0C10',
-    borderBottomWidth: 4, borderBottomColor: '#050608',
+    borderWidth: 1.5, borderColor: '#0A0C10',
+    borderBottomWidth: 2.5, borderBottomColor: '#050608',
     transform: [{ skewX: '-6deg' }],
     justifyContent: 'center', alignItems: 'center',
   },
@@ -2560,7 +2725,7 @@ const RAW_STYLES = {
     paddingHorizontal: 9, paddingVertical: 3, borderRadius: 7, borderWidth: 2,
     backgroundColor: '#1F4A5B', borderColor: '#6FBAD2',
   },
-  cardDockLabelReady: { backgroundColor: '#2E8B3A', borderColor: '#B5F5A8' },
+  cardDockLabelReady: { backgroundColor: '#4BAE58', borderColor: '#B5F5A8' },
   cardDockText: { color: '#FFFFFF', fontSize: 10.5 },
   rightDock: {
     position: 'absolute', right: 16,
@@ -2568,8 +2733,8 @@ const RAW_STYLES = {
   },
   sideBtn: {
     width: 84, height: 46,
-    borderRadius: 10, borderWidth: 2, borderColor: '#0A0C10',
-    borderBottomWidth: 4, borderBottomColor: '#050608',
+    borderRadius: 10, borderWidth: 1.5, borderColor: '#0A0C10',
+    borderBottomWidth: 2.5, borderBottomColor: '#050608',
     transform: [{ skewX: '-6deg' }],
     justifyContent: 'flex-end', alignItems: 'center', paddingTop: 2, paddingBottom: 4, gap: 3,
   },
@@ -2636,8 +2801,8 @@ const RAW_STYLES = {
     backgroundColor: '#E52822', borderWidth: 1.5, borderColor: '#181A20',
   },
   shopBtn: {
-    width: 102, height: 60, borderRadius: 10, borderWidth: 2, borderColor: '#0A0C10',
-    borderBottomWidth: 4, borderBottomColor: '#050608',
+    width: 102, height: 60, borderRadius: 10, borderWidth: 1.5, borderColor: '#0A0C10',
+    borderBottomWidth: 2.5, borderBottomColor: '#050608',
     transform: [{ skewX: '-6deg' }],
     alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 5,
   },
@@ -2669,7 +2834,7 @@ const RAW_STYLES = {
     justifyContent: 'center', alignItems: 'center',
   },
   forgeFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#2F8CF0' },
-  forgeFillUpgrade: { backgroundColor: '#3FBF3A' },
+  forgeFillUpgrade: { backgroundColor: '#64D15F' },
   forgeTrackText: { fontSize: 11, color: '#FFFFFF' },
   forgeSackImg: { width: 32, height: 32, marginLeft: -5, marginTop: -4, zIndex: 3 },
 
@@ -2792,7 +2957,7 @@ const RAW_STYLES = {
   rosterStat: { color: '#94CEEA', fontSize: 9.5, fontWeight: '700', marginTop: 2 },
   resPlus: {
     position: 'absolute', right: 2, top: 1.5, width: 20, height: 20, borderRadius: 10,
-    backgroundColor: '#2ED14B', borderWidth: 1.5, borderColor: '#125E22',
+    backgroundColor: '#58DE70', borderWidth: 1.5, borderColor: '#125E22',
     alignItems: 'center', justifyContent: 'center',
   },
   resPlusText: { color: '#fff', fontSize: 14, fontWeight: '900', lineHeight: 16 },

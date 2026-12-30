@@ -12,7 +12,7 @@ import { useWallet, Wallet } from './walletStore';
 
 /** (older versions kept the welcome message here; now it is in the save) */
 const OLD_WELCOME_KEY = 'ironfort_mail_welcome_read_v1';
-const MAILS_KEY = `ironfort_mails_v1:${API_URL}`;
+export const MAILS_KEY = `ironfort_mails_v1:${API_URL}`;
 /** The app's own first message. */
 export const WELCOME_ID = 'welcome';
 /** Ids kept in the save: far more than the server sends at once. */
@@ -27,16 +27,14 @@ export interface MailMarks {
 interface MailStore extends MailMarks {
   /** The server's messages, newest first; also the last list from an earlier start. */
   mails: ServerMail[];
-  /** Gifts being asked for right now. */
-  claiming: string[];
   /** Puts back what the save knows. */
   loadMarks: (saved: Partial<MailMarks> | undefined) => void;
   load: () => Promise<void>;
   /** Asks the server for the list. False when it did not answer: the old one stays. */
   refresh: () => Promise<boolean>;
   markRead: (id: string) => void;
-  /** What the gift gave; 'ended' = too late, 'offline' = no answer (it is not lost), null = nothing to do. */
-  claim: (id: string) => Promise<Wallet | 'ended' | 'offline' | null>;
+  /** Puts the gift in the wallet at once; the server is told after that. Null = nothing to take. */
+  claim: (id: string) => Wallet | null;
 }
 
 const add = (list: string[], ids: string[]) => {
@@ -52,6 +50,7 @@ export const shownMails = (mails: ServerMail[], claimed: string[]) => mails.filt
 export const isUnread = (m: ServerMail, { read, claimed }: MailMarks) => (m.reward ? hasGift(m, claimed) : !m.read && !read.includes(m.id));
 
 let busy = false;
+let telling = false;
 
 /** Mailbox: the server's messages and gifts (the daily reward is in dailyReward.ts). */
 export const useMail = create<MailStore>()((set, get) => {
@@ -59,11 +58,29 @@ export const useMail = create<MailStore>()((set, get) => {
     set({ mails });
     AsyncStorage.setItem(MAILS_KEY, JSON.stringify(mails)).catch(() => {});
   };
+  /** Tells the server which gifts were taken, one by one. Without an answer the next refresh does it. */
+  const tellTaken = async () => {
+    if (telling) return;
+    telling = true;
+    for (;;) {
+      const { mails, claimed } = get();
+      const next = mails.find((m) => m.reward && !m.claimed && !m.ended && claimed.includes(m.id));
+      if (!next) break;
+      try {
+        await claimGift(APP_VERSION, next.id);
+      } catch (err) {
+        apiLog(`gift ${next.id}: the server is told later`, err);
+        if (!(err instanceof ApiError) || err.code === 'OFFLINE') break;
+      }
+      // (if it said no, the next list from the server shows it as not taken, and it is told again)
+      keep(get().mails.map((m) => (m.id === next.id ? { ...m, claimed: true } : m)));
+    }
+    telling = false;
+  };
   return {
     mails: [],
     read: [],
     claimed: [],
-    claiming: [],
     loadMarks: (saved) => set((m) => ({ read: add(m.read, readIds(saved?.read)), claimed: add(m.claimed, readIds(saved?.claimed)) })),
     load: async () => {
       try {
@@ -85,6 +102,7 @@ export const useMail = create<MailStore>()((set, get) => {
         followDaily(state.daily, lastDailyClaimAt);
         keep(state.mails);
         ok = true;
+        tellTaken();
         // read without internet: told now
         const { read } = get();
         const untold = state.mails.filter((m) => !m.read && read.includes(m.id)).map((m) => m.id);
@@ -101,24 +119,16 @@ export const useMail = create<MailStore>()((set, get) => {
       // (no answer: refresh tells it later)
       if (get().mails.some((m) => m.id === id)) sendRead(APP_VERSION, [id]).catch(() => {});
     },
-    claim: async (id) => {
-      if (get().claiming.includes(id) || get().claimed.includes(id)) return null;
-      set((m) => ({ claiming: [...m.claiming, id] }));
-      try {
-        const reward = readAmounts((await claimGift(APP_VERSION, id)).reward);
-        // together, so one save holds both: never paid twice, never lost
-        useWallet.getState().earn(reward);
-        set((m) => ({ claimed: add(m.claimed, [id]), read: add(m.read, [id]) }));
-        apiLog(`gift ${id} is in the wallet`, reward);
-        return reward;
-      } catch (err) {
-        apiLog(`gift ${id} not taken`, err);
-        const gone = err instanceof ApiError && ['ENDED', 'NOT_FOUND', 'BAD_REQUEST'].includes(err.code);
-        if (gone) keep(get().mails.filter((m) => m.id !== id));
-        return gone ? 'ended' : 'offline';
-      } finally {
-        set((m) => ({ claiming: m.claiming.filter((x) => x !== id) }));
-      }
+    claim: (id) => {
+      const mail = get().mails.find((m) => m.id === id);
+      if (!mail || !hasGift(mail, get().claimed)) return null;
+      const reward = readAmounts(mail.reward);
+      // together, so one save holds both: never paid twice, never lost
+      useWallet.getState().earn(reward);
+      set((m) => ({ claimed: add(m.claimed, [id]), read: add(m.read, [id]) }));
+      apiLog(`gift ${id} is in the wallet`, reward);
+      tellTaken();
+      return reward;
     },
   };
 });

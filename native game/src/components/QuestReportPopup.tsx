@@ -23,7 +23,7 @@ const shortDate = (d: Date) => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 export function ReportIcon({ size }: { size: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Rect x={2.5} y={12} width={5} height={9} rx={1.2} fill="#4FD13F" />
+      <Rect x={2.5} y={12} width={5} height={9} rx={1.2} fill="#74DF67" />
       <Rect x={9.5} y={7} width={5} height={14} rx={1.2} fill="#FFC21A" />
       <Rect x={16.5} y={2.5} width={5} height={18.5} rx={1.2} fill="#35B5FF" />
     </Svg>
@@ -98,7 +98,7 @@ export function QuestReportPopup({ daily, weekly, history, trophies, onClose }: 
         accessibilityLabel={`${i === WEEKLY ? 'Weekly quests' : DAY_NAMES[i]}, ${done} of ${list.length} done`}
       >
         <LinearGradient
-          colors={!list.length ? ['#414B70', '#343D5E'] : full ? ['#5BD645', '#2E9E27'] : i === WEEKLY ? ['#9B4DFF', '#621EC8'] : ['#0095FF', '#005AE0']}
+          colors={!list.length ? ['#414B70', '#343D5E'] : full ? ['#80E36E', '#4FB849'] : i === WEEKLY ? ['#9B4DFF', '#621EC8'] : ['#0095FF', '#005AE0']}
           style={styles.dayFill}
         >
           <OutlineText style={styles.dayName} strokeWidth={s(1)}>{i === WEEKLY ? 'WEEKLY' : DAY_NAMES[i]}</OutlineText>
@@ -211,7 +211,7 @@ const RAW_STYLES = StyleSheet.create({
     width: '49.3%', height: 32, borderRadius: 6, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 6,
     backgroundColor: '#25305A', borderWidth: 1.5, borderColor: '#4B5A8F',
   },
-  questGot: { backgroundColor: '#17532A', borderColor: '#4FD13F' },
+  questGot: { backgroundColor: '#17532A', borderColor: '#74DF67' },
   questReady: { backgroundColor: '#5A4212', borderColor: '#FFC21A' },
   questTitle: { flex: 1, color: '#FFFFFF', fontSize: 11.5 },
   questState: { color: '#C8D4F5', fontSize: 11 },

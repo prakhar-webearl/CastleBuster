@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import { useHome } from './homeState';
 import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Defs, LinearGradient as SvgGrad, Path, Polygon, Rect, Stop } from 'react-native-svg';
@@ -16,7 +17,6 @@ import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 const NATIVE = Platform.OS !== 'web';
 
 interface Props {
-  open: boolean;
   onClose: () => void;
   sfxMuted: boolean;
   onToggleSfx: () => void;
@@ -27,6 +27,8 @@ interface Props {
   performanceMode?: boolean;
   notificationsOn?: boolean;
   onToggleSetting?: (key: 'performance' | 'notifications') => void;
+  /** Login button, over the switches. */
+  account?: { text: string; onPress: () => void };
   /** Shown under the yellow How to Play button when it is tapped. */
   howToPlay?: React.ReactNode;
   /** Extra content at the bottom (testing cheats). */
@@ -63,6 +65,13 @@ function BellIcon({ size }: { size: number }) {
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path d="M12 3a6 6 0 0 0-6 6v4.5L4 17h16l-2-3.5V9a6 6 0 0 0-6-6z" fill={W} />
       <Path d="M9.5 19a2.5 2.5 0 0 0 5 0z" fill={W} />
+    </Svg>
+  );
+}
+function PersonIcon({ size }: { size: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M12 3a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM3.5 21c0-4.4 3.8-7 8.5-7s8.5 2.6 8.5 7z" fill={W} />
     </Svg>
   );
 }
@@ -116,9 +125,45 @@ function Toggle({ on, onPress, label }: { on: boolean; onPress: () => void; labe
   );
 }
 
+/**
+ * Slides the panel in and out. Only this part knows whether the settings are open, and the panel in
+ * it is made ahead of time, out of sight: so a tap on the cog has nothing to draw, it just slides.
+ */
+function Slide({ width, away, dim, panel, onClose, onHidden, children }: {
+  width: number; away: number; dim: object; panel: object; onClose: () => void; onHidden: () => void; children: React.ReactNode;
+}) {
+  const open = useHome((h) => h.popup === 'settings');
+  const [made, setMade] = useState(open);
+  const [anim] = useState(() => new Animated.Value(0));
+  const hidden = useRef(onHidden);
+  useEffect(() => { hidden.current = onHidden; });
+  useEffect(() => {
+    const t = setTimeout(() => startTransition(() => setMade(true)), 1500);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    const slide = Animated.timing(anim, open
+      ? { toValue: 1, duration: 280, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: NATIVE }
+      : { toValue: 0, duration: 220, easing: Easing.bezier(0.4, 0, 0.6, 1), useNativeDriver: NATIVE });
+    slide.start(({ finished }) => { if (finished && !open) hidden.current(); });
+    return () => slide.stop();
+  }, [anim, open]);
+  if (!made && !open) return null;
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents={open ? 'auto' : 'none'} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>
+      <Animated.View style={[StyleSheet.absoluteFill, dim, { opacity: anim }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close settings" />
+      </Animated.View>
+      <Animated.View style={[panel, { width, transform: [{ translateX: anim.interpolate({ inputRange: [0, 1], outputRange: [width + away, 0] }) }] }]}>
+        {children}
+      </Animated.View>
+    </View>
+  );
+}
+
 export default function SettingsPanel({
-  open, onClose, sfxMuted, onToggleSfx, musicEnabled, onToggleMusic, hapticsOn, onToggleHaptics,
-  performanceMode, notificationsOn, onToggleSetting, howToPlay, children,
+  onClose, sfxMuted, onToggleSfx, musicEnabled, onToggleMusic, hapticsOn, onToggleHaptics,
+  performanceMode, notificationsOn, onToggleSetting, account, howToPlay, children,
 }: Props) {
   const { s, fs } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
@@ -128,46 +173,9 @@ export default function SettingsPanel({
   const totalW = panelW + slant;
   const edge = s(3);
   const [infoOpen, setInfoOpen] = useState(false);
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const helpY = useRef(0);
 
-  // stays mounted while it slides out
-  const [shown, setShown] = useState(open);
-  const anim = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    let raf = 0;
-    if (open) {
-      setShown(true);
-      anim.stopAnimation();
-      anim.setValue(0);
-      raf = requestAnimationFrame(() => {
-        Animated.timing(anim, {
-          toValue: 1,
-          duration: 280,
-          easing: Easing.bezier(0.22, 1, 0.36, 1),
-          useNativeDriver: NATIVE,
-        }).start();
-      });
-    } else if (shown) {
-      anim.stopAnimation();
-      Animated.timing(anim, {
-        toValue: 0,
-        duration: 220,
-        easing: Easing.bezier(0.4, 0, 0.6, 1),
-        useNativeDriver: NATIVE,
-      }).start(({ finished }) => {
-        if (finished) {
-          setShown(false);
-          setInfoOpen(false);
-        }
-      });
-    }
-    return () => {
-      if (raf) cancelAnimationFrame(raf);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-  if (!shown) return null;
-
-  const slideX = anim.interpolate({ inputRange: [0, 1], outputRange: [totalW + s(10), 0] });
   const rows: { key: string; icon: React.ReactNode; label: string; on: boolean; toggle: () => void }[] = [
     { key: 'sfx', icon: <SpeakerIcon size={s(22)} />, label: 'SFX', on: !sfxMuted, toggle: onToggleSfx },
     { key: 'music', icon: <NoteIcon size={s(20)} />, label: 'Music', on: musicEnabled, toggle: onToggleMusic },
@@ -184,14 +192,7 @@ export default function SettingsPanel({
   const follow = (_i: number) => ({ marginLeft: slant + s(10) });
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      <Animated.View style={[StyleSheet.absoluteFill, styles.dim, { opacity: anim }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close settings" />
-      </Animated.View>
-
-      <Animated.View
-        style={[styles.panel, { width: totalW, transform: [{ translateX: slideX }] }]}
-      >
+    <Slide width={totalW} away={s(10)} dim={styles.dim} panel={styles.panel} onClose={onClose} onHidden={() => setInfoOpen(false)}>
         <Svg style={StyleSheet.absoluteFill} viewBox={`0 0 ${totalW} 1000`} preserveAspectRatio="none" pointerEvents="none">
           <Defs>
             <SvgGrad id="pbg" x1="0" y1="0" x2="0" y2="1">
@@ -210,7 +211,13 @@ export default function SettingsPanel({
           </TouchableOpacity>
         </View>
 
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollIn} showsVerticalScrollIndicator={false} bounces decelerationRate="normal">
+        <ScrollView ref={scroller} style={styles.scroll} contentContainerStyle={styles.scrollIn} showsVerticalScrollIndicator={false} bounces decelerationRate="normal">
+          {account && (
+            <TouchableOpacity style={[styles.row, follow(0), styles.accountRow]} onPress={account.onPress} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={account.text}>
+              <View style={styles.rowIcon}><PersonIcon size={s(21)} /></View>
+              <OutlineText style={styles.rowLabel} strokeWidth={s(1.3)} numberOfLines={1}>{account.text}</OutlineText>
+            </TouchableOpacity>
+          )}
           {rows.map((r, i) => (
             <View key={r.key} style={[styles.row, follow(i)]}>
               <View style={styles.rowIcon}>{r.icon}</View>
@@ -220,22 +227,24 @@ export default function SettingsPanel({
           ))}
 
           {howToPlay ? (
-            <View style={follow(rows.length)}>
+            <View style={follow(rows.length)} onLayout={(e) => { helpY.current = e.nativeEvent.layout.y; }}>
               <TouchableOpacity activeOpacity={0.88} onPress={() => setInfoOpen((v) => !v)} style={styles.yellowBtn} accessibilityRole="button">
                 <LinearGradient colors={['#FFE04A', '#FFC300']} style={styles.yellowFill}>
                   <View style={{ transform: [{ skewX: '6deg' }] }}>
-                    <OutlineText style={styles.yellowText} strokeWidth={s(1.3)}>{infoOpen ? 'Help & Support ▲' : 'Help & Support'}</OutlineText>
+                    <OutlineText style={styles.yellowText} strokeWidth={s(1)}>{infoOpen ? 'Help & Support ▲' : 'Help & Support'}</OutlineText>
                   </View>
                 </LinearGradient>
               </TouchableOpacity>
-              {infoOpen && <View style={styles.infoBox}>{howToPlay}</View>}
+              {infoOpen && (
+                // (it opens below the edge of the panel: bring it into view)
+                <View style={styles.infoBox} onLayout={() => scroller.current?.scrollTo({ y: helpY.current, animated: true })}>{howToPlay}</View>
+              )}
             </View>
           ) : null}
 
           {children ? <View style={[follow(rows.length + 1), { marginTop: s(4) }]}>{children}</View> : null}
         </ScrollView>
-      </Animated.View>
-    </View>
+    </Slide>
   );
 }
 
@@ -246,7 +255,7 @@ const RAW_STYLES = StyleSheet.create({
   title: { fontSize: 22, color: '#FFFFFF', flex: 1, textAlign: 'center' },
   backBtn: {
     width: 72, height: 36, marginRight: -6, borderTopLeftRadius: 7, borderBottomLeftRadius: 7,
-    backgroundColor: '#252B3B', borderWidth: 2, borderBottomWidth: 3.5,
+    backgroundColor: '#252B3B', borderWidth: 1.5, borderBottomWidth: 2.5,
     borderColor: '#060812', borderTopColor: '#4E5B80',
     transform: [{ skewX: '-6deg' }], alignItems: 'center', justifyContent: 'center', paddingRight: 6,
   },
@@ -254,15 +263,16 @@ const RAW_STYLES = StyleSheet.create({
   scrollIn: { paddingBottom: 24, paddingRight: 16, gap: 12 },
   row: {
     flexDirection: 'row', alignItems: 'center', height: 42, borderRadius: 7,
-    backgroundColor: '#1B2133', borderWidth: 2, borderBottomWidth: 3.5,
+    backgroundColor: '#1B2133', borderWidth: 1.5, borderBottomWidth: 2.5,
     borderColor: '#060812', borderTopColor: '#3B4668',
     transform: [{ skewX: '-6deg' }], paddingLeft: 12, paddingRight: 6,
   },
+  accountRow: { backgroundColor: '#3D569F', borderColor: '#7C9BEB', borderTopColor: '#7C9BEB' },
   rowIcon: { width: 24, alignItems: 'center', transform: [{ skewX: '6deg' }] },
   rowLabel: { flex: 1, fontSize: 14.5, color: '#FFFFFF', marginLeft: 8, transform: [{ skewX: '6deg' }] },
   yellowBtn: {
     height: 42, borderRadius: 7, overflow: 'hidden',
-    borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#060812',
+    borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#060812',
     transform: [{ skewX: '-6deg' }],
   },
   yellowFill: { flex: 1, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: '#D98E00' },

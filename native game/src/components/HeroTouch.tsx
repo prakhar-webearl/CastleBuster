@@ -9,7 +9,7 @@ import { MADMAX_SHOOT_URIS } from '../game/madmaxWeaponSprites';
 import type { AmmoType } from '../types/game';
 
 /**
- * Home page: tap a walking hero and its power comes out of it. Its body lights up, energy runs
+ * Home page: tap a walking or swimming hero and its power comes out of it. Its body lights up, energy runs
  * into its hand, its battle weapon grows there, and it lets go the way it does in battle (arc,
  * bouncing bomb, three arrows...): up into the open sky beside the castle or tank, where it bursts
  * with its own effect. It never bursts over the castle or tank itself.
@@ -40,6 +40,10 @@ const POWERS: Partial<Record<AmmoType, Power>> = {
   wizard: { how: 'sky', color: '#B98BFF', fx: 'magic', hit: 'hit_magic', size: 44, ar: 128 / 62 },
   frost_golem: { how: 'lob', color: '#8BE3FF', fx: 'ice', hit: 'hit_frost', size: 34, ar: 128 / 102 },
   pyro_drake: { how: 'fire', color: '#FF9A3D', fx: 'fire', hit: 'hit_fire', size: 42, ar: 128 / 79 },
+  // Sea heroes (they swim behind the castle; the siren also sits on its rail)
+  venomfin_reaver: { how: 'lob', color: '#8CF06A', fx: 'water', hit: 'hit_water', size: 30, ar: 128 / 106, spin: true },
+  kraken_corsair: { how: 'bounce', color: '#2DD4BF', fx: 'water', hit: 'hit_water', size: 40, ar: 128 / 74 },
+  lurefin_siren: { how: 'lob', color: '#67E8F9', fx: 'water', hit: 'hit_water', size: 30, ar: 128 / 114 },
   // Mad Max crew
   scrap_raider: { how: 'lob', color: '#FFB347', fx: 'fire', hit: 'hit_tool', size: 32, ar: 64 / 35, spin: true },
   crome_prophet: { how: 'lob', color: '#FFFFFF', fx: 'shine', hit: 'hit_blade', size: 28, ar: 1, spin: true },
@@ -170,10 +174,14 @@ interface Props {
   pace: number;
   /** Which way it walks and faces: 1 = right, -1 = left. */
   dir: 1 | -1;
+  /** Only the part over the water shows: it does not lean or jump, that would lift its cut edge out of the water. */
+  inWater?: boolean;
+  /** Height that sets the size of the burst, when `h` is only a part of the hero. */
+  burstH?: number;
   children: React.ReactNode;
 }
 
-export function HeroTouch({ id, h, s, sky, pace, dir, children }: Props) {
+export function HeroTouch({ id, h, s, sky, pace, dir, inWater, burstH = h, children }: Props) {
   const power = POWERS[id] ?? POWERS.iron_ball!;
   const [clock] = useState(() => new Animated.Value(0));
   const [act, setAct] = useState<{ n: number; tx: number; ty: number; size: number } | null>(null);
@@ -196,7 +204,7 @@ export function HeroTouch({ id, h, s, sky, pace, dir, children }: Props) {
     const far = dir === 1 ? sky.right : [-sky.left[1], -sky.left[0]];
     const [from, to] = ahead < near[1] - h * 0.8 ? near : far;
     const gap = Math.max(0, to - from);
-    const size = Math.min(h * (power.how === 'smash' ? 2.9 : 2.4), gap * 1.5);
+    const size = Math.min(burstH * (power.how === 'smash' ? 2.9 : 2.4), gap * 1.5);
     const edge = Math.min(gap / 2, size * 0.34); // the burst's own half width stays inside
     const end = to - edge;
     const first = Math.min(end, Math.max(from + edge, ahead));
@@ -204,7 +212,7 @@ export function HeroTouch({ id, h, s, sky, pace, dir, children }: Props) {
     const spotY = sky.top + Math.random() * Math.max(0, sky.bottom - sky.top);
     buzz('tick');
     setAct({ n: last.current.n, tx: spotX - x, ty: feet - spotY, size });
-  }, [dir, h, pace, power.how, sky]);
+  }, [burstH, dir, h, pace, power.how, sky]);
 
   const hitSound = power.hit;
   useEffect(() => {
@@ -388,8 +396,8 @@ export function HeroTouch({ id, h, s, sky, pace, dir, children }: Props) {
           transformOrigin: '50% 100%',
           transform: act
             ? [
-                { translateY: on(pose.keys, pose.up.map((v) => -v * h)) },
-                { rotate: on(pose.keys, pose.lean.map((v) => `${v * 0.5 * dir}deg`)) },
+                { translateY: on(pose.keys, pose.up.map((v) => (inWater ? 0 : -v * h))) },
+                { rotate: on(pose.keys, pose.lean.map((v) => `${inWater ? 0 : v * 0.5 * dir}deg`)) },
                 { scaleX: on(pose.keys, pose.wide) },
                 { scaleY: on(pose.keys, pose.tall) },
               ]

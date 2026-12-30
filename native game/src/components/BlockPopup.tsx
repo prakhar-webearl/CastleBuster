@@ -47,12 +47,8 @@ export interface BlockPopupProps {
   onPress: () => void;
   /** a line under everything (hint or lock reason) */
   note?: string;
-  /** show the tile pictures whole (e.g. a builder) instead of filling the tile */
+  /** show the tile pictures whole instead of filling the tile */
   tileContain?: boolean;
-  /** no time chip (e.g. hiring a builder), only the price */
-  hideTime?: boolean;
-  /** over the stat box, e.g. "Block level" (default) / "Builders" */
-  levelTitle?: string;
 }
 
 function Stopwatch({ size }: { size: number }) {
@@ -115,7 +111,7 @@ export default function BlockPopup(props: BlockPopupProps) {
             {/* builder + stat + level */}
             <View style={styles.top}>
               <View style={styles.portrait}>
-                <LinearGradient colors={['#7BE04F', '#2E9A2A']} style={StyleSheet.absoluteFill} />
+                <LinearGradient colors={['#3A4256', '#1C212C']} style={StyleSheet.absoluteFill} />
                 <Image source={p.builderImg} style={styles.portraitImg} resizeMode="contain" />
                 <View style={styles.portraitTag}>
                   <OutlineText style={styles.portraitTagText} strokeWidth={s(1)}>{p.builderTag}</OutlineText>
@@ -133,7 +129,7 @@ export default function BlockPopup(props: BlockPopupProps) {
               </View>
               <LinearGradient colors={['#35B5FF', '#0D6BE8']} style={styles.levelBox}>
                 <View style={{ alignItems: 'center', transform: [{ skewX: '4deg' }] }}>
-                  <OutlineText style={styles.levelTitle} strokeWidth={s(1.1)}>{p.levelTitle ?? 'Block level'}</OutlineText>
+                  <OutlineText style={styles.levelTitle} strokeWidth={s(1.1)}>Block level</OutlineText>
                   <OutlineText style={styles.levelText} strokeWidth={s(1.4)}>{p.levelText}</OutlineText>
                 </View>
               </LinearGradient>
@@ -157,7 +153,6 @@ export default function BlockPopup(props: BlockPopupProps) {
             {/* time + resources */}
             {p.buttonLabel !== null && (
               <View style={styles.costs}>
-                {!p.hideTime && (
                 <View style={styles.costCol}>
                   <OutlineText style={styles.costTitle} strokeWidth={s(1.1)}>{`Time to ${p.title.toLowerCase()}:`}</OutlineText>
                   <View style={styles.chip}>
@@ -165,7 +160,6 @@ export default function BlockPopup(props: BlockPopupProps) {
                     <OutlineText style={styles.chipText} strokeWidth={s(1.2)}>{p.timeText}</OutlineText>
                   </View>
                 </View>
-                )}
                 <View style={styles.costCol}>
                   <OutlineText style={styles.costTitle} strokeWidth={s(1.1)}>Resources needed:</OutlineText>
                   <View style={styles.chipRow}>
@@ -213,10 +207,10 @@ export default function BlockPopup(props: BlockPopupProps) {
               activeOpacity={0.88}
               accessibilityRole="button"
             >
-              <LinearGradient colors={p.buttonEnabled ? ['#A6F038', '#52C41A'] : ['#8A93A8', '#5E667A']} style={styles.btnFill}>
+              <LinearGradient colors={p.buttonEnabled ? ['#BDF56C', '#76D944'] : ['#8A93A8', '#5E667A']} style={styles.btnFill}>
                 <View style={{ transform: [{ skewX: '6deg' }], flexDirection: 'row', alignItems: 'center', gap: s(6) }}>
                   {p.buttonGems ? <ResIcon name="gem" size={s(22)} /> : null}
-                  <OutlineText style={styles.btnText} strokeWidth={s(1.6)}>{p.buttonGems ? `${p.buttonGems}  ${p.buttonLabel}` : p.buttonLabel}</OutlineText>
+                  <OutlineText style={styles.btnText} strokeWidth={s(1)}>{p.buttonGems ? `${p.buttonGems}  ${p.buttonLabel}` : p.buttonLabel}</OutlineText>
                 </View>
               </LinearGradient>
             </TouchableOpacity>
@@ -233,7 +227,7 @@ const RAW_STYLES = StyleSheet.create({
   tab: {
     position: 'absolute', top: 0, zIndex: 2, minWidth: 160, height: 36, paddingHorizontal: 22,
     backgroundColor: '#060810', borderTopLeftRadius: 10, borderTopRightRadius: 10,
-    borderWidth: 2, borderBottomWidth: 0, borderColor: '#04060B',
+    borderWidth: 1.5, borderBottomWidth: 0, borderColor: '#04060B',
     alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-6deg' }],
   },
   tabText: { fontSize: 18, color: '#FFFFFF', transform: [{ skewX: '6deg' }] },
@@ -264,7 +258,7 @@ const RAW_STYLES = StyleSheet.create({
   statGain: { fontSize: 13, color: '#7CF07A' },
   levelBox: {
     minWidth: 92, borderRadius: 7, paddingVertical: 4, paddingHorizontal: 8, alignItems: 'center',
-    borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#080B14',
+    borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#080B14',
   },
   levelTitle: { fontSize: 10, color: '#FFFFFF' },
   levelText: { fontSize: 15, color: '#FFFFFF' },
@@ -290,15 +284,15 @@ const RAW_STYLES = StyleSheet.create({
   note: { fontSize: 9.5, color: '#AFC0E8', textAlign: 'center', marginTop: -3 },
   close: {
     position: 'absolute', top: 12, right: -20, width: 38, height: 38, borderRadius: 8, zIndex: 3,
-    backgroundColor: '#252B3D', borderWidth: 2, borderBottomWidth: 3.5,
+    backgroundColor: '#252B3D', borderWidth: 1.5, borderBottomWidth: 2.5,
     borderColor: '#060810', borderTopColor: '#4A5678',
     transform: [{ skewX: '-6deg' }], alignItems: 'center', justifyContent: 'center',
   },
   btn: {
     position: 'absolute', bottom: 0, minWidth: 144, height: 42, borderRadius: 8, overflow: 'hidden',
-    borderWidth: 2, borderBottomWidth: 4, borderColor: '#080B14', transform: [{ skewX: '-6deg' }],
+    borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#080B14', transform: [{ skewX: '-6deg' }],
   },
   btnOff: { borderColor: '#080B14' },
-  btnFill: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, borderBottomWidth: 3, borderBottomColor: '#2B7D0C' },
+  btnFill: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, borderBottomWidth: 2, borderBottomColor: '#4FAE2A' },
   btnText: { fontSize: 18, color: '#FFFFFF' },
 });

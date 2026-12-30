@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, BackHandler, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Polygon } from 'react-native-svg';
 import { AmmoType } from '../types/game';
@@ -7,6 +7,7 @@ import { GameMode } from '../features/arenas/arenaRules';
 import { GrantedCard, isHeroCardClaimed } from '../features/units/heroCards';
 import { ALL_HERO_IDS, getHeroUnlockRequirement, getHeroWorld, getUpgradeCost, OwnedUnit } from '../features/units/unitsRules';
 import unitsConfig from '../features/units/unitsConfig.json';
+import { NATIVE_DRIVER } from '../utils/animation';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { GameText, HudStrokeText as OutlineText } from './GameText';
 import { ResIcon } from './MenuIcons';
@@ -33,7 +34,11 @@ interface Props {
 
 const HEADER_H = 56;
 
-/** Home screen's card album: claim the waiting cards, see every hero of this level as a card. */
+/**
+ * Home screen's card album: claim the waiting cards, see every hero of this level as a card.
+ * Drawn over the page and not as a Modal: a Modal is a window of its own that goes away before the
+ * next page is drawn, so the home screen flashed between the album and the hero's details.
+ */
 export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits, pending, readyHeroes, claimedIds, onClaim, onOpenUnits, onClose, onPickHero }) => {
   const { s, fs, width, height } = useResponsive();
   const styles = useMemo(() => scaleStyleSheet(RAW_STYLES, s, fs), [s, fs]);
@@ -60,13 +65,34 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
     onClose();
   };
   const openHero = (id: AmmoType) => {
+    if (!onPickHero) {
+      // not closed first: the album stays up until the Units page takes the whole home page's place
+      onOpenUnits(id);
+      return;
+    }
     close();
-    if (onPickHero) onPickHero(id);
-    else onOpenUnits(id);
+    onPickHero(id);
   };
 
+  const back = useRef(() => {});
+  back.current = () => (opened ? setOpened(null) : close());
+  const [fade] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!visible) return;
+    fade.setValue(0);
+    const a = Animated.timing(fade, { toValue: 1, duration: 160, useNativeDriver: NATIVE_DRIVER });
+    a.start();
+    const sub = Platform.OS === 'android' ? BackHandler.addEventListener('hardwareBackPress', () => { back.current(); return true; }) : null;
+    return () => {
+      a.stop();
+      sub?.remove();
+    };
+  }, [visible, fade]);
+
+  if (!visible) return null;
+
   return (
-    <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={() => (opened ? setOpened(null) : close())}>
+    <Animated.View style={[styles.overScreen, { opacity: fade }]} accessibilityViewIsModal>
       <View style={styles.backdrop}>
         {opened ? (
           <View style={styles.reveal}>
@@ -98,14 +124,14 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
             </ScrollView>
             <View style={styles.btnRow}>
               {opened.some((c) => c.isNew) && (
-                <TouchableOpacity style={styles.btn} onPress={() => { close(); onOpenUnits(opened.find((c) => c.isNew)?.heroId); }} activeOpacity={0.85}>
+                <TouchableOpacity style={styles.btn} onPress={() => onOpenUnits(opened.find((c) => c.isNew)?.heroId)} activeOpacity={0.85}>
                   <LinearGradient colors={['#35B5FF', '#0D6BE8']} style={styles.btnFill}>
                     <GameText style={[styles.btnText, { transform: [{ skewX: '6deg' }] }]}>GO TO UNITS</GameText>
                   </LinearGradient>
                 </TouchableOpacity>
               )}
               <TouchableOpacity style={styles.btn} onPress={() => setOpened(null)} activeOpacity={0.85}>
-                <LinearGradient colors={['#A6F038', '#52C41A']} style={[styles.btnFill, { borderBottomColor: '#2B7D0C' }]}>
+                <LinearGradient colors={['#BDF56C', '#76D944']} style={[styles.btnFill, { borderBottomColor: '#4FAE2A' }]}>
                   <GameText style={[styles.btnText, { transform: [{ skewX: '6deg' }] }]}>OK</GameText>
                 </LinearGradient>
               </TouchableOpacity>
@@ -129,12 +155,12 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
             >
               {readyHeroes.map((id) => (
                 <TouchableOpacity key={`new_${id}`} onPress={() => claim([id])} activeOpacity={0.85}>
-                  <HeroCard heroId={id} width={cardW} ribbon="NEW" foot="CLAIM" footColor="#4DBB14" />
+                  <HeroCard heroId={id} width={cardW} ribbon="NEW" foot="CLAIM" footColor="#70CF3E" />
                 </TouchableOpacity>
               ))}
               {pending.map((p) => (
                 <TouchableOpacity key={`cards_${p.heroId}`} onPress={() => claim([p.heroId])} activeOpacity={0.85}>
-                  <HeroCard heroId={p.heroId} width={cardW} count={p.count} foot="CLAIM" footColor="#4DBB14" />
+                  <HeroCard heroId={p.heroId} width={cardW} count={p.count} foot="CLAIM" footColor="#70CF3E" />
                 </TouchableOpacity>
               ))}
               {owned.map((id) => {
@@ -181,8 +207,8 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
               <View style={styles.headerMid}>
                 {waiting.length > 1 ? (
                   <TouchableOpacity style={styles.claimAll} onPress={() => claim(waiting)} activeOpacity={0.85}>
-                    <LinearGradient colors={['#A6F038', '#52C41A']} style={styles.claimAllFill}>
-                      <OutlineText style={styles.claimAllText} strokeWidth={s(1.2)}>{`CLAIM ALL (${waiting.length})`}</OutlineText>
+                    <LinearGradient colors={['#BDF56C', '#76D944']} style={styles.claimAllFill}>
+                      <OutlineText style={styles.claimAllText} strokeWidth={s(1)}>{`CLAIM ALL (${waiting.length})`}</OutlineText>
                     </LinearGradient>
                   </TouchableOpacity>
                 ) : waiting.length === 0 && !onPickHero ? (
@@ -198,11 +224,13 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
           </View>
         )}
       </View>
-    </Modal>
+    </Animated.View>
   );
 };
 
 const RAW_STYLES = {
+  // Android draws raised views (elevation) over zIndex: this keeps the page's HUD under the album
+  overScreen: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 8000, elevation: 8000 },
   backdrop: { flex: 1, backgroundColor: 'rgba(3,8,22,0.8)', alignItems: 'center', justifyContent: 'center' },
   page: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' },
   slash: { position: 'absolute', top: -80, bottom: -80, width: 110, backgroundColor: 'rgba(255,255,255,0.035)', transform: [{ rotate: '20deg' }] },
@@ -213,14 +241,14 @@ const RAW_STYLES = {
     width: 110, height: 22, marginTop: 12, borderRadius: 4, backgroundColor: '#090B16', borderWidth: 2, borderColor: '#3E4670',
     overflow: 'hidden', alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-8deg' }],
   },
-  progressFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#69D016', borderBottomWidth: 3, borderBottomColor: '#4AA50A' },
+  progressFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#8ADF45', borderBottomWidth: 3, borderBottomColor: '#69BE33' },
   progressText: { color: '#FFFFFF', fontSize: 12 },
   headerMid: { flex: 1, height: 46, alignItems: 'center', justifyContent: 'center' },
   hint: { color: '#AEB7DA', fontSize: 11, textAlign: 'center' },
   // runs off the right edge
   close: {
     width: 86, height: 40, marginTop: 8, marginRight: -18, borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
-    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 3,
+    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 2,
     borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderBottomColor: '#090C12',
     overflow: 'hidden', transform: [{ skewX: '-10deg' }],
   },
@@ -231,7 +259,7 @@ const RAW_STYLES = {
   claimAll: {
     borderRadius: 7, borderWidth: 2, borderColor: '#256B0B', overflow: 'hidden', transform: [{ skewX: '-6deg' }],
   },
-  claimAllFill: { paddingHorizontal: 18, paddingVertical: 6, borderBottomWidth: 3, borderBottomColor: '#2B7D0C' },
+  claimAllFill: { paddingHorizontal: 18, paddingVertical: 6, borderBottomWidth: 2, borderBottomColor: '#4FAE2A' },
   claimAllText: { color: '#FFFFFF', fontSize: 14, transform: [{ skewX: '6deg' }] },
   reveal: { alignItems: 'center', gap: 12, maxWidth: '100%' },
   revealTitle: { color: '#FFC21A', fontSize: 24, letterSpacing: 0.8 },

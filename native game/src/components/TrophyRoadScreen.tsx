@@ -340,7 +340,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
               activeOpacity={0.85}
             >
               <View style={styles.claimAllFrame}>
-                <LinearGradient colors={['#A6F038', '#52C41A']} style={styles.claimAllGradient}>
+                <LinearGradient colors={['#BDF56C', '#76D944']} style={styles.claimAllGradient}>
                   <OutlineText style={styles.claimAllText} strokeColor="#256B0B" strokeWidth={s(1.1)}>CLAIM ALL</OutlineText>
                 </LinearGradient>
               </View>
@@ -401,7 +401,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                         <OutlineText style={styles.infoTitle} strokeWidth={s(1.5)} numberOfLines={1}>{infoArena.name.replace(/^Mad Max:\s*/i, '')}</OutlineText>
                       </View>
                       {!reached && <ResIcon name="lock" size={s(34)} style={styles.infoLock} />}
-                      <View style={[styles.infoStatus, { backgroundColor: reached ? '#3FA81B' : '#C6372F', borderColor: reached ? '#D9FFC2' : '#FFC4BC' }]}>
+                      <View style={[styles.infoStatus, { backgroundColor: reached ? '#60C03F' : '#C6372F', borderColor: reached ? '#D9FFC2' : '#FFC4BC' }]}>
                         <OutlineText style={styles.infoStatusText} strokeColor={reached ? '#1F5C0B' : '#6E1712'} strokeWidth={s(1)}>{reached ? 'UNLOCKED' : 'LOCKED'}</OutlineText>
                       </View>
                     </View>
@@ -459,8 +459,8 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                 </TouchableOpacity>
 
                 <TouchableOpacity style={styles.infoBtn} onPress={() => setInfoArena(null)} activeOpacity={0.88} accessibilityRole="button">
-                  <LinearGradient colors={['#A6F038', '#52C41A']} style={styles.infoBtnFill}>
-                    <OutlineText style={styles.infoBtnText} strokeColor="#256B0B" strokeWidth={s(1.3)}>GOT IT</OutlineText>
+                  <LinearGradient colors={['#BDF56C', '#76D944']} style={styles.infoBtnFill}>
+                    <OutlineText style={styles.infoBtnText} strokeColor="#256B0B" strokeWidth={s(1)}>GOT IT</OutlineText>
                   </LinearGradient>
                 </TouchableOpacity>
               </View>
@@ -495,19 +495,19 @@ const RAW_STYLES = {
   resText: { flexGrow: 1, flexShrink: 0, textAlign: 'center', fontSize: 15, color: '#FFFFFF', letterSpacing: 0.3 },
   topRightGroup: { flexDirection: 'row', gap: 14, alignItems: 'center', marginTop: 7, marginRight: -18 },
   claimAllBtn: {},
-  claimAllFrame: { borderRadius: 7, borderWidth: 2, borderColor: '#E4FFD0', overflow: 'hidden', transform: [{ skewX: '-8deg' }] },
+  claimAllFrame: { borderRadius: 7, overflow: 'hidden', transform: [{ skewX: '-8deg' }] },
   claimAllBadge: {
     position: 'absolute', top: -5, right: -8, minWidth: 20, height: 20, paddingHorizontal: 4, borderRadius: 10,
     backgroundColor: '#E5322D', borderWidth: 1.5, borderColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center',
   },
   claimAllCount: { color: '#FFFFFF', fontSize: 11 },
   flyFrom: { position: 'absolute', left: '50%', top: '40%', width: 2, height: 2 },
-  claimAllGradient: { paddingHorizontal: 16, paddingVertical: 6, borderBottomWidth: 3, borderBottomColor: '#2B7D0C' },
+  claimAllGradient: { paddingHorizontal: 18, paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: '#4FAE2A' },
   claimAllText: { fontSize: 14, color: '#FFFFFF', letterSpacing: 0.3, transform: [{ skewX: '8deg' }] },
   // runs off the right edge
   homeBtn: {
     width: 86, height: 40, borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
-    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 3,
+    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 2,
     borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderBottomColor: '#090C12',
     overflow: 'hidden', transform: [{ skewX: '-10deg' }],
   },
@@ -524,7 +524,7 @@ const RAW_STYLES = {
   infoTab: {
     position: 'absolute', top: 0, zIndex: 2, minWidth: 150, height: 38, paddingHorizontal: 24,
     backgroundColor: '#060810', borderTopLeftRadius: 10, borderTopRightRadius: 10,
-    borderWidth: 2, borderBottomWidth: 0, borderColor: '#04060B',
+    borderWidth: 1.5, borderBottomWidth: 0, borderColor: '#04060B',
     alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-6deg' }],
   },
   infoTabText: { fontSize: 19, color: '#FFFFFF', letterSpacing: 0.6, transform: [{ skewX: '6deg' }] },
@@ -541,7 +541,7 @@ const RAW_STYLES = {
   infoStatusText: { fontSize: 12, color: '#FFFFFF', letterSpacing: 0.4 },
   infoBarRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   infoBar: { flex: 1, height: 22, borderRadius: 5, backgroundColor: '#12172A', borderWidth: 1.5, borderColor: INFO_LINE, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
-  infoBarFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#7CCB3A' },
+  infoBarFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#98DA62' },
   infoBarText: { fontSize: 13, color: '#FFFFFF' },
   infoUnlocks: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   infoTile: {
@@ -556,15 +556,15 @@ const RAW_STYLES = {
   // sits on the card's top right corner (the slant pushes that corner ~12 past the wrap), clear of the picture
   infoX: {
     position: 'absolute', top: 15, right: -26, width: 36, height: 36, borderRadius: 8, zIndex: 3,
-    backgroundColor: '#252B3D', borderWidth: 2, borderBottomWidth: 3.5,
+    backgroundColor: '#252B3D', borderWidth: 1.5, borderBottomWidth: 2.5,
     borderColor: '#060810', borderTopColor: '#4A5678',
     transform: [{ skewX: '-6deg' }], alignItems: 'center', justifyContent: 'center',
   },
   infoBtn: {
     position: 'absolute', bottom: 0, minWidth: 150, height: 46, borderRadius: 8, overflow: 'hidden',
-    borderWidth: 2, borderBottomWidth: 4, borderColor: INFO_LINE, transform: [{ skewX: '-6deg' }],
+    borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: INFO_LINE, transform: [{ skewX: '-6deg' }],
   },
-  infoBtnFill: { flex: 1, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: '#2B7D0C' },
+  infoBtnFill: { flex: 1, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: '#4FAE2A' },
   infoBtnText: { fontSize: 18, color: '#FFFFFF', transform: [{ skewX: '6deg' }] },
   titlePlate: { height: 46, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 26, paddingRight: 34, paddingBottom: 5 },
   titleText: { fontSize: 19, color: '#FFC21A', letterSpacing: 0.6 },

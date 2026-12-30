@@ -14,6 +14,7 @@ import { RIG_KIND_LAYOUT, RIG_LEVELS, RIG_TOWER_BY_COL } from '../features/castl
 import { MADMAX_HELD_URIS, MADMAX_SHOOT_URIS } from './madmaxWeaponSprites';
 import { CASTLE_SHOOT_URIS } from './castleShootSprites';
 import { METEOR_CRATE_URI } from './powerCrateSprite';
+import { BATTLE_FONT_URI } from './battleFont';
 import { BATTLE_FX } from './battleFx';
 import { HERO_PERK_KIND } from '../features/units/heroPerks';
 import { HERO_BURST, HERO_MULTI_N, HERO_SKY_N, HERO_STICKY, HERO_THROW, THROW_EXTRA, THROW_RULES } from '../features/units/throwTypes';
@@ -25,6 +26,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>IRONFORT</title>
   <style>
+    @font-face { font-family: 'BattleFont'; src: url(${BATTLE_FONT_URI}) format('truetype'); }
     * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; touch-action: none; }
     canvas { display: block; width: 100%; height: 100%; }
@@ -47,6 +49,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // 'let' so a whole castle can be drawn into an offscreen layer and then
       // filtered once (see drawFilteredLayer), instead of filtering every shape.
       let ctx = canvas.getContext('2d');
+      // the game's own letters, like the rest of the app (loaded now: a canvas does not wait for a font)
+      const FONT = 'BattleFont, system-ui, sans-serif';
+      if (document.fonts && document.fonts.load) document.fonts.load('20px BattleFont').catch(() => {});
 
       // Sound playback lives in the native layer (bundled WAV assets), so UI
       // clicks and battle events share one mixed sound set. The engine only
@@ -130,21 +135,60 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       let nowSec = 0;
 
       // Offscreen composite canvases for clean source-atop jagged destruction
-      const playerComp = document.createElement('canvas');
-      playerComp.width = 640; playerComp.height = 660;
+      // The pictures a castle / tank is put together on are drawn about twice as big on a phone as
+      // they are in the world, so they are made with hiK real pixels per world pixel (made 1:1 they
+      // looked blurred). Everything still measures and draws in world pixels: width / height give the
+      // world size, the context is scaled, and drawImage (below) knows these pictures.
+      let hiK = 2;
+      const hiCanvases = [];
+      const rawCanvasW = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width');
+      const rawCanvasH = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'height');
+      function sizeHiCanvas(c) {
+        c.hiK = hiK;
+        rawCanvasW.set.call(c, c.hiW * hiK);
+        rawCanvasH.set.call(c, c.hiH * hiK);
+        c.getContext('2d').setTransform(1, 0, 0, 1, 0, 0);
+      }
+      function hiCanvas(w, h) {
+        const c = document.createElement('canvas');
+        c.hiW = w;
+        c.hiH = h;
+        Object.defineProperty(c, 'width', { get: () => c.hiW });
+        Object.defineProperty(c, 'height', { get: () => c.hiH });
+        const g = c.getContext('2d');
+        const rawSet = g.setTransform;
+        g.setTransform = (a, b, cc, d, e, f) => rawSet.call(g, a * c.hiK, b * c.hiK, cc * c.hiK, d * c.hiK, e * c.hiK, f * c.hiK);
+        sizeHiCanvas(c);
+        hiCanvases.push(c);
+        return c;
+      }
+      // (wipes them: call it before a match is set up)
+      function setHiK(k) {
+        if (hiK === k) return;
+        hiK = k;
+        for (const c of hiCanvases) sizeHiCanvas(c);
+      }
+      const rawDrawImage = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (im, a, b, c, d, e, f, g, h) {
+        const k = im.hiK;
+        if (e === undefined) {
+          if (c !== undefined) rawDrawImage.call(this, im, a, b, c, d);
+          else if (k) rawDrawImage.call(this, im, a, b, im.hiW, im.hiH);
+          else rawDrawImage.call(this, im, a, b);
+        } else if (k) rawDrawImage.call(this, im, a * k, b * k, c * k, d * k, e, f, g, h);
+        else rawDrawImage.call(this, im, a, b, c, d, e, f, g, h);
+      };
+      const playerComp = hiCanvas(640, 660);
       const playerCompCtx = playerComp.getContext('2d');
-      const playerHoleMask = document.createElement('canvas');
-      playerHoleMask.width = 640; playerHoleMask.height = 660;
+      const playerHoleMask = hiCanvas(640, 660);
       const playerHoleCtx = playerHoleMask.getContext('2d');
       const playerDecalLayer = document.createElement('canvas');
       playerDecalLayer.width = 640; playerDecalLayer.height = 660;
       const playerDecalCtx = playerDecalLayer.getContext('2d');
 
-      const enemyComp = document.createElement('canvas');
-      enemyComp.width = 640; enemyComp.height = 660;
+      const enemyComp = hiCanvas(640, 660);
       const enemyCompCtx = enemyComp.getContext('2d');
-      const enemyHoleMask = document.createElement('canvas');
-      enemyHoleMask.width = 640; enemyHoleMask.height = 660;
+      const enemyHoleMask = hiCanvas(640, 660);
       const enemyHoleCtx = enemyHoleMask.getContext('2d');
       const enemyDecalLayer = document.createElement('canvas');
       enemyDecalLayer.width = 640; enemyDecalLayer.height = 660;
@@ -792,8 +836,9 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (rigBrickPat) return rigBrickPat;
         if (!rigBrickTile) {
           const c = document.createElement('canvas');
-          c.width = 44; c.height = 22;
+          c.width = 132; c.height = 66; // (3 px per world px, see setTransform below)
           const p = c.getContext('2d');
+          p.scale(3, 3);
           p.fillStyle = '#0d0d10';
           p.fillRect(0, 0, 44, 22);
           const shades = ['#26252b', '#211f25', '#1c1b20', '#2a282e'];
@@ -813,6 +858,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           rigBrickTile = c;
         }
         rigBrickPat = g.createPattern(rigBrickTile, 'repeat');
+        rigBrickPat.setTransform(new DOMMatrix([1 / 3, 0, 0, 1 / 3, 0, 0]));
         return rigBrickPat;
       }
       // Path of one box's inner wall. A broken box's wall is torn: ragged top when nothing stands
@@ -1173,15 +1219,76 @@ export const ENGINE_HTML = `<!DOCTYPE html>
           back: Math.min(playerX, playerHomeX - (isTankBattle() ? PLAYER_BACK_LIMIT : CASTLE_BACK_LIMIT)),
         };
       }
+      // The barrier at the end of the way: red and white, with a lamp that blinks.
+      function drawStop(x, show) {
+        const wet = isWater();
+        const knock = Math.max(0, 1 - (nowSec - stopHitAt) / 0.6);
+        const y = wet ? getSurfaceY(x) + waterWave(x) : getGroundY(x);
+        const lit = knock > 0 || Math.sin(nowSec * 9) > 0;
+        const red = '#ef4136', dark = '#8f1a1f', white = '#fff6ea';
+        const pop = 0.6 + 0.4 * show;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, show * 1.3);
+        ctx.translate(x, y + (wet ? 8 + Math.sin(nowSec * 2.6) * 2.5 : 2));
+        ctx.rotate((wet ? Math.sin(nowSec * 1.9) * 0.07 : 0) + Math.sin(nowSec * 34) * 0.16 * knock);
+        ctx.scale(pop * 1.15, pop * 1.15);
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = dark;
+        const lampY = wet ? -62 : -50;
+        if (wet) {
+          // a cone buoy: red, white, red
+          const side = (h) => 20 - 12 * (h / 52);
+          for (const [a, b, col] of [[0, 18, red], [18, 34, white], [34, 52, red]]) {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.moveTo(-side(a), -a); ctx.lineTo(side(a), -a); ctx.lineTo(side(b), -b); ctx.lineTo(-side(b), -b);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.fillStyle = 'rgba(255,255,255,0.3)';
+          ctx.beginPath(); ctx.moveTo(-14, -2); ctx.lineTo(-8, -2); ctx.lineTo(-3, -50); ctx.lineTo(-6, -50); ctx.closePath(); ctx.fill();
+          ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(-8, -52); ctx.lineTo(8, -52); ctx.lineTo(20, 0); ctx.closePath(); ctx.stroke();
+          ctx.fillStyle = red;
+          roundRectPath(ctx, -27, -5, 54, 13, 6.5); ctx.fill(); ctx.stroke();
+        } else {
+          // a road barrier: two legs and a striped board
+          ctx.fillStyle = '#c9ccd6';
+          for (const lx of [-24, 18]) { roundRectPath(ctx, lx, -40, 6, 42, 2); ctx.fill(); ctx.stroke(); }
+          ctx.save();
+          roundRectPath(ctx, -34, -42, 68, 20, 4);
+          ctx.clip();
+          ctx.fillStyle = white;
+          ctx.fillRect(-34, -42, 68, 20);
+          ctx.fillStyle = red;
+          for (let i = -3; i < 4; i++) { const q = i * 22; ctx.beginPath(); ctx.moveTo(q, -22); ctx.lineTo(q + 11, -22); ctx.lineTo(q + 23, -42); ctx.lineTo(q + 12, -42); ctx.closePath(); ctx.fill(); }
+          ctx.restore();
+          roundRectPath(ctx, -34, -42, 68, 20, 4); ctx.stroke();
+        }
+        // the lamp
+        if (lit) {
+          const g = ctx.createRadialGradient(0, lampY, 1, 0, lampY, 26);
+          g.addColorStop(0, 'rgba(255,196,60,0.85)');
+          g.addColorStop(1, 'rgba(255,160,40,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(-26, lampY - 26, 52, 52);
+        }
+        ctx.fillStyle = lit ? '#ffe27a' : '#e08a1e';
+        ctx.beginPath(); ctx.arc(0, lampY, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
       // Tells why the castle / tank does not drive on. Once per press of a drive button.
       let stopTold = false;
       let stopHitAt = -9;
+      let stopSide = 1; // 1 = the way ahead ends there, -1 = the way back
+      let stopX = 0;
+      let stopShow = 0; // 0..1, how much of the barrier is there
       function tellStop(why) {
         if (stopTold) return;
         stopTold = true;
-        if (why !== 'fuel') stopHitAt = nowSec;
-        const text = why === 'fuel' ? 'NO FUEL! REFILLS NEXT TURN' : why === 'foe' ? 'TOO CLOSE TO ENEMY!' : why === 'back' ? "CAN'T GO BACK FURTHER!" : "LIMIT! CAN'T GO FURTHER";
-        call(text, false, { slot: 'wave', size: 0.6, life: 1.7, color: '#fde047', edge: '#b91c1c' });
+        if (why !== 'fuel') { stopHitAt = nowSec; stopSide = why === 'back' ? -1 : 1; }
+        const text = why === 'fuel' ? 'NO FUEL THIS TURN' : why === 'foe' ? 'TOO CLOSE TO THE ENEMY' : "CAN'T GO FURTHER";
+        call(text, false, { slot: 'wave', size: 0.6, life: 1.7, color: '#ffd23f', edge: '#7a1420' });
         sfx('back');
         buzz('tick');
       }
@@ -1250,10 +1357,10 @@ export const ENGINE_HTML = `<!DOCTYPE html>
 
       // Sharpness of the battle picture. A phone that cannot keep up gets a slightly softer one
       // instead of a jerky one (see animate).
-      // Starts at the phone's own sharpness (up to 2.25x); a phone that cannot keep up steps down
-      // 2.25 -> 1.75 -> 1.5 -> 1.25, one step per 4 slow seconds.
-      let renderRes = 2.25;
-      const RES_STEPS = [2.25, 1.75, 1.5, 1.25];
+      // Starts at the phone's own sharpness (up to 2.75x); a phone that cannot keep up steps down
+      // 2.75 -> 2.25 -> 1.75 -> 1.5, one step per 4 slow seconds.
+      let renderRes = 2.75;
+      const RES_STEPS = [2.75, 2.25, 1.75, 1.5];
       let slowSecs = 0;
       function resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, renderRes);
@@ -1681,8 +1788,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
       // repaints its own small area instead of the whole castle.
       // (Your tank has two pictures, closed and opened up, so a turn change repaints neither.)
       const dirty = { player: null, enemy: null, playerOpen: null };
-      const openComp = document.createElement('canvas');
-      openComp.width = 640; openComp.height = 660;
+      const openComp = hiCanvas(640, 660);
       const openCompCtx = openComp.getContext('2d');
       function markDirty(team, x0, y0, x1, y1) {
         if (team === 'player') markDirty('playerOpen', x0, y0, x1, y1);
@@ -2157,7 +2263,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (fresh.length) {
           // (one word for all of them, over the middle of the lowest floor that lost its hold)
           const low = fresh.filter((b) => b.row === fresh[0].row);
-          floatingTexts.push({ x: low.reduce((n, b) => n + b.x, 0) / low.length, y: low[0].y - 10, text: 'LOOSE!', color: '#fde047', edge: '#b45309', life: 1.5, maxLife: 1.5, scale: 0.85 });
+          floatText({ x: low.reduce((n, b) => n + b.x, 0) / low.length, y: low[0].y - 10, text: 'LOOSE!', color: '#fde047', edge: '#b45309', life: 1.5, maxLife: 1.5, scale: 0.85 });
         }
         if (!due) return false;
         const cut = Math.max(1, Math.round(due.maxHp * collapseDamagePct));
@@ -2166,7 +2272,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         due.hitAt = [0, due.h * 0.5]; // (from its foot, where nothing holds it)
         due.hurtDir = 0;
         due.looseFrom = throwNo;
-        floatingTexts.push({ x: due.x, y: due.y, text: '-' + cut, color: '#fde047', edge: '#854d0e', life: 1.1, maxLife: 1.1, scale: 0.7 });
+        floatText({ x: due.x, y: due.y, text: '-' + cut, color: '#fde047', edge: '#854d0e', life: 1.1, maxLife: 1.1, scale: 0.7 });
         trails.push({ x: due.x, y: due.y + due.h * 0.5, vx: 0, vy: 20, r: 8, maxR: 30, life: 0.7, maxLife: 0.7, isDust: true, color: '#d6d3d1' });
         screenShake = Math.max(screenShake, 3);
         if (due.hp <= 0) {
@@ -3399,7 +3505,7 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         for (const col of ['#8b5a2b', '#c9772e', '#5a3412']) spawnDebris(crate.x, crate.y, col, 5, Math.sign(p.vx) || 1, -0.6);
         trails.push({ x: crate.x, y: crate.y, r: 22, maxR: 110, color: 'rgba(255,170,60,0.95)', life: 0.45, maxLife: 0.45, isRing: true });
         trails.push({ x: crate.x, y: crate.y, r: 50, color: '#fb923c', life: 0.2, maxLife: 0.2, isFlash: true });
-        floatingTexts.push({ x: crate.x, y: crate.y - 50, text: 'METEOR RAIN!', color: '#fdba74', life: 1.3, maxLife: 1.3, scale: 0.9 });
+        floatText({ x: crate.x, y: crate.y - 50, text: 'METEOR RAIN!', color: '#fdba74', life: 1.3, maxLife: 1.3, scale: 0.9 });
         screenShake = Math.max(screenShake, 5);
         const foe = p.targetOwner;
         const walls = blocks.filter((b) => b.alive && b.owner === foe);
@@ -3502,6 +3608,11 @@ export const ENGINE_HTML = `<!DOCTYPE html>
         if (hitBy && hitSeen !== null && enemyHp < hitSeen) hitDone[hitBy] = (hitDone[hitBy] || 0) + hitSeen - enemyHp;
         hitSeen = enemyHp;
       }
+      // that hero's part of all the damage your team did, in percent
+      const bestShare = () => {
+        const all = Object.values(hitDone);
+        return all.length ? Math.round((Math.max(...all) / all.reduce((n, d) => n + d, 0)) * 100) : 0;
+      };
       const bestHitter = () => Object.keys(hitDone).sort((a, b) => hitDone[b] - hitDone[a])[0] || null;
       let enemyShootAnimTimer = 0;
       let lastEnemyShooterAmmo = null;
@@ -4536,7 +4647,7 @@ ${BATTLE_FX}
         sfx('boat_wave');
         const big = waves.some((w) => w.k >= 1.2);
         const label = dir === 0 ? 'WAVES BOTH SIDES!' : big ? 'HUGE WAVE!' : size.name === 'medium' ? 'BIG WAVE!' : 'WAVE!';
-        call(label, true, { slot: 'wave', size: big || dir === 0 ? 0.85 : 0.7, life: 1.3, color: '#7dd3fc', edge: '#0c4a6e' });
+        if (label !== 'WAVE!') call(label, true, { slot: 'wave', size: big || dir === 0 ? 0.85 : 0.7, life: 1.3, color: '#7dd3fc', edge: '#0c4a6e' });
       }
       function updateWave(dt) {
         if (!isWater() || practiceMode || blocks.length === 0) return;
@@ -4753,7 +4864,7 @@ ${BATTLE_FX}
           if (add > 0) {
             u.hp += add;
             healed += add;
-            floatingTexts.push({ x: u.x, y: u.y - 58, text: '+' + add, color: '#7dd3fc', life: 1.1, maxLife: 1.1, scale: 0.72 });
+            floatText({ x: u.x, y: u.y - 58, text: '+' + add, color: '#7dd3fc', life: 1.1, maxLife: 1.1, scale: 0.72 });
           }
           trails.push({ x: u.x, y: u.y - 20, r: 6, maxR: 38, color: 'rgba(56,189,248,0.9)', life: 0.55, maxLife: 0.55, isRing: true });
         }
@@ -4960,7 +5071,7 @@ ${BATTLE_FX}
           ctx.fillRect(x + 6, y + 4, w - 12, 2.5);
           ctx.restore();
         }
-        ctx.font = '900 ' + C.size + 'px system-ui, -apple-system, sans-serif';
+        ctx.font = C.size + 'px ' + FONT;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.lineWidth = 7;
@@ -5465,6 +5576,12 @@ ${BATTLE_FX}
       let firstBlood = false;
       let shotLive = false;
       let comboBoxes = 0;
+      // Where news starts (share of the screen's height): under the turn clock, and in the first round
+      // under the hint for new players that stands there on your turn.
+      const newsTop = () => (round === 1 && turn === 'player' && !isResolvingShot ? 0.385 : 0.31);
+      let signAt = -9, signFoot = 0; // your blind sign: when it last hung at the top, and its lower edge
+      let bands = []; // where the calls stand on the screen now
+      let comboAt = 0; // when the last one of them fell
       let comboShow = 0; // seconds the combo counter stays after the shot
       let shotKills = 0;
       let shotKiller = null;
@@ -5480,7 +5597,95 @@ ${BATTLE_FX}
         const o = opts || {};
         calls = calls.filter((c) => c.slot !== (o.slot || 'main'));
         calls.push({ text, sub: o.sub || '', slot: o.slot || 'main', t: 0, life: o.life || 1.45, size: o.size || 1,
-          fill: o.fill, color: o.color || (mine ? '#fde047' : '#fca5a5'), edge: o.edge || (mine ? '#b45309' : '#991b1b') });
+          fill: o.fill, color: o.color || (mine ? '#ffd23f' : '#ff9a8f'), edge: o.edge || (mine ? '#7a3a00' : '#7a1420') });
+      }
+      const hitWord = (dmg) => (dmg >= 150 ? 'MEGA HIT' : dmg >= 85 ? 'CRITICAL' : '');
+      // A darker shade of a colour, for the edge of the letters.
+      const shades = {};
+      function shadeOf(hex) {
+        if (!shades[hex]) {
+          const n = parseInt(hex.slice(1), 16);
+          shades[hex] = 'rgb(' + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * 0.32)).join() + ')';
+        }
+        return shades[hex];
+      }
+      // A number or a short word that floats up from a place in the world. Several hits on the
+      // same spot add up in one number, and the same word is not said twice side by side.
+      function floatText(o) {
+        const num = o.text[0] === '-' ? Number(o.text.slice(1)) : 0;
+        for (const f of floatingTexts) {
+          if (nowSec - f.popAt > 0.8 || Math.abs(f.x0 - o.x) > (num ? 60 : 90) || Math.abs(f.y0 - o.y) > 60) continue;
+          if (num ? !f.num || f.color !== o.color && !(f.hit && o.hit) : f.text !== o.text) continue;
+          if (num) {
+            f.num += num;
+            f.text = '-' + f.num;
+            if ((o.scale || 1) > f.scale) { f.scale = o.scale; f.color = o.color; f.edge = o.edge; }
+            f.tag = f.tag === 'MEGA HIT' ? f.tag : o.tag || f.tag;
+          }
+          f.popAt = nowSec;
+          f.life = f.maxLife = Math.max(f.maxLife, o.maxLife || 1.15);
+          return;
+        }
+        const life = o.life || 1.15;
+        floatingTexts.push({ ...o, num, x0: o.x, y0: o.y, scale: o.scale || 1, life, maxLife: life, popAt: nowSec, rise: 0, off: null });
+      }
+      // They keep one size on the screen at any zoom, stay under the top bar, and make room for
+      // each other. Drawn in screen pixels, from the camera's own transform.
+      function drawFloatTexts(dt) {
+        if (!floatingTexts.length) return;
+        const m = ctx.getTransform();
+        const k = canvas.width / window.innerWidth;
+        const vw = window.innerWidth, vh = window.innerHeight;
+        const u = Math.max(0.85, Math.min(1.9, vh / 390));
+        const placed = bands.slice(); // (they keep clear of the calls as well)
+        ctx.save();
+        ctx.setTransform(k, 0, 0, k, 0, 0);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        for (let i = 0; i < floatingTexts.length; i++) {
+          const f = floatingTexts[i];
+          f.life -= dt;
+          if (f.life <= 0) { floatingTexts.splice(i--, 1); continue; }
+          f.rise += (1 - f.rise) * Math.min(1, dt * 4.5); // (up quickly, then it hangs there to be read)
+          const fs = (f.num ? 25 : 18) * f.scale * u;
+          ctx.font = fs + 'px ' + FONT;
+          const w = ctx.measureText(f.text).width, h = fs * (f.tag ? 1.55 : 1.02);
+          let x = (m.a * f.x + m.c * f.y + m.e) / k;
+          if (x < -40 || x > vw + 40) continue; // (the camera is somewhere else)
+          x = Math.max(w / 2 + 10, Math.min(vw - w / 2 - 10, x));
+          const base = Math.max(vh * 0.31 + h / 2, (m.b * f.x + m.d * f.y + m.f) / k - 30 * u * f.rise);
+          let want = 0;
+          for (let n = 0; n < placed.length; n++) {
+            const p = placed[n];
+            if (Math.abs(x - p.x) < (w + p.w) / 2 + 4 && Math.abs(base + want - p.y) < (h + p.h) / 2) { want = p.y + (h + p.h) / 2 - base + 1; n = -1; }
+            if (want > vh) break;
+          }
+          f.off = f.off === null ? want : f.off + (want - f.off) * Math.min(1, dt * 14);
+          const y = base + f.off;
+          placed.push({ x, y, w, h });
+          const age = nowSec - f.popAt;
+          const pop = age < 0.09 ? 0.6 + 0.65 * (age / 0.09) : age < 0.2 ? 1.25 - 0.25 * ((age - 0.09) / 0.11) : 1;
+          const edge = f.edge || shadeOf(f.color);
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, f.life / 0.28);
+          ctx.translate(x, y + (f.tag ? fs * 0.26 : 0));
+          ctx.scale(pop, pop);
+          ctx.lineWidth = Math.max(3, fs * 0.2);
+          ctx.strokeStyle = edge;
+          ctx.strokeText(f.text, 0, 0);
+          ctx.fillStyle = f.color;
+          ctx.fillText(f.text, 0, 0);
+          if (f.tag) {
+            ctx.font = fs * 0.46 + 'px ' + FONT;
+            ctx.lineWidth = Math.max(2.5, fs * 0.13);
+            ctx.strokeText(f.tag, 0, -fs * 0.72);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(f.tag, 0, -fs * 0.72);
+          }
+          ctx.restore();
+        }
+        ctx.restore();
       }
       // Each step of the countdown gets hotter: blue, gold, red, then a fiery FIGHT!
       const COUNT_LOOK = [
@@ -5516,15 +5721,16 @@ ${BATTLE_FX}
         const live = !winner && (projectiles.length > 0 || isResolvingShot || !!pendingShot);
         if (live && !shotLive) { comboBoxes = 0; shotKills = 0; shotKiller = turn; }
         if (!live && shotLive) {
-          if (comboBoxes >= 6 && shotKills === 0) call('DEMOLITION!', shotKiller === 'player', { sub: comboBoxes + ' blocks down' });
-          comboShow = comboBoxes >= 3 ? 1.1 : 0;
+          const demolition = comboBoxes >= 6 && shotKills === 0;
+          if (demolition) call('DEMOLITION!', shotKiller === 'player', { sub: comboBoxes + ' blocks down' });
+          comboShow = comboBoxes >= 3 && !demolition ? 1.1 : 0; // (the call has the number already)
         }
         shotLive = live;
         if (!live && comboShow > 0) comboShow = Math.max(0, comboShow - 1 / 60);
         for (const b of blocks) {
           if (b.alive || b.downSeen) continue;
           b.downSeen = true;
-          if (live && b.owner !== shotKiller) comboBoxes++;
+          if (live && b.owner !== shotKiller) { comboBoxes++; comboAt = nowSec; }
         }
         const fallen = [];
         for (const u of crewUnits) {
@@ -5660,8 +5866,62 @@ ${BATTLE_FX}
         ctx.restore();
       }
 
+      // One line of news: letters on a soft band that fades out to both sides.
+      function drawBand(text, sub, W, top, fs, alpha, open, pop, color, edge) {
+        ctx.save();
+        ctx.font = fs + 'px ' + FONT;
+        const tw = ctx.measureText(text).width;
+        const h = fs * (sub ? 1.95 : 1.4);
+        const half = (tw / 2 + fs * 1.9) * open;
+        ctx.translate(W / 2, top + h / 2);
+        bands.push({ x: W / 2, y: top + h / 2, w: tw + fs, h });
+        const band = (col, y, bh, a) => {
+          const g = ctx.createLinearGradient(-half, 0, half, 0);
+          g.addColorStop(0, 'rgba(0,0,0,0)');
+          g.addColorStop(0.24, col);
+          g.addColorStop(0.76, col);
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.globalAlpha = alpha * a;
+          ctx.fillStyle = g;
+          ctx.fillRect(-half, y, half * 2, bh);
+        };
+        band(edge, -h / 2, h, 0.78);
+        band(color, -h / 2, 2, 0.95);
+        band(color, h / 2 - 2, 2, 0.95);
+        ctx.globalAlpha = alpha;
+        ctx.scale(pop, pop);
+        const ty = (sub ? -fs * 0.24 : 0) + fs * 0.04;
+        ctx.lineWidth = Math.max(3, fs * 0.17);
+        ctx.strokeStyle = edge;
+        ctx.strokeText(text, 0, ty);
+        const body = ctx.createLinearGradient(0, ty - fs * 0.42, 0, ty + fs * 0.4);
+        body.addColorStop(0.15, '#ffffff');
+        body.addColorStop(0.75, color);
+        ctx.fillStyle = body;
+        ctx.fillText(text, 0, ty);
+        if (sub) {
+          ctx.font = fs * 0.4 + 'px ' + FONT;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(sub.toUpperCase(), 0, fs * 0.56);
+        }
+        ctx.restore();
+        return h;
+      }
+      // A call opens like a ribbon, its letters land on it, and it slips up as it goes.
+      // Returns where the next line starts.
+      function drawCall(c, W, top, unit, rdt) {
+        const fs = unit * 0.06 * c.size;
+        const out = Math.min(1, (c.life - c.t) / 0.22);
+        const inK = Math.min(1, c.t / 0.16);
+        const pop = c.t < 0.14 ? 1.45 - 0.45 * (c.t / 0.14) : c.t < 0.26 ? 1 + 0.07 * Math.sin(((c.t - 0.14) / 0.12) * Math.PI) : 1;
+        c.y = c.y === undefined ? top : c.y + (top - c.y) * Math.min(1, rdt * 14);
+        const h = drawBand(c.text, c.sub, W, c.y - (1 - out) * fs * 0.4, fs, Math.min(inK * 1.5, out), 1 - (1 - inK) * (1 - inK), pop, c.color, c.edge);
+        return top + (h + fs * 0.14) * out;
+      }
+
       function drawVibe(rdt) {
         const live = shotLive && comboBoxes >= 3;
+        bands = [];
         if (!calls.length && !live && comboShow <= 0) return;
         const dpr = Math.min(window.devicePixelRatio || 1, renderRes);
         const W = canvas.width / dpr;
@@ -5671,23 +5931,29 @@ ${BATTLE_FX}
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.lineJoin = 'round';
-        for (let i = calls.length - 1; i >= 0; i--) {
+        // Everything said during the battle stands in one short column under the turn clock, so the
+        // castles stay in view: the big call, then news of the battle, then the combo counter.
+        const unit = Math.min(W, H * 1.6);
+        const order = { main: 0, round: 1, wave: 2 };
+        calls.sort((a, b) => (order[a.slot] || 0) - (order[b.slot] || 0));
+        let rowY = Math.max(H * newsTop(), nowSec - signAt < 0.1 ? signFoot + 6 : 0); // (below the blind sign)
+        for (let i = 0; i < calls.length; i++) {
           const c = calls[i];
           c.t += rdt;
-          if (c.t >= c.life) { calls.splice(i, 1); continue; }
+          if (c.t >= c.life) { calls.splice(i--, 1); continue; }
+          if (c.slot !== 'count') { rowY = drawCall(c, W, rowY, unit, rdt); continue; }
           const inK = Math.min(1, c.t / 0.16);
           const pop = c.t < 0.16 ? 1.6 - 0.6 * inK * inK : c.t < 0.26 ? 1 + 0.06 * Math.sin(((c.t - 0.16) / 0.1) * Math.PI) : 1;
           const fade = Math.min(1, (c.life - c.t) / 0.3);
-          const fs = Math.round(Math.min(W, H * 1.6) * 0.085 * c.size);
+          const fs = Math.round(unit * 0.085 * c.size);
           ctx.save();
           ctx.globalAlpha = fade * Math.min(1, c.t / 0.06);
-          ctx.font = '900 ' + fs + 'px system-ui, -apple-system, sans-serif';
+          ctx.font = fs + 'px ' + FONT;
           // the countdown sits in the exact middle of the screen, measured on the drawn letters
           const m = ctx.measureText(c.text);
-          const y = c.slot === 'count' ? H / 2 + ((m.actualBoundingBoxAscent || 0) - (m.actualBoundingBoxDescent || 0)) / 2 : H * (c.slot === 'wave' ? 0.4 : 0.27);
+          const y = H / 2 + ((m.actualBoundingBoxAscent || 0) - (m.actualBoundingBoxDescent || 0)) / 2;
           ctx.translate(W / 2, y);
           ctx.scale(pop, pop);
-          ctx.rotate(c.slot === 'count' ? 0 : -0.03);
           const top = -(m.actualBoundingBoxAscent || fs * 0.4), bot = m.actualBoundingBoxDescent || fs * 0.4;
           if (c.fill) {
             // a coloured light and a ring opening up behind the number
@@ -5713,13 +5979,9 @@ ${BATTLE_FX}
             ctx.strokeStyle = '#FFFFFF';
             ctx.strokeText(c.text, 0, 0);
           }
-          // a soft coloured glow behind the call
-          ctx.shadowColor = c.color;
-          ctx.shadowBlur = c.fill ? 0 : 18;
           ctx.lineWidth = Math.max(5, fs * 0.16);
           ctx.strokeStyle = c.edge;
           ctx.strokeText(c.text, 0, 0);
-          ctx.shadowBlur = 0;
           ctx.fillStyle = c.color;
           if (c.fill) {
             const body = ctx.createLinearGradient(0, top, 0, bot);
@@ -5738,40 +6000,14 @@ ${BATTLE_FX}
           ctx.fillStyle = g;
           ctx.fillText(c.text, 0, 0);
           ctx.globalCompositeOperation = 'source-over';
-          if (c.sub) {
-            ctx.font = '800 ' + Math.round(fs * 0.3) + 'px system-ui, -apple-system, sans-serif';
-            ctx.lineWidth = 4;
-            ctx.strokeText(c.sub.toUpperCase(), 0, fs * 0.62);
-            ctx.fillStyle = '#ffffff';
-            ctx.fillText(c.sub.toUpperCase(), 0, fs * 0.62);
-          }
           ctx.restore();
         }
         // the combo counter: blocks this shot has broken, ticking up as they fall
-        if (live || comboShow > 0) {
-          const n = comboBoxes;
-          const fs = Math.round(Math.min(W, H * 1.6) * 0.05);
-          const x = W * 0.5;
-          const y = H * 0.14;
+        if ((live || comboShow > 0) && !calls.some((c) => c.slot === 'main')) {
           const mine = shotKiller === 'player';
-          ctx.save();
-          ctx.globalAlpha = live ? 1 : Math.min(1, comboShow / 0.3);
-          ctx.translate(x, y);
-          const beat = 1 + 0.08 * Math.max(0, Math.sin(nowSec * 12));
-          ctx.scale(beat, beat);
-          const label = 'x' + n + ' COMBO';
-          ctx.font = '900 ' + fs + 'px system-ui, -apple-system, sans-serif';
-          const w = ctx.measureText(label).width + fs * 1.2;
-          const h = fs * 1.45;
-          ctx.fillStyle = mine ? 'rgba(234, 88, 12, 0.9)' : 'rgba(185, 28, 28, 0.9)';
-          ctx.strokeStyle = mine ? '#fde047' : '#fecaca';
-          ctx.lineWidth = 3;
-          roundRectPath(ctx, -w / 2, -h / 2, w, h, h / 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText(label, 0, 1);
-          ctx.restore();
+          const beat = 1 + 0.3 * Math.max(0, 1 - (nowSec - comboAt) / 0.16);
+          const alpha = live ? 1 : Math.min(1, comboShow / 0.3);
+          drawBand('x' + comboBoxes + ' COMBO', '', W, rowY, unit * 0.044, alpha, 1, beat, mine ? '#ffb23f' : '#ff8a7a', mine ? '#8a3b00' : '#7a1420');
         }
         ctx.restore();
       }
@@ -5784,7 +6020,7 @@ ${BATTLE_FX}
       }
       function powerText(team, text, color) {
         const p = teamTopPos(team);
-        floatingTexts.push({ x: p.x, y: p.y, text, color, life: 1.6, maxLife: 1.6, scale: 0.9 });
+        floatText({ x: p.x, y: p.y, text, color, life: 1.6, maxLife: 1.6, scale: 0.9 });
       }
       // ---- Level perks (same numbers as src/features/units/heroPerks.ts) ----
       const HERO_PERK_KIND = ${JSON.stringify(HERO_PERK_KIND)};
@@ -5863,13 +6099,12 @@ ${BATTLE_FX}
           if (nowSec - u.diedAt < (u.flung ? 0.3 : RIP_AT) + RIP_DROP) continue;
           u.ripShown = true;
           screenShake = Math.max(screenShake, 4);
-          floatingTexts.push({ x: u.x, y: u.y - 34, text: 'R.I.P.', color: '#cbd5e1', vy: -28, life: 1.25, maxLife: 1.25, scale: 0.9 });
         }
       }
       function hurtCrew(u, dmg, color) {
         u.hp -= dmg;
         u.hurtAt = nowSec;
-        floatingTexts.push({ x: u.x, y: u.y - 58, text: '-' + dmg, color, life: 0.95, maxLife: 0.95, scale: 0.68 });
+        floatText({ x: u.x, y: u.y - 58, text: '-' + dmg, color, life: 0.95, maxLife: 0.95, scale: 0.68 });
         if (u.hp > 0) return false;
         u.hp = 0;
         u.alive = false;
@@ -5997,7 +6232,7 @@ ${BATTLE_FX}
           const bitesLeft = Math.max(2, B.n - Math.round((B.acc / B.total) * B.n));
           hero.burn = { total: Math.max(bitesLeft, Math.round(left * 1.15)), t: 0, delay: 0.18, acc: 0, shown: 0, textAt: 0,
             bite: true, n: bitesLeft, dur: (FISH_SECS / FISH_BITES) * bitesLeft, dir: B.dir, lastBite: nowSec, ox: 0, oy: 0 };
-          floatingTexts.push({ x: hero.x, y: hero.y - 96, text: 'GOT YOU!', color: '#c4b5fd', edge: '#4c1d95', life: 1.1, maxLife: 1.1, scale: 0.7 });
+          floatText({ x: hero.x, y: hero.y - 96, text: 'GOT YOU!', color: '#c4b5fd', edge: '#4c1d95', life: 1.1, maxLife: 1.1, scale: 0.7 });
         } else fishLetGo(o, B);
       }
       // jaw: 0 = mouth wide open (as drawn), 1 = snapped shut. The lower jaw (a mouth-shaped
@@ -6140,7 +6375,7 @@ ${BATTLE_FX}
           // a "-N" every so often, not one per frame
           if (B.shown > 0 && (B.t - B.textAt > 0.6 || done || B.bite)) {
             B.textAt = B.t;
-            floatingTexts.push({ x: o.x + (B.bite ? (Math.random() - 0.5) * 16 : 0), y: o.y - 20 - (B.bite && o.ammo ? 40 : 0), text: '-' + B.shown, color: B.bite ? '#c4b5fd' : B.acid ? '#a3e635' : '#fb923c', life: 1.1, maxLife: 1.1, scale: 0.75 });
+            floatText({ x: o.x + (B.bite ? (Math.random() - 0.5) * 16 : 0), y: o.y - 20 - (B.bite && o.ammo ? 40 : 0), text: '-' + B.shown, color: B.bite ? '#c4b5fd' : B.acid ? '#a3e635' : '#fb923c', life: 1.1, maxLife: 1.1, scale: 0.75 });
             B.shown = 0;
           }
           if (done) {
@@ -6165,7 +6400,7 @@ ${BATTLE_FX}
           if (o.ammo) { if (hurtCrew(o, dmg, '#fb923c')) sfxLater('crew_down', 0.1); continue; }
           o.hp -= dmg;
           o.hurtAt = nowSec;
-          floatingTexts.push({ x: o.x, y: o.y - 20, text: '-' + dmg, color: '#fb923c', life: 1.1, maxLife: 1.1, scale: 0.75 });
+          floatText({ x: o.x, y: o.y - 20, text: '-' + dmg, color: '#fb923c', life: 1.1, maxLife: 1.1, scale: 0.75 });
           if (o.hp <= 0) {
             o.hp = 0;
             o.alive = false;
@@ -6875,7 +7110,7 @@ ${BATTLE_FX}
             if (add <= 0) continue;
             u.hp += add;
             healed += add;
-            floatingTexts.push({ x: u.x, y: u.y - 58, text: '+' + add, color: '#4ade80', life: 1.1, maxLife: 1.1, scale: 0.72 });
+            floatText({ x: u.x, y: u.y - 58, text: '+' + add, color: '#4ade80', life: 1.1, maxLife: 1.1, scale: 0.72 });
             trails.push({ x: u.x, y: u.y - 20, r: 6, maxR: 34, color: 'rgba(56,189,248,0.85)', life: 0.5, maxLife: 0.5, isRing: true });
           }
           powerText(shooter, healed > 0 ? 'HEALING SPRAY' : 'CREW AT FULL HP', '#7dd3fc');
@@ -6889,7 +7124,7 @@ ${BATTLE_FX}
             if (!u.alive || u.owner !== targetOwner) continue;
             u.hp -= quake;
             u.hurtAt = nowSec;
-            floatingTexts.push({ x: u.x, y: u.y - 58, text: '-' + quake, color: '#fb923c', life: 0.95, maxLife: 0.95, scale: 0.68 });
+            floatText({ x: u.x, y: u.y - 58, text: '-' + quake, color: '#fb923c', life: 0.95, maxLife: 0.95, scale: 0.68 });
             if (u.hp <= 0) {
               u.hp = 0;
               u.alive = false;
@@ -6924,7 +7159,7 @@ ${BATTLE_FX}
           for (const u of hit) {
             u.frozen = true;
             u.frozenAt = nowSec;
-            floatingTexts.push({ x: u.x, y: u.y - 62, text: 'FROZEN', color: '#7dd3fc', life: 1.2, maxLife: 1.2, scale: 0.75 });
+            floatText({ x: u.x, y: u.y - 62, text: 'FROZEN', color: '#7dd3fc', life: 1.2, maxLife: 1.2, scale: 0.75 });
             for (let i = 0; i < 6; i++) sparks.push({ x: u.x, y: u.y - 10, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 160, life: 0.45, maxLife: 0.45, color: i % 2 ? '#e0f2fe' : '#7dd3fc' });
           }
           trails.push({ x: hitX, y: hitY, r: 12, maxR: R, color: 'rgba(186,230,253,0.9)', life: 0.5, maxLife: 0.5, isRing: true });
@@ -6947,7 +7182,7 @@ ${BATTLE_FX}
             u.hp -= shock;
             u.hurtAt = nowSec;
             u.shockAt = nowSec + delay;
-            floatingTexts.push({ x: u.x, y: u.y - 58, text: '-' + shock, color: '#93c5fd', life: 1.0, maxLife: 1.0, scale: 0.7 });
+            floatText({ x: u.x, y: u.y - 58, text: '-' + shock, color: '#93c5fd', life: 1.0, maxLife: 1.0, scale: 0.7 });
             if (u.hp <= 0) {
               u.hp = 0;
               u.alive = false;
@@ -7014,7 +7249,7 @@ ${BATTLE_FX}
         const cssK = canvas.width / window.innerWidth;
         const w = 214;
         const h = 46;
-        const minY = Math.max(98, window.innerHeight * 0.25);
+        const minY = window.innerHeight * newsTop() + h / 2; // (clear of the turn clock)
         let x = window.innerWidth / 2;
         let y = minY;
         if (team === 'player') {
@@ -7030,6 +7265,7 @@ ${BATTLE_FX}
           if (!free(blindSignAt)) blindSignAt = BLIND_SIGN_SPOTS.find(free) || BLIND_SIGN_SPOTS[5];
           x = blindSignAt[0] * window.innerWidth;
           y = spotY(blindSignAt);
+          if (blindSignAt[1] === 0) { signAt = nowSec; signFoot = y + h / 2; }
         }
         if (team === 'enemy') {
           x = (m.a * p.x + m.c * p.y + m.e) / cssK;
@@ -7058,10 +7294,10 @@ ${BATTLE_FX}
         ctx.stroke();
         ctx.textAlign = 'center';
         ctx.fillStyle = '#ffffff';
-        ctx.font = '900 17px system-ui, -apple-system, sans-serif';
+        ctx.font = '17px ' + FONT;
         ctx.fillText(title, 0, 1);
         ctx.fillStyle = '#fef08a';
-        ctx.font = '900 11px system-ui, -apple-system, sans-serif';
+        ctx.font = '11px ' + FONT;
         ctx.fillText(note, 0, 16);
         ctx.restore();
       }
@@ -7091,7 +7327,7 @@ ${BATTLE_FX}
           tags.forEach(([text, color], i) => {
             ctx.save();
             ctx.translate(p.x, p.y - 8 - i * 26 + Math.sin(nowSec * 3 + i) * 2);
-            ctx.font = '900 20px system-ui, -apple-system, sans-serif';
+            ctx.font = '20px ' + FONT;
             ctx.textAlign = 'center';
             ctx.fillStyle = color;
             ctx.fillText(text, 0, 0);
@@ -7107,7 +7343,7 @@ ${BATTLE_FX}
       const castleLayers = { player: null, enemy: null };
       function getCastleLayers(team) {
         if (!castleLayers[team]) {
-          const mk = () => { const c = document.createElement('canvas'); c.width = playerComp.width; c.height = playerComp.height; return c; };
+          const mk = () => hiCanvas(playerComp.width, playerComp.height);
           castleLayers[team] = { front: mk(), cut: mk(), wall: mk(), hull: mk() };
         }
         return castleLayers[team];
@@ -7117,9 +7353,7 @@ ${BATTLE_FX}
       let tornLayer = null;
       function getTornLayer() {
         if (!tornLayer) {
-          tornLayer = document.createElement('canvas');
-          tornLayer.width = playerComp.width;
-          tornLayer.height = playerComp.height;
+          tornLayer = hiCanvas(playerComp.width, playerComp.height);
         }
         return tornLayer;
       }
@@ -7682,7 +7916,7 @@ ${BATTLE_FX}
           && (practiceMode || struckHero.hp <= pinDmg)) {
           hurtCrew(struckHero, Math.max(1, Math.ceil(struckHero.hp)), '#a5f3fc');
           sfxLater('crew_down', 0.1);
-          floatingTexts.push({ x: struckHero.x, y: struckHero.y - 80, text: pinMode === 'yank' ? 'HOOKED!' : 'PINNED!', color: pinMode === 'yank' ? '#fcd34d' : '#a5f3fc', life: 1.4, maxLife: 1.4, scale: 1 });
+          floatText({ x: struckHero.x, y: struckHero.y - 80, text: pinMode === 'yank' ? 'HOOKED!' : 'PINNED!', color: pinMode === 'yank' ? '#fcd34d' : '#a5f3fc', life: 1.4, maxLife: 1.4, scale: 1 });
           trails.push({ x: struckHero.x, y: struckHero.y, r: 10, maxR: 60, color: 'rgba(165,243,252,0.95)', life: 0.4, maxLife: 0.4, isRing: true });
           struckHero.carried = true;
           struckBox = null; // the shot is spent on the hero: it does not go on through a wall
@@ -7760,7 +7994,7 @@ ${BATTLE_FX}
         const dirY = velY / vLen;
         if (targetOwner === 'player' && playerShieldActive) {
           playerShieldActive = false;
-          floatingTexts.push({ x: hitX, y: hitY - 30, text: 'SHIELDED!', color: '#38bdf8', life: 1.1, maxLife: 1.1 });
+          floatText({ x: hitX, y: hitY - 30, text: 'SHIELDED!', color: '#38bdf8', life: 1.1, maxLife: 1.1 });
           trails.push({ x: hitX, y: hitY, r: 12, maxR: 80, color: 'rgba(56,189,248,0.95)', life: 0.4, maxLife: 0.4, isRing: true });
           // A shield eats the impact, so it gets its own clank instead.
           sfx('shield');
@@ -7769,7 +8003,7 @@ ${BATTLE_FX}
         }
         if (targetOwner === 'enemy' && enemyShieldActive) {
           enemyShieldActive = false;
-          floatingTexts.push({ x: hitX, y: hitY - 30, text: 'SHIELDED!', color: '#38bdf8', life: 1.1, maxLife: 1.1 });
+          floatText({ x: hitX, y: hitY - 30, text: 'SHIELDED!', color: '#38bdf8', life: 1.1, maxLife: 1.1 });
           trails.push({ x: hitX, y: hitY, r: 12, maxR: 80, color: 'rgba(56,189,248,0.95)', life: 0.4, maxLife: 0.4, isRing: true });
           sfx('shield');
           syncStateToRN();
@@ -7784,6 +8018,7 @@ ${BATTLE_FX}
         const baseDmg = cfg.damage || (shooterUnit && shooterUnit.damage) || 0;
         const dmgMult = targetOwner === 'enemy' ? getMoveBonus() : 1.0;
         let totalDmg = 0;
+        let crewTotal = 0; // (the part of it that heroes took)
         let destroyedNow = 0;
         let castleHit = false;
         let lastBroken = null;
@@ -7958,18 +8193,21 @@ ${BATTLE_FX}
             if (cfg.id === 'venomfin_reaver') { acidDue.push([u, crewDmg]); continue; }
             u.hp -= crewDmg;
             totalDmg += crewDmg;
+            crewTotal += crewDmg;
             crewHurtNow = true;
             u.hurtAt = nowSec;
             u.hurtDir = dirX >= 0 ? 1 : -1;
-            // Hero's own red damage number, so a hero hit reads apart from the box/total
-            floatingTexts.push({
-              x: u.x + (Math.random() - 0.5) * 10,
+            // The hero's own number: gold when it is the enemy's, red when it is yours. The hero that
+            // was really hit gets the big one, with the word for a heavy blow.
+            floatText({
+              x: u.x,
               y: u.y - 58,
               text: '-' + crewDmg,
-              color: '#f87171',
-              life: 0.95,
-              maxLife: 0.95,
-              scale: 0.72,
+              tag: u === primaryCrew ? hitWord(crewDmg) : '',
+              color: targetOwner === 'enemy' ? '#ffd23f' : '#ff6b5e',
+              life: 1.2,
+              maxLife: 1.2,
+              scale: u === primaryCrew ? 1.15 : 0.75,
             });
             spawnDebris(u.x, u.y - 20, '#a8a29e', 4, dirX, -0.6);
             if (u.hp <= 0) {
@@ -8018,23 +8256,23 @@ ${BATTLE_FX}
         else if (crewHurtNow) sfxLater('crew_hurt', 0.1);
 
         if (totalDmg > 0) {
-          const isCrit = totalDmg >= 85;
-          const isMega = totalDmg >= 150;
-          // Clear of the burst itself, and of the numbers of the shots just before it.
-          const ny = hitY - 62;
-          const side = [0, 52, -52, 96, -96, 140, -140].find((d) => !floatingTexts.some((f) => f.hit && f.maxLife - f.life < 0.75 && Math.abs(f.x - hitX - d) < 46 && Math.abs(f.y - ny) < 46));
-          floatingTexts.push({
-            hit: true,
-            x: hitX + (side || 0),
-            y: ny,
-            text: '-' + Math.min(totalDmg, 195),
-            color: isMega ? '#fb923c' : isCrit ? '#facc15' : '#fef08a',
-            edge: isMega ? '#7c2d12' : isCrit ? '#854d0e' : '#713f12',
-            life: isCrit ? 1.35 : 1.15,
-            maxLife: isCrit ? 1.35 : 1.15,
-            scale: isMega ? 1.6 : isCrit ? 1.35 : 1,
-          });
-          if (isCrit) floatingTexts.push({ x: hitX, y: hitY - 106, text: isMega ? 'MEGA HIT!' : 'CRITICAL!', color: isMega ? '#fdba74' : '#fde047', edge: '#7c2d12', life: 0.9, maxLife: 0.9, scale: 0.62 });
+          // One number per hit: the wall's, unless the blow was mostly a hero's (that one has its own).
+          const wall = totalDmg - crewTotal;
+          if (wall > crewTotal) {
+            const word = hitWord(wall);
+            floatText({
+              hit: true,
+              x: hitX,
+              y: hitY - 62,
+              text: '-' + Math.min(wall, 195),
+              tag: word,
+              color: word === 'MEGA HIT' ? '#ff9a3d' : word ? '#ffd23f' : '#ffffff',
+              edge: word ? '#8a3b00' : '#3b4a6b',
+              life: word ? 1.35 : 1.1,
+              maxLife: word ? 1.35 : 1.1,
+              scale: word === 'MEGA HIT' ? 1.45 : word ? 1.25 : 0.95,
+            });
+          }
         }
         if (destroyedNow >= 2 || totalDmg >= 85) hitStop(totalDmg >= 150 || destroyedNow >= 4 ? 0.11 : 0.07);
         postToRN({ type: 'IMPACT', intensity: Math.min(1, cfg.blastRadius / 4), destroyedCount: destroyedNow });
@@ -8400,6 +8638,11 @@ ${BATTLE_FX}
       function nextRound() {
         if (round < maxRounds) {
           round++;
+          const left = maxRounds - round + 1;
+          if (left <= 3) {
+            call(left === 1 ? 'FINAL ROUND!' : left + ' ROUNDS LEFT', false, { slot: 'round', size: left === 1 ? 0.95 : 0.8, life: 1.8,
+              color: left === 1 ? '#ff8a7a' : left === 2 ? '#ffa24d' : '#ffd23f', edge: left === 1 ? '#7a1420' : '#7a3a00' });
+          }
           return true;
         }
         let pHp = 0, pMax = 0, eHp = 0, eMax = 0;
@@ -8495,6 +8738,7 @@ ${BATTLE_FX}
           decided: winner,
           enemyBlocksDown: winner ? blocks.filter((b) => b.owner === 'enemy' && !b.alive).length : undefined,
           mvp: winner ? bestHitter() : undefined,
+          mvpDamagePct: winner ? bestShare() : undefined,
         });
       }
 
@@ -8549,7 +8793,7 @@ ${BATTLE_FX}
       }
       function pickHero(u) {
         if (u.alive && u.frozen) {
-          floatingTexts.push({ x: u.x, y: u.y - 60, text: 'FROZEN', color: '#7dd3fc', life: 0.9, maxLife: 0.9, scale: 0.7 });
+          floatText({ x: u.x, y: u.y - 60, text: 'FROZEN', color: '#7dd3fc', life: 0.9, maxLife: 0.9, scale: 0.7 });
           sfx('back');
           return;
         }
@@ -8716,7 +8960,9 @@ ${BATTLE_FX}
             // Settings → Performance: a lighter picture from the start (otherwise full sharpness,
             // and a phone that cannot keep up still steps down by itself)
             if (typeof msg.performanceMode === 'boolean') {
-              const wantRes = msg.performanceMode ? 1.25 : 2.25;
+              const wantRes = msg.performanceMode ? 1.25 : 2.75;
+              // (a phone that had to step down last match gets lighter castle pictures too)
+              setHiK(msg.performanceMode ? 1 : renderRes <= 1.75 && renderRes < (window.devicePixelRatio || 1) ? 1.5 : 2);
               if (renderRes !== wantRes) {
                 renderRes = wantRes;
                 slowSecs = 0;
@@ -9105,11 +9351,11 @@ ${BATTLE_FX}
           const slow = secs < 1.5 && !document.hidden && blocks.length > 0 && introTimer <= 0 && fps < 36 && !(fps > 28.5 && fps < 31.5);
           slowSecs = slow ? slowSecs + 1 : 0;
           // (only one small step, and only after 4 slow seconds: going lower made heroes blurry)
-          if (slowSecs >= 4 && renderRes > 1.25) {
+          if (slowSecs >= 4 && renderRes > 1.5) {
             slowSecs = 0;
             // (the next step down that actually lowers this phone's picture)
             const dprNow = window.devicePixelRatio || 1;
-            renderRes = RES_STEPS.find((r) => r < renderRes && r < dprNow) ?? 1.25;
+            renderRes = RES_STEPS.find((r) => r < renderRes && r < dprNow) ?? 1.5;
             resize();
           }
           frameCount = 0;
@@ -9277,7 +9523,6 @@ ${BATTLE_FX}
             screenShake = Math.max(screenShake, q.mode === 'yank' ? 7 : 5);
             spawnDebris(q.x, q.y + (q.mode === 'yank' ? q.size * 0.2 : 0), q.mode === 'yank' ? '#a8a29e' : '#94a3b8', q.mode === 'yank' ? 10 : 7, 0, -1);
             if (q.mode === 'yank') sfx('hit_ground');
-            floatingTexts.push({ x: q.x, y: q.y - 40, text: 'R.I.P.', color: '#cbd5e1', vy: -28, life: 1.25, maxLife: 1.25, scale: 1.05 });
           }
         }
         for (let i = lavaFuses.length - 1; i >= 0; i--) {
@@ -9588,7 +9833,7 @@ ${BATTLE_FX}
           if (portal && !portal.used && Math.abs(p.x - portal.x) < PORTAL_RX + 14 && Math.abs(p.y - portal.y) < PORTAL_RY + 4) {
             portal.used = true;
             sfx('portal');
-            floatingTexts.push({ x: portal.x, y: portal.y - 40, text: '+1!', color: '#B6FF3C', life: 1.0, maxLife: 1.0 });
+            floatText({ x: portal.x, y: portal.y - 40, text: '+1!', color: '#B6FF3C', life: 1.0, maxLife: 1.0 });
             trails.push({ x: portal.x, y: portal.y, r: 20, maxR: 90, color: 'rgba(160,240,60,0.95)', life: 0.45, maxLife: 0.45, isRing: true });
             projectiles.push({
               ...p,
@@ -10180,7 +10425,7 @@ ${BATTLE_FX}
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.lineJoin = 'round';
-          ctx.font = '900 31px system-ui, -apple-system, sans-serif';
+          ctx.font = '31px ' + FONT;
           ctx.lineWidth = 5;
           ctx.strokeStyle = '#111A0C';
           ctx.strokeText('+1', 0, 4);
@@ -10320,11 +10565,7 @@ ${BATTLE_FX}
                 for (const b of standing) colTop[b.col] = Math.max(colTop[b.col] === undefined ? -1 : colTop[b.col], b.row);
                 // Boxes and caps go on their own layer so the open view can black them out
                 // without touching the hull and its guns.
-                if (!rigBoxLayer || rigBoxLayer.width !== comp.width || rigBoxLayer.height !== comp.height) {
-                  rigBoxLayer = document.createElement('canvas');
-                  rigBoxLayer.width = comp.width;
-                  rigBoxLayer.height = comp.height;
-                }
+                if (!rigBoxLayer) rigBoxLayer = hiCanvas(comp.width, comp.height);
                 const bl = rigBoxLayer.getContext('2d');
                 bl.setTransform(1, 0, 0, 1, 0, 0);
                 bl.save();
@@ -11470,51 +11711,20 @@ ${BATTLE_FX}
           ctx.restore();
         }
         const introOffset = getIntroOffset();
-        // Stop line: how far forward you may drive. Faint on your turn, bright as you get near it,
-        // red once you stand at it.
-        if (!winner && introTimer <= 0 && turn === 'player' && !isResolvingShot && !isAiming && !practiceMode && blocks.length > 0) {
+        // The end of the way: a small barrier (a buoy on the sea). It is there only while you drive
+        // up to it or have just run into it, so the rest of your turn the field is clear.
+        const mayDrive = !winner && introTimer <= 0 && turn === 'player' && !isResolvingShot && !isAiming && !practiceMode && blocks.length > 0;
+        let stopWant = 0;
+        if (mayDrive) {
           const lim = driveLimits();
-          const near = lim.front - playerX;
-          const atLimit = near < 2;
-          const wet = isWater();
-          const gx = lim.front + getHalfW('player') + 6;
-          const gy = wet ? getSurfaceY(gx) + waterWave(gx) : getGroundY(gx);
-          const col = atLimit ? '#ef4444' : '#f59e0b';
-          const knock = Math.max(0, 1 - (nowSec - stopHitAt) / 0.5); // (it shakes as you run up to it)
-          ctx.save();
-          ctx.globalAlpha = Math.max(0.55, Math.min(1, 1 - near / 220));
-          ctx.translate(gx, gy);
-          // dashed stripe standing on the way
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 4;
-          ctx.setLineDash([10, 8]);
-          ctx.beginPath();
-          ctx.moveTo(0, 24);
-          ctx.lineTo(0, -150);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          if (wet) {
-            // (on the sea the sign stands on a little buoy)
-            ctx.fillStyle = col;
-            ctx.beginPath(); ctx.ellipse(0, 0, 20, 9, 0, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(-15, -5, 30, 4);
-          }
-          ctx.rotate(Math.sin(nowSec * 45) * 0.12 * knock);
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(-3, -62, 6, 60);
-          // round sign with a bar: no way through
-          ctx.translate(0, -78);
-          const big = 1 + 0.25 * knock;
-          ctx.scale(big, big);
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = col;
-          ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(-11, -3.5, 22, 7);
-          ctx.restore();
+          const hit = nowSec - stopHitAt < 1.1;
+          if (!hit && Math.abs(smoothVelocity) > 0.05) stopSide = Math.sign(smoothVelocity);
+          const near = stopSide > 0 ? lim.front - playerX : playerX - lim.back;
+          if (hit || (Math.abs(smoothVelocity) > 0.05 && near < 130)) stopWant = 1;
+          if (stopWant) stopX = stopSide > 0 ? lim.front + getHalfW('player') + 26 : lim.back - getHalfW('player') - 26;
         }
+        stopShow += (stopWant - stopShow) * Math.min(1, dt * (stopWant ? 12 : 7));
+        if (stopShow > 0.02) drawStop(stopX, stopShow);
         if (winner === 'enemy' && defeatBurn > 0) {
           // Burnt-out look: the defeated castle darkens to a charred silhouette.
           const pcx = playerX - introOffset + playerRecoilX;
@@ -12260,32 +12470,8 @@ ${BATTLE_FX}
           drawFishLatches(dt);
         });
 
-        // 10. Floating Damage Numbers (now with a pop-in scale animation)
-        for (let i = floatingTexts.length - 1; i >= 0; i--) {
-          const ft = floatingTexts[i];
-          ft.life -= dt;
-          ft.y -= dt * 55;
-          if (ft.life <= 0) { floatingTexts.splice(i, 1); continue; }
-          const ml = ft.maxLife || 1.15;
-          const age = ml - ft.life;
-          const pop = age < 0.18 ? 1 + (1 - age / 0.18) * 0.7 : 1;
-          const sc = (ft.scale || 1) * pop;
-          ctx.save();
-          ctx.globalAlpha = Math.min(1, ft.life * 2);
-          ctx.translate(ft.x, ft.y);
-          ctx.scale(sc, sc);
-          ctx.font = '900 32px system-ui, -apple-system, sans-serif';
-          ctx.textAlign = 'center';
-          if (ft.edge) {
-            ctx.lineJoin = 'round';
-            ctx.lineWidth = 6;
-            ctx.strokeStyle = ft.edge;
-            ctx.strokeText(ft.text, 0, 0);
-          }
-          ctx.fillStyle = ft.color;
-          ctx.fillText(ft.text, 0, 0);
-          ctx.restore();
-        }
+        // 10. Floating numbers and words
+        drawFloatTexts(dt);
 
         if (!winner) drawBlindSign('enemy');
         const anyBlind = !winner && blindHeroes('player').length > 0;
@@ -12352,7 +12538,7 @@ ${BATTLE_FX}
           ctx.stroke();
 
           if (aimCancelActive) {
-            ctx.font = '900 11px system-ui, -apple-system, sans-serif';
+            ctx.font = '11px ' + FONT;
             ctx.textAlign = 'center';
             ctx.fillStyle = '#fecaca';
             ctx.fillText('CANCEL', dragStart.x, dragStart.y - r - 8);

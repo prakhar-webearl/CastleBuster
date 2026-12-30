@@ -155,13 +155,17 @@ Time player ke abhi wale arena par depend karta hai.
 
 **Gems se turant:** bache hue har minute ka 1 gem, kam se kam 1 gem.
 
-**Builders:** ek builder ek waqt mein ek hi block par kaam karta hai.
+**Builder:** castle ka ek hi builder hai, aur wo ek waqt mein ek hi block par kaam karta hai. Uske 3 level hain, jo gems se khulte hain. Har level par uska roop badalta hai aur agla kaam jaldi hota hai (upar ki table Level 1 ka samay hai).
 
-| Builder | Kharcha (ek baar) |
-|---|---|
-| 1 | Free |
-| 2 | 100 gems |
-| 3 | 250 gems |
+| Builder level | Kharcha (ek baar) | Upgrade mein lagta hai | Block ka samay |
+|---|---|---|---|
+| 1: Crab Mason (chhota) | Free | - | Poora |
+| 2: Hammer Crab (hathoda) | 250 gems | 10 min | 25% kam |
+| 3: Forge Brute (drill, MAX) | 500 gems | 30 min | 50% kam |
+
+Builder ka apna upgrade chalte waqt wo busy rehta hai: koi block ban ya upgrade nahi ho sakta. Block banate waqt builder upgrade nahi ho sakta. Dono kaam gems se turant pure ho sakte hain (har minute ka 1 gem).
+
+Sabka builder level 1 se shuru hota hai, purane save mein 2 ya 3 builder rahe hon tab bhi. Mad Max ka builder alag hai aur uske level nahi hain.
 
 ---
 
@@ -299,7 +303,7 @@ Saare hero khareedne ka kharcha: **26,030 coins**.
 | Upgrade ke coins | `src/features/castle/castleRules.ts` | `BLOCK_UPGRADES` |
 | HP, naye block ka wood, material ka arena | `src/features/castle/castleConfig.json` | `tierStats`, `blocks`, `tierUnlockArenas` |
 | Build time, gems se finish | `src/features/castle/buildTimes.ts` | `BUILD_WEIGHT`, `buildFinishGems` |
-| Builders | `src/features/castle/arenaBuilders.ts` | `ARENA_BUILDER_GEMS` |
+| Builder ke level, gems, upgrade ka samay, speed | `src/features/castle/arenaBuilders.ts` | `BUILDER_LEVELS` |
 | Shuruaat ka castle | `src/features/castle/castleRules.ts` | `startCastle` |
 | Heroes ki jagah aur order | `src/features/units/unitsRules.ts` | `SLOT_COORDS` |
 | Hero ka arena, coins, HP, damage | `src/features/units/unitsConfig.json` | `units` (`unlockArena` 0 se ginti, 0 = Arena 1) |

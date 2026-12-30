@@ -179,7 +179,7 @@ export interface QuestContext {
   /** Blocks that can still be built or upgraded in the player's arena: castle, and War Rig. */
   castleJobs?: number;
   rigJobs?: number;
-  /** Castle builders: more of them get more done. */
+  /** How many normal builders' work the castle builder gets done. */
   builders?: number;
   /** Finished battles so far. */
   battles?: number;

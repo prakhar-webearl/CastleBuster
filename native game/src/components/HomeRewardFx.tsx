@@ -238,7 +238,7 @@ export default function HomeRewardFx({ delta, targets, onLand, onDone, s, width,
 
 const styles = StyleSheet.create({
   tab: {
-    position: 'absolute', top: 0, zIndex: 2, backgroundColor: '#060810', borderWidth: 2, borderBottomWidth: 0, borderColor: '#04060B',
+    position: 'absolute', top: 0, zIndex: 2, backgroundColor: '#060810', borderWidth: 1.5, borderBottomWidth: 0, borderColor: '#04060B',
     alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-6deg' }],
   },
   card: { width: '100%', borderWidth: 2.5, borderColor: '#080B14', alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-5deg' }] },

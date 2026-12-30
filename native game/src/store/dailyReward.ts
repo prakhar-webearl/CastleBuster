@@ -10,8 +10,6 @@ import { useWallet, Wallet } from './walletStore';
 export const DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 /** Until the server says something else. */
 const DAILY_REWARD: Wallet = { coins: 150, wood: 75, gems: 2 };
-/** The player waits for the server no longer than this, then the phone gives the reward itself. */
-const WAIT_MS = 6000;
 /** Smaller differences between the phone's and the server's time are left alone. */
 const SAME_MS = 60 * 1000;
 
@@ -19,7 +17,7 @@ const SAME_MS = 60 * 1000;
 export interface DailyClaim {
   /** The phone's own id for this one reward: the server counts the same id only once. */
   id: string;
-  /** When the phone gave it itself; 0 = asked for, but no answer came yet. */
+  /** When the phone gave it; 0 = an older version asked for it and got no answer. */
   paidAt: number;
 }
 
@@ -52,55 +50,27 @@ const notReadyIn = (err: unknown): number | null =>
     ? (err.data as { readyInMs: number }).readyInMs
     : null;
 
-let asking = false;
-
 /**
- * Takes the daily reward: asks the server, and without one the phone gives it as it always did.
- * What was given, or null when it is not time yet. The coins and "given" are always saved together.
+ * Takes the daily reward. The phone gives it at once and the server is told after that, so the
+ * player never waits. What was given, or null when it is not time yet.
  */
-export async function claimDaily(): Promise<Wallet | null> {
-  const { lastDailyClaimAt, dailyClaim, setDailyClaim } = useQuests.getState();
-  if (asking || Date.now() < lastDailyClaimAt + DAILY_COOLDOWN_MS) return null;
-  asking = true;
-  // no answer last time: the same id again, so the server gives the reward it wrote down then
+export function claimDaily(): Wallet | null {
+  const { lastDailyClaimAt, dailyClaim, setDailyClaim, setLastDailyClaimAt } = useQuests.getState();
+  const now = Date.now();
+  if (now < lastDailyClaimAt + DAILY_COOLDOWN_MS) return null;
+  // asked for before, without an answer: the same id, so the server counts it only once
   const id = dailyClaim && !dailyClaim.paidAt ? dailyClaim.id : uuid.v4();
-  setDailyClaim({ id, paidAt: 0 });
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const answer = await Promise.race([
-      claimDailyReward(APP_VERSION, id),
-      new Promise<never>((_, no) => {
-        timer = setTimeout(() => no(new ApiError('OFFLINE')), WAIT_MS);
-      }),
-    ]);
-    const reward = readAmounts(answer.reward);
-    useWallet.getState().earn(reward);
-    setReadyIn(answer.readyInMs);
-    setDailyClaim(null);
-    apiLog(`daily ${id} from the server`, reward);
-    return reward;
-  } catch (err) {
-    const wait = notReadyIn(err);
-    if (wait !== null) {
-      setReadyIn(wait);
-      setDailyClaim(null);
-      apiLog(`daily: not yet, ready in ${Math.round(wait / 60000)} min`);
-      return null;
-    }
-    const reward = giveable(useConfig.getState().config?.dailyReward);
-    const now = Date.now();
-    useWallet.getState().earn(reward);
-    useQuests.getState().setLastDailyClaimAt(now);
-    apiLog(`daily ${id} given by the phone (${err instanceof Error ? err.message : 'error'}), the server is told later`, reward);
-    setDailyClaim({ id, paidAt: now }); // (an answer that still comes now is not looked at)
-    return reward;
-  } finally {
-    clearTimeout(timer);
-    asking = false;
-  }
+  const reward = giveable(useConfig.getState().config?.dailyReward);
+  // (together, so one save holds the coins and "given")
+  useWallet.getState().earn(reward);
+  setLastDailyClaimAt(now);
+  setDailyClaim({ id, paidAt: now });
+  // (no answer: the mailbox tells it later)
+  reportDaily().catch((err) => apiLog(`daily ${id}: the server is told later`, err));
+  return reward;
 }
 
-/** Tells the server about a reward the phone gave itself. Throws when it can not be reached. */
+/** Tells the server about a reward the phone gave. Throws when it can not be reached. */
 export async function reportDaily(): Promise<void> {
   const claim = useQuests.getState().dailyClaim;
   if (!claim?.paidAt) return;

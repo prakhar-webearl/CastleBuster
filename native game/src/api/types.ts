@@ -90,6 +90,24 @@ export interface ProfileAnswer extends ProfileBody {
   code: string;
 }
 
+/** `savedAt`: when the last backup was made (null = there is none). */
+export interface LoginAnswer extends GuestAnswer, ProfileAnswer {
+  savedAt: string | null;
+}
+
+export interface AccountAnswer {
+  registered: boolean;
+  email?: string | null;
+  /** Email of the connected Google account. */
+  google?: string | null;
+}
+
+export interface SaveAnswer {
+  save: Record<string, unknown>;
+  savedAt: string;
+  appVersion: string;
+}
+
 export interface RankedPlayer {
   rank: number;
   name: string;

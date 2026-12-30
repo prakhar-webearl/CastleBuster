@@ -179,6 +179,7 @@ export type WebToRNMessage =
       enemyBlocksDown?: number;
       /** The player's hero who did the most damage (sent once the battle is over). */
       mvp?: AmmoType | null;
+      mvpDamagePct?: number;
     }
   | { type: 'MOVE_SOUND'; moving: boolean; intensity?: number; water?: boolean }
   | { type: 'FPS_UPDATE'; fps: number };

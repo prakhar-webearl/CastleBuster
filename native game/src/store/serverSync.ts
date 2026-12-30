@@ -23,6 +23,9 @@ export function profileBody(): ProfileBody {
   return { name, avatar, banner, heroes: heroes.slice(0, 5), badges, trophies };
 }
 
+/** The whole game (castle, War Rig, heroes, coins, settings...) in one piece, so its parts always fit together. */
+export const backupBody = () => ({ save: { ...currentSave(), settings: useSettingsCopy.getState() }, progress: playerProgress() });
+
 /** Mailbox and daily reward (opening the mailbox always asks, too). `now`: however short ago the last time was. */
 function mailSync(): (now?: boolean) => Promise<boolean> {
   let lastOk = 0;
@@ -107,9 +110,8 @@ export function startServerSync(): () => void {
       }),
     waitMs: 2500,
   });
-  // the whole game (castle, War Rig, heroes, coins, settings...) in one piece, so its parts always fit together
   const backup = keepSent({
-    read: () => ({ save: { ...currentSave(), settings: useSettingsCopy.getState() }, progress: playerProgress() }),
+    read: backupBody,
     send: (body) => sendSave(APP_VERSION, body),
     watch: (changed) => {
       const stops = [onSaveChange(changed), useSettingsCopy.subscribe(changed)];

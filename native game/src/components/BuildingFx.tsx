@@ -19,33 +19,35 @@ const BUILDER = {
  * The three arena (castle) builders: each cut into a body and the arm holding its tool, on one
  * canvas. pivot = the shoulder the arm turns about; up / down = the arm's turn (deg) with the tool
  * raised and on the blow; tip = where the tool lands on the blow (share of width from the left,
- * share of height from the feet); h = height in slot units (the wide crab is drawn smaller).
- * The Forge Hammer above is the Mad Max builder.
+ * share of height from the feet); h = height in slot units (the wide crab is drawn smaller);
+ * mid = the middle of him and his work (share of width), put in the middle of the slot.
+ * work: `hammer` = strikes a brick wall, `lay` = lays a brick and spreads the mortar with his
+ * trowel, `drill` = drills into a stone wall. The Forge Hammer above is the Mad Max builder.
  */
-const ARENA_BUILDERS = [
+const ARENA_BUILDERS: {
+  work: 'hammer' | 'lay' | 'drill'; body: any; arm: any; aspect: number; pivot: { x: number; y: number };
+  up: number; down: number; tip: { x: number; y: number }; h: number; mid?: number;
+}[] = [
   {
+    work: 'lay',
     body: require('../../assets/heroes/builder/arena/builder1_body.webp'),
     arm: require('../../assets/heroes/builder/arena/builder1_arm.webp'),
-    aspect: 1.161, pivot: { x: 0.2129, y: 0.5767 }, up: 15, down: -60, tip: { x: -0.268, y: 0.533 }, h: 1.25,
+    aspect: 1.161, pivot: { x: 0.2129, y: 0.5767 }, up: 12, down: -64, tip: { x: -0.22, y: 0.44 }, h: 0.84, mid: 0.335,
   },
   {
+    work: 'hammer',
     body: require('../../assets/heroes/builder/arena/builder2_body.webp'),
     arm: require('../../assets/heroes/builder/arena/builder2_arm.webp'),
-    aspect: 0.7868, pivot: { x: 0.2809, y: 0.334 }, up: 20, down: -60, tip: { x: -0.083, y: 0.593 }, h: 1.5,
+    aspect: 0.7868, pivot: { x: 0.2809, y: 0.334 }, up: 20, down: -60, tip: { x: -0.083, y: 0.593 }, h: 1.16, mid: 0.42,
   },
   {
-    // the third one drills: his drill bit buzzes into a stone block (his hammer stays at his side)
-    body: require('../../assets/heroes/builder/arena/builder3_full.webp'),
-    arm: null,
-    drill: require('../../assets/heroes/builder/arena/builder3_drill.webp'),
-    // which way the bit points (from the chuck to the tip)
-    drillDir: { x: -0.78, y: 0.62 },
-    aspect: 0.7498, pivot: { x: 0.5, y: 0.5 }, up: 0, down: 0, tip: { x: 0.469, y: 0.164 }, h: 1.5,
+    // his big hammer rests up in one claw, the other one holds the drill
+    work: 'drill',
+    body: require('../../assets/heroes/builder/arena/builder3_body.webp'),
+    arm: require('../../assets/heroes/builder/arena/builder3_arm.webp'),
+    aspect: 390 / 507, pivot: { x: 0.765, y: 0.4414 }, up: 22, down: 33, tip: { x: 0.225, y: 0.34 }, h: 1.55, mid: 0.4,
   },
-] as {
-  body: any; arm: any; drill?: any; drillDir?: { x: number; y: number };
-  aspect: number; pivot: { x: number; y: number }; up: number; down: number; tip: { x: number; y: number }; h: number;
-}[];
+];
 /** Canvas shape and joints, as fractions of the canvas. */
 const ASPECT = 693 / 1247;
 const SHOULDER = { x: 150 / 693, y: 290 / 1247 };
@@ -70,6 +72,9 @@ interface Props {
   /** Castle (arena) builds: which of the three arena builders does it (0, 1, 2). Unset = Mad Max's Forge Hammer. */
   crew?: number;
 }
+
+/** Cracks in the driller's stone wall (60 x 100), out from the hole on its right side. */
+const CRACKS = ['M58 28 L46 36 L42 48', 'M58 26 L44 20 L36 8', 'M46 36 L30 40 L20 34', 'M42 48 L48 64 L40 78', 'M30 40 L22 56 L8 60'];
 
 /** How far each spark flies, in builder heights. */
 const SPARKS: [number, number][] = [[-0.2, -0.2], [-0.05, -0.32], [0.14, -0.28], [0.28, -0.12]];
@@ -108,64 +113,84 @@ export default function BuildingFx({ width, height, progress, remSec, upgrade, c
   const hit = useRef(new Animated.Value(0)).current;
   // the drill's buzz: 0..1 very fast
   const buzz = useRef(new Animated.Value(0)).current;
-  // the driller leans in on the drill (1) and eases off (0), again and again
+  // the driller has his bit in the wall (1) or draws it back (0); the mason's trowel sliding over the mortar
   const push = useRef(new Animated.Value(0)).current;
-  const drilling = crew != null && !!ARENA_BUILDERS[((crew % 3) + 3) % 3].drill;
+  // the mason's next brick: 0 = over the wall, 1 = on it
+  const brick = useRef(new Animated.Value(0)).current;
+  const rig = crew == null ? null : ARENA_BUILDERS[((crew % 3) + 3) % 3];
+  const work = rig?.work ?? 'hammer';
 
   useEffect(() => {
-    if (!drilling) return;
-    const to = (v: Animated.Value, toValue: number, duration: number) =>
-      Animated.timing(v, { toValue, duration, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER });
-    // the bit shakes non-stop; a burst of sparks and grit every moment
-    const shake = Animated.loop(Animated.sequence([to(buzz, 1, 35), to(buzz, 0, 35)]));
-    const bits = Animated.loop(Animated.sequence([to(hit, 1, 16), to(hit, 0, 210), Animated.delay(40)]));
-    const lean = Animated.loop(
-      Animated.sequence([
-        Animated.timing(push, { toValue: 1, duration: 420, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE_DRIVER }),
-        Animated.delay(380),
-        Animated.timing(push, { toValue: 0, duration: 360, easing: Easing.inOut(Easing.quad), useNativeDriver: NATIVE_DRIVER }),
-        Animated.delay(120),
-      ])
-    );
-    shake.start();
-    bits.start();
-    lean.start();
-    return () => {
-      shake.stop();
-      bits.stop();
-      lean.stop();
-    };
-  }, [drilling, buzz, hit, push]);
-
-  useEffect(() => {
-    if (drilling) return;
     const to = (v: Animated.Value, toValue: number, duration: number, easing = Easing.linear) =>
       Animated.timing(v, { toValue, duration, easing, useNativeDriver: NATIVE_DRIVER });
-    // heave up slowly, hang for a moment, strike fast, small bounce, breathe
-    const loop = Animated.loop(
-      Animated.sequence([
-        to(swing, 1, 480, Easing.inOut(Easing.quad)),
-        Animated.delay(70),
-        to(swing, 0, 150, Easing.in(Easing.cubic)),
-        Animated.parallel([
-          Animated.sequence([to(swing, 0.12, 80, Easing.out(Easing.quad)), to(swing, 0, 100, Easing.in(Easing.quad))]),
-          Animated.sequence([to(hit, 1, 16), to(hit, 0, 280, Easing.out(Easing.quad))]),
-        ]),
-        Animated.delay(60),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [swing, hit, drilling]);
+    const blow = (ms: number) => Animated.sequence([to(hit, 1, 16), to(hit, 0, ms, Easing.out(Easing.quad))]);
+    const loops: Animated.CompositeAnimation[] = [];
+    if (work === 'drill') {
+      // draws back, throws himself at the wall, and drills with everything shaking
+      loops.push(
+        Animated.loop(Animated.sequence([to(buzz, 1, 32), to(buzz, 0, 32)])),
+        Animated.loop(Animated.sequence([to(hit, 1, 16), to(hit, 0, 190), Animated.delay(20)])),
+        Animated.loop(
+          Animated.sequence([
+            to(push, 0.82, 150, Easing.in(Easing.cubic)),
+            to(push, 1, 1150, Easing.out(Easing.quad)),
+            to(push, 0, 380, Easing.inOut(Easing.quad)),
+            Animated.delay(90),
+          ])
+        )
+      );
+    } else if (work === 'lay') {
+      // the next brick drops on, the trowel slaps mortar over it, spreads it to and fro, then two taps
+      const slide = (v: number) => to(push, v, 170, Easing.inOut(Easing.quad));
+      const tap = () => [to(swing, 0.22, 110, Easing.out(Easing.quad)), Animated.parallel([to(swing, 0, 80, Easing.in(Easing.quad)), Animated.sequence([Animated.delay(65), blow(150)])])];
+      loops.push(
+        Animated.loop(
+          Animated.sequence([
+            to(brick, 0, 1),
+            Animated.parallel([
+              to(swing, 1, 380, Easing.out(Easing.back(1.6))),
+              Animated.sequence([Animated.delay(90), to(brick, 1, 330, Easing.bounce)]),
+            ]),
+            Animated.delay(60),
+            to(swing, 0, 170, Easing.in(Easing.cubic)),
+            Animated.parallel([blow(240), Animated.sequence([slide(1), slide(-1), slide(1), slide(-1), slide(0)])]),
+            ...tap(),
+            ...tap(),
+            Animated.delay(120),
+          ])
+        )
+      );
+    } else {
+      // heave up slowly, hang for a moment, strike fast, small bounce, breathe
+      loops.push(
+        Animated.loop(
+          Animated.sequence([
+            to(swing, 1, 480, Easing.inOut(Easing.quad)),
+            Animated.delay(70),
+            to(swing, 0, 150, Easing.in(Easing.cubic)),
+            Animated.parallel([
+              Animated.sequence([to(swing, 0.12, 80, Easing.out(Easing.quad)), to(swing, 0, 100, Easing.in(Easing.quad))]),
+              blow(280),
+            ]),
+            Animated.delay(60),
+          ])
+        )
+      );
+    }
+    loops.forEach((l) => l.start());
+    return () => {
+      loops.forEach((l) => l.stop());
+      [swing, hit, buzz, push, brick].forEach((v) => v.setValue(0)); // (the next level's work starts clean)
+    };
+  }, [work, swing, hit, buzz, push, brick]);
 
   const unit = slotUnit(width, height);
   const beam = Math.max(5, unit * BEAM);
-  const rig = crew == null ? null : ARENA_BUILDERS[((crew % 3) + 3) % 3];
   // taller than the slot: he stands out above it
   const builderH = unit * (rig ? rig.h : FORGE_H);
   const builderW = builderH * (rig ? rig.aspect : ASPECT);
   // arena builders: the tool lands a little left of the middle (on the wall going up)
-  const builderLeft = rig ? width * 0.4 - rig.tip.x * builderW - builderW * 0.12 : width * 0.5 - builderH * 0.34;
+  const builderLeft = rig?.mid !== undefined ? width * 0.5 - rig.mid * builderW : rig ? width * 0.4 - rig.tip.x * builderW - builderW * 0.12 : width * 0.5 - builderH * 0.34;
   const builderBottom = beam - 1; // feet on the floor beam
   const layer = { position: 'absolute' as const, left: 0, top: 0, width: builderW, height: builderH };
   // the arms lead, the back follows: leans away while lifting, throws its weight in on the blow
@@ -178,30 +203,48 @@ export default function BuildingFx({ width, height, progress, remSec, upgrade, c
   const hitX = rig ? builderLeft + rig.tip.x * builderW : builderLeft + builderH * 0.46;
   const hitY = rig ? builderBottom + rig.tip.y * builderH : builderBottom + builderH * 0.34;
   // arena builders: the tool arm swings from the shoulder, the whole body rocks into the blow
-  const rigArm = rig && rig.arm
-    ? swing.interpolate({ inputRange: [0, 0.35, 1], outputRange: [`${rig.down}deg`, `${rig.down + (rig.up - rig.down) * 0.4}deg`, `${rig.up}deg`] })
-    : null;
-  const rigRock = swing.interpolate({ inputRange: [0, 0.35, 1], outputRange: ['-4deg', '-1deg', '3deg'] });
-  // what the arena builder is working on, right where his tool lands: a brick wall going up
-  // (hammer / trowel), or a stone block being drilled
-  const wallW = builderH * (drilling ? 0.24 : 0.26);
-  const wallLeft = drilling ? hitX - wallW + builderH * 0.035 : hitX - wallW / 2;
-  const wallH = Math.max(builderH * 0.12, hitY - builderBottom + (drilling ? builderH * 0.07 : builderH * 0.01));
-  const brickH = builderH * 0.07;
-  const brickRows = Math.max(1, Math.round(wallH / brickH));
-  const drillAmp = builderH * 0.018;
-  // the stone being drilled: in front of his feet, its top right under the bit's tip
-  const stoneW = builderH * 0.3;
-  const stoneH = Math.max(builderH * 0.08, hitY - builderBottom - builderH * 0.01);
-  // the driller's lean into the drill (and its shake), shared by his body and the drill drawn over the stone
-  const drillerTf = rig && rig.drillDir
+  const deg = (from: number, to: number) => [`${from}deg`, `${to}deg`];
+  const rigArm = !rig
+    ? null
+    : work === 'drill'
+      ? push.interpolate({ inputRange: [0, 1], outputRange: deg(rig.up, rig.down) })
+      : swing.interpolate({ inputRange: [0, 0.35, 1], outputRange: [`${rig.down}deg`, `${rig.down + (rig.up - rig.down) * 0.4}deg`, `${rig.up}deg`] });
+  const rigRock = work === 'drill'
+    ? push.interpolate({ inputRange: [0, 1], outputRange: deg(5, -3) })
+    : work === 'lay'
+      ? Animated.add(swing.interpolate({ inputRange: [0, 1], outputRange: [-3, 5] }), push.interpolate({ inputRange: [-1, 1], outputRange: [-3, 3] }))
+          .interpolate({ inputRange: [-10, 10], outputRange: deg(-10, 10) })
+      : swing.interpolate({ inputRange: [0, 0.35, 1], outputRange: ['-4deg', '-1deg', '3deg'] });
+  // the driller shakes with his drill; the mason hops as he lifts his trowel
+  const rigMove = work === 'drill'
     ? [
-        { translateX: Animated.add(push.interpolate({ inputRange: [0, 1], outputRange: [0, builderH * 0.03 * rig.drillDir.x] }), buzz.interpolate({ inputRange: [0, 1], outputRange: [-builderH * 0.004, builderH * 0.004] })) },
-        { translateY: push.interpolate({ inputRange: [0, 1], outputRange: [0, builderH * 0.025 * rig.drillDir.y] }) },
+        { translateX: Animated.add(push.interpolate({ inputRange: [0, 1], outputRange: [builderH * 0.05, 0] }), Animated.multiply(push, buzz.interpolate({ inputRange: [0, 1], outputRange: [-builderH * 0.007, builderH * 0.007] }))) },
+        { translateY: Animated.multiply(push, buzz.interpolate({ inputRange: [0, 1], outputRange: [0, -builderH * 0.008] })) },
       ]
-    : null;
-  // the hole the drill bores, growing as the work goes on
-  const holeR = builderH * (0.025 + 0.04 * Math.max(0, Math.min(1, progress)));
+    : work === 'lay'
+      ? [{ translateY: swing.interpolate({ inputRange: [0, 0.25, 0.7, 1.2], outputRange: [0, 0, -builderH * 0.07, 0] }) }]
+      : [];
+  // the tool itself: the bit hammers in and out, the trowel slides over the wall
+  const toolMove = work === 'drill'
+    ? [{ translateX: buzz.interpolate({ inputRange: [0, 1], outputRange: [builderH * 0.012, -builderH * 0.012] }) }]
+    : work === 'lay'
+      ? [{ translateX: push.interpolate({ inputRange: [-1, 1], outputRange: [-builderH * 0.07, builderH * 0.07] }) }]
+      : [];
+  const drilling = work === 'drill';
+  // what the arena builder is working on, right where his tool lands: a brick wall going up
+  // (hammer / trowel), or a stone wall being drilled
+  const wallW = builderH * (work === 'lay' ? 0.34 : 0.26);
+  const wallLeft = hitX - wallW / 2;
+  const wallH = Math.max(builderH * 0.12, hitY - builderBottom + builderH * 0.01);
+  const brickH = builderH * (work === 'lay' ? 0.1 : 0.07);
+  const brickRows = Math.max(1, Math.round(wallH / brickH) - (work === 'lay' ? 1 : 0));
+  // the stone wall: the bit goes into its right side
+  const stoneW = builderH * 0.29;
+  const stoneH = hitY - builderBottom + builderH * 0.12;
+  // the hole in it, growing as the work goes on
+  const holeR = builderH * (0.03 + 0.035 * Math.max(0, Math.min(1, progress)));
+  // (nothing flies while the bit is out of the wall)
+  const burst = drilling ? Animated.multiply(hit, push) : hit;
   const p = Math.max(0, Math.min(1, progress));
   const pillH = Math.max(15, Math.min(28, unit * PILL));
   const braceW = width - beam * 2;
@@ -236,7 +279,7 @@ export default function BuildingFx({ width, height, progress, remSec, upgrade, c
       <Beam style={{ right: 0, top: -beam * 0.4, bottom: 0, width: beam }} />
       <Beam style={{ left: -beam * 0.4, right: -beam * 0.4, top: 0, height: beam }} />
 
-      {rig && !drilling && (
+      {rig && work === 'hammer' && (
         // the brick wall being built, behind the builder's tool; jolts on every blow
         <Animated.View
           style={{
@@ -252,59 +295,56 @@ export default function BuildingFx({ width, height, progress, remSec, upgrade, c
           ))}
         </Animated.View>
       )}
-      {rig && rig.drill && drillerTf ? (
-        // the driller: leans in on the drill and eases off, shaking with it. The stone he drills
-        // stands in front of his feet, and the buzzing bit goes into its top (drawn over it).
-        <>
-          <Animated.View style={[layer, { left: builderLeft, top: height - builderBottom - builderH, transform: drillerTf }]}>
-            <Image source={rig.body} style={layer} resizeMode="stretch" />
-          </Animated.View>
+      {work === 'lay' && (
+        // the mason's wall: its top brick drops on, then the mortar goes over it
+        <Animated.View
+          style={{
+            position: 'absolute', left: wallLeft, bottom: builderBottom, width: wallW, height: wallH,
+            transform: [{ translateY: hit.interpolate({ inputRange: [0, 1], outputRange: [0, builderH * 0.014] }) }],
+          }}
+        >
           <Animated.View
             style={{
-              position: 'absolute', left: hitX - stoneW / 2, bottom: builderBottom, width: stoneW, height: stoneH,
-              transform: [{ translateY: hit.interpolate({ inputRange: [0, 1], outputRange: [0, builderH * 0.006] }) }],
+              flexDirection: 'row', height: wallH / (brickRows + 1), marginHorizontal: wallW * 0.09,
+              opacity: brick.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 1] }),
+              transform: [{ translateY: brick.interpolate({ inputRange: [0, 1], outputRange: [-builderH * 0.4, 0] }) }],
             }}
           >
-            <View style={[styles.stone, { flex: 1 }]}>
-              <View style={[styles.stoneLine, { top: '45%' }]} />
+            <View style={[styles.brick, styles.brickNew, { flex: 1 }]} />
+          </Animated.View>
+          {Array.from({ length: brickRows }, (_, r) => (
+            <View key={r} style={{ flex: 1, flexDirection: 'row' }}>
+              <View style={[styles.brick, { flex: r % 2 ? 2 : 1 }]} />
+              <View style={[styles.brick, { flex: r % 2 ? 1 : 2 }]} />
             </View>
-            {/* the hole being bored into its top, wider as the work goes on */}
-            <View
-              style={{
-                position: 'absolute', left: stoneW / 2 - holeR, top: -holeR * 0.35, width: holeR * 2, height: holeR * 0.9,
-                borderRadius: holeR, backgroundColor: '#2C3038', borderWidth: 1.5, borderColor: '#6B727D',
-              }}
-            />
-          </Animated.View>
-          <Animated.View style={[layer, { left: builderLeft, top: height - builderBottom - builderH, transform: drillerTf }]}>
-            <Animated.Image
-              source={rig.drill}
-              style={[
-                layer,
-                {
-                  transform: [
-                    { translateX: buzz.interpolate({ inputRange: [0, 1], outputRange: [-drillAmp * rig.drillDir!.x, drillAmp * rig.drillDir!.x] }) },
-                    { translateY: buzz.interpolate({ inputRange: [0, 1], outputRange: [-drillAmp * rig.drillDir!.y, drillAmp * rig.drillDir!.y] }) },
-                  ],
-                },
-              ]}
-              resizeMode="stretch"
-            />
-          </Animated.View>
-        </>
-      ) : rig && rigArm ? (
-        // arena builder at work: rocks on his feet, the tool arm heaves up and slams down
+          ))}
+          <Animated.View
+            style={[
+              styles.mortar,
+              {
+                left: wallW * 0.05, right: wallW * 0.05, top: -builderH * 0.02, height: builderH * 0.04, borderRadius: builderH * 0.02,
+                opacity: swing.interpolate({ inputRange: [0, 0.3, 0.45], outputRange: [1, 1, 0], extrapolate: 'clamp' }),
+                transform: [{ scaleX: push.interpolate({ inputRange: [-1, 0, 1], outputRange: [1, 0.86, 1] }) }],
+              },
+            ]}
+          />
+        </Animated.View>
+      )}
+      {rig && rigArm ? (
+        // arena builder at work: rocks on his feet, the arm with the tool moves from its joint
         <Animated.View
           style={[
             layer,
             {
               left: builderLeft, top: height - builderBottom - builderH,
-              transform: [{ translateY: feetDy }, { scaleY: stretch }, { translateY: -feetDy }, ...rotateAt({ x: 0.5, y: 1 }, builderW, builderH, rigRock)],
+              transform: [...rigMove, { translateY: feetDy }, { scaleY: stretch }, { translateY: -feetDy }, ...rotateAt({ x: 0.5, y: 1 }, builderW, builderH, rigRock)],
             },
           ]}
         >
           <Image source={rig.body} style={layer} resizeMode="stretch" />
-          <Animated.Image source={rig.arm} style={[layer, { transform: rotateAt(rig.pivot, builderW, builderH, rigArm) }]} resizeMode="stretch" />
+          <Animated.View style={[layer, { transform: toolMove }]}>
+            <Animated.Image source={rig.arm} style={[layer, { transform: rotateAt(rig.pivot, builderW, builderH, rigArm) }]} resizeMode="stretch" />
+          </Animated.View>
         </Animated.View>
       ) : (
       /* builder at work: legs planted, torso + arms + hammer swing from the hips */
@@ -339,16 +379,43 @@ export default function BuildingFx({ width, height, progress, remSec, upgrade, c
         ))}
       </Animated.View>}
 
+      {drilling && (
+        // the stone wall stands in front of the bit, so the tip goes into it; it trembles while he drills
+        <Animated.View
+          style={{
+            position: 'absolute', left: hitX - stoneW + builderH * 0.045, bottom: builderBottom, width: stoneW, height: stoneH,
+            transform: [{ translateX: Animated.multiply(push, buzz.interpolate({ inputRange: [0, 1], outputRange: [-builderH * 0.006, builderH * 0.004] })) }],
+          }}
+        >
+          {[0, 1, 2].map((r) => (
+            <View key={r} style={{ flex: 1, flexDirection: 'row' }}>
+              <View style={[styles.stone, { flex: r % 2 ? 1 : 2 }]} />
+              <View style={[styles.stone, { flex: r % 2 ? 2 : 1 }]} />
+            </View>
+          ))}
+          {/* cracks run from the hole as the work goes on */}
+          <Svg style={{ position: 'absolute', right: 0, top: 0 }} width={stoneW} height={stoneH} viewBox="0 0 60 100" preserveAspectRatio="none">
+            <Path d={CRACKS.slice(0, 1 + Math.round(p * (CRACKS.length - 1))).join('')} stroke="#3A404A" strokeWidth={2.6} fill="none" strokeLinejoin="round" />
+          </Svg>
+          <View
+            style={{
+              position: 'absolute', right: -holeR * 0.5, bottom: hitY - builderBottom - holeR - builderH * 0.02, width: holeR * 1.5, height: holeR * 2,
+              borderRadius: holeR, backgroundColor: '#23272F',
+            }}
+          />
+        </Animated.View>
+      )}
+
       {/* stone chips flying out of the hole (driller) */}
       {drilling &&
-        [[-0.16, -0.18], [0.04, -0.24], [-0.26, -0.06]].map(([dx, dy], i) => (
+        [[0.06, -0.3], [0.2, -0.2], [0.26, 0.02], [0.12, 0.14], [-0.1, -0.26]].map(([dx, dy], i) => (
           <Animated.View
             key={'chip' + i}
             style={{
               position: 'absolute', left: hitX, bottom: hitY,
-              width: builderH * 0.035, height: builderH * 0.028, borderRadius: 1,
-              backgroundColor: i === 1 ? '#C9CED6' : '#7D848F',
-              opacity: hit,
+              width: builderH * (i % 2 ? 0.06 : 0.045), height: builderH * (i % 2 ? 0.05 : 0.036), borderRadius: 1.5,
+              backgroundColor: i % 2 ? '#C9CED6' : '#7D848F',
+              opacity: burst,
               transform: [
                 { translateX: hit.interpolate({ inputRange: [0, 1], outputRange: [dx * builderH, 0] }) },
                 { translateY: hit.interpolate({ inputRange: [0, 1], outputRange: [dy * builderH, 0] }) },
@@ -369,7 +436,7 @@ export default function BuildingFx({ width, height, progress, remSec, upgrade, c
             height: spark,
             borderRadius: spark,
             backgroundColor: i % 2 ? '#FFFFFF' : '#FFD03B',
-            opacity: hit,
+            opacity: work === 'lay' ? 0 : burst,
             transform: [
               { translateX: hit.interpolate({ inputRange: [0, 1], outputRange: [dx * builderH, 0] }) },
               { translateY: hit.interpolate({ inputRange: [0, 1], outputRange: [dy * builderH, 0] }) },
@@ -380,14 +447,13 @@ export default function BuildingFx({ width, height, progress, remSec, upgrade, c
       <Animated.View
         style={{
           position: 'absolute',
-          // (the driller's grit puff is small: it must not hide the bit going into the stone)
-          left: hitX - builderH * (drilling ? 0.1 : 0.2),
-          bottom: rig ? hitY - builderH * (drilling ? 0.03 : 0.08) : builderBottom - builderH * 0.06,
-          width: builderH * (drilling ? 0.2 : 0.5),
-          height: builderH * (drilling ? 0.07 : 0.16),
+          left: hitX - builderH * (work === 'hammer' ? 0.2 : 0.12),
+          bottom: rig ? hitY - builderH * (work === 'hammer' ? 0.08 : 0.06) : builderBottom - builderH * 0.06,
+          width: builderH * (work === 'hammer' ? 0.5 : 0.3),
+          height: builderH * (work === 'hammer' ? 0.16 : 0.12),
           borderRadius: 999,
           backgroundColor: drilling ? 'rgba(190, 196, 204, 0.45)' : 'rgba(214, 196, 160, 0.55)',
-          opacity: hit,
+          opacity: burst,
           transform: [{ scaleX: hit.interpolate({ inputRange: [0, 1], outputRange: [1.4, 0.6] }) }],
         }}
       />
@@ -421,11 +487,12 @@ const styles = StyleSheet.create({
   beamLight: { position: 'absolute', left: 0, right: 0, top: 0, height: 1.5, backgroundColor: 'rgba(255, 214, 150, 0.45)' },
   brick: { backgroundColor: '#C2683C', borderWidth: 1, borderColor: '#6E3419', borderRadius: 1.5 },
   stone: { backgroundColor: '#9AA1AB', borderWidth: 1.5, borderColor: '#4E5560', borderRadius: 3, overflow: 'hidden' },
-  stoneLine: { position: 'absolute', left: 0, right: 0, height: 1.2, backgroundColor: '#5E6570' },
+  brickNew: { backgroundColor: '#DB7A48' },
+  mortar: { position: 'absolute', backgroundColor: '#DAD5C8', borderWidth: 0.8, borderColor: '#8F897C' },
   plank: { flex: 1, backgroundColor: '#C98F4C', borderWidth: 1, borderColor: '#6B3F17', borderRadius: 1 },
   barTrack: { flex: 1, margin: 1, backgroundColor: '#3B2213', borderRadius: 2, overflow: 'hidden' },
-  barFill: { height: '100%', backgroundColor: '#5BE04A' },
+  barFill: { height: '100%', backgroundColor: '#7EEA72' },
   pillRow: { position: 'absolute', left: -70, right: -70, alignItems: 'center' },
   pill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#3A2A20', borderWidth: 1.5, borderColor: '#FFD98A', overflow: 'hidden' },
-  pillTime: { alignSelf: 'stretch', justifyContent: 'center', backgroundColor: '#F59A23' },
+  pillTime: { alignSelf: 'stretch', justifyContent: 'center', backgroundColor: '#C2920C' },
 });

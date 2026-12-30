@@ -1,7 +1,36 @@
 /**
- * Everything gems (💎) can buy, in one place so prices are easy to tune.
- * Gems come from the daily reward and the Trophy Road.
+ * Everything the shop sells, for gems (💎) or for rupees, in one place so prices are easy to tune.
+ * Gems also come from the daily reward and the Trophy Road.
  */
+
+/**
+ * Sold for real money. No payment is connected yet: the shop shows these, but a tap only says
+ * "coming soon" and gives nothing. Once store billing is in, `id` is the store product id, the
+ * price shown must come from the store, and goods are given only after the payment is confirmed.
+ */
+export interface MoneyPack {
+  id: string;
+  kind: 'gems' | 'coins' | 'wood';
+  amount: number;
+  rupees: number;
+  tag?: string;
+}
+
+export const MONEY_PACKS: MoneyPack[] = [
+  { id: 'inr_gems_1', kind: 'gems', amount: 100, rupees: 89 },
+  { id: 'inr_gems_2', kind: 'gems', amount: 260, rupees: 199 },
+  { id: 'inr_gems_3', kind: 'gems', amount: 550, rupees: 399, tag: 'POPULAR' },
+  { id: 'inr_gems_4', kind: 'gems', amount: 1150, rupees: 799 },
+  { id: 'inr_gems_5', kind: 'gems', amount: 2400, rupees: 1599 },
+  { id: 'inr_gems_6', kind: 'gems', amount: 6500, rupees: 3999, tag: 'BEST VALUE' },
+  // a little more than the same rupees would give through gems
+  { id: 'inr_coins_1', kind: 'coins', amount: 2500, rupees: 89 },
+  { id: 'inr_coins_2', kind: 'coins', amount: 6500, rupees: 199 },
+  { id: 'inr_coins_3', kind: 'coins', amount: 14000, rupees: 399, tag: 'BEST VALUE' },
+  { id: 'inr_wood_1', kind: 'wood', amount: 1500, rupees: 89 },
+  { id: 'inr_wood_2', kind: 'wood', amount: 3900, rupees: 199 },
+  { id: 'inr_wood_3', kind: 'wood', amount: 8400, rupees: 399, tag: 'BEST VALUE' },
+];
 
 export interface GemPack {
   id: string;
@@ -12,7 +41,7 @@ export interface GemPack {
   tag?: string;
 }
 
-/** Home gem shop (tap the coin / wood / gem counters). Bigger packs give a little more per gem. */
+/** Coins and wood for gems. Bigger packs give a little more per gem. */
 export const GEM_PACKS: GemPack[] = [
   { id: 'coins_s', kind: 'coins', amount: 200, gems: 10 },
   { id: 'coins_m', kind: 'coins', amount: 550, gems: 25 },

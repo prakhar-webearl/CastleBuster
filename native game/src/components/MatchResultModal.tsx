@@ -4,7 +4,7 @@ import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import { FlatFill } from './FlatFill';
 import { WinBonus } from '../matchmaking/battleExtras';
-import { AMMO_CONFIGS } from '../game/castleLayouts';
+import unitsConfig from '../features/units/unitsConfig.json';
 import { AmmoType, TurnOwner } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { NATIVE_DRIVER } from '../utils/animation';
@@ -15,11 +15,14 @@ import { AppText as Text, GameText } from './GameText';
 interface MatchResultModalProps {
   winner: TurnOwner;
   mvpAmmo?: AmmoType;
+  /** The MVP's part of all the damage the team did, 0-100. */
+  damagePct: number;
   trophyReward: number;
   coinReward: number;
   woodReward: number;
   /** Boss, bonus goal and win streak of this win. */
   bonus?: WinBonus | null;
+  /** Enemy blocks broken. */
   blocksDestroyed: number;
   turns: number;
   onDoubleRewards: () => void;
@@ -36,6 +39,7 @@ const CHECKER_COLS = 6;
 export const MatchResultModal: React.FC<MatchResultModalProps> = ({
   winner,
   mvpAmmo = 'iron_ball',
+  damagePct,
   trophyReward,
   coinReward,
   woodReward,
@@ -57,7 +61,8 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
   const [panelH, setPanelH] = useState(0);
   const [contentH, setContentH] = useState(0);
   const fitScale = panelH > 0 && contentH > 0 ? Math.min(1, (panelH - 8) / contentH) : 1;
-  const mvpCfg = AMMO_CONFIGS[mvpAmmo] || AMMO_CONFIGS.iron_ball;
+  // (the name on the hero's card, not that of the object it throws)
+  const mvpName = (unitsConfig.units as Record<string, { name: string }>)[mvpAmmo]?.name ?? '';
 
   // 3D & Spring Entrance Animations
   const panelSlide = useRef(new Animated.Value(240)).current;
@@ -150,13 +155,13 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
                     <GameText style={styles.mvpWord}>MVP</GameText>
                   </View>
                   <GameText style={styles.mvpUnitName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-                    {mvpCfg.name}
+                    {mvpName}
                   </GameText>
                 </View>
                 <View style={styles.mvpStatsRow}>
                   <View style={[styles.mvpStatPill, width < 700 && { flex: 1.4 }]}>
                     <GameText style={styles.mvpStatLabel}>Damage</GameText>
-                    <GameText style={styles.mvpStatValue}>{Math.min(100, Math.max(35, blocksDestroyed * 14))}%</GameText>
+                    <GameText style={styles.mvpStatValue}>{Math.min(100, Math.max(0, Math.round(damagePct)))}%</GameText>
                   </View>
                   <View style={styles.mvpStatPill}>
                     <GameText style={styles.mvpStatLabel}>Blocks</GameText>
@@ -274,7 +279,7 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
                 activeOpacity={0.85}
               >
                 <FlatFill
-                  colors={doubled ? ['#4ADE80', '#22A34A', '#167A36'] : ['#B84DFF', '#8B2BE2', '#6814B8']}
+                  colors={doubled ? ['#4ADE80', '#48BD6C', '#2F9C50'] : ['#B84DFF', '#8B2BE2', '#6814B8']}
                   style={styles.fillAbs}
                 />
                 {!doubled && (
@@ -564,7 +569,7 @@ const RAW_STYLES = {
   },
   clapIcon: { fontSize: 22 },
   doubleDoneBtn: {
-    backgroundColor: '#16a34a',
+    backgroundColor: '#3DBB69',
     borderColor: '#0A0D14',
   },
   doubleBtnText: {
