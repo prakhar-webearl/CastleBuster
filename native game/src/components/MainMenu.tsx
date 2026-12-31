@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -127,7 +127,7 @@ const CASTLE_HOME_ALWAYS: AmmoType[] = ['sea_queen', 'snail_warrior', 'harpy_war
 /**
  * How a hero gets about on the home page: walk = legs swing (the default); hop = no legs (a tail
  * or tentacles), so it bounces along in hops, squashing as it lands; crawl = the snail: it creeps
- * slowly to and fro over a short stretch instead of crossing the screen; fly = wings: it flies
+ * very slowly across the whole road and back, leaving a wet trail; fly = wings: it flies
  * along above the ground, rising and dipping with each wing beat; glide = a tail: it moves along
  * at the walkers' pace in one piece (no legs to swing), swaying gently as it goes; float = drifts
  * through the air a little above the ground like a jellyfish, rising softly with each slow pulse;
@@ -143,9 +143,14 @@ const HOME_GAIT: Partial<Record<AmmoType, HomeGait>> = {
   harpy_warrior: 'fly',
   snail_warrior: 'crawl',
 };
-/** Share of the road a crawler creeps out over (and back) in one CRAWL_MS loop: very slow. */
-const CRAWL_RANGE = 0.2;
-const CRAWL_MS = 160000;
+/** One crossing of the whole road by a crawler: very slow. Then it stays out of sight while its trail dries. */
+const CRAWL_MS = 410000;
+/** The part of that time it creeps; the rest is for the drying. */
+const CRAWL_MOVE = 0.975;
+const CRAWL_PHASES = Array.from({ length: 961 }, (_, i) => i / 960);
+/** What chance decides about a crossing: the size, width and start of the bends in its line. */
+const CRAWL_DICE = 6;
+const rollCrawl = () => Array.from({ length: CRAWL_DICE * 2 }, () => Math.random());
 
 // ---- Hero cutout rig -------------------------------------------------------
 // The crew sprites are flat, front-facing images. To get any believable motion
@@ -728,9 +733,11 @@ const HERO_WRAP_PX = 56;
 /** Stride length in design px, so the feet keep pace over the full road. */
 const HERO_STRIDE_PX = 30;
 /** Runs the home page's clocks. A part of its own, so that starting and stopping them draws nothing. */
-function HomeLoops({ selectedRig, badgePulse, battlePulse, crawlClock, flutterClock, glowPulse, heroClock, hudEntrance, swell }: { selectedRig: string } & Record<'badgePulse' | 'battlePulse' | 'crawlClock' | 'flutterClock' | 'glowPulse' | 'heroClock' | 'hudEntrance' | 'swell', Animated.Value>) {
+function HomeLoops({ selectedRig, badgePulse, battlePulse, crawlClock, flutterClock, glowPulse, heroClock, hudEntrance, swell, onCrawlTrip }: { selectedRig: string; onCrawlTrip: () => void } & Record<'badgePulse' | 'battlePulse' | 'crawlClock' | 'flutterClock' | 'glowPulse' | 'heroClock' | 'hudEntrance' | 'swell', Animated.Value>) {
   // (the home page goes, for a battle or another player: nothing stays open for the next one)
   useEffect(() => () => useHome.setState({ popup: null, shop: null, shopUp: false }), []);
+  // how far the crawlers are on their crossing (the first one is already on its way, somewhere on the road)
+  const [crawlAt] = useState(() => ({ current: 0.15 + Math.random() * 0.5 }));
   useWhileSeen(() => {
     Animated.spring(hudEntrance, {
       toValue: 1,
@@ -771,12 +778,23 @@ function HomeLoops({ selectedRig, badgePulse, battlePulse, crawlClock, flutterCl
     heroClock.stopAnimation();
     heroClock.setValue(0);
     walkAnim.start();
-    const crawlAnim = Animated.loop(
-      Animated.timing(crawlClock, { toValue: 1, duration: CRAWL_MS, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER })
-    );
-    crawlClock.stopAnimation();
-    crawlClock.setValue(0);
-    crawlAnim.start();
+    // One crossing at a time, there and then back, each on a new line. The line changes while the crawlers
+    // are past the end of the road and the old trail has dried, so the change is never seen. Coming back from a page, they go on from where they were.
+    let crawlSince = 0;
+    const crawl = () => {
+      crawlSince = Date.now();
+      crawlClock.stopAnimation();
+      crawlClock.setValue(crawlAt.current);
+      Animated.timing(crawlClock, {
+        toValue: 1, duration: CRAWL_MS * (1 - crawlAt.current), easing: Easing.linear, useNativeDriver: NATIVE_DRIVER, isInteraction: false,
+      }).start(({ finished }) => {
+        if (!finished) return;
+        crawlAt.current = 0;
+        crawl();
+        onCrawlTrip();
+      });
+    };
+    crawl();
     const flutterAnim = Animated.loop(
       Animated.timing(flutterClock, { toValue: 1, duration: FLUTTER_MS, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER })
     );
@@ -788,14 +806,15 @@ function HomeLoops({ selectedRig, badgePulse, battlePulse, crawlClock, flutterCl
     swellAnim.start();
     return () => {
       walkAnim.stop();
-      crawlAnim.stop();
+      crawlAt.current = Math.min(0.999, crawlAt.current + (Date.now() - crawlSince) / CRAWL_MS);
+      crawlClock.stopAnimation();
       flutterAnim.stop();
       pulseAnim.stop();
       battlePulseAnim.stop();
       glowAnim.stop();
       swellAnim.stop();
     };
-  }, [badgePulse, battlePulse, crawlClock, flutterClock, glowPulse, heroClock, hudEntrance, selectedRig, swell]);
+  }, [badgePulse, battlePulse, crawlClock, flutterClock, glowPulse, heroClock, hudEntrance, crawlAt, onCrawlTrip, selectedRig, swell]);
   return null;
 }
 
@@ -1053,10 +1072,6 @@ const HomePage: React.FC<MainMenuProps> = ({
 
   const heroH = s(64);
   const heroSlotW = s(56);
-  const crewGap = s(6);
-  // The crew patrols the fortress platform and never walks past its rim, which
-  // keeps every hero clear of the screen edge and of the bottom buttons.
-  const crewReach = Math.max(s(120), Math.min(s(172), width / 2 - s(160)));
 
   // Walk cycle for the cutout rig: the whole crew marches along the fortress
   // platform in one direction, evenly spaced, then wraps back to the left rim.
@@ -1081,254 +1096,255 @@ const HomePage: React.FC<MainMenuProps> = ({
   // Jungle home (painted dock): the crew walk in one row on the planks, like the reference,
   // instead of three depth lanes (the back lanes would stand in the water behind the dock).
   const flatDock = selectedRig === 'castle' && !!HOME_PAINTED_DOCKS[arenaTheme ?? (ARENA_PRESETS.find((a) => a.id === selectedArenaId) ?? ARENA_PRESETS[0])?.theme ?? ''];
-  const heroMotions = useMemo(() => {
-    return activePatrolOrder.map((id, i) => {
-      // Every other hero walks to the left. Own place in its half: an equal share of the road each.
-      const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
-      const offset = Math.floor(i / 2) / Math.ceil(activePatrolOrder.length / 2);
-      // Front lane to the right, back lane (a bit higher and smaller) to the left, so both show
-      // when they pass. The painted dock's planks are narrow, so its lanes are closer together.
-      const laneOffset = dir === 1 ? (flatDock ? s(3) : 0) : -s(flatDock ? 7 : 13);
-      const scuttle = HOME_GAIT[id] === 'scuttle';
-      const bobAmt = scuttle ? s(0.7) : s(1.6);
-      const gliding = HOME_GAIT[id] === 'glide';
-      const liftAmt = gliding ? 0 : scuttle ? s(1.4) : s(2.6);
-      // Short chibi legs (castle crew) swing less, or the feet slide out of the sprite.
-      const swingDeg = gliding ? 0 : scuttle ? 7 : SLICE_RIGS[id]?.hip ? 11 : 15;
-      // (a glider is one piece: turning its upper half alone would tear it from the tail)
-      const swayDeg = gliding ? 0 : scuttle ? 0.6 : 1.8;
-      const sideLeanDeg = gliding ? 0 : scuttle ? 0.5 : 2;
+  // the crawlers' crossing: its line is picked anew each time, and every second one goes back the other way
+  const [crawlTrip, setCrawlTrip] = useState(() => ({ dice: rollCrawl(), back: Math.random() < 0.5 }));
+  const newCrawlTrip = useCallback(() => setCrawlTrip((c) => ({ dice: rollCrawl(), back: !c.back })), []);
+  const motionOf = useCallback((id: AmmoType, i: number, trip: { dice: number[]; back: boolean } | null) => {
+    // Every other hero walks to the left. Own place in its half: an equal share of the road each.
+    const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
+    const offset = Math.floor(i / 2) / Math.ceil(activePatrolOrder.length / 2);
+    // Front lane to the right, back lane (a bit higher and smaller) to the left, so both show
+    // when they pass. The painted dock's planks are narrow, so its lanes are closer together.
+    const laneOffset = dir === 1 ? (flatDock ? s(3) : 0) : -s(flatDock ? 7 : 13);
+    const scuttle = HOME_GAIT[id] === 'scuttle';
+    const bobAmt = scuttle ? s(0.7) : s(1.6);
+    const gliding = HOME_GAIT[id] === 'glide';
+    const liftAmt = gliding ? 0 : scuttle ? s(1.4) : s(2.6);
+    // Short chibi legs (castle crew) swing less, or the feet slide out of the sprite.
+    const swingDeg = gliding ? 0 : scuttle ? 7 : SLICE_RIGS[id]?.hip ? 11 : 15;
+    // (a glider is one piece: turning its upper half alone would tear it from the tail)
+    const swayDeg = gliding ? 0 : scuttle ? 0.6 : 1.8;
+    const sideLeanDeg = gliding ? 0 : scuttle ? 0.5 : 2;
 
-      const span = width + s(HERO_WRAP_PX) * 2;
-      const strides = Math.max(6, Math.round(span / s(HERO_STRIDE_PX)));
-      const gait: HomeGait = HOME_GAIT[id] ?? 'walk';
-      const hops = Math.max(6, Math.round(span / s(46)));
-      const hopH = s(10);
-      // the snail keeps to the edge of the walk (front lane, near the screen's side), on land:
-      // the back lane sits by the water's edge, so it never goes there
-      const crawlers = activePatrolOrder.filter((h) => HOME_GAIT[h] === 'crawl');
-      const crawlSide: 1 | -1 = crawlers.indexOf(id) % 2 === 0 ? 1 : -1;
-      const crawlHome = crawlSide * (width / 2 - s(48));
-      const crawlLane = flatDock ? s(3) : 0;
+    const span = width + s(HERO_WRAP_PX) * 2;
+    const strides = Math.max(6, Math.round(span / s(HERO_STRIDE_PX)));
+    const gait: HomeGait = HOME_GAIT[id] ?? 'walk';
+    const hops = Math.max(6, Math.round(span / s(46)));
+    const hopH = s(10);
+    // the snails creep over the whole road in the front lane, one from each end; `crawlSide` = the end
+    // this crossing starts from (1 = right)
+    const crawlers = activePatrolOrder.filter((h) => HOME_GAIT[h] === 'crawl');
+    const crawlNo = Math.max(0, crawlers.indexOf(id));
+    const crawlSide: 1 | -1 = (crawlNo % 2 === 0) !== !!trip?.back ? 1 : -1;
+    const crawlLane = flatDock ? s(3) : 0;
+    const crept = (t: number) => Math.min(1, t / CRAWL_MOVE) * span;
 
-      // it does not creep in a straight line: it wanders up and down the planks, in uneven bends.
-      // The hero and its wet trail follow this same line (`d` = how far it is from its home)
-      const crawlLen = span * CRAWL_RANGE;
-      const crawlWave = (d: number) => {
-        const k = d / s(1);
-        const calm = Math.min(1, k / 14); // starts level at its home
-        return calm * (s(2.7) * Math.sin(k / 8.5 + crawlSide) + s(1.5) * Math.sin(k / 4.9 + 2 * crawlSide));
-      };
+    // it does not creep in a straight line: it wanders up and down the planks, in uneven bends.
+    // The hero and its wet trail follow this same line (`d` = how far it has come)
+    const roll = (n: number, from: number, to: number) => from + (to - from) * (trip?.dice[crawlNo * CRAWL_DICE + n] ?? 0.5);
+    const bigH = s(roll(0, 2, 3.2));
+    const bigW = roll(1, 7, 12);
+    const bigAt = roll(2, 0, TAU);
+    const smallH = s(roll(3, 0.8, 1.6));
+    const smallW = roll(4, 3.8, 5.8);
+    const smallAt = roll(5, 0, TAU);
+    const crawlWave = (d: number) => bigH * Math.sin(d / s(bigW) + bigAt) + smallH * Math.sin(d / s(smallW) + smallAt);
 
-      const pose = (t: number) => {
-        if (gait === 'crawl') {
-          // creeps to and fro (smooth turns at the ends), its shell pulsing slowly as it slides
-          // (t runs on the crawlers' own slow clock)
-          const u = (t + offset * 0.5) * TAU;
-          const pulse = Math.sin(u * 40);
-          const crept = (1 - Math.cos(u)) * crawlLen * 0.5;
-          return {
-            pos: crawlHome - crawlSide * crept,
-            arc: crawlLane + crawlWave(crept),
-            bodyBob: 0,
-            bodyLean: 0,
-            bodySway: 0,
-            legLAngle: 0,
-            legLLift: 0,
-            legRAngle: 0,
-            legRLift: 0,
-            dust: 0,
-            shadow: 1,
-            facing: (Math.sin(u) >= 0 ? -1 : 1) * crawlSide,
-            fade: 1,
-            squash: 1 - 0.035 * pulse,
-            wing: 0,
-          };
-        }
-        if (gait === 'fly') {
-          // flies along above the road: wing beats lift it (a quick rise, a slower sink), it
-          // leans into the flight and its shadow stays on the ground, small and faint
-          const drift0 = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
-          const d0 = (((t + offset + drift0) % 1) + 1) % 1;
-          const pos = (d0 - 0.5) * span * dir;
-          // wing beats: each downstroke lifts the body a little
-          const beat = (t * WING_BEATS + i * 0.3) * TAU;
-          const flap = Math.sin(beat);
-          const glide = Math.sin((t * 3 + i * 0.21) * TAU);
-          return {
-            pos,
-            arc: laneOffset,
-            bodyBob: -s(32) - s(5) * glide - s(3) * Math.sin(beat - Math.PI / 2),
-            wing: 4 + 16 * flap,
-            bodyLean: 0,
-            bodySway: 0,
-            legLAngle: 0,
-            legLLift: 0,
-            legRAngle: 0,
-            legRLift: 0,
-            dust: 0,
-            shadow: 0.55 + 0.05 * glide,
-            facing: dir,
-            fade: Math.abs(pos) > width / 2 + s(HERO_WRAP_PX - 8) ? 0 : 1,
-            squash: 1 + 0.02 * Math.cos(beat),
-          };
-        }
-        if (gait === 'float') {
-          // hovers along like a jellyfish: no hops, a smooth drift with a slow pulse (it
-          // squeezes, rises a little, then eases down) and a gentle sway
-          const drift0 = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
-          const d0 = (((t + offset + drift0) % 1) + 1) % 1;
-          const pos = (d0 - 0.5) * span * dir;
-          const pulseA = (t * 20 + i * 0.4) * TAU;
-          const pulse = Math.sin(pulseA);
-          return {
-            pos,
-            arc: laneOffset,
-            bodyBob: -s(18) - s(4) * pulse - s(2) * Math.sin((t * 3 + i * 0.2) * TAU),
-            bodyLean: 0,
-            bodySway: 0,
-            legLAngle: 0,
-            legLLift: 0,
-            legRAngle: 0,
-            legRLift: 0,
-            dust: 0,
-            shadow: 0.6,
-            facing: dir,
-            fade: Math.abs(pos) > width / 2 + s(HERO_WRAP_PX - 8) ? 0 : 1,
-            squash: 1 + 0.035 * Math.cos(pulseA),
-            wing: 0,
-          };
-        }
-        if (gait === 'hop') {
-          // bounces along: crouch, spring up and forward, land; no legs to swing
-          const drift0 = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
-          const d0 = (((t + offset + drift0) % 1) + 1) % 1;
-          const hp = d0 * hops;
-          const k = Math.floor(hp);
-          const f = hp - k;
-          const CROUCH = 0.28;
-          const airK = f < CROUCH ? 0 : (f - CROUCH) / (1 - CROUCH);
-          const ease = airK * airK * (3 - 2 * airK);
-          const pos = ((k + ease) / hops - 0.5) * span * dir;
-          const air = Math.sin(Math.PI * airK);
-          return {
-            pos,
-            arc: laneOffset,
-            bodyBob: -hopH * air,
-            bodyLean: 0,
-            bodySway: 0,
-            legLAngle: 0,
-            legLLift: 0,
-            legRAngle: 0,
-            legRLift: 0,
-            dust: f < CROUCH ? Math.sin((Math.PI * f) / CROUCH) : 0,
-            shadow: 1 - 0.3 * air,
-            facing: dir,
-            fade: Math.abs(pos) > width / 2 + s(HERO_WRAP_PX - 8) ? 0 : 1,
-            squash: f < CROUCH ? 1 - 0.13 * Math.sin((Math.PI * f) / CROUCH) : 1 + 0.06 * air,
-            wing: 0,
-          };
-        }
-        const drift = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
-        const dist = (((t + offset + drift) % 1) + 1) % 1;
-        const amp = 1;
-        // Heroes are absolutely placed at the lineup centre, so x is the absolute offset.
-        const pos = (dist - 0.5) * span * dir;
-
-        // Gait is driven by distance walked, so the feet keep pace with the body.
-        // (a scorpion takes twice the steps: short quick skitters)
-        const stepPhase = dist * strides * (scuttle ? 2 : 1) * TAU;
-        const sinStep = Math.sin(stepPhase) * amp;
-        const cosStep = Math.cos(stepPhase) * amp;
-        const rise = bobAmt * Math.abs(sinStep);
-        const liftL = Math.max(0, sinStep);
-        const liftR = Math.max(0, -sinStep);
-
+    const pose = (t: number) => {
+      if (gait === 'crawl') {
+        // creeps along at one slow, even pace, its shell pulsing as it slides
+        // (t runs on the crawlers' own slow clock)
+        const pulse = Math.sin(t * 100 * TAU);
+        return {
+          pos: crawlSide * (span / 2 - crept(t)),
+          arc: crawlLane + crawlWave(crept(t)),
+          bodyBob: 0,
+          bodyLean: 0,
+          bodySway: 0,
+          legLAngle: 0,
+          legLLift: 0,
+          legRAngle: 0,
+          legRLift: 0,
+          dust: 0,
+          shadow: 1,
+          facing: -crawlSide,
+          fade: 1,
+          squash: 1 - 0.035 * pulse,
+          wing: 0,
+        };
+      }
+      if (gait === 'fly') {
+        // flies along above the road: wing beats lift it (a quick rise, a slower sink), it
+        // leans into the flight and its shadow stays on the ground, small and faint
+        const drift0 = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
+        const d0 = (((t + offset + drift0) % 1) + 1) % 1;
+        const pos = (d0 - 0.5) * span * dir;
+        // wing beats: each downstroke lifts the body a little
+        const beat = (t * WING_BEATS + i * 0.3) * TAU;
+        const flap = Math.sin(beat);
+        const glide = Math.sin((t * 3 + i * 0.21) * TAU);
         return {
           pos,
-          // Flat on the road: the old upward arc at the ends lifted heroes off the ground.
           arc: laneOffset,
-          bodyBob: -rise,
-          // Lean into the walk; the mirror flips it for the walk back.
-          bodyLean: sideLeanDeg * amp,
-          bodySway: swayDeg * sinStep,
-          legLAngle: swingDeg * cosStep,
-          legLLift: -liftAmt * liftL + rise * (1 - liftL),
-          legRAngle: -swingDeg * cosStep,
-          legRLift: -liftAmt * liftR + rise * (1 - liftR),
-          dust: Math.pow(Math.abs(cosStep), 12),
-          shadow: 1 - 0.07 * Math.abs(sinStep),
+          bodyBob: -s(32) - s(5) * glide - s(3) * Math.sin(beat - Math.PI / 2),
+          wing: 4 + 16 * flap,
+          bodyLean: 0,
+          bodySway: 0,
+          legLAngle: 0,
+          legLLift: 0,
+          legRAngle: 0,
+          legRLift: 0,
+          dust: 0,
+          shadow: 0.55 + 0.05 * glide,
           facing: dir,
-          // (hidden while it jumps from one end back to the other, off screen)
           fade: Math.abs(pos) > width / 2 + s(HERO_WRAP_PX - 8) ? 0 : 1,
-          squash: 1,
-          // the scorpion's tail: a slow sway with a quick twitch now and then
-          wing: scuttle
-            ? 5 * Math.sin((t * 7 + i * 0.3) * TAU) + 3 * Math.pow(Math.sin((t * 4 + i * 0.5) * TAU), 9)
-            : 0,
+          squash: 1 + 0.02 * Math.cos(beat),
         };
-      };
+      }
+      if (gait === 'float') {
+        // hovers along like a jellyfish: no hops, a smooth drift with a slow pulse (it
+        // squeezes, rises a little, then eases down) and a gentle sway
+        const drift0 = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
+        const d0 = (((t + offset + drift0) % 1) + 1) % 1;
+        const pos = (d0 - 0.5) * span * dir;
+        const pulseA = (t * 20 + i * 0.4) * TAU;
+        const pulse = Math.sin(pulseA);
+        return {
+          pos,
+          arc: laneOffset,
+          bodyBob: -s(18) - s(4) * pulse - s(2) * Math.sin((t * 3 + i * 0.2) * TAU),
+          bodyLean: 0,
+          bodySway: 0,
+          legLAngle: 0,
+          legLLift: 0,
+          legRAngle: 0,
+          legRLift: 0,
+          dust: 0,
+          shadow: 0.6,
+          facing: dir,
+          fade: Math.abs(pos) > width / 2 + s(HERO_WRAP_PX - 8) ? 0 : 1,
+          squash: 1 + 0.035 * Math.cos(pulseA),
+          wing: 0,
+        };
+      }
+      if (gait === 'hop') {
+        // bounces along: crouch, spring up and forward, land; no legs to swing
+        const drift0 = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
+        const d0 = (((t + offset + drift0) % 1) + 1) % 1;
+        const hp = d0 * hops;
+        const k = Math.floor(hp);
+        const f = hp - k;
+        const CROUCH = 0.28;
+        const airK = f < CROUCH ? 0 : (f - CROUCH) / (1 - CROUCH);
+        const ease = airK * airK * (3 - 2 * airK);
+        const pos = ((k + ease) / hops - 0.5) * span * dir;
+        const air = Math.sin(Math.PI * airK);
+        return {
+          pos,
+          arc: laneOffset,
+          bodyBob: -hopH * air,
+          bodyLean: 0,
+          bodySway: 0,
+          legLAngle: 0,
+          legLLift: 0,
+          legRAngle: 0,
+          legRLift: 0,
+          dust: f < CROUCH ? Math.sin((Math.PI * f) / CROUCH) : 0,
+          shadow: 1 - 0.3 * air,
+          facing: dir,
+          fade: Math.abs(pos) > width / 2 + s(HERO_WRAP_PX - 8) ? 0 : 1,
+          squash: f < CROUCH ? 1 - 0.13 * Math.sin((Math.PI * f) / CROUCH) : 1 + 0.06 * air,
+          wing: 0,
+        };
+      }
+      const drift = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
+      const dist = (((t + offset + drift) % 1) + 1) % 1;
+      const amp = 1;
+      // Heroes are absolutely placed at the lineup centre, so x is the absolute offset.
+      const pos = (dist - 0.5) * span * dir;
 
-      const frames = PHASE_RANGE.map((t) => pose(t));
-      const num = (fn: (f: ReturnType<typeof pose>) => number) => frames.map(fn);
-      const deg = (fn: (f: ReturnType<typeof pose>) => number) =>
-        frames.map((f) => `${fn(f).toFixed(2)}deg`);
-      // (what never changes is a plain value: every animated one costs the phone work on every frame)
-      const interp = (outputRange: any[]) =>
-        outputRange.every((v) => v === outputRange[0])
-          ? outputRange[0]
-          : (gait === 'crawl' ? crawlClock : heroClock).interpolate({ inputRange: PHASE_RANGE, outputRange });
+      // Gait is driven by distance walked, so the feet keep pace with the body.
+      // (a scorpion takes twice the steps: short quick skitters)
+      const stepPhase = dist * strides * (scuttle ? 2 : 1) * TAU;
+      const sinStep = Math.sin(stepPhase) * amp;
+      const cosStep = Math.cos(stepPhase) * amp;
+      const rise = bobAmt * Math.abs(sinStep);
+      const liftL = Math.max(0, sinStep);
+      const liftR = Math.max(0, -sinStep);
 
       return {
-        id,
-        patrolX: interp(num((f) => f.pos)),
-        patrolY: interp(num((f) => f.arc)),
-        opacity: interp(num((f) => f.fade)),
-        bodyBob: interp(num((f) => f.bodyBob)),
-        bodyLean: interp(deg((f) => f.bodyLean)),
-        bodySway: interp(deg((f) => f.bodySway)),
-        legLRotate: interp(deg((f) => f.legLAngle)),
-        legLLift: interp(num((f) => f.legLLift)),
-        legRRotate: interp(deg((f) => f.legRAngle)),
-        legRLift: interp(num((f) => f.legRLift)),
-        facing: interp(num((f) => f.facing)),
-        squash: interp(num((f) => f.squash)),
-        wing: interp(deg((f) => f.wing)),
-        wingR: interp(deg((f) => -f.wing)),
-        depth: gait === 'crawl' ? (flatDock ? s(3) : 0) : laneOffset,
-        dir,
-        // the snail creeps: its power follows it at its own slow pace
-        paceK: gait === 'crawl' ? 0 : 1,
-        // the wet trail it leaves: from its home at the edge out to the furthest it has crept
-        // (grows on the way out, stays on the way back, then dries off before the next trip)
-        trail: gait === 'crawl'
-          ? {
-              home: crawlHome,
-              side: crawlSide,
-              len: crawlLen,
-              // the bends of the line, as points from the left end to the right one
-              line: Array.from({ length: Math.ceil(crawlLen / s(1.5)) + 1 }, (_, k, n = Math.ceil(crawlLen / s(1.5))) => {
-                const x = (k / n) * crawlLen;
-                return { x, y: crawlWave(crawlSide === 1 ? crawlLen - x : x) };
-              }),
-              // how far the part not crept over yet is pushed out of sight, and the line held in place
-              ...(() => {
-                const hidden = PHASE_RANGE.map((t) => {
-                  const u = (((t + offset * 0.5) % 1) + 1) % 1;
-                  return u < 0.5 ? (crawlSide * crawlLen * (1 + Math.cos(u * TAU))) / 2 : 0;
-                });
-                return { cover: interp(hidden), hold: interp(hidden.map((v) => -v)) };
-              })(),
-              wet: interp(PHASE_RANGE.map((t) => {
-                const u = (((t + offset * 0.5) % 1) + 1) % 1;
-                return u < 0.85 ? 0.85 : 0.85 * (1 - (u - 0.85) / 0.15);
-              })),
-            }
-          : null,
-        bodyScale: HERO_BODY_SCALE[i % HERO_BODY_SCALE.length] * (dir === 1 ? 1 : 0.94),
+        pos,
+        // Flat on the road: the old upward arc at the ends lifted heroes off the ground.
+        arc: laneOffset,
+        bodyBob: -rise,
+        // Lean into the walk; the mirror flips it for the walk back.
+        bodyLean: sideLeanDeg * amp,
+        bodySway: swayDeg * sinStep,
+        legLAngle: swingDeg * cosStep,
+        legLLift: -liftAmt * liftL + rise * (1 - liftL),
+        legRAngle: -swingDeg * cosStep,
+        legRLift: -liftAmt * liftR + rise * (1 - liftR),
+        dust: Math.pow(Math.abs(cosStep), 12),
+        shadow: 1 - 0.07 * Math.abs(sinStep),
+        facing: dir,
+        // (hidden while it jumps from one end back to the other, off screen)
+        fade: Math.abs(pos) > width / 2 + s(HERO_WRAP_PX - 8) ? 0 : 1,
+        squash: 1,
+        // the scorpion's tail: a slow sway with a quick twitch now and then
+        wing: scuttle
+          ? 5 * Math.sin((t * 7 + i * 0.3) * TAU) + 3 * Math.pow(Math.sin((t * 4 + i * 0.5) * TAU), 9)
+          : 0,
       };
-    });
-  }, [activePatrolOrder, crawlClock, crewGap, crewReach, flatDock, heroClock, heroSlotW, s, width]);
+    };
+
+    const phases = gait === 'crawl' ? CRAWL_PHASES : PHASE_RANGE;
+    const frames = phases.map((t) => pose(t));
+    const num = (fn: (f: ReturnType<typeof pose>) => number) => frames.map(fn);
+    const deg = (fn: (f: ReturnType<typeof pose>) => number) =>
+      frames.map((f) => `${fn(f).toFixed(2)}deg`);
+    // (what never changes is a plain value: every animated one costs the phone work on every frame)
+    const interp = (outputRange: any[]) =>
+      outputRange.every((v) => v === outputRange[0])
+        ? outputRange[0]
+        : (gait === 'crawl' ? crawlClock : heroClock).interpolate({ inputRange: phases, outputRange });
+
+    return {
+      id,
+      patrolX: interp(num((f) => f.pos)),
+      patrolY: interp(num((f) => f.arc)),
+      opacity: interp(num((f) => f.fade)),
+      bodyBob: interp(num((f) => f.bodyBob)),
+      bodyLean: interp(deg((f) => f.bodyLean)),
+      bodySway: interp(deg((f) => f.bodySway)),
+      legLRotate: interp(deg((f) => f.legLAngle)),
+      legLLift: interp(num((f) => f.legLLift)),
+      legRRotate: interp(deg((f) => f.legRAngle)),
+      legRLift: interp(num((f) => f.legRLift)),
+      facing: interp(num((f) => f.facing)),
+      squash: interp(num((f) => f.squash)),
+      wing: interp(deg((f) => f.wing)),
+      wingR: interp(deg((f) => -f.wing)),
+      depth: gait === 'crawl' ? (flatDock ? s(3) : 0) : laneOffset,
+      dir: gait === 'crawl' ? (crawlSide === 1 ? -1 as const : 1 as const) : dir,
+      // the snail creeps: its power follows it at its own slow pace
+      paceK: gait === 'crawl' ? 0 : 1,
+      // the wet trail behind it, over the whole road; it dries once the snail is out of sight
+      trail: gait === 'crawl'
+        ? {
+            len: span,
+            // the bends of the line, as points from the left end to the right one
+            line: Array.from({ length: Math.ceil(span / s(1.5)) + 1 }, (_, k, n = Math.ceil(span / s(1.5))) => {
+              const x = (k / n) * span;
+              return { x, y: crawlWave(crawlSide === 1 ? span - x : x) };
+            }),
+            // how far the part not crept over yet is pushed out of sight, and the line held in place
+            cover: crawlClock.interpolate({ inputRange: [0, CRAWL_MOVE, 1], outputRange: [crawlSide * span, 0, 0] }),
+            hold: crawlClock.interpolate({ inputRange: [0, CRAWL_MOVE, 1], outputRange: [-crawlSide * span, 0, 0] }),
+            wet: crawlClock.interpolate({ inputRange: [0, CRAWL_MOVE, 0.998, 1], outputRange: [0.85, 0.85, 0, 0] }),
+          }
+        : null,
+      bodyScale: HERO_BODY_SCALE[i % HERO_BODY_SCALE.length] * (dir === 1 ? 1 : 0.94),
+    };
+  }, [activePatrolOrder, crawlClock, flatDock, heroClock, s, width]);
+  const walkerMotions = useMemo(
+    () => activePatrolOrder.map((id, i) => (HOME_GAIT[id] === 'crawl' ? null : motionOf(id, i, null))),
+    [activePatrolOrder, motionOf],
+  );
+  // (a new crossing works out the crawlers only)
+  const heroMotions = useMemo(
+    () => walkerMotions.map((m, i) => m ?? motionOf(activePatrolOrder[i], i, crawlTrip)),
+    [activePatrolOrder, crawlTrip, motionOf, walkerMotions],
+  );
 
 
   const topSlideY = hudEntrance.interpolate({ inputRange: [0, 1], outputRange: [-28, 0] });
@@ -1489,7 +1505,7 @@ const HomePage: React.FC<MainMenuProps> = ({
       style={styles.outerRoot}
       onLayout={(e) => setRootSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
-      <HomeLoops selectedRig={selectedRig} {...{ badgePulse, battlePulse, crawlClock, flutterClock, glowPulse, heroClock, hudEntrance, swell }} />
+      <HomeLoops selectedRig={selectedRig} onCrawlTrip={newCrawlTrip} {...{ badgePulse, battlePulse, crawlClock, flutterClock, glowPulse, heroClock, hudEntrance, swell }} />
       <Image
         source={painted.src}
         style={styles.bgImage}
@@ -1792,14 +1808,13 @@ const HomePage: React.FC<MainMenuProps> = ({
             {heroMotions.map((motion) => {
               const tr = motion.trail;
               if (!tr) return null;
-              // the strip runs from the crawler's home (at the screen edge) inwards
-              const left = width / 2 + (tr.side === 1 ? tr.home - tr.len : tr.home);
+              const left = (width - tr.len) / 2;
               const h = s(18);
               const path = (from: number, to: number, dy = 0) => {
                 const part = tr.line.slice(Math.floor(from * (tr.line.length - 1)), Math.ceil(to * (tr.line.length - 1)) + 1);
                 return 'M' + part.map((p) => `${p.x.toFixed(1)},${(h / 2 + p.y + dy).toFixed(1)}`).join(' L');
               };
-              const whole = path(0.02, 0.98); // (room for the round ends)
+              const whole = path(0, 1);
               return (
                 // a window that opens along the line as the crawler goes: the bends keep their shape
                 <Animated.View
@@ -1816,8 +1831,8 @@ const HomePage: React.FC<MainMenuProps> = ({
                       <Path d={whole} stroke="rgba(240,249,255,0.3)" strokeWidth={s(5)} strokeLinecap="round" strokeLinejoin="round" fill="none" />
                       <Path d={whole} stroke="rgba(186,230,253,0.45)" strokeWidth={s(3.4)} strokeLinecap="round" strokeLinejoin="round" fill="none" />
                       {/* glints of light on the wet line */}
-                      {[[0.08, 0.13], [0.27, 0.3], [0.44, 0.5], [0.66, 0.69], [0.83, 0.88]].map(([a, b]) => (
-                        <Path key={a} d={path(a, b, -s(0.7))} stroke="rgba(255,255,255,0.85)" strokeWidth={s(1.1)} strokeLinecap="round" fill="none" />
+                      {Array.from({ length: 22 }, (_, k) => (k + 0.25 + 0.4 * Math.abs(Math.sin(k * 7))) / 22).map((a, k) => (
+                        <Path key={k} d={path(a, a + (k % 3 === 0 ? 0.012 : 0.006), -s(0.7))} stroke="rgba(255,255,255,0.85)" strokeWidth={s(1.1)} strokeLinecap="round" fill="none" />
                       ))}
                     </Svg>
                   </Animated.View>
