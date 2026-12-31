@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, ImageBackground, Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { BATTLE_POWERS_ON, GEM_PACKS, GemPack, MONEY_PACKS, MoneyPack, POWER_PACKS, PowerPack } from '../features/economy/gemShop';
@@ -245,9 +245,10 @@ const ShopPage: React.FC<PageProps> = ({ tab, setTab, soon, setSoon, gems, power
 
   return (
     <View ref={root} collapsable={false} style={styles.root}>
-      <ImageBackground source={require('../../assets/backgrounds/home_bg_lava_dock.webp')} style={StyleSheet.absoluteFill} resizeMode="cover" blurRadius={3}>
+      <View style={StyleSheet.absoluteFill}>
+        <Image source={require('../../assets/backgrounds/home_bg_lava_dock.webp')} style={StyleSheet.absoluteFill} resizeMode="cover" blurRadius={3} />
         <LinearGradient colors={['rgba(33, 42, 86, 0.72)', 'rgba(19, 25, 58, 0.9)']} style={StyleSheet.absoluteFill} />
-      </ImageBackground>
+      </View>
 
       <View style={styles.topBar}>
         <Image source={ICON_IMAGES.bonusChest} style={styles.titleIcon} resizeMode="contain" />

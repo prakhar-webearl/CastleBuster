@@ -278,6 +278,7 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const [toast, setToast] = useState<string | null>(null);
   const [popScale] = useState(() => new Animated.Value(1));
   const [rigBoxSel, setRigBoxSel] = useState<number | null>(null);
+  const [rigBuildTarget, setRigBuildTarget] = useState<number | null>(null);
 
   // Pop-in squash-and-stretch animation whenever castle blocks change
   useEffect(() => {
@@ -416,6 +417,8 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const ghostCells = buildOpts.open.filter((c) => c < 5 || !rigBusy(c - 5));
   // Slots the base is still too weak for: shown locked, a tap says what to do first.
   const weakCells = buildOpts.blocked.map((b) => b.cell);
+  const lockedArenaCells = getRigBuildCells(warRigBoxes).filter((c) => !ghostCells.includes(c) && !weakCells.includes(c));
+  const lockedGhosts = [...weakCells, ...lockedArenaCells];
   const weakReason = (cell: number) => buildOpts.blocked.find((b) => b.cell === cell)?.reason ?? '';
   const rigBuilding = rigBuildViews(rigBuild, nowMs);
   // the art keeps a piece's old level until its upgrade is done
@@ -662,9 +665,9 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
   const showRigOnRoad = tab !== 'rigs' && selectedRig !== 'castle';
   const rigFitW = getWarRigFitWidth(
     warRigBoxes,
-    s(560),
-    Math.max(s(160), screenH - roadTrackFromBottom - s(14)),
-    [...ghostCells, ...weakCells],
+    Math.min(screenW * 0.78, s(700)),
+    Math.max(s(180), screenH - roadTrackFromBottom - s(16)),
+    [...ghostCells, ...lockedGhosts],
     Object.keys(rigBuilding).map(Number)
   );
 
@@ -1271,34 +1274,149 @@ export const CastleBuilder: React.FC<CastleBuilderProps> = ({
               selectedIndex={rigBoxSel}
               onPressBox={(i) => setRigBoxSel((cur) => (cur === getRigSeatOwnerCell(i) ? null : getRigSeatOwnerCell(i)))}
               building={rigBuilding}
-              ghostCells={[...ghostCells, ...weakCells]}
-              lockedGhosts={weakCells}
+              ghostCells={[...ghostCells, ...lockedGhosts]}
+              lockedGhosts={lockedGhosts}
               waitingGhosts={ghostCells.filter((cell) => {
                 const cost = getRigBuildCost(warRigBoxes, cell);
                 return rigBuilderBusy || coins < cost.coins || wood < cost.wood;
               })}
-              onPressGhost={(cell) => addRigBox(cell)}
+              onPressGhost={(cell) => setRigBuildTarget(cell)}
             />
           </Animated.View>
         </View>
       )}
       {showRigOnRoad && (
-        <>
-          <View style={styles.rigInfoChip} pointerEvents="none">
-            <GameText style={styles.rigPreviewTitle}>War Tanker</GameText>
-            <Text style={styles.rigPreviewSub}>
-              {boxCount}/{MAX_RIG_BOXES} BOXES  •  +{rigArmor}% ARMOR
-            </Text>
-            <Text style={[styles.rigPreviewSub, styles.rigPreviewHint]}>
-              {rigBuildHint}
-            </Text>
-          </View>
-          {/* (on a narrow phone it gets a little slimmer, clear of the Building / Upgrading tabs) */}
-          <View style={[styles.rigActionDock, { width: Math.min(s(240), screenW / 2 - s(192)) }]} pointerEvents="box-none">
-            {renderRigActions(true)}
-          </View>
-        </>
+        <View style={styles.rigInfoChip} pointerEvents="none">
+          <GameText style={styles.rigPreviewTitle}>War Tanker</GameText>
+          <Text style={styles.rigPreviewSub}>
+            {boxCount}/{MAX_RIG_BOXES} BOXES  •  +{rigArmor}% ARMOR
+          </Text>
+          <Text style={[styles.rigPreviewSub, styles.rigPreviewHint]}>
+            {rigBuildHint}
+          </Text>
+        </View>
       )}
+      {/* Mad Max War Rig: Build popup (matches Castle Builder) */}
+      {(() => {
+        const cell = rigBuildTarget;
+        const cost = cell !== null ? getRigBuildCost(warRigBoxes, cell) : null;
+        const baseLock = cell !== null && weakCells.includes(cell);
+        const arenaLock = cell !== null && lockedArenaCells.includes(cell);
+        const isLocked = baseLock || arenaLock;
+        const needGems = rigBuilderBusy ? Math.max(1, Math.ceil(rigLeftSec / 60)) : 0;
+        const canBuild = cell !== null && !isLocked && !!cost && (rigBuilderBusy ? gems >= needGems : coins >= cost.coins && wood >= cost.wood);
+        return (
+          <BlockPopup
+            visible={showRigOnRoad && cell !== null}
+            title="Build"
+            tileContain
+            onClose={() => setRigBuildTarget(null)}
+            builderImg={BUILDER_PORTRAIT_MADMAX}
+            builderTag={rigBuilderBusy ? rigBusyTime : 'FREE'}
+            name={cell !== null ? boxLabel(cell) : ''}
+            statLabel="ARMOR"
+            statValue={`+${rigArmor}%`}
+            statGain={`+${RIG_BOX_ARMOR_PCT.wood ?? 5}%`}
+            levelText="NEW → LV 1"
+            fromImg={null}
+            toImg={null}
+            timeText={formatBuildTime(buildSeconds(arenaIndex, cell !== null && (isRigWingCell(cell) || isRigTowerCell(cell) || isRigTowerTopCell(cell)) ? BUILD_WEIGHT.rigWingOrTower : BUILD_WEIGHT.rigBox))}
+            coins={cost?.coins}
+            wood={cost?.wood}
+            haveCoins={coins}
+            haveWood={wood}
+            haveGems={gems}
+            buttonLabel={isLocked ? (arenaLock && addArena !== null ? `🔒 ${mmLabel(addArena)}` : 'Locked') : rigBuilderBusy ? 'Finish Now' : 'Build'}
+            buttonGems={rigBuilderBusy && !isLocked ? needGems : undefined}
+            buttonEnabled={canBuild}
+            onPress={() => {
+              if (rigBuilderBusy) {
+                const job = Object.keys(rigBuild).map(Number).find((i) => rigBuild[i].end > nowMs);
+                if (job !== undefined) setFinishJob({ kind: 'rig', index: job });
+                return;
+              }
+              if (cell !== null) {
+                addRigBox(cell);
+                setRigBuildTarget(null);
+              }
+            }}
+            note={
+              baseLock ? 'Upgrade the block below first.'
+              : arenaLock ? (addArena !== null ? `Unlocks at ${mmLabel(addArena)}.` : 'Upgrade your War Rig level to unlock.')
+              : rigBuilderBusy ? `Builder free in ${rigBusyTime}.`
+              : undefined
+            }
+          />
+        );
+      })()}
+      {/* Mad Max War Rig: Upgrade popup (matches Castle Builder) */}
+      {(() => {
+        const idx = rigBoxSel;
+        const mat = idx !== null ? warRigBoxes[idx] : undefined;
+        const upg = idx !== null ? selUp : undefined;
+        const lockArena = idx !== null ? selUpLockArena : null;
+        const bld = idx !== null ? selBuild : undefined;
+        const isBuilding = !!bld;
+        const curArmor = mat ? (RIG_BOX_ARMOR_PCT[mat] ?? 0) : 0;
+        const nextArmor = upg ? (RIG_BOX_ARMOR_PCT[upg.next] ?? curArmor) : curArmor;
+        const canUp = !isBuilding && !!upg && lockArena === null && (rigBuilderBusy ? gems >= Math.max(1, Math.ceil(rigLeftSec / 60)) : coins >= upg.coins && wood >= upg.wood);
+        const btnLabel = isBuilding
+          ? 'Finish Now'
+          : !upg
+            ? null
+            : lockArena !== null
+              ? `🔒 ${mmLabel(lockArena)}`
+              : rigBuilderBusy
+                ? 'Finish Now'
+                : 'Upgrade';
+        const btnGems = isBuilding ? selGemCost : (upg && lockArena === null && rigBuilderBusy ? Math.max(1, Math.ceil(rigLeftSec / 60)) : undefined);
+        return (
+          <BlockPopup
+            visible={showRigOnRoad && idx !== null && !!mat}
+            title="Upgrade"
+            tileContain
+            onClose={() => setRigBoxSel(null)}
+            builderImg={BUILDER_PORTRAIT_MADMAX}
+            builderTag={rigBuilderBusy ? rigBusyTime : 'FREE'}
+            name={idx !== null && mat ? `${boxLabel(idx)} (${RIG_MATERIAL_LABEL[mat]})` : ''}
+            statLabel="ARMOR"
+            statValue={`+${curArmor}%`}
+            statGain={upg ? `+${nextArmor - curArmor}%` : undefined}
+            levelText={mat ? (upg ? `LV ${getRigBoxLevel(mat)} → ${getRigBoxLevel(upg.next)}` : `LV ${getRigBoxLevel(mat)} MAX`) : ''}
+            fromImg={null}
+            toImg={null}
+            timeText={isBuilding && bld ? formatBuildTime(bld.remSec) : upg ? formatBuildTime(buildSeconds(arenaIndex, BUILD_WEIGHT.rigUpgrade[upg.next] ?? 1)) : ''}
+            coins={!isBuilding ? upg?.coins : undefined}
+            wood={!isBuilding ? upg?.wood : undefined}
+            haveCoins={coins}
+            haveWood={wood}
+            haveGems={gems}
+            buttonLabel={btnLabel}
+            buttonGems={btnGems}
+            buttonEnabled={isBuilding ? gems >= selGemCost : canUp}
+            onPress={() => {
+              if (isBuilding) {
+                finishSelBox();
+                return;
+              }
+              if (rigBuilderBusy) {
+                const job = Object.keys(rigBuild).map(Number).find((i) => rigBuild[i].end > nowMs);
+                if (job !== undefined) setFinishJob({ kind: 'rig', index: job });
+                return;
+              }
+              upgradeSelBox();
+              setRigBoxSel(null);
+            }}
+            note={
+              isBuilding && bld ? `Building... ${formatBuildTime(bld.remSec)} left.`
+                : !upg ? 'This piece is at its strongest level.'
+                : lockArena !== null ? `Unlocks at ${mmLabel(lockArena)}.`
+                : rigBuilderBusy ? `Builder free in ${rigBusyTime}.`
+                : undefined
+            }
+          />
+        );
+      })()}
       </LoadGate>
       <ShopScreen
         open={shopOpen}
@@ -1567,18 +1685,18 @@ const RAW_STYLES = {
   },
   builderUpText: { color: '#FFFFFF', fontSize: 9, lineHeight: 12 },
   arenaCard: {
-    width: 108, height: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center', gap: 1,
-    transform: [{ skewX: '-6deg' }], borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#0A0C10', borderBottomColor: '#050608',
+    width: 98, height: 38, borderRadius: 8, alignItems: 'center', justifyContent: 'center', gap: 0,
+    transform: [{ skewX: '-6deg' }], borderWidth: 1.5, borderColor: '#0A0C10', overflow: 'hidden',
   },
-  arenaCardNext: { borderColor: '#FFF0A8', borderBottomColor: '#A87808' },
-  arenaTick: { position: 'absolute', top: -6, right: -6 },
-  arenaLockText: { color: '#FFFFFF', fontSize: 13, letterSpacing: 0.3 },
-  arenaTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  arenaGives: { color: '#C3CAD6', fontSize: 10.5, maxWidth: 98 },
+  arenaCardNext: { borderColor: '#FFD95A' },
+  arenaTick: { position: 'absolute', top: 3, right: 3 },
+  arenaLockText: { color: '#FFFFFF', fontSize: 11.5, letterSpacing: 0.2 },
+  arenaTop: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  arenaGives: { color: '#C3CAD6', fontSize: 9.5, maxWidth: 88 },
   arenaDoneText: { color: '#FFFFFF' },
-  levelCards: { alignItems: 'center', gap: 9 },
+  levelCards: { alignItems: 'center', gap: 6 },
   allLevels: {
-    borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#0A0C10', borderBottomColor: '#050608',
+    borderRadius: 7, borderWidth: 1.5, borderColor: '#0A0C10', overflow: 'hidden',
     backgroundColor: '#1F232D', paddingHorizontal: 13, paddingVertical: 3, transform: [{ skewX: '-6deg' }],
   },
   allLevelsText: { color: '#FFE27A', fontSize: 12, letterSpacing: 0.4 },

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, ImageBackground, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Image, ScrollView, StyleSheet, View } from 'react-native';
 import { TouchableOpacity } from './SoundTouchable';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ChampionBackdrop } from './ChampionBackdrop';
@@ -45,12 +45,13 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ playerName
   const stepH = (rank: 1 | 2 | 3) => STEPS[rank].h * k + Math.max(0, podiumSize.h - 194 * k) * 0.5; // taller steps in a tall card
 
   return (
-    <ImageBackground
-      source={require('../../assets/backgrounds/home_bg_lava_dock.webp')}
-      style={styles.background}
-      resizeMode="cover"
-      blurRadius={3}
-    >
+    <View style={styles.background}>
+      <Image
+        source={require('../../assets/backgrounds/home_bg_lava_dock.webp')}
+        style={StyleSheet.absoluteFill}
+        resizeMode="cover"
+        blurRadius={3}
+      />
       <LinearGradient
         colors={['rgba(33, 42, 86, 0.93)', 'rgba(19, 25, 58, 0.97)']}
         style={styles.root}
@@ -190,7 +191,7 @@ export const LeaderboardScreen: React.FC<LeaderboardScreenProps> = ({ playerName
         )}
         {loading && top.length > 0 && <GameText style={styles.updating}>UPDATING...</GameText>}
       </LinearGradient>
-    </ImageBackground>
+    </View>
   );
 };
 

@@ -9,7 +9,7 @@ import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
  * switching between the menu and other screens never restarts the track from
  * scratch unless it was actually stopped.
  */
-const TRACK = require('../../assets/audio/menu_theme.mp3');
+const TRACK = require('../../assets/audio/menu_theme.m4a');
 
 /** Menu music sits well under the UI taps, so it stays quiet on phone speakers. */
 const MUSIC_VOLUME = 0.28;

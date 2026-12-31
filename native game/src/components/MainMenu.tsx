@@ -113,13 +113,22 @@ const CREW_SPRITES: Record<AmmoType, any> = {
 };
 
 const CREW_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard', 'frost_golem', 'pyro_drake'];
-// Every castle hero who can walk the home page; a few of them, picked anew each visit, are out at a time.
+// Every castle hero who can walk the home page; all of them are out on the home screen.
 const CASTLE_HOME_CREW: AmmoType[] = [
   ...CREW_ORDER,
+  'venomfin_reaver', 'kraken_corsair', 'lurefin_siren',
   'cactus_gunslinger', 'harpy_warrior', 'lava_golem', 'mantis_blade', 'mummy_pharaoh', 'pumpkin_scarecrow',
   'scorpion_queen', 'sea_queen', 'sea_witch', 'serpent_harpy', 'snail_warrior',
 ];
-const CASTLE_HOME_WALKERS = 12;
+const CASTLE_HOME_WALKERS = CASTLE_HOME_CREW.length;
+// Every Mad Max hero who can walk the home page when in Mad Max mode.
+const MADMAX_HOME_CREW: AmmoType[] = [
+  'scrap_raider', 'frost_wastelander', 'crystal_breaker', 'lava_forged', 'wasteland_chief',
+  'ice_pickaxer', 'arctic_harpooner', 'frost_brawler', 'steam_juggernaut', 'drill_miner',
+  'crystal_miner', 'sonic_striker', 'iron_bastion', 'plasma_gunner', 'amethyst_mage',
+  'scrap_cleaver', 'chain_hooker', 'magma_blaster', 'forge_hammer', 'molten_caster',
+  'crome_prophet', 'dune_stalker', 'water_keeper', 'magnet_scavenger', 'wardrum_bruiser',
+];
 /** With the Performance setting on: fewer moving heroes, so a slow phone keeps up. */
 const CASTLE_HOME_WALKERS_LIGHT = 6;
 /** Always out on the home page (the rest of the walkers are picked at random). */
@@ -142,6 +151,8 @@ const HOME_GAIT: Partial<Record<AmmoType, HomeGait>> = {
   serpent_harpy: 'fly',
   harpy_warrior: 'fly',
   snail_warrior: 'crawl',
+  drill_miner: 'glide',
+  iron_bastion: 'glide',
 };
 /** One crossing of the whole road by a crawler: very slow. Then it stays out of sight while its trail dries. */
 const CRAWL_MS = 410000;
@@ -726,6 +737,8 @@ const HERO_BODY_SCALE = [0.96, 1, 0.93, 0.99, 1.02, 0.95];
 // keeps equal gaps, so heroes only pass one another and never walk hidden behind somebody.
 // A little drift (slower, then faster) keeps it from looking like a drill.
 const HERO_MARCH_MS = 30000;
+// Keep all crew members on the visible road (no off-screen virtual loop hiding most characters).
+const HOME_VISIBLE_ON_ROAD = 99;
 /** Design px a hero drifts ahead of / behind its place in the line. */
 const HERO_DRIFT_PX = 12;
 /** Design px past the screen's edge where the walk wraps round, out of sight. */
@@ -733,7 +746,7 @@ const HERO_WRAP_PX = 56;
 /** Stride length in design px, so the feet keep pace over the full road. */
 const HERO_STRIDE_PX = 30;
 /** Runs the home page's clocks. A part of its own, so that starting and stopping them draws nothing. */
-function HomeLoops({ selectedRig, badgePulse, battlePulse, crawlClock, flutterClock, glowPulse, heroClock, hudEntrance, swell, onCrawlTrip }: { selectedRig: string; onCrawlTrip: () => void } & Record<'badgePulse' | 'battlePulse' | 'crawlClock' | 'flutterClock' | 'glowPulse' | 'heroClock' | 'hudEntrance' | 'swell', Animated.Value>) {
+function HomeLoops({ selectedRig, marchMs, badgePulse, battlePulse, crawlClock, flutterClock, glowPulse, heroClock, hudEntrance, swell, onCrawlTrip }: { selectedRig: string; marchMs: number; onCrawlTrip: () => void } & Record<'badgePulse' | 'battlePulse' | 'crawlClock' | 'flutterClock' | 'glowPulse' | 'heroClock' | 'hudEntrance' | 'swell', Animated.Value>) {
   // (the home page goes, for a battle or another player: nothing stays open for the next one)
   useEffect(() => () => useHome.setState({ popup: null, shop: null, shopUp: false }), []);
   // how far the crawlers are on their crossing (the first one is already on its way, somewhere on the road)
@@ -747,7 +760,7 @@ function HomeLoops({ selectedRig, badgePulse, battlePulse, crawlClock, flutterCl
     }).start();
 
     const walkAnim = Animated.loop(
-      Animated.timing(heroClock, { toValue: 1, duration: HERO_MARCH_MS, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER })
+      Animated.timing(heroClock, { toValue: 1, duration: marchMs, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER })
     );
     const pulseAnim = Animated.loop(
       Animated.sequence([
@@ -1078,20 +1091,14 @@ const HomePage: React.FC<MainMenuProps> = ({
   // Feet lift and plant with the distance travelled, so the long walk reads as
   // walking instead of gliding.
   // Shuffled each time the home page opens: the place in this list decides who walks which way and where.
-  const [crewShuffle] = useState(() => CASTLE_HOME_CREW.map(() => Math.random()));
+  const [crewShuffle] = useState(() => Array.from({ length: Math.max(CASTLE_HOME_CREW.length, MADMAX_HOME_CREW.length) }, () => Math.random()));
   const activePatrolOrder: AmmoType[] = useMemo(() => {
     const crew: AmmoType[] = selectedRig !== 'castle'
-      ? ['scrap_raider', 'crome_prophet', 'dune_stalker', 'water_keeper', 'magnet_scavenger', 'wardrum_bruiser']
+      ? MADMAX_HOME_CREW
       : CASTLE_HOME_CREW;
-    const picked = crew.map((id, i) => ({ id, at: crewShuffle[i] })).sort((a, b) => a.at - b.at).map((c) => c.id);
-    if (selectedRig !== 'castle') return picked;
-    if (performanceMode) return picked.slice(0, CASTLE_HOME_WALKERS_LIGHT);
-    const rest = picked.filter((id) => !CASTLE_HOME_ALWAYS.includes(id)).slice(0, CASTLE_HOME_WALKERS - CASTLE_HOME_ALWAYS.length);
-    // the sure ones take a random place in the line
-    const out = [...rest];
-    CASTLE_HOME_ALWAYS.forEach((id, k) => out.splice(Math.floor(crewShuffle[k] * (out.length + 1)), 0, id));
-    return out;
-  }, [crewShuffle, performanceMode, selectedRig]);
+    const picked = crew.map((id, i) => ({ id, at: crewShuffle[i] ?? 0 })).sort((a, b) => a.at - b.at).map((c) => c.id);
+    return picked;
+  }, [crewShuffle, selectedRig]);
 
   // Jungle home (painted dock): the crew walk in one row on the planks, like the reference,
   // instead of three depth lanes (the back lanes would stand in the water behind the dock).
@@ -1099,27 +1106,31 @@ const HomePage: React.FC<MainMenuProps> = ({
   // the crawlers' crossing: its line is picked anew each time, and every second one goes back the other way
   const [crawlTrip, setCrawlTrip] = useState(() => ({ dice: rollCrawl(), back: Math.random() < 0.5 }));
   const newCrawlTrip = useCallback(() => setCrawlTrip((c) => ({ dice: rollCrawl(), back: !c.back })), []);
+  const laneCount = Math.max(1, Math.ceil(activePatrolOrder.length / 2));
+  const loopScale = Math.max(1, laneCount / (HOME_VISIBLE_ON_ROAD / 2));
+  const marchMs = Math.round(HERO_MARCH_MS * loopScale);
   const motionOf = useCallback((id: AmmoType, i: number, trip: { dice: number[]; back: boolean } | null) => {
     // Every other hero walks to the left. Own place in its half: an equal share of the road each.
     const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
-    const offset = Math.floor(i / 2) / Math.ceil(activePatrolOrder.length / 2);
+    const offset = Math.floor(i / 2) / laneCount;
     // Front lane to the right, back lane (a bit higher and smaller) to the left, so both show
     // when they pass. The painted dock's planks are narrow, so its lanes are closer together.
     const laneOffset = dir === 1 ? (flatDock ? s(3) : 0) : -s(flatDock ? 7 : 13);
     const scuttle = HOME_GAIT[id] === 'scuttle';
-    const bobAmt = scuttle ? s(0.7) : s(1.6);
     const gliding = HOME_GAIT[id] === 'glide';
+    const bobAmt = gliding ? s(3.2) : scuttle ? s(0.7) : s(1.6);
     const liftAmt = gliding ? 0 : scuttle ? s(1.4) : s(2.6);
     // Short chibi legs (castle crew) swing less, or the feet slide out of the sprite.
     const swingDeg = gliding ? 0 : scuttle ? 7 : SLICE_RIGS[id]?.hip ? 11 : 15;
-    // (a glider is one piece: turning its upper half alone would tear it from the tail)
-    const swayDeg = gliding ? 0 : scuttle ? 0.6 : 1.8;
-    const sideLeanDeg = gliding ? 0 : scuttle ? 0.5 : 2;
+    // Gliders stay one solid piece (no leg cut), with a gentle step bounce and lean for walking feel.
+    const swayDeg = gliding ? 2.2 : scuttle ? 0.6 : 1.8;
+    const sideLeanDeg = gliding ? 2.5 : scuttle ? 0.5 : 2;
 
     const span = width + s(HERO_WRAP_PX) * 2;
-    const strides = Math.max(6, Math.round(span / s(HERO_STRIDE_PX)));
+    const loopSpan = span * loopScale;
+    const strides = Math.max(6, Math.round(loopSpan / s(HERO_STRIDE_PX)));
     const gait: HomeGait = HOME_GAIT[id] ?? 'walk';
-    const hops = Math.max(6, Math.round(span / s(46)));
+    const hops = Math.max(6, Math.round(loopSpan / s(46)));
     const hopH = s(10);
     // the snails creep over the whole road in the front lane, one from each end; `crawlSide` = the end
     // this crossing starts from (1 = right)
@@ -1166,9 +1177,9 @@ const HomePage: React.FC<MainMenuProps> = ({
       if (gait === 'fly') {
         // flies along above the road: wing beats lift it (a quick rise, a slower sink), it
         // leans into the flight and its shadow stays on the ground, small and faint
-        const drift0 = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
+        const drift0 = (s(HERO_DRIFT_PX) / loopSpan) * Math.sin((t * 2 + i * 0.37) * TAU);
         const d0 = (((t + offset + drift0) % 1) + 1) % 1;
-        const pos = (d0 - 0.5) * span * dir;
+        const pos = (d0 - 0.5) * loopSpan * dir;
         // wing beats: each downstroke lifts the body a little
         const beat = (t * WING_BEATS + i * 0.3) * TAU;
         const flap = Math.sin(beat);
@@ -1194,9 +1205,9 @@ const HomePage: React.FC<MainMenuProps> = ({
       if (gait === 'float') {
         // hovers along like a jellyfish: no hops, a smooth drift with a slow pulse (it
         // squeezes, rises a little, then eases down) and a gentle sway
-        const drift0 = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
+        const drift0 = (s(HERO_DRIFT_PX) / loopSpan) * Math.sin((t * 2 + i * 0.37) * TAU);
         const d0 = (((t + offset + drift0) % 1) + 1) % 1;
-        const pos = (d0 - 0.5) * span * dir;
+        const pos = (d0 - 0.5) * loopSpan * dir;
         const pulseA = (t * 20 + i * 0.4) * TAU;
         const pulse = Math.sin(pulseA);
         return {
@@ -1219,7 +1230,7 @@ const HomePage: React.FC<MainMenuProps> = ({
       }
       if (gait === 'hop') {
         // bounces along: crouch, spring up and forward, land; no legs to swing
-        const drift0 = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
+        const drift0 = (s(HERO_DRIFT_PX) / loopSpan) * Math.sin((t * 2 + i * 0.37) * TAU);
         const d0 = (((t + offset + drift0) % 1) + 1) % 1;
         const hp = d0 * hops;
         const k = Math.floor(hp);
@@ -1227,7 +1238,7 @@ const HomePage: React.FC<MainMenuProps> = ({
         const CROUCH = 0.28;
         const airK = f < CROUCH ? 0 : (f - CROUCH) / (1 - CROUCH);
         const ease = airK * airK * (3 - 2 * airK);
-        const pos = ((k + ease) / hops - 0.5) * span * dir;
+        const pos = ((k + ease) / hops - 0.5) * loopSpan * dir;
         const air = Math.sin(Math.PI * airK);
         return {
           pos,
@@ -1247,11 +1258,11 @@ const HomePage: React.FC<MainMenuProps> = ({
           wing: 0,
         };
       }
-      const drift = (s(HERO_DRIFT_PX) / span) * Math.sin((t * 2 + i * 0.37) * TAU);
+      const drift = (s(HERO_DRIFT_PX) / loopSpan) * Math.sin((t * 2 + i * 0.37) * TAU);
       const dist = (((t + offset + drift) % 1) + 1) % 1;
       const amp = 1;
       // Heroes are absolutely placed at the lineup centre, so x is the absolute offset.
-      const pos = (dist - 0.5) * span * dir;
+      const pos = (dist - 0.5) * loopSpan * dir;
 
       // Gait is driven by distance walked, so the feet keep pace with the body.
       // (a scorpion takes twice the steps: short quick skitters)
@@ -1335,7 +1346,7 @@ const HomePage: React.FC<MainMenuProps> = ({
         : null,
       bodyScale: HERO_BODY_SCALE[i % HERO_BODY_SCALE.length] * (dir === 1 ? 1 : 0.94),
     };
-  }, [activePatrolOrder, crawlClock, flatDock, heroClock, s, width]);
+  }, [activePatrolOrder, crawlClock, flatDock, heroClock, laneCount, loopScale, s, width]);
   const walkerMotions = useMemo(
     () => activePatrolOrder.map((id, i) => (HOME_GAIT[id] === 'crawl' ? null : motionOf(id, i, null))),
     [activePatrolOrder, motionOf],
@@ -1468,7 +1479,7 @@ const HomePage: React.FC<MainMenuProps> = ({
   // Home car: wide enough to read on a phone, but capped in height so the towers of
   // later levels stay below the top bar. (The castle floor scale doesn't apply to it.)
   // (the castle rig is tall: its towers may rise up to just under the arena banner)
-  const rigHeroBox = { maxW: s(430), maxH: s(232) };
+  const rigHeroBox = { maxW: s(390), maxH: s(182) };
   // Card stack on the left: the waiting cards first, else the hero closest to an upgrade.
   // Adapt top offset and width on shorter screens so it never touches the Forge NEW bubble.
   const waitingCards = readyHeroCards.length + pendingCards.reduce((n, p) => n + p.count, 0);
@@ -1505,7 +1516,7 @@ const HomePage: React.FC<MainMenuProps> = ({
       style={styles.outerRoot}
       onLayout={(e) => setRootSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
-      <HomeLoops selectedRig={selectedRig} onCrawlTrip={newCrawlTrip} {...{ badgePulse, battlePulse, crawlClock, flutterClock, glowPulse, heroClock, hudEntrance, swell }} />
+      <HomeLoops selectedRig={selectedRig} marchMs={marchMs} onCrawlTrip={newCrawlTrip} {...{ badgePulse, battlePulse, crawlClock, flutterClock, glowPulse, heroClock, hudEntrance, swell }} />
       <Image
         source={painted.src}
         style={styles.bgImage}

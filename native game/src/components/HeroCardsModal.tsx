@@ -257,9 +257,9 @@ const RAW_STYLES = {
   scroll: { flex: 1, alignSelf: 'center', marginTop: HEADER_H - 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', rowGap: 12, paddingTop: 12, paddingBottom: 14 },
   claimAll: {
-    borderRadius: 7, borderWidth: 2, borderColor: '#256B0B', overflow: 'hidden', transform: [{ skewX: '-6deg' }],
+    borderRadius: 7, overflow: 'hidden', transform: [{ skewX: '-6deg' }],
   },
-  claimAllFill: { paddingHorizontal: 18, paddingVertical: 6, borderBottomWidth: 2, borderBottomColor: '#4FAE2A' },
+  claimAllFill: { paddingHorizontal: 18, paddingVertical: 6 },
   claimAllText: { color: '#FFFFFF', fontSize: 14, transform: [{ skewX: '6deg' }] },
   reveal: { alignItems: 'center', gap: 12, maxWidth: '100%' },
   revealTitle: { color: '#FFC21A', fontSize: 24, letterSpacing: 0.8 },
@@ -269,7 +269,7 @@ const RAW_STYLES = {
   revealSub: { color: '#FFFFFF', fontSize: 13 },
   btnRow: { flexDirection: 'row', gap: 12 },
   btn: {
-    borderRadius: 8, borderWidth: 2, borderBottomWidth: 4, borderColor: '#E4FFD0',
+    borderRadius: 8,
     overflow: 'hidden', transform: [{ skewX: '-6deg' }],
   },
   btnFill: { paddingHorizontal: 26, paddingVertical: 8, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: '#0E3F96' },

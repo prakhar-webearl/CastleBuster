@@ -207,8 +207,8 @@ export default function BlockPopup(props: BlockPopupProps) {
               activeOpacity={0.88}
               accessibilityRole="button"
             >
-              <LinearGradient colors={p.buttonEnabled ? ['#BDF56C', '#76D944'] : ['#8A93A8', '#5E667A']} style={styles.btnFill}>
-                <View style={{ transform: [{ skewX: '6deg' }], flexDirection: 'row', alignItems: 'center', gap: s(6) }}>
+              <LinearGradient colors={p.buttonEnabled ? ['#FFD447', '#E89610'] : ['#8A93A8', '#5E667A']} style={styles.btnFill}>
+                <View style={{ transform: [{ skewX: '5deg' }], flexDirection: 'row', alignItems: 'center', gap: s(6) }}>
                   {p.buttonGems ? <ResIcon name="gem" size={s(22)} /> : null}
                   <OutlineText style={styles.btnText} strokeWidth={s(1)}>{p.buttonGems ? `${p.buttonGems}  ${p.buttonLabel}` : p.buttonLabel}</OutlineText>
                 </View>
@@ -232,9 +232,11 @@ const RAW_STYLES = StyleSheet.create({
   },
   tabText: { fontSize: 18, color: '#FFFFFF', transform: [{ skewX: '6deg' }] },
   card: {
-    width: '100%', borderRadius: 12, borderWidth: 2.5, borderColor: '#080B14',
+    width: '100%', borderRadius: 14, borderWidth: 1.5, borderColor: 'rgba(130,152,210,0.32)',
     paddingTop: 18, paddingHorizontal: 14, paddingBottom: 28,
     transform: [{ skewX: '-5deg' }],
+    shadowColor: '#000000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.45, shadowRadius: 14,
+    elevation: 10,
   },
   cardInner: { gap: 10, transform: [{ skewX: '5deg' }] },
   top: {
@@ -247,8 +249,11 @@ const RAW_STYLES = StyleSheet.create({
     alignItems: 'center', justifyContent: 'flex-end', transform: [{ skewX: '4deg' }],
   },
   portraitImg: { width: 52, height: 52 },
-  portraitTag: { position: 'absolute', top: 2, left: 0, right: 0, alignItems: 'center' },
-  portraitTagText: { fontSize: 9, color: '#7FE3FF' },
+  portraitTag: {
+    position: 'absolute', bottom: 1, left: 0, right: 0,
+    alignItems: 'center', backgroundColor: 'rgba(8, 11, 20, 0.72)', paddingVertical: 1,
+  },
+  portraitTagText: { fontSize: 8.5, color: '#7FE3FF' },
   topMid: { flex: 1, gap: 3, transform: [{ skewX: '4deg' }] },
   name: { fontSize: 13, color: '#FFFFFF' },
   statBox: { borderRadius: 6, backgroundColor: '#161B33', paddingVertical: 3, paddingHorizontal: 8, alignItems: 'center' },
@@ -283,16 +288,17 @@ const RAW_STYLES = StyleSheet.create({
   bad: { color: '#FF6B5E' },
   note: { fontSize: 9.5, color: '#AFC0E8', textAlign: 'center', marginTop: -3 },
   close: {
-    position: 'absolute', top: 12, right: -20, width: 38, height: 38, borderRadius: 8, zIndex: 3,
-    backgroundColor: '#252B3D', borderWidth: 1.5, borderBottomWidth: 2.5,
-    borderColor: '#060810', borderTopColor: '#4A5678',
-    transform: [{ skewX: '-6deg' }], alignItems: 'center', justifyContent: 'center',
+    position: 'absolute', top: 10, right: -16, width: 38, height: 38, borderRadius: 9, zIndex: 3,
+    backgroundColor: '#252B3D', borderWidth: 1.5, borderColor: 'rgba(130,152,210,0.35)',
+    transform: [{ skewX: '-5deg' }], alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.35, shadowRadius: 6,
+    elevation: 8,
   },
   btn: {
-    position: 'absolute', bottom: 0, minWidth: 144, height: 42, borderRadius: 8, overflow: 'hidden',
-    borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#080B14', transform: [{ skewX: '-6deg' }],
+    position: 'absolute', bottom: 0, minWidth: 144, height: 44, borderRadius: 10, overflow: 'hidden',
+    transform: [{ skewX: '-5deg' }],
   },
-  btnOff: { borderColor: '#080B14' },
-  btnFill: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, borderBottomWidth: 2, borderBottomColor: '#4FAE2A' },
+  btnOff: { opacity: 0.8 },
+  btnFill: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
   btnText: { fontSize: 18, color: '#FFFFFF' },
 });

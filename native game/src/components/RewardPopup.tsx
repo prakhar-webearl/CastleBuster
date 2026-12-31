@@ -330,6 +330,6 @@ const styles = StyleSheet.create({
   tile: { borderWidth: 2.5, backgroundColor: '#0B1330', alignItems: 'center', justifyContent: 'center' },
   tileShine: { position: 'absolute', left: 0, right: 0, top: 0, height: '45%', backgroundColor: 'rgba(255,255,255,0.08)' },
   bottom: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  collect: { borderWidth: 2, borderColor: '#E4FFD0', overflow: 'hidden', transform: [{ skewX: '-6deg' }] },
+  collect: { overflow: 'hidden', transform: [{ skewX: '-6deg' }] },
   collectFill: { borderBottomWidth: 2, borderBottomColor: '#4FAE2A' },
 });

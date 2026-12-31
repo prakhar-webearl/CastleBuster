@@ -6,7 +6,7 @@ import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { HudStrokeText as OutlineText } from './GameText';
 import { TouchableOpacity } from './SoundTouchable';
 
-const GREEN = { colors: ['#BDF56C', '#76D944'], lip: '#4FAE2A' } as const;
+const GREEN = { colors: ['#FFD447', '#E89610'], lip: '#A86200' } as const;
 const RED = { colors: ['#FF7A5C', '#D9352B'], lip: '#8E1A14' } as const;
 interface PopupButton { text: string; onPress: () => void; look: typeof GREEN | typeof RED }
 
@@ -124,21 +124,29 @@ const RAW_STYLES = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-6deg' }],
   },
   tabText: { fontSize: 18, color: '#FFFFFF', transform: [{ skewX: '6deg' }] },
-  card: { width: '100%', borderRadius: 12, borderWidth: 2.5, borderColor: '#080B14', transform: [{ skewX: '-5deg' }] },
+  card: {
+    width: '100%', borderRadius: 14, borderWidth: 1.5, borderColor: 'rgba(130,152,210,0.32)',
+    transform: [{ skewX: '-5deg' }],
+    shadowColor: '#000000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.45, shadowRadius: 14,
+    elevation: 10,
+  },
   cardInner: { width: '100%', transform: [{ skewX: '5deg' }] },
-  messageBox: { minHeight: 121, paddingTop: 20, paddingHorizontal: 26, paddingBottom: 42, alignItems: 'center', justifyContent: 'center' },
-  message: { fontSize: 15, lineHeight: 21, color: '#FFFFFF', textAlign: 'center' },
+  messageBox: { minHeight: 121, paddingTop: 22, paddingHorizontal: 28, paddingBottom: 42, alignItems: 'center', justifyContent: 'center' },
+  message: { fontSize: 15, lineHeight: 22, color: '#EEF2FF', textAlign: 'center' },
   buttons: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'center', gap: 14 },
   btn: {
-    width: 160, height: 50, borderRadius: 8, overflow: 'hidden',
-    borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#080B14', transform: [{ skewX: '-6deg' }],
+    width: 156, height: 44, borderRadius: 10,
+    transform: [{ skewX: '-5deg' }],
   },
-  btnFill: { flex: 1, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2 },
-  btnText: { fontSize: 17, color: '#FFFFFF', transform: [{ skewX: '6deg' }] },
+  btnFill: {
+    flex: 1, borderRadius: 10, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
+  },
+  btnText: { fontSize: 16.5, color: '#FFFFFF', letterSpacing: 0.3, transform: [{ skewX: '5deg' }] },
   close: {
-    position: 'absolute', top: 12, right: -20, width: 38, height: 38, borderRadius: 8, zIndex: 3,
-    backgroundColor: '#252B3D', borderWidth: 1.5, borderBottomWidth: 2.5,
-    borderColor: '#060810', borderTopColor: '#4A5678',
+    position: 'absolute', top: 10, right: -16, width: 38, height: 38, borderRadius: 9, zIndex: 3,
+    backgroundColor: '#252B3D', borderWidth: 1.5, borderColor: 'rgba(130,152,210,0.35)',
     transform: [{ skewX: '-6deg' }], alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.35, shadowRadius: 6,
+    elevation: 8,
   },
 });
