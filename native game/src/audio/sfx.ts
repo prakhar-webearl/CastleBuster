@@ -144,7 +144,8 @@ export type SfxName =
   | 'boat_go'
   | 'boat_wave'
   // Vehicle
-  | 'engine_rev';
+  | 'engine_rev'
+  | 'gate_open_madmax';
 
 const SOURCES: Record<SfxName, number> = {
   startup: require('../../assets/audio/startup.wav'),
@@ -269,6 +270,7 @@ const SOURCES: Record<SfxName, number> = {
   boat_go: require('../../assets/audio/boat_go.wav'),
   boat_wave: require('../../assets/audio/boat_wave.wav'),
   engine_rev: require('../../assets/audio/engine_rev.wav'),
+  gate_open_madmax: require('../../assets/audio/gate_open_madmax.wav'),
 };
 
 /**

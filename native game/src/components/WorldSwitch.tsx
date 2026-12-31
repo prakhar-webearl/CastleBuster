@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { playSfx } from '../audio/sfx';
+import { playSfx, prepareSfx } from '../audio/sfx';
 import { GameMode } from '../features/arenas/arenaRules';
 import { NATIVE_DRIVER } from '../utils/animation';
 import { buzz } from '../utils/haptics';
@@ -47,6 +47,7 @@ export const WorldSwitch: React.FC<{
 
   useEffect(() => {
     if (!to) return;
+    prepareSfx(['wall_metal', 'hit_hammer', 'gate_open_madmax', 'boat_go']);
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let frame = 0;
@@ -68,7 +69,7 @@ export const WorldSwitch: React.FC<{
           frame = requestAnimationFrame(() => {
             frame = requestAnimationFrame(() => {
               timer = setTimeout(() => {
-                playSfx(to === 'madmax' ? 'engine_rev' : 'boat_go');
+                playSfx(to === 'madmax' ? 'gate_open_madmax' : 'boat_go');
                 Animated.timing(shut, { toValue: 0, duration: OPEN_MS, easing: Easing.inOut(Easing.cubic), useNativeDriver: NATIVE_DRIVER })
                   .start((done) => { if (live && done.finished) calls.current.onDone(); });
               }, REST_MS);
