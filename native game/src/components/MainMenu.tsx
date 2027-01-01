@@ -115,10 +115,11 @@ const CREW_SPRITES: Record<AmmoType, any> = {
 const CREW_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard', 'frost_golem', 'pyro_drake'];
 // Every castle hero who can walk the home page; all of them are out on the home screen.
 // Sea heroes (venomfin_reaver, kraken_corsair, lurefin_siren) stay in the water via SWIMMERS / SirenVisitor.
+// serpent_harpy uses its own continuous swim-and-fly SerpentHero loop (never vanishes mid-air/mid-water).
 const CASTLE_HOME_CREW: AmmoType[] = [
   ...CREW_ORDER,
   'cactus_gunslinger', 'harpy_warrior', 'lava_golem', 'mantis_blade', 'mummy_pharaoh', 'pumpkin_scarecrow',
-  'scorpion_queen', 'sea_queen', 'sea_witch', 'serpent_harpy', 'snail_warrior',
+  'scorpion_queen', 'sea_queen', 'sea_witch', 'snail_warrior',
 ];
 const CASTLE_HOME_WALKERS = CASTLE_HOME_CREW.length;
 // Every Mad Max hero who can walk the home page when in Mad Max mode.
@@ -394,6 +395,79 @@ const SWIMMERS: { id: AmmoType; h: number; ms: number; start: number; line: numb
   { id: 'kraken_corsair', h: 60, ms: 29000, start: 0.62, line: 67, ar: 567 / 640, show: 0.58, stroke: 2700 },
   { id: 'venomfin_reaver', h: 64, ms: 23000, start: 0.15, line: 61, ar: 488 / 640, show: 0.6, stroke: 2100 },
 ];
+function SerpentHero({ s, width, shift = 0, sky, heroH, foam }: { s: (n: number) => number; width: number; shift?: number } & SeaTouch) {
+  const [clock] = useState(() => new Animated.Value(0));
+  const [bob] = useState(() => new Animated.Value(0));
+  useWhileSeen(() => {
+    const loop = Animated.loop(
+      Animated.timing(clock, { toValue: 1, duration: 26000, easing: Easing.linear, useNativeDriver: NATIVE_DRIVER })
+    );
+    const wave = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+        Animated.timing(bob, { toValue: 0, duration: 700, easing: Easing.inOut(Easing.sin), useNativeDriver: NATIVE_DRIVER }),
+      ])
+    );
+    loop.start();
+    wave.start();
+    return () => { loop.stop(); wave.stop(); };
+  }, [clock, bob]);
+
+  const H = s(64);
+  const W = H * (520 / 640);
+  const waterY = s(SERPENT_SWIMMER.line) + shift; // bottom offset of the lake surface
+  // Continuous path: swim in from right -> rise out of water -> soar across sky -> dive back into water -> swim off left
+  const x = clock.interpolate({
+    inputRange: [0, 0.25, 0.38, 0.68, 0.82, 1],
+    outputRange: [width + W, width * 0.68, width * 0.56, width * 0.22, width * 0.08, -W * 1.4],
+  });
+  // y: 0 = on water surface (swimming), negative = flying up in sky (never vanishes!)
+  const y = clock.interpolate({
+    inputRange: [0, 0.25, 0.38, 0.52, 0.68, 0.82, 1],
+    outputRange: [0, 0, -s(110), -s(145), -s(125), 0, 0],
+  });
+  const tilt = clock.interpolate({
+    inputRange: [0, 0.24, 0.32, 0.42, 0.64, 0.76, 0.84, 1],
+    outputRange: ['-3deg', '-3deg', '-14deg', '2deg', '-2deg', '14deg', '-3deg', '-3deg'],
+  });
+  const gentle = bob.interpolate({ inputRange: [0, 1], outputRange: [-s(4), s(4)] });
+  // Only show water foam when she is down near/in the water
+  const foamOp = clock.interpolate({
+    inputRange: [0, 0.24, 0.32, 0.74, 0.83, 1],
+    outputRange: [0.9, 0.9, 0, 0, 0.9, 0.9],
+  });
+
+  return (
+    <Animated.View
+      pointerEvents="box-none"
+      style={{
+        position: 'absolute',
+        bottom: waterY - s(8),
+        left: 0,
+        width: W,
+        height: H,
+        transform: [{ translateX: x }, { translateY: Animated.add(y, gentle) }, { scaleX: -1 }],
+      }}
+    >
+      <HeroTouch id="serpent_harpy" h={H} burstH={heroH} s={s} sky={sky} pace={width / 26} dir={-1}>
+        <Animated.View style={{ width: W, height: H, transform: [{ rotate: tilt }] }}>
+          <Image source={CREW_SPRITES.serpent_harpy} style={{ width: W, height: H }} resizeMode="contain" />
+        </Animated.View>
+      </HeroTouch>
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: 'absolute', bottom: s(2), left: W * 0.12, right: W * 0.12, height: s(4),
+          borderRadius: s(2), backgroundColor: foam, opacity: foamOp,
+        }}
+      />
+    </Animated.View>
+  );
+}
+
+const SERPENT_SWIMMER: (typeof SWIMMERS)[number] = {
+  id: 'serpent_harpy', h: 62, ms: 24000, start: 0.4, line: 64, ar: 520 / 640, show: 0.58, stroke: 2400,
+};
 const SIREN_SHOW = 0.6; // the same for the siren: down to her waist
 
 /** One swim stroke, sampled so its loop has no seam. */
@@ -549,6 +623,13 @@ const visits = (spots: SirenSpot[], frames: (spot: SirenSpot) => Pt[]) => {
 // one shared clock, so the swimming and the perch layers stay exactly in step
 const sirenClock = new Animated.Value(0);
 const sirenBob = new Animated.Value(0);
+// Two distinct castle perch spots picked per app session so sea splash & perch always match.
+const SIREN_PAIR: [number, number] = (() => {
+  const a = Math.floor(Math.random() * 5);
+  let b = Math.floor(Math.random() * 4);
+  if (b >= a) b += 1;
+  return [a, b];
+})();
 function SirenVisitor({ s, width, layer, deck, shift = 0, sky, heroH, foam }: { s: (n: number) => number; width: number; layer: 'sea' | 'dock'; deck: { x: number; y: number }; shift?: number } & SeaTouch) {
   const clock = sirenClock;
   const bob = sirenBob;
@@ -570,11 +651,17 @@ function SirenVisitor({ s, width, layer, deck, shift = 0, sky, heroH, foam }: { 
   const H = s(66);
   const W = H * SIREN_AR;
   const seaY = s(SIREN_LINE) + shift; // water line (bottom offset)
-  // both visits on the boat's rail, facing the middle (on the dock the crew would walk over her)
-  const spots: SirenSpot[] = [
-    { x: deck.x - W / 2, y: deck.y, face: -1 },
-    { x: deck.x - W / 2, y: deck.y, face: -1 },
+  // Five solid boat-rail spots across left, center, and right of the castle boat
+  // (never floating in mid-air). Shared SIREN_PAIR keeps sea splash & perch synced.
+  const railHalf = deck.x - width / 2;
+  const allSpots: SirenSpot[] = [
+    { x: width / 2 + railHalf - W / 2, y: deck.y, face: -1 },
+    { x: width / 2 - railHalf - W / 2, y: deck.y, face: 1 },
+    { x: width / 2 + railHalf * 0.48 - W / 2, y: deck.y, face: -1 },
+    { x: width / 2 - railHalf * 0.48 - W / 2, y: deck.y, face: 1 },
+    { x: width / 2 - W / 2, y: deck.y, face: -1 },
   ];
+  const spots: SirenSpot[] = [allSpots[SIREN_PAIR[0]], allSpots[SIREN_PAIR[1]]];
 
   if (layer === 'sea') {
     // swimming: in from the right to the jump spot, then from there off to the left
@@ -1175,31 +1262,59 @@ const HomePage: React.FC<MainMenuProps> = ({
         };
       }
       if (gait === 'fly') {
-        // flies along above the road: wing beats lift it (a quick rise, a slower sink), it
-        // leans into the flight and its shadow stays on the ground, small and faint
         const drift0 = (s(HERO_DRIFT_PX) / loopSpan) * Math.sin((t * 2 + i * 0.37) * TAU);
         const d0 = (((t + offset + drift0) % 1) + 1) % 1;
         const pos = (d0 - 0.5) * loopSpan * dir;
-        // wing beats: each downstroke lifts the body a little
         const beat = (t * WING_BEATS + i * 0.3) * TAU;
         const flap = Math.sin(beat);
-        const glide = Math.sin((t * 3 + i * 0.21) * TAU);
+
+        if (id === 'serpent_harpy') {
+          // One single hero: swoops smoothly between clear mid-air above the dock/castle and the top sky edge
+          const cycle = (Math.sin((t * 2 + i * 0.33) * TAU) + 1) / 2;
+          const smooth = cycle * cycle * (3 - 2 * cycle);
+          const flutter = Math.sin((t * 11 + i * 0.6) * TAU);
+          const altitude = s(42) + smooth * s(96) + s(6) * flutter + s(3) * Math.sin(beat - Math.PI / 2);
+          return {
+            pos,
+            arc: laneOffset,
+            bodyBob: -altitude,
+            wing: 4 + 18 * flap,
+            bodyLean: 7 * Math.cos((t * 2 + i * 0.33) * TAU),
+            bodySway: 3 * flutter,
+            legLAngle: 0,
+            legLLift: 0,
+            legRAngle: 0,
+            legRLift: 0,
+            dust: 0,
+            shadow: Math.max(0.18, 0.62 - Math.max(0, altitude) / s(185)),
+            facing: dir,
+            fade: Math.abs(pos) > width / 2 + s(HERO_WRAP_PX - 8) ? 0 : 1,
+            squash: 1 + 0.025 * Math.cos(beat),
+          };
+        }
+
+        // Harpy warrior: wavy/zigzag path across the screen, soaring high over the castle
+        const screenX = Math.max(-1.4, Math.min(1.4, pos / Math.max(1, width * 0.5)));
+        const castleArc = Math.pow(Math.max(0, Math.cos(Math.min(Math.PI / 2, Math.abs(screenX) * 1.1))), 1.5);
+        const weave = Math.sin((t * 7 + i * 0.41) * TAU);
+        const flutter = Math.sin((t * 13 + i * 0.77) * TAU);
+        const altitude = s(30) + castleArc * s(78) + s(18) * weave + s(9) * flutter + s(3) * Math.sin(beat - Math.PI / 2);
         return {
           pos,
           arc: laneOffset,
-          bodyBob: -s(32) - s(5) * glide - s(3) * Math.sin(beat - Math.PI / 2),
-          wing: 4 + 16 * flap,
-          bodyLean: 0,
-          bodySway: 0,
+          bodyBob: -altitude,
+          wing: 4 + 18 * flap,
+          bodyLean: 6 * weave,
+          bodySway: 3.5 * flutter,
           legLAngle: 0,
           legLLift: 0,
           legRAngle: 0,
           legRLift: 0,
           dust: 0,
-          shadow: 0.55 + 0.05 * glide,
+          shadow: Math.max(0.2, 0.58 - altitude / s(180)),
           facing: dir,
           fade: Math.abs(pos) > width / 2 + s(HERO_WRAP_PX - 8) ? 0 : 1,
-          squash: 1 + 0.02 * Math.cos(beat),
+          squash: 1 + 0.025 * Math.cos(beat),
         };
       }
       if (gait === 'float') {
@@ -1764,6 +1879,7 @@ const HomePage: React.FC<MainMenuProps> = ({
           {onWater && (
             <Still on={[s, width, swimShift, skyKey, heroH, homeTheme]}>
               <SwimmingHeroes s={s} width={width} shift={swimShift} sky={heroSky} heroH={heroH} foam={FOAM_TINT[homeTheme] ?? FOAM_TINT.jungle} />
+              <SerpentHero s={s} width={width} shift={swimShift} sky={heroSky} heroH={heroH} foam={FOAM_TINT[homeTheme] ?? FOAM_TINT.jungle} />
               <SirenVisitor s={s} width={width} layer="sea" deck={sirenDeck} shift={swimShift} sky={heroSky} heroH={heroH} foam={FOAM_TINT[homeTheme] ?? FOAM_TINT.jungle} />
             </Still>
           )}

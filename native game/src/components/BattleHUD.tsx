@@ -902,7 +902,6 @@ const RAW_STYLES = {
     flexDirection: 'column',
     alignItems: 'flex-start',
     gap: 6,
-    gap: 12,
   },
   fuelCol: {
     alignItems: 'center',
