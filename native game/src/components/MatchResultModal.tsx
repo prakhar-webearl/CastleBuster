@@ -111,7 +111,8 @@ export const MatchResultModal: React.FC<MatchResultModalProps> = ({
   // goal and win streak coins are in the coin tile (they are paid once, also when doubled)
   const extraCoins = isVictory && bonus ? bonus.coins : 0;
   const bossGems = isVictory && bonus ? bonus.gems : 0;
-  const shownCoins = (doubled ? baseCoins * 2 : baseCoins) + extraCoins;
+  const totalCoins = baseCoins + extraCoins;
+  const shownCoins = doubled ? totalCoins * 2 : totalCoins;
   const shownWood = doubled ? baseWood * 2 : baseWood;
 
   const handleDouble = () => {

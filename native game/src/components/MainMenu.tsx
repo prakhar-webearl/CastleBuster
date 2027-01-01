@@ -114,9 +114,9 @@ const CREW_SPRITES: Record<AmmoType, any> = {
 
 const CREW_ORDER: AmmoType[] = ['iron_ball', 'goblin_bomber', 'archer', 'wizard', 'frost_golem', 'pyro_drake'];
 // Every castle hero who can walk the home page; all of them are out on the home screen.
+// Sea heroes (venomfin_reaver, kraken_corsair, lurefin_siren) stay in the water via SWIMMERS / SirenVisitor.
 const CASTLE_HOME_CREW: AmmoType[] = [
   ...CREW_ORDER,
-  'venomfin_reaver', 'kraken_corsair', 'lurefin_siren',
   'cactus_gunslinger', 'harpy_warrior', 'lava_golem', 'mantis_blade', 'mummy_pharaoh', 'pumpkin_scarecrow',
   'scorpion_queen', 'sea_queen', 'sea_witch', 'serpent_harpy', 'snail_warrior',
 ];

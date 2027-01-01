@@ -2152,10 +2152,11 @@ function GameApp() {
           blocksDestroyed={resultFacts.blocks}
           turns={battleState.round}
           onDoubleRewards={() => {
-            // Doubles the normal reward; goal and streak coins are paid once.
+            // Doubles the full shown coins (base + bonus) and wood rewards.
             const won = battleState.winner === 'player';
             const mult = matchedOpponent?.bucket.rewardMultiplier ?? 1;
-            const moreCoins = won ? Math.round(activeMatchArena.coinReward * mult) : 15;
+            const extraCoins = won && winBonus ? winBonus.coins : 0;
+            const moreCoins = (won ? Math.round(activeMatchArena.coinReward * mult) : 15) + extraCoins;
             const moreWood = won ? Math.round(activeMatchArena.woodReward * mult) : 5;
             buzz('reward');
             earn({ coins: moreCoins, wood: moreWood });
