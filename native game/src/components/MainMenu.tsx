@@ -2983,7 +2983,7 @@ const RAW_STYLES = {
   rosterStat: { color: '#94CEEA', fontSize: 9.5, fontWeight: '700', marginTop: 2 },
   resPlus: {
     position: 'absolute', right: 2, top: 1.5, width: 20, height: 20, borderRadius: 10,
-    backgroundColor: '#58DE70', borderWidth: 1.5, borderColor: '#125E22',
+    backgroundColor: '#3BAEFF', borderWidth: 1.5, borderColor: '#124FA3',
     alignItems: 'center', justifyContent: 'center',
   },
   resPlusText: { color: '#fff', fontSize: 14, fontWeight: '900', lineHeight: 16 },

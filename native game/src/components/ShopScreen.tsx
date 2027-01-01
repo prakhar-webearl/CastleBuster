@@ -28,7 +28,7 @@ const TABS: { id: ShopTab; label: string }[] = [
 const COUNTERS = ['coins', 'wood', 'gems'] as const;
 
 // tabs as on the castle page, counters as on the home page
-const TAB_ON = ['#FFE06A', '#F7BE27'] as const;
+const TAB_ON = ['#4FC3FF', '#1D75E8'] as const;
 const TAB_OFF = ['#252934', '#12151C'] as const;
 const COUNTER_BG = ['#154763', '#0D2D42'] as const;
 
@@ -58,7 +58,7 @@ const PILES: readonly (readonly (readonly [number, number])[])[] = [
 ];
 
 const GEM_PRICE = ['#B873FF', '#7430DC'] as const;
-const MONEY_PRICE = ['#A6EC70', '#62C042'] as const;
+const MONEY_PRICE = ['#4FC3FF', '#1D75E8'] as const;
 const OFF_PRICE = ['#8A93A8', '#5E667A'] as const;
 
 const withCommas = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
@@ -228,7 +228,7 @@ const ShopPage: React.FC<PageProps> = ({ tab, setTab, soon, setSoon, gems, power
               <OutlineText style={styles.sectionTitle} strokeWidth={s(1.4)}>{title}</OutlineText>
             </View>
           </View>
-          <LinearGradient colors={['#F2B632', 'rgba(242,182,50,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.sectionLine} />
+          <LinearGradient colors={['#4FC3FF', 'rgba(79,195,255,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.sectionLine} />
         </View>
         <View style={styles.rows}>
           {rows.map((row, r) => (
@@ -352,7 +352,7 @@ const RAW_STYLES = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#1A1F3A' },
   topBar: { flexDirection: 'row', alignItems: 'center', paddingLeft: 22, height: 50, zIndex: 2 },
   titleIcon: { width: 44, height: 40 },
-  title: { color: '#FFE27A', fontSize: 26, letterSpacing: 1.2, marginLeft: 8 },
+  title: { color: '#4FC3FF', fontSize: 26, letterSpacing: 1.2, marginLeft: 8 },
   counters: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end', gap: 24, marginRight: 24 },
   res: { flexDirection: 'row', alignItems: 'center', height: 30, minWidth: 98, paddingRight: 12 },
   resBg: {
@@ -376,7 +376,7 @@ const RAW_STYLES = StyleSheet.create({
     height: 52, borderRadius: 10, transform: [{ skewX: '-6deg' }], backgroundColor: '#12151C',
     borderWidth: 2, borderBottomWidth: 4, borderColor: '#566178', borderBottomColor: '#333B4C',
   },
-  tabBtnOn: { borderColor: '#FFF0A8', borderBottomColor: '#A87808', backgroundColor: '#F7BE27' },
+  tabBtnOn: { borderColor: '#7DD3FF', borderBottomColor: '#124FA3', backgroundColor: '#1D75E8' },
   tabFill: { flex: 1, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingLeft: 44, paddingRight: 6 },
   tabIcon: { position: 'absolute', left: 4, bottom: 5, transform: [{ skewX: '6deg' }] },
   tabText: { color: '#FFFFFF', fontSize: 17, letterSpacing: 1 },
@@ -386,10 +386,10 @@ const RAW_STYLES = StyleSheet.create({
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   sectionPlate: {
     height: 25, paddingHorizontal: 12, borderRadius: 5, justifyContent: 'center', backgroundColor: '#090B16',
-    borderWidth: 1.5, borderColor: '#F2B632', transform: [{ skewX: '-8deg' }],
+    borderWidth: 1.5, borderColor: '#4FC3FF', transform: [{ skewX: '-8deg' }],
   },
   sectionInner: { flexDirection: 'row', alignItems: 'center', gap: 6, transform: [{ skewX: '8deg' }] },
-  sectionTitle: { color: '#FFE27A', fontSize: 14, letterSpacing: 0.8 },
+  sectionTitle: { color: '#4FC3FF', fontSize: 14, letterSpacing: 0.8 },
   sectionLine: { flex: 1, height: 2 },
   rows: { gap: 18 },
   row: { flexDirection: 'row', gap: 14 },

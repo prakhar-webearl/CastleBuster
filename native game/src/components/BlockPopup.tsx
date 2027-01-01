@@ -106,7 +106,7 @@ export default function BlockPopup(props: BlockPopupProps) {
             <OutlineText style={styles.tabText} strokeWidth={s(1.8)}>{p.title}</OutlineText>
           </View>
 
-          <LinearGradient colors={['rgba(36, 46, 86, 0.90)', 'rgba(22, 28, 58, 0.92)']} style={styles.card}>
+          <LinearGradient colors={['#2B3347', '#1B2030']} style={styles.card}>
             <View style={styles.cardInner}>
             {/* builder + stat + level */}
             <View style={styles.top}>
@@ -207,7 +207,7 @@ export default function BlockPopup(props: BlockPopupProps) {
               activeOpacity={0.88}
               accessibilityRole="button"
             >
-              <LinearGradient colors={p.buttonEnabled ? ['#FFD447', '#E89610'] : ['#8A93A8', '#5E667A']} style={styles.btnFill}>
+              <LinearGradient colors={p.buttonEnabled ? ['#4FC3FF', '#1D75E8'] : ['#8A93A8', '#5E667A']} style={styles.btnFill}>
                 <View style={{ transform: [{ skewX: '5deg' }], flexDirection: 'row', alignItems: 'center', gap: s(6) }}>
                   {p.buttonGems ? <ResIcon name="gem" size={s(22)} /> : null}
                   <OutlineText style={styles.btnText} strokeWidth={s(1)}>{p.buttonGems ? `${p.buttonGems}  ${p.buttonLabel}` : p.buttonLabel}</OutlineText>

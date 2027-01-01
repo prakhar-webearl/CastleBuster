@@ -878,7 +878,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                     activeOpacity={0.86}
                     onPress={handlePrimaryAction}
                   >
-                    <FlatFill colors={['#9BEB52', '#7FD93C']} style={styles.heroUpgradeFill}>
+                    <FlatFill colors={['#4FC3FF', '#1D75E8']} style={styles.heroUpgradeFill}>
                       {selectedCardReady ? (
                         <OutlineText strokeWidth={s(1)} style={styles.heroUpgradeText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>Claim Card</OutlineText>
                       ) : !selectedOwned && selectedFits && selectedClaimed ? (
@@ -1279,7 +1279,7 @@ export const UnitsScreen: React.FC<UnitsScreenProps> = ({
                     <Svg width={s(20)} height={s(22)} viewBox="0 0 20 22" style={styles.cardUpArrow} pointerEvents="none">
                       <Path
                         d="M 10,1 L 19,10 L 14,10 L 14,20 L 6,20 L 6,10 L 1,10 Z"
-                        fill="#76EE22"
+                        fill="#3BAEFF"
                         stroke="#080B14"
                         strokeWidth={2}
                         strokeLinejoin="round"
@@ -1500,7 +1500,7 @@ const RAW_STYLES = {
   nameLvl: { color: '#FFFFFF', fontSize: 13.5, lineHeight: 17 },
   nameTags: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   nameTag: { paddingHorizontal: 6, borderRadius: 4, transform: [{ skewX: '-8deg' }] },
-  nameTagOn: { backgroundColor: '#4BAE58' },
+  nameTagOn: { backgroundColor: '#1D75E8' },
   nameTagOff: { backgroundColor: '#9A6A10' },
   nameTagWarn: { backgroundColor: '#B8322A' },
   nameTagText: { color: '#FFFFFF', fontSize: 9.5, lineHeight: 14, letterSpacing: 0.5 },
@@ -1532,7 +1532,7 @@ const RAW_STYLES = {
     backgroundColor: '#12183A', borderWidth: 2, borderColor: '#070A18', justifyContent: 'center', alignItems: 'center',
   },
   heroTrainFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 2, overflow: 'hidden' },
-  heroCardFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 2, backgroundColor: '#8ADF45', borderBottomWidth: 3, borderBottomColor: '#69BE33' },
+  heroCardFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 2, backgroundColor: '#3BAEFF', borderBottomWidth: 3, borderBottomColor: '#1D75E8' },
   heroCardText: { color: '#FFFFFF', fontSize: 14 },
   heroCardArrow: { position: 'absolute', left: -20, top: -9 },
   // fills the column: the green button takes what TRY leaves, so nothing is cut at the edge
@@ -1541,7 +1541,7 @@ const RAW_STYLES = {
     flex: 1, minWidth: 0, borderRadius: 7, overflow: 'hidden', transform: [{ skewX: '-5deg' }],
     borderWidth: 2, borderColor: '#070A18',
   },
-  heroUpgradeFill: { paddingVertical: 5, paddingHorizontal: 8, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: '#58AE28' },
+  heroUpgradeFill: { paddingVertical: 5, paddingHorizontal: 8, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: '#124FA3' },
   heroUpgradeText: { color: '#FFFFFF', fontSize: 18, letterSpacing: 0.3 },
 
   heroStatsCol: { flex: 0.95, gap: 8, justifyContent: 'center' },
@@ -1609,7 +1609,7 @@ const RAW_STYLES = {
     backgroundColor: '#1A1E2E', borderWidth: 1.5, borderColor: '#080B14',
     overflow: 'hidden', justifyContent: 'center', alignItems: 'center',
   },
-  cardBarFillGreen: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#8DE64C' },
+  cardBarFillGreen: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#3BAEFF' },
   cardBarCount: { color: '#FFFFFF', fontSize: 10.5 },
   cardUpArrow: {
     position: 'absolute', bottom: 2, left: -3, zIndex: 5,

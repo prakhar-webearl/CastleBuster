@@ -218,7 +218,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                 style={[styles.claimAllBtn, !canClaimAll && styles.claimAllOff]}
               >
                 <LinearGradient
-                  colors={canClaimAll ? ['#BDF56C', '#76D944'] : ['#646D80', '#414857']}
+                  colors={canClaimAll ? ['#4FC3FF', '#1D75E8'] : ['#646D80', '#414857']}
                   style={styles.claimAllFill}
                 >
                   <OutlineText style={styles.claimAllText} strokeWidth={s(1)}>Claim All</OutlineText>
@@ -258,7 +258,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                             {msg.gift === 'taken' && (
                               <Svg width={s(22)} height={s(22)} viewBox="0 0 24 24" style={styles.checkOverlay}>
                                 <Path d="M 4,13 L 9,18 L 20,6" fill="none" stroke="#060810" strokeWidth={5.5} strokeLinecap="round" strokeLinejoin="round" />
-                                <Path d="M 4,13 L 9,18 L 20,6" fill="none" stroke="#4ADE80" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
+                                <Path d="M 4,13 L 9,18 L 20,6" fill="none" stroke="#3BAEFF" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
                               </Svg>
                             )}
                           </View>
@@ -271,7 +271,7 @@ export const MailboxModal: React.FC<MailboxModalProps> = ({
                         style={styles.readBtn}
                       >
                         <LinearGradient
-                          colors={!msg.unread ? ['#646D80', '#414857'] : msg.gift === 'ready' ? ['#BDF56C', '#76D944'] : ['#FFE259', '#F59E0B']}
+                          colors={!msg.unread ? ['#646D80', '#414857'] : msg.gift === 'ready' ? ['#4FC3FF', '#1D75E8'] : ['#4FC3FF', '#1D75E8']}
                           style={styles.readBtnFill}
                         >
                           <OutlineText style={styles.readBtnText} strokeWidth={s(1)}>{msg.gift === 'none' ? 'Read' : msg.gift === 'ready' ? 'Claim' : 'Claimed'}</OutlineText>
@@ -303,14 +303,14 @@ const RAW_STYLES = StyleSheet.create({
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: '#060810', borderRadius: 4, transform: [{ skewX: '-8deg' }],
   },
-  titleText: { color: '#FF981A', fontSize: 24, letterSpacing: 0.5 },
+  titleText: { color: '#4FC3FF', fontSize: 24, letterSpacing: 0.5 },
   haveRow: { position: 'absolute', top: 24, right: 40, zIndex: 5, flexDirection: 'row', gap: 8 },
   havePill: {
     height: 26, minWidth: 74, flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 4, paddingRight: 10,
     borderRadius: 7, backgroundColor: 'rgba(10, 14, 36, 0.9)', borderWidth: 1.5, borderColor: '#4A5678',
   },
   haveText: { color: '#FFFFFF', fontSize: 14 },
-  haveTextUp: { color: '#7CFF6B' },
+  haveTextUp: { color: '#4FC3FF' },
   closeBtn: {
     position: 'absolute', top: 6, right: -8, zIndex: 6,
     width: 38, height: 38, borderRadius: 8,
@@ -331,7 +331,7 @@ const RAW_STYLES = StyleSheet.create({
     height: 30, borderRadius: 6, overflow: 'hidden',
     borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#060810', transform: [{ skewX: '-6deg' }],
   },
-  filterPillActive: { borderColor: '#FFE259' },
+  filterPillActive: { borderColor: '#4FC3FF' },
   filterFill: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 8,
@@ -366,7 +366,7 @@ const RAW_STYLES = StyleSheet.create({
   msgTitle: { color: '#FFFFFF', fontSize: 14.5 },
   msgSub: { color: '#E2E8F0', fontSize: 10.5, lineHeight: 13 },
   msgRewardsCol: { alignItems: 'center', gap: 2, transform: [{ skewX: '4deg' }] },
-  rewardsLabel: { color: '#FFD03B', fontSize: 10 },
+  rewardsLabel: { color: '#4FC3FF', fontSize: 10 },
   rewardBox: {
     height: 40, paddingHorizontal: 6, borderRadius: 6, backgroundColor: 'rgba(10, 14, 36, 0.6)',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)',

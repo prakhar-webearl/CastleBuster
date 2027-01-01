@@ -85,18 +85,18 @@ function BatteryBoltIcon({ size }: { size: number }) {
   );
 }
 
-/** Rounded-square switch: a yellow fill grows behind the white knob when it is on. */
+/** Modern sliding switch: circular white thumb over a smooth bright-blue (ON) / dark-navy (OFF) track. */
 function Toggle({ on, onPress, label }: { on: boolean; onPress: () => void; label: string }) {
   const { s } = useResponsive();
   const [k] = useState(() => new Animated.Value(on ? 1 : 0));
   useEffect(() => {
-    Animated.timing(k, { toValue: on ? 1 : 0, duration: 170, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
+    Animated.timing(k, { toValue: on ? 1 : 0, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
   }, [k, on]);
-  const TW = s(58);
-  const TH = s(25);
-  const pad = s(2);
-  const KW = s(28);
-  const travel = TW - KW - pad * 2 - s(3);
+  const TW = s(48);
+  const TH = s(24);
+  const pad = s(3);
+  const KH = TH - pad * 2;
+  const travel = TW - KH - pad * 2;
   return (
     <SoundPressable
       accessibilityRole="switch"
@@ -104,20 +104,21 @@ function Toggle({ on, onPress, label }: { on: boolean; onPress: () => void; labe
       accessibilityState={{ checked: on }}
       onPress={onPress}
       hitSlop={8}
-      style={{ width: TW, height: TH, borderRadius: s(5), backgroundColor: '#12172A', borderWidth: s(1.8), borderColor: '#060812', padding: pad, overflow: 'hidden' }}
+      style={{
+        width: TW, height: TH, borderRadius: TH / 2,
+        backgroundColor: '#12182C', borderWidth: s(1), borderColor: 'rgba(130, 152, 210, 0.28)',
+        padding: pad, justifyContent: 'center', overflow: 'hidden',
+        transform: [{ skewX: '6deg' }],
+      }}
     >
-      <Animated.View
-        style={{
-          position: 'absolute', left: pad, top: pad, bottom: pad, borderRadius: s(3), overflow: 'hidden',
-          width: k.interpolate({ inputRange: [0, 1], outputRange: [0, travel + KW / 2] }),
-        }}
-      >
-        <LinearGradient colors={['#FFD23A', '#F5A800']} style={StyleSheet.absoluteFill} />
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: k }]}>
+        <LinearGradient colors={['#4FC3FF', '#1D75E8']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
       </Animated.View>
       <Animated.View
         style={{
-          width: KW, flex: 1, borderRadius: s(4), backgroundColor: '#F2F4F8',
-          borderBottomWidth: s(2.5), borderBottomColor: '#B9C2D6',
+          width: KH, height: KH, borderRadius: KH / 2, backgroundColor: '#FFFFFF',
+          shadowColor: '#000000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.3, shadowRadius: 2,
+          elevation: 3,
           transform: [{ translateX: k.interpolate({ inputRange: [0, 1], outputRange: [0, travel] }) }],
         }}
       />
@@ -229,7 +230,7 @@ export default function SettingsPanel({
           {howToPlay ? (
             <View style={follow(rows.length)} onLayout={(e) => { helpY.current = e.nativeEvent.layout.y; }}>
               <TouchableOpacity activeOpacity={0.88} onPress={() => setInfoOpen((v) => !v)} style={styles.yellowBtn} accessibilityRole="button">
-                <LinearGradient colors={['#FFE04A', '#FFC300']} style={styles.yellowFill}>
+                <LinearGradient colors={['#4FC3FF', '#1D75E8']} style={styles.yellowFill}>
                   <View style={{ transform: [{ skewX: '6deg' }] }}>
                     <OutlineText style={styles.yellowText} strokeWidth={s(1)}>{infoOpen ? 'Help & Support ▲' : 'Help & Support'}</OutlineText>
                   </View>
@@ -275,7 +276,7 @@ const RAW_STYLES = StyleSheet.create({
     borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#060812',
     transform: [{ skewX: '-6deg' }],
   },
-  yellowFill: { flex: 1, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: '#D98E00' },
+  yellowFill: { flex: 1, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: '#124FA3' },
   yellowText: { fontSize: 14, color: '#FFFFFF' },
   infoBox: {
     marginTop: 8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 7,

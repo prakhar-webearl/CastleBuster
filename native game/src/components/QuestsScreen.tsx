@@ -92,8 +92,8 @@ function ArtBadge({ kind, size }: { kind: 'up' | 'down'; size: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 32 32">
       <Circle cx={16} cy={16} r={15} fill="#FFFFFF" />
-      <Circle cx={16} cy={16} r={12.6} fill={up ? '#3AA848' : '#A81D16'} />
-      <Circle cx={16} cy={15} r={11.6} fill={up ? '#74DF67' : '#FF5145'} />
+      <Circle cx={16} cy={16} r={12.6} fill={up ? '#1D75E8' : '#A81D16'} />
+      <Circle cx={16} cy={15} r={11.6} fill={up ? '#4FC3FF' : '#FF5145'} />
       {up ? (
         <Path d="M16 6.6 L23.6 14.8 H19.4 V22.6 H12.6 V14.8 H8.4 Z" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={1.2} strokeLinejoin="round" />
       ) : (
@@ -185,11 +185,11 @@ function ClaimButton({ height, shine }: { height: number; shine: Animated.Value 
   const [width, setWidth] = useState(0);
   return (
     <View
-      style={{ height, width: '100%', borderRadius: radius, backgroundColor: '#17691F', borderWidth: 1.5, borderColor: '#F4FFD9', overflow: 'hidden' }}
+      style={{ height, width: '100%', borderRadius: radius, backgroundColor: '#124FA3', borderWidth: 1.5, borderColor: '#7DD3FF', overflow: 'hidden' }}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
     >
       <View style={{ flex: 1, marginBottom: lip, borderRadius: radius * 0.75, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-        <LinearGradient colors={['#BFFA88', '#62CF5B']} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={['#4FC3FF', '#1D75E8']} style={StyleSheet.absoluteFill} />
         <View style={{ position: 'absolute', left: 3, right: 3, top: 2, height: '36%', borderRadius: radius * 0.6, backgroundColor: 'rgba(255,255,255,0.32)' }} />
         <Animated.View
           style={{
@@ -197,7 +197,7 @@ function ClaimButton({ height, shine }: { height: number; shine: Animated.Value 
             transform: [{ translateX: shine.interpolate({ inputRange: [0, 1], outputRange: [-height * 2, width + height * 2] }) }, { rotate: '22deg' }],
           }}
         />
-        <OutlineText style={{ color: '#FFFFFF', fontSize: height * 0.54, letterSpacing: 1 }} strokeWidth={height * 0.055} strokeColor="#14591B">CLAIM</OutlineText>
+        <OutlineText style={{ color: '#FFFFFF', fontSize: height * 0.54, letterSpacing: 1 }} strokeWidth={height * 0.055} strokeColor="#0E3F96">CLAIM</OutlineText>
       </View>
     </View>
   );
@@ -484,7 +484,7 @@ const RAW_STYLES = StyleSheet.create({
   res: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   resPlus: {
     position: 'absolute', left: -3, bottom: -3, width: 14, height: 14, borderRadius: 7,
-    backgroundColor: '#58DE70', borderWidth: 1.5, borderColor: '#B8F5C2', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#3BAEFF', borderWidth: 1.5, borderColor: '#124FA3', alignItems: 'center', justifyContent: 'center',
   },
   resPlusText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', lineHeight: 12 },
   resText: { color: '#FFFFFF', fontSize: 17 },
@@ -577,7 +577,7 @@ const RAW_STYLES = StyleSheet.create({
     borderWidth: 1.5, borderColor: '#000000', overflow: 'hidden', justifyContent: 'center',
   },
   claimBtn: { marginTop: 'auto', width: '96%' },
-  barClaimed: { backgroundColor: '#1F5A3A', borderColor: '#7FD8A0' },
+  barClaimed: { backgroundColor: '#124FA3', borderColor: '#7DD3FF' },
   barFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#3FB4F0' },
   barFillWeekly: { backgroundColor: '#C77DFF' },
   barText: { color: '#FFFFFF', fontSize: 10.5, textAlign: 'center' },

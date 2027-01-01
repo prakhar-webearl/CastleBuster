@@ -89,7 +89,7 @@ const STEEL = ['#252934', '#12151C'] as const;
 /** The next levels that are still far away: the same charcoal, one step deeper than STEEL. */
 const STEEL_DEEP = ['#1A1D26', '#0D0F15'] as const;
 /** The yellow gold of the BATTLE button and the Trophy Road bar (no orange): what is on now or comes next. */
-const GOLD = ['#FFE06A', '#F7BE27'] as const;
+const GOLD = ['#4FC3FF', '#1D75E8'] as const;
 const RIG_ICON = require('../../assets/common/icons/quest_tank.webp');
 
 /** The arena (castle) builder at each level; Mad Max has the Forge Hammer. */
@@ -1491,7 +1491,7 @@ const RAW_STYLES = {
   resIconWrap: { position: 'absolute', left: -12, top: -4 },
   resPlus: {
     position: 'absolute', right: 2, top: 1.5, width: 20, height: 20, borderRadius: 10,
-    backgroundColor: '#58DE70', borderWidth: 1.5, borderColor: '#125E22',
+    backgroundColor: '#3BAEFF', borderWidth: 1.5, borderColor: '#124FA3',
     justifyContent: 'center', alignItems: 'center',
   },
   resPlusText: { color: '#FFFFFF', fontSize: 15, lineHeight: 16, fontWeight: '900' },
@@ -1499,8 +1499,8 @@ const RAW_STYLES = {
   topRightRow: { flexDirection: 'row', gap: 7, alignItems: 'center' },
   homeBtn: {
     width: 92, height: 42, marginTop: -2, marginRight: -20, borderTopLeftRadius: 6, borderBottomLeftRadius: 6,
-    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 2,
-    borderTopColor: '#6E7B91', borderLeftColor: '#4A5468', borderBottomColor: '#090C12',
+    borderTopWidth: 1.5, borderLeftWidth: 1.5, borderBottomWidth: 1.5,
+    borderColor: 'rgba(130, 152, 210, 0.35)',
     overflow: 'hidden', transform: [{ skewX: '-10deg' }],
   },
   homeBtnGrad: {
@@ -1517,9 +1517,9 @@ const RAW_STYLES = {
   },
   leftCol: { width: 176, flexShrink: 0, alignItems: 'stretch', marginLeft: 4 },
   castleTitle: { color: '#FFFFFF', fontSize: 21, lineHeight: 24, letterSpacing: 0.4 },
-  levelText: { color: '#FFE27A', fontSize: 14, lineHeight: 16, letterSpacing: 0.5 },
+  levelText: { color: '#4FC3FF', fontSize: 14, lineHeight: 16, letterSpacing: 0.5 },
   statBoard: {
-    borderRadius: 12, borderWidth: 2, borderBottomWidth: 4, borderColor: '#0A0C10', borderBottomColor: '#050608',
+    borderRadius: 12, borderWidth: 1.5, borderColor: 'rgba(130, 152, 210, 0.35)',
     paddingHorizontal: 10, paddingTop: 7, paddingBottom: 9, gap: 6,
   },
   boardHead: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 1 },
@@ -1529,7 +1529,7 @@ const RAW_STYLES = {
     flexDirection: 'row', alignItems: 'center', gap: 4, height: 29, paddingRight: 9, borderRadius: 7,
     backgroundColor: '#0B0D13', borderWidth: 1.5, borderColor: '#353B49', transform: [{ skewX: '-6deg' }],
   },
-  statPart: { position: 'absolute', left: 0, bottom: 0, height: 4, borderRadius: 2, backgroundColor: '#FFC63A' },
+  statPart: { position: 'absolute', left: 0, bottom: 0, height: 4, borderRadius: 2, backgroundColor: '#4FC3FF' },
   statIconWrap: { width: 30, alignItems: 'center', marginLeft: -5, transform: [{ skewX: '6deg' }] },
   statLabel: { color: '#C3CAD6', fontSize: 11.5, letterSpacing: 0.4, transform: [{ skewX: '6deg' }] },
   statValue: { flex: 1, color: '#FFFFFF', fontSize: 16, textAlign: 'right', transform: [{ skewX: '6deg' }] },
@@ -1667,7 +1667,7 @@ const RAW_STYLES = {
   rightCol: { width: 124, flexShrink: 0, alignItems: 'center', gap: 9, justifyContent: 'flex-start' },
   builderBtn: {
     width: 116, height: 46, marginTop: 10, borderRadius: 10, transform: [{ skewX: '-6deg' }],
-    borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#0A0C10', borderBottomColor: '#050608', backgroundColor: '#050608',
+    borderWidth: 1.5, borderColor: 'rgba(130, 152, 210, 0.35)', backgroundColor: '#1C244A',
   },
   builderFace: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 7 },
   // rises out of the button's top, like the icons on the home buttons
@@ -1686,9 +1686,9 @@ const RAW_STYLES = {
   builderUpText: { color: '#FFFFFF', fontSize: 9, lineHeight: 12 },
   arenaCard: {
     width: 98, height: 38, borderRadius: 8, alignItems: 'center', justifyContent: 'center', gap: 0,
-    transform: [{ skewX: '-6deg' }], borderWidth: 1.5, borderColor: '#0A0C10', overflow: 'hidden',
+    transform: [{ skewX: '-6deg' }], borderWidth: 1.5, borderColor: 'rgba(130, 152, 210, 0.32)', overflow: 'hidden',
   },
-  arenaCardNext: { borderColor: '#FFD95A' },
+  arenaCardNext: { borderColor: '#7DD3FF' },
   arenaTick: { position: 'absolute', top: 3, right: 3 },
   arenaLockText: { color: '#FFFFFF', fontSize: 11.5, letterSpacing: 0.2 },
   arenaTop: { flexDirection: 'row', alignItems: 'center', gap: 3 },
@@ -1696,19 +1696,19 @@ const RAW_STYLES = {
   arenaDoneText: { color: '#FFFFFF' },
   levelCards: { alignItems: 'center', gap: 6 },
   allLevels: {
-    borderRadius: 7, borderWidth: 1.5, borderColor: '#0A0C10', overflow: 'hidden',
-    backgroundColor: '#1F232D', paddingHorizontal: 13, paddingVertical: 3, transform: [{ skewX: '-6deg' }],
+    borderRadius: 7, borderWidth: 1.5, borderColor: 'rgba(130, 152, 210, 0.35)', overflow: 'hidden',
+    backgroundColor: '#1C244A', paddingHorizontal: 13, paddingVertical: 3, transform: [{ skewX: '-6deg' }],
   },
-  allLevelsText: { color: '#FFE27A', fontSize: 12, letterSpacing: 0.4 },
+  allLevelsText: { color: '#7DD3FF', fontSize: 12, letterSpacing: 0.4 },
 
   /* Bottom tabs */
   tabsRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, paddingHorizontal: 2 },
   tabBtn: {
     flex: 1, maxWidth: 168, height: 44, borderRadius: 10, overflow: 'visible',
-    transform: [{ skewX: '-6deg' }], backgroundColor: '#050608',
-    borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#0A0C10', borderBottomColor: '#050608',
+    transform: [{ skewX: '-6deg' }], backgroundColor: '#1C244A',
+    borderWidth: 1.5, borderColor: 'rgba(130, 152, 210, 0.35)',
   },
-  tabBtnOn: { borderColor: '#FFF0A8', borderBottomColor: '#A87808', backgroundColor: '#F7BE27' },
+  tabBtnOn: { borderColor: '#7DD3FF', borderBottomColor: '#124FA3', backgroundColor: '#1D75E8' },
   tabFill: {
     flex: 1, flexDirection: 'row', borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingLeft: 38, paddingRight: 6,
   },

@@ -6,7 +6,7 @@ import { scaleStyleSheet, useResponsive } from '../utils/responsive';
 import { HudStrokeText as OutlineText } from './GameText';
 import { TouchableOpacity } from './SoundTouchable';
 
-const GREEN = { colors: ['#FFD447', '#E89610'], lip: '#A86200' } as const;
+const GREEN = { colors: ['#4FC3FF', '#1D75E8'], lip: '#124FA3' } as const;
 const RED = { colors: ['#FF7A5C', '#D9352B'], lip: '#8E1A14' } as const;
 interface PopupButton { text: string; onPress: () => void; look: typeof GREEN | typeof RED }
 
@@ -29,7 +29,7 @@ export const PopupFrame: React.FC<{
       <View style={styles.tab}>
         <OutlineText style={styles.tabText} strokeWidth={s(1.8)} numberOfLines={1}>{title}</OutlineText>
       </View>
-      <LinearGradient colors={['rgba(36, 46, 86, 0.96)', 'rgba(22, 28, 58, 0.97)']} style={styles.card}>
+      <LinearGradient colors={['#2B3347', '#1B2030']} style={styles.card}>
         <View style={styles.cardInner}>{children}</View>
       </LinearGradient>
       {footer}

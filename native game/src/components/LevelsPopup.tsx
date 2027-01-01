@@ -171,7 +171,7 @@ const RAW_STYLES = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, height: 20, paddingHorizontal: 5,
     borderRadius: 6, backgroundColor: '#566080', borderWidth: 1.5, borderColor: '#8A96B8',
   },
-  arenaOpen: { backgroundColor: '#4CB645', borderColor: '#9AEB76' },
+  arenaOpen: { backgroundColor: '#1D75E8', borderColor: '#7DD3FF' },
   arenaText: { fontSize: 10, color: '#FFFFFF' },
   needs: { paddingHorizontal: 4, paddingTop: 5, paddingBottom: 6, minHeight: 88 },
   needTitle: { fontSize: 9.5, color: '#AFC0E8', textAlign: 'center' },

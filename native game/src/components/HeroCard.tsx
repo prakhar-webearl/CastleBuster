@@ -136,7 +136,7 @@ export const HeroCard: React.FC<HeroCardProps> = ({ heroId, width, level, have, 
             style={{
               position: 'absolute', left: 0, top: 0, bottom: 0,
               width: `${Math.min(100, ((have ?? 0) / Math.max(1, need)) * 100)}%`,
-              backgroundColor: full ? '#6DCD45' : '#2C8FC4',
+              backgroundColor: full ? '#3BAEFF' : '#2C8FC4',
             }}
           />
         ) : null}

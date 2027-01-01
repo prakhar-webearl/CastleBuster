@@ -131,7 +131,7 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
                 </TouchableOpacity>
               )}
               <TouchableOpacity style={styles.btn} onPress={() => setOpened(null)} activeOpacity={0.85}>
-                <LinearGradient colors={['#BDF56C', '#76D944']} style={[styles.btnFill, { borderBottomColor: '#4FAE2A' }]}>
+                <LinearGradient colors={['#4FC3FF', '#1D75E8']} style={[styles.btnFill, { borderBottomColor: '#124FA3' }]}>
                   <GameText style={[styles.btnText, { transform: [{ skewX: '6deg' }] }]}>OK</GameText>
                 </LinearGradient>
               </TouchableOpacity>
@@ -195,8 +195,8 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
             <View style={styles.header} pointerEvents="box-none">
               <View style={styles.titlePlate}>
                 <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-                  <Polygon points="0,0 100,0 91,86 0,100" fill="#FFB800" />
-                  <Polygon points="0,0 98.6,0 90,79 0,93" fill="#05060C" />
+                  <Polygon points="0,0 100,0 91,86 0,100" fill="#4FC3FF" />
+                  <Polygon points="0,0 98.6,0 90,79 0,93" fill="#1C244A" />
                 </Svg>
                 <OutlineText style={styles.title} strokeWidth={s(1.6)} numberOfLines={1}>{gameMode === 'madmax' ? 'MAD MAX CARDS' : 'CASTLE CARDS'}</OutlineText>
               </View>
@@ -207,7 +207,7 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
               <View style={styles.headerMid}>
                 {waiting.length > 1 ? (
                   <TouchableOpacity style={styles.claimAll} onPress={() => claim(waiting)} activeOpacity={0.85}>
-                    <LinearGradient colors={['#BDF56C', '#76D944']} style={styles.claimAllFill}>
+                    <LinearGradient colors={['#4FC3FF', '#1D75E8']} style={styles.claimAllFill}>
                       <OutlineText style={styles.claimAllText} strokeWidth={s(1)}>{`CLAIM ALL (${waiting.length})`}</OutlineText>
                     </LinearGradient>
                   </TouchableOpacity>
@@ -216,7 +216,7 @@ export const HeroCardsModal: React.FC<Props> = ({ visible, gameMode, ownedUnits,
                 ) : null}
               </View>
               <TouchableOpacity style={styles.close} sound="back" onPress={close} activeOpacity={0.85} hitSlop={10} accessibilityRole="button" accessibilityLabel={onPickHero ? 'Back to units' : 'Return to home'}>
-                <LinearGradient colors={['#384152', '#1C212C']} style={styles.closeFill}>
+                <LinearGradient colors={['#2D3768', '#1C244A']} style={styles.closeFill}>
                   <ResIcon name={onPickHero ? 'back' : 'home'} size={s(24)} style={{ transform: [{ skewX: '10deg' }] }} />
                 </LinearGradient>
               </TouchableOpacity>
@@ -236,12 +236,12 @@ const RAW_STYLES = {
   slash: { position: 'absolute', top: -80, bottom: -80, width: 110, backgroundColor: 'rgba(255,255,255,0.035)', transform: [{ rotate: '20deg' }] },
   header: { position: 'absolute', top: 0, left: 0, right: 0, height: HEADER_H, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   titlePlate: { height: 52, paddingLeft: 30, paddingRight: 44, justifyContent: 'center' },
-  title: { color: '#FFC21A', fontSize: 23, letterSpacing: 0.8, marginTop: -4, transform: [{ rotate: '-1.5deg' }] },
+  title: { color: '#4FC3FF', fontSize: 23, letterSpacing: 0.8, marginTop: -4, transform: [{ rotate: '-1.5deg' }] },
   progress: {
     width: 110, height: 22, marginTop: 12, borderRadius: 4, backgroundColor: '#090B16', borderWidth: 2, borderColor: '#3E4670',
     overflow: 'hidden', alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '-8deg' }],
   },
-  progressFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#8ADF45', borderBottomWidth: 3, borderBottomColor: '#69BE33' },
+  progressFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#3BAEFF', borderBottomWidth: 3, borderBottomColor: '#1D75E8' },
   progressText: { color: '#FFFFFF', fontSize: 12 },
   headerMid: { flex: 1, height: 46, alignItems: 'center', justifyContent: 'center' },
   hint: { color: '#AEB7DA', fontSize: 11, textAlign: 'center' },

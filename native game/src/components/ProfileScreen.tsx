@@ -354,7 +354,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     accessibilityRole="button"
                     accessibilityLabel={`Buy ${triedBanner.name} for ${triedBanner.gems} gems`}
                   >
-                    <LinearGradient colors={missingGems ? ['#5B6579', '#3A4254'] : ['#BDF56C', '#76D944']} style={styles.buyBtnFill}>
+                    <LinearGradient colors={missingGems ? ['#5B6579', '#3A4254'] : ['#4FC3FF', '#1D75E8']} style={styles.buyBtnFill}>
                       <OutlineText style={styles.buyTxt} strokeWidth={1.4 * scale}>BUY</OutlineText>
                       <GemIcon size={s(18)} />
                       <OutlineText style={styles.buyTxt} strokeWidth={1.4 * scale}>{triedBanner.gems}</OutlineText>
@@ -848,7 +848,7 @@ const RAW_STYLES = {
     backgroundColor: 'rgba(15,23,42,0.75)', borderRadius: 6, padding: 2,
   },
   accountWrap: { gap: 4 },
-  linkedTxt: { color: '#4ADE80', fontSize: 12 },
+  linkedTxt: { color: '#4FC3FF', fontSize: 12 },
   idBox: {
     flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginLeft: 8, marginRight: 20,
     backgroundColor: '#0A0E1B', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8,
@@ -982,7 +982,7 @@ const RAW_STYLES = {
   avItemLocked: { opacity: 0.48, backgroundColor: '#0F172A' },
   avCheckBadge: {
     position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 10,
-    backgroundColor: '#4DD681', borderWidth: 2, borderColor: '#0A0D14',
+    backgroundColor: '#3BAEFF', borderWidth: 2, borderColor: '#0A0D14',
     alignItems: 'center', justifyContent: 'center',
   },
   premDivider: {
@@ -1049,11 +1049,11 @@ const RAW_STYLES = {
     alignItems: 'center', justifyContent: 'flex-end', transform: [{ skewX: '-6deg' }],
   },
   heroPickTileLocked: { opacity: 0.45 },
-  heroPickTileActive: { borderColor: '#4DD681', borderBottomColor: '#15803D' },
+  heroPickTileActive: { borderColor: '#4FC3FF', borderBottomColor: '#124FA3' },
   heroPickImg: { width: 56, height: 60, transform: [{ skewX: '6deg' }] },
   heroCheckBadge: {
     position: 'absolute', top: -6, right: -6, width: 20, height: 20, borderRadius: 10,
-    backgroundColor: '#4DD681', borderWidth: 2, borderColor: '#0A0D14',
+    backgroundColor: '#3BAEFF', borderWidth: 2, borderColor: '#0A0D14',
     alignItems: 'center', justifyContent: 'center', transform: [{ skewX: '6deg' }],
   },
   heroCheckTxt: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
