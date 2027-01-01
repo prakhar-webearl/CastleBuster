@@ -1,5 +1,6 @@
 import React, { memo, useEffect, useMemo, useRef } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SoundPressable, TouchableOpacity } from './SoundTouchable';
 import { AmmoType, BattleState, GadgetType } from '../types/game';
 import { scaleStyleSheet, useResponsive } from '../utils/responsive';
@@ -33,12 +34,12 @@ const DriveButton: React.FC<{ dir: -1 | 1; disabled: boolean; onDrive: (dir: -1 
     style={{ opacity: disabled ? 0.42 : 1 }}
   >
     {({ pressed }) => (
-      <View style={[driveStyles.base, { width: s(42), height: s(42) }, pressed && !disabled && driveStyles.basePressed]}>
-        <View style={[driveStyles.face, { borderRadius: s(11) }, pressed && !disabled && driveStyles.facePressed]}>
-          <Svg width={s(17)} height={s(17)} viewBox="0 0 24 24">
+      <View style={[driveStyles.base, { width: s(34), height: s(34) }, pressed && !disabled && driveStyles.basePressed]}>
+        <View style={[driveStyles.face, { borderRadius: s(9) }, pressed && !disabled && driveStyles.facePressed]}>
+          <Svg width={s(14)} height={s(14)} viewBox="0 0 24 24">
             <Path
               d={dir < 0 ? 'M15.5 4 L7 12 L15.5 20' : 'M8.5 4 L17 12 L8.5 20'}
-              stroke="#92400E"
+              stroke="#0E3F96"
               strokeWidth={6}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -46,7 +47,7 @@ const DriveButton: React.FC<{ dir: -1 | 1; disabled: boolean; onDrive: (dir: -1 
             />
             <Path
               d={dir < 0 ? 'M15.5 4 L7 12 L15.5 20' : 'M8.5 4 L17 12 L8.5 20'}
-              stroke={pressed && !disabled ? '#fde68a' : '#ffffff'}
+              stroke={pressed && !disabled ? '#BAE6FD' : '#ffffff'}
               strokeWidth={3}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -65,14 +66,14 @@ const driveStyles = {
   basePressed: { transform: [{ scale: 0.94 }] },
   face: {
     flex: 1,
-    backgroundColor: '#f59e0b',
+    backgroundColor: '#1D75E8',
     borderWidth: 2,
-    borderColor: '#fcd34d',
+    borderColor: '#7DD3FF',
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     overflow: 'hidden' as const,
   },
-  facePressed: { backgroundColor: '#d97706', borderColor: '#f59e0b' },
+  facePressed: { backgroundColor: '#124FA3', borderColor: '#4FC3FF' },
 };
 
 /** Magnifier button: "-" shows both forts, "+" goes back to your own. */
@@ -86,18 +87,15 @@ const ZoomButton: React.FC<{ zoomedOut: boolean; onPress: () => void }> = ({ zoo
     hitSlop={6}
   >
     {({ pressed }) => (
-      <View style={[driveStyles.base, { width: s(38), height: s(38) }, pressed && driveStyles.basePressed]}>
-        <View style={[driveStyles.face, { borderRadius: s(11) }, zoomedOut ? zoomStyles.faceOn : zoomStyles.face]}>
-          <Svg width={s(22)} height={s(22)} viewBox="0 0 28 28">
-            <Path d="M17.5 17.5 L24 24" stroke="#075985" strokeWidth={7.5} strokeLinecap="round" />
-            <Path d="M18.5 18.5 L24 24" stroke="#fbbf24" strokeWidth={4} strokeLinecap="round" />
-            <Circle cx={11.5} cy={11.5} r={9.6} fill="#075985" />
-            <Circle cx={11.5} cy={11.5} r={7.9} fill="#ffffff" />
-            <Circle cx={11.5} cy={11.5} r={5.9} fill="#bae6fd" />
+      <View style={[driveStyles.base, { width: s(32), height: s(32) }, pressed && driveStyles.basePressed]}>
+        <View style={[driveStyles.face, { borderRadius: s(9) }, zoomedOut ? zoomStyles.faceOn : zoomStyles.face]}>
+          <Svg width={s(18)} height={s(18)} viewBox="0 0 24 24" fill="none">
+            <Circle cx={10.5} cy={10.5} r={6.5} stroke="#FFFFFF" strokeWidth={2.4} />
+            <Path d="M15.5 15.5 L20.5 20.5" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" />
             <Path
-              d={zoomedOut ? 'M8 11.5 H15 M11.5 8 V15' : 'M8 11.5 H15'}
-              stroke="#075985"
-              strokeWidth={2.6}
+              d={zoomedOut ? 'M7.8 10.5 H13.2 M10.5 7.8 V13.2' : 'M7.8 10.5 H13.2'}
+              stroke="#FFFFFF"
+              strokeWidth={2.2}
               strokeLinecap="round"
             />
           </Svg>
@@ -109,8 +107,8 @@ const ZoomButton: React.FC<{ zoomedOut: boolean; onPress: () => void }> = ({ zoo
 };
 
 const zoomStyles = {
-  face: { backgroundColor: '#0284c7', borderColor: '#7dd3fc' },
-  faceOn: { backgroundColor: '#3DBB69', borderColor: '#86efac' },
+  face: { backgroundColor: '#1D75E8', borderColor: '#7DD3FF' },
+  faceOn: { backgroundColor: '#0E3F96', borderColor: '#4FC3FF' },
 };
 
 // next to each side's HP %
@@ -181,7 +179,7 @@ const CrewCard = memo<{ id: AmmoType; level: number; selected: boolean; frozen?:
         {/* Green Checkered Background */}
         <View style={styles.checkerGrid} pointerEvents="none">
           {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((cell) => (
-            <View key={cell} style={[styles.checkerCell, { backgroundColor: cell % 2 === 0 ? '#4DD681' : '#4ade80' }]} />
+            <View key={cell} style={[styles.checkerCell, { backgroundColor: cell % 2 === 0 ? '#3BAEFF' : '#1D75E8' }]} />
           ))}
         </View>
         <Image source={HERO_ICONS[id]} style={styles.crewPortrait} resizeMode="contain" resizeMethod="resize" fadeDuration={0} />
@@ -485,31 +483,28 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
       {isPlayerTurn && !state.isAiming && (
         <View style={styles.bottomLeftControls} pointerEvents="box-none">
           <View style={styles.fuelCol} pointerEvents="none">
-            <View style={styles.fuelTrack}>
-              <View
-                style={[
-                  styles.fuelFill,
-                  {
-                    height: `${fuelPct}%`,
-                    backgroundColor: fuelPct > 50 ? '#4DD681' : fuelPct > 25 ? '#facc15' : '#ef4444',
-                  },
-                ]}
-              >
-                <View style={styles.fuelShine} />
+            <View style={styles.fuelGaugeWrap}>
+              <Image source={FUEL_PUMP_IMG} style={styles.fuelMiniIcon} resizeMode="contain" />
+              <Text style={styles.fuelE}>E</Text>
+              <View style={styles.fuelLineTrack}>
+                <LinearGradient
+                  colors={['#EF4444', '#F59E0B', '#22C55E']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={StyleSheet.absoluteFill}
+                />
+                <View style={[styles.fuelLineDim, { width: `${100 - fuelPct}%` }]} />
+                <View style={[styles.fuelLineNeedle, { left: `${fuelPct}%` }]} />
               </View>
-              {/* quarter marks */}
-              <View style={[styles.fuelTick, { bottom: '25%' }]} />
-              <View style={[styles.fuelTick, { bottom: '50%' }]} />
-              <View style={[styles.fuelTick, { bottom: '75%' }]} />
+              <Text style={styles.fuelF}>F</Text>
             </View>
-            <Image source={FUEL_PUMP_IMG} style={styles.fuelIcon} resizeMode="contain" />
           </View>
 
           <View style={styles.thumbCluster} pointerEvents="box-none">
-            <ZoomButton zoomedOut={!!state.zoomedOut} onPress={onToggleZoom} />
             <View style={styles.circleMoveRow} pointerEvents="box-none">
               <DriveButton dir={-1} disabled={fuelPct <= 1} onDrive={onMoveBoat} />
               <DriveButton dir={1} disabled={fuelPct <= 1} onDrive={onMoveBoat} />
+              <ZoomButton zoomedOut={!!state.zoomedOut} onPress={onToggleZoom} />
             </View>
           </View>
         </View>
@@ -903,57 +898,72 @@ const RAW_STYLES = {
   bottomLeftControls: {
     position: 'absolute',
     left: 14,
-    bottom: 14,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
+    bottom: 12,
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 6,
     gap: 12,
   },
   fuelCol: {
     alignItems: 'center',
     gap: 4,
   },
-  fuelTrack: {
-    width: 14,
-    height: 74,
-    borderRadius: 7,
-    backgroundColor: 'rgba(15, 23, 42, 0.78)',
-    borderWidth: 2,
-    borderColor: '#e9573f',
-    justifyContent: 'flex-end',
+  fuelGaugeWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(15, 23, 42, 0.9)',
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#475569',
+    borderBottomColor: '#0F172A',
+    paddingVertical: 4,
+    paddingHorizontal: 7,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.4,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  fuelLineTrack: {
+    width: 64,
+    height: 8,
+    borderRadius: 4,
     overflow: 'hidden',
+    backgroundColor: '#0B1120',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
   },
-  fuelFill: {
-    width: '100%',
-    borderRadius: 5,
-    overflow: 'hidden',
-  },
-  fuelShine: {
-    position: 'absolute',
-    left: 2,
-    top: 2,
-    bottom: 2,
-    width: 3,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.45)',
-  },
-  fuelTick: {
+  fuelLineDim: {
     position: 'absolute',
     right: 0,
-    width: 5,
-    height: 1.5,
-    backgroundColor: 'rgba(255,255,255,0.55)',
+    top: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(11, 17, 32, 0.85)',
   },
+  fuelLineNeedle: {
+    position: 'absolute',
+    top: -1,
+    bottom: -1,
+    width: 3,
+    marginLeft: -1.5,
+    borderRadius: 1.5,
+    backgroundColor: '#FFFFFF',
+  },
+  fuelE: { color: '#EF4444', fontSize: 10, fontWeight: '900' },
+  fuelF: { color: '#22C55E', fontSize: 10, fontWeight: '900' },
+  fuelMiniIcon: { width: 13, height: 16 },
   fuelIcon: {
     width: 26,
     height: 34,
   },
   thumbCluster: {
-    alignItems: 'center',
-    gap: 8,
+    alignItems: 'flex-start',
   },
   circleMoveRow: {
     flexDirection: 'row',
-    gap: 10,
+    alignItems: 'center',
+    gap: 8,
   },
   bottomCrewBar: {
     position: 'absolute',
@@ -973,7 +983,7 @@ const RAW_STYLES = {
     borderRadius: 8,
     borderWidth: 2,
     borderColor: '#ffffff',
-    backgroundColor: '#4DD681',
+    backgroundColor: '#1D75E8',
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'visible',

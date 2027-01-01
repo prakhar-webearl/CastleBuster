@@ -88,7 +88,7 @@ const CARD_ZOOM: Partial<Record<AmmoType, number>> = { wizard: 1.14, frost_golem
 const CARD_SHAPE = '3,24 81,15 81,116 3,116';
 
 /** One hero as a card: he stands in front of a slanted rarity plate, name on a black strip, progress or an action below. */
-export const HeroCard: React.FC<HeroCardProps> = ({ heroId, width, level, have, need, foot, footColor = '#45B85E', footCoin, footLabel, count, ribbon, locked }) => {
+export const HeroCard: React.FC<HeroCardProps> = ({ heroId, width, level, have, need, foot, footColor = '#1D75E8', footCoin, footLabel, count, ribbon, locked }) => {
   const def = (unitsConfig.units as Record<string, { name: string; rarity?: string }>)[heroId];
   const look = locked ? LOCKED : LOOK[def?.rarity ?? 'common'] ?? LOOK.common;
   const k = width / 84;

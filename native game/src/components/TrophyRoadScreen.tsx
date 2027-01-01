@@ -51,7 +51,7 @@ const THEME_LOOK: Record<string, { bg: string; shade: string; accent: string }> 
   crystal: { bg: '#2A1557', shade: 'rgba(30, 14, 68, 0.72)', accent: '#C99BFF' },
 };
 // the arena popup wears the hero Upgrade popup's colours (HeroUpgradePopup.tsx)
-const INFO_CARD = ['rgba(36, 46, 86, 0.94)', 'rgba(22, 28, 58, 0.96)'] as const;
+const INFO_CARD = ['#2B3347', '#1B2030'] as const;
 const INFO_LINE = '#080B14';
 const INFO_PANEL = 'rgba(18, 24, 48, 0.72)';
 const CASTLE_ICON = require('../../assets/common/icons/castle_blue.webp');
@@ -312,7 +312,7 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                 <View ref={reward.counters[key]} collapsable={false} style={styles.resIconWrap}>
                   <ResIcon name={icon} size={s(34)} />
                 </View>
-                <OutlineText style={[styles.resText, flying > 0 && { color: '#7CFF6B' }]} strokeWidth={s(1.2)} numberOfLines={1} ellipsizeMode="clip">{formatAmount(shown)}</OutlineText>
+                <OutlineText style={[styles.resText, flying > 0 && { color: '#4FC3FF' }]} strokeWidth={s(1.2)} numberOfLines={1} ellipsizeMode="clip">{formatAmount(shown)}</OutlineText>
               </Animated.View>
             );
           })}
@@ -340,8 +340,8 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
               activeOpacity={0.85}
             >
               <View style={styles.claimAllFrame}>
-                <LinearGradient colors={['#BDF56C', '#76D944']} style={styles.claimAllGradient}>
-                  <OutlineText style={styles.claimAllText} strokeColor="#256B0B" strokeWidth={s(1.1)}>CLAIM ALL</OutlineText>
+                <LinearGradient colors={['#4FC3FF', '#1D75E8']} style={styles.claimAllGradient}>
+                  <OutlineText style={styles.claimAllText} strokeColor="#0E3F96" strokeWidth={s(1.1)}>CLAIM ALL</OutlineText>
                 </LinearGradient>
               </View>
               <View style={styles.claimAllBadge} pointerEvents="none">
@@ -401,8 +401,8 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                         <OutlineText style={styles.infoTitle} strokeWidth={s(1.5)} numberOfLines={1}>{infoArena.name.replace(/^Mad Max:\s*/i, '')}</OutlineText>
                       </View>
                       {!reached && <ResIcon name="lock" size={s(34)} style={styles.infoLock} />}
-                      <View style={[styles.infoStatus, { backgroundColor: reached ? '#60C03F' : '#C6372F', borderColor: reached ? '#D9FFC2' : '#FFC4BC' }]}>
-                        <OutlineText style={styles.infoStatusText} strokeColor={reached ? '#1F5C0B' : '#6E1712'} strokeWidth={s(1)}>{reached ? 'UNLOCKED' : 'LOCKED'}</OutlineText>
+                      <View style={[styles.infoStatus, { backgroundColor: reached ? '#1D75E8' : '#C6372F', borderColor: reached ? '#7DD3FF' : '#FFC4BC' }]}>
+                        <OutlineText style={styles.infoStatusText} strokeColor={reached ? '#0E3F96' : '#6E1712'} strokeWidth={s(1)}>{reached ? 'UNLOCKED' : 'LOCKED'}</OutlineText>
                       </View>
                     </View>
 
@@ -459,8 +459,8 @@ export const TrophyRoadScreen: React.FC<TrophyRoadScreenProps> = ({
                 </TouchableOpacity>
 
                 <TouchableOpacity style={styles.infoBtn} onPress={() => setInfoArena(null)} activeOpacity={0.88} accessibilityRole="button">
-                  <LinearGradient colors={['#BDF56C', '#76D944']} style={styles.infoBtnFill}>
-                    <OutlineText style={styles.infoBtnText} strokeColor="#256B0B" strokeWidth={s(1)}>GOT IT</OutlineText>
+                  <LinearGradient colors={['#4FC3FF', '#1D75E8']} style={styles.infoBtnFill}>
+                    <OutlineText style={styles.infoBtnText} strokeColor="#0E3F96" strokeWidth={s(1)}>GOT IT</OutlineText>
                   </LinearGradient>
                 </TouchableOpacity>
               </View>
@@ -502,7 +502,7 @@ const RAW_STYLES = {
   },
   claimAllCount: { color: '#FFFFFF', fontSize: 11 },
   flyFrom: { position: 'absolute', left: '50%', top: '40%', width: 2, height: 2 },
-  claimAllGradient: { paddingHorizontal: 18, paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: '#4FAE2A' },
+  claimAllGradient: { paddingHorizontal: 18, paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: '#124FA3' },
   claimAllText: { fontSize: 14, color: '#FFFFFF', letterSpacing: 0.3, transform: [{ skewX: '8deg' }] },
   // runs off the right edge
   homeBtn: {
@@ -529,8 +529,10 @@ const RAW_STYLES = {
   },
   infoTabText: { fontSize: 19, color: '#FFFFFF', letterSpacing: 0.6, transform: [{ skewX: '6deg' }] },
   infoCard: {
-    width: '100%', borderRadius: 12, borderWidth: 2.5, borderColor: INFO_LINE, paddingTop: 18, paddingHorizontal: 14, paddingBottom: 36,
+    width: '100%', borderRadius: 14, borderWidth: 1.5, borderColor: 'rgba(130, 152, 210, 0.32)', paddingTop: 18, paddingHorizontal: 14, paddingBottom: 36,
     transform: [{ skewX: '-5deg' }],
+    shadowColor: '#000000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.45, shadowRadius: 14,
+    elevation: 10,
   },
   infoInner: { gap: 9 },
   infoBanner: { height: 96, borderRadius: 9, borderWidth: 2, borderColor: INFO_LINE, overflow: 'hidden' },
@@ -541,7 +543,7 @@ const RAW_STYLES = {
   infoStatusText: { fontSize: 12, color: '#FFFFFF', letterSpacing: 0.4 },
   infoBarRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   infoBar: { flex: 1, height: 22, borderRadius: 5, backgroundColor: '#12172A', borderWidth: 1.5, borderColor: INFO_LINE, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
-  infoBarFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#98DA62' },
+  infoBarFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: '#3BAEFF' },
   infoBarText: { fontSize: 13, color: '#FFFFFF' },
   infoUnlocks: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   infoTile: {
@@ -564,7 +566,7 @@ const RAW_STYLES = {
     position: 'absolute', bottom: 0, minWidth: 150, height: 46, borderRadius: 8, overflow: 'hidden',
     borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: INFO_LINE, transform: [{ skewX: '-6deg' }],
   },
-  infoBtnFill: { flex: 1, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: '#4FAE2A' },
+  infoBtnFill: { flex: 1, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: '#124FA3' },
   infoBtnText: { fontSize: 18, color: '#FFFFFF', transform: [{ skewX: '6deg' }] },
   titlePlate: { height: 46, flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 26, paddingRight: 34, paddingBottom: 5 },
   titleText: { fontSize: 19, color: '#FFC21A', letterSpacing: 0.6 },
